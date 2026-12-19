@@ -49,7 +49,6 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <button id="fol" aria-pressed="false">觀看</button>
   <button id="zen" aria-pressed="false">放空</button>
   <button id="cmp" aria-label="地圖方向：按一下切換北方朝上或日本直立"><svg viewBox="0 0 24 24" id="needle"><path d="M12 2l4 10h-8z" fill="#e8473b"/><path d="M12 22l-4-10h8z" fill="#8a8f9c"/></svg></button>
-  <button id="rad" aria-pressed="true" aria-label="雨雲雷達">雨雲</button>
   <button id="mus" aria-pressed="false" aria-label="鋼琴配樂">♪</button>
   <button id="fit" aria-label="看全日本">全</button>
 </div>
@@ -142,7 +141,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     <button class="now" id="now">現在</button>
     <div class="cnt">行駛中 <b id="cnt">0</b> 班</div>
   </div>
-  <div class="note">時刻：駅探；位置依時刻表推算，非即時 GPS；車型依備註與常態運用。航空照片：國土地理院；雨雲：氣象廳；天氣：Open-Meteo；地圖：NASA；軌道：國土數值情報 N02；配樂：CC0 公眾授權錄音</div>
+  <div class="note">時刻：駅探；位置依時刻表推算，非即時 GPS；車型依備註與常態運用。航空照片：國土地理院；3D 天氣：Open-Meteo；地圖：NASA；軌道：國土數值情報 N02；配樂：CC0 公眾授權錄音</div>
 </div>
 
 <script>
@@ -298,7 +297,6 @@ function drawXYZ(tm,zmin,zmax,alpha){const zf=Math.log2(view.z*K*DPR*360/256);le
     cx.setTransform((B[0]-A[0])/256*DPR,(B[1]-A[1])/256*DPR,(C[0]-A[0])/256*DPR,(C[1]-A[1])/256*DPR,A[0]*DPR,A[1]*DPR);cx.drawImage(im,0,0,256.6,256.6)}
   cx.setTransform(DPR,0,0,DPR,0,0);cx.globalAlpha=1}
 let RADAR=null,radarOn=true;function radarRefresh(){fetch('https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json').then(r=>r.json()).then(d=>{const t=d.find(x=>x.elements.includes('hrpns'))||d[0];RADAR={tm:`https://www.jma.go.jp/bosai/jmatile/data/nowc/${t.basetime}/none/${t.validtime}/surf/hrpns/{z}/{x}/{y}.png`,t:t.validtime}}).catch(()=>{})}
-radarRefresh();setInterval(radarRefresh,300000);
 function drawTerrain(day){let lv=0;for(let i=0;i<TER.levels.length;i++){const r=(TER.lon1-TER.lon0)/TER.levels[i].w;lv=i;if(view.z*r*DPR<=1.25)break}
   drawLevel('d',0);if(lv>0)drawLevel('d',lv);drawXYZ('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',8,17,1);
   if(day<1){cx.fillStyle=`rgba(3,8,22,${(1-day)*.6})`;cx.fillRect(0,0,W,H);cx.globalCompositeOperation='lighter';cx.globalAlpha=(1-day)*.38;drawLevel('n',0);if(lv>0)drawLevel('n',lv);cx.globalAlpha=1;cx.globalCompositeOperation='source-over'}}
@@ -400,7 +398,7 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   if(follow&&sp){const [x,y]=P(sp.ll[0],sp.ll[1]),ty=(70+cardTop)/2,[ux,uy]=toU((x-OX)*.18,(y-ty)*.18);view.lon+=ux/(K*view.z);view.lat-=uy/view.z}
   cx.setTransform(DPR,0,0,DPR,0,0);cx.fillStyle='#0a2350';cx.fillRect(0,0,W,H);
   const sa=sunAlt(view.lat,view.lon,sim),day=Math.max(0,Math.min(1,(sa+5)/10));
-  drawTerrain(day);if(radarOn&&RADAR)drawXYZ(RADAR.tm,4,10,.72);blitVec();
+  drawTerrain(day);blitVec();
   const zr=view.z/FZ;cx.lineCap=cx.lineJoin='round';
   if(sel&&sel.path){cx.strokeStyle=sel.c;cx.lineWidth=5;cx.globalAlpha=.85;cx.beginPath();sel.path.pts.forEach(([lo,la],i)=>{const [x,y]=P(la,lo);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();cx.globalAlpha=1}
   const rz=Math.min(1.9,.8+zr*.1);cx.globalCompositeOperation='lighter';
@@ -427,7 +425,6 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   if(board&&t-lastBoard>1000){lastBoard=t;renderBoard()}
   $('cnt').textContent=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait).length;
   requestAnimationFrame(frame)}
-$('rad').onclick=()=>{radarOn=!radarOn;$('rad').setAttribute('aria-pressed',radarOn);if(radarOn&&RADAR){const t=RADAR.t;toast('雨雲雷達 '+t.slice(8,10)+':'+t.slice(10,12)+'（UTC）','氣象廳 高解像度降水ナウキャスト')}};
 const WXC={0:'晴',1:'大致晴朗',2:'局部多雲',3:'陰',45:'霧',48:'霧',51:'毛毛雨',53:'毛毛雨',55:'毛毛雨',56:'凍雨',57:'凍雨',61:'小雨',63:'雨',65:'大雨',66:'凍雨',67:'凍雨',71:'小雪',73:'下雪',75:'大雪',77:'雪粒',80:'陣雨',81:'陣雨',82:'強陣雨',85:'陣雪',86:'強陣雪',95:'雷雨',96:'雷雨',99:'雷雨'};
 const wxText=W=>`${WXC[W.weather_code]??''} ${Math.round(W.temperature_2m)}°C${W.precipitation>0?'・降水 '+W.precipitation+' mm':''}`;
 let selWX=null,wxFor=null,wxT=0;
