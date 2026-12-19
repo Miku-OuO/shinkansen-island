@@ -99,6 +99,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #toast small{display:block;font-weight:500;font-size:11px;color:var(--sub);text-align:center}
 #v3d{position:fixed;inset:0;z-index:20;display:none;background:#9cc3e6}#v3d.on{display:block}
 #v3d canvas{width:100%;height:100%;display:block;touch-action:none}
+#v3d.tun::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 48%,#0000 0,#000a 22%,#000f 60%),repeating-linear-gradient(90deg,#0000 0 46%,#ffb34a55 48%,#0000 52%);animation:tl .35s linear infinite}@keyframes tl{to{background-position:0 0,120px 0}}
 .h3{position:absolute;inset:0;pointer-events:none}
 .h3 .t3{position:absolute;top:10px;left:10px;right:10px;background:var(--card);color:var(--cardink);border-radius:12px;padding:8px 12px;display:flex;align-items:baseline;gap:8px;box-shadow:0 6px 18px #0006;flex-wrap:wrap}
 .h3 .t3 b{font-size:18px}.h3 .t3 small{color:var(--sub);font-size:12px}.h3 .t3 .tm{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
