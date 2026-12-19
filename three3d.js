@@ -192,21 +192,26 @@ async function buildWorld(o, progress) {
     for (let i = 0; i < n; i++) if (!ok[i]) gr[i] = gr[i - 1] ?? 0;
     const G0 = Float32Array.from(gr, v => Math.max(v, 0)), SL = (mini ? .035 : .016) * 25; // max grade per 25 m sample
     // 1. smooth design line through the landscape
-    let tgt = avg(G0, mini ? 6 : 48, ok); for (let i = 0; i < n; i++) tgt[i] += mini ? 1 : 7;
+    const movmin = (a, w) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) { let m = 1e9; for (let d = -w; d <= w; d++) { const v = a[i + d]; if (v !== undefined && v < m) m = v; } o[i] = m; } return o; };
+    let tgt = avg(movmin(G0, mini ? 2 : 10), mini ? 6 : 40, ok); for (let i = 0; i < n; i++) tgt[i] += mini ? 1 : 7;
     // 2. tunnels: long stretches where the hill stands well above the design line
     const above = Float32Array.from(gr, (g, i) => g - tgt[i]);
-    for (let i = 0; i < n;) { if (!(above[i] > 1.4)) { i++; continue; } let j = i, mx = -1e9; while (j < n && above[j] > 1.4) { mx = Math.max(mx, above[j]); j++; } if (!mini && mx > 6 && (j - i) >= 8) for (let m = i; m < j; m++) t[m] = 2; i = j; }
+    for (let i = 0; i < n;) { if (!(above[i] > 1.4)) { i++; continue; } let j = i, mx = -1e9; while (j < n && above[j] > 1.4) { mx = Math.max(mx, above[j]); j++; } if (!mini && mx > 3 && (j - i) >= 5) for (let m = i; m < j; m++) t[m] = 2; i = j; }
     // special long undersea / mountain tunnels from the offline profile
     for (let i = 0; i < n; i++) if (S[i] && S[i][3] === 2 && gr[i] - S[i][2] > 25) t[i] = 2;
     // 3. drop tunnels where the design line is not really under the hill (open cut instead)
-    for (let i = 0; i < n; i++) if (t[i] === 2 && gr[i] - tgt[i] < 4) t[i] = 0;
-    for (let i = 0; i < n;) { let j = i; while (j < n && t[j] === t[i]) j++; if (t[i] === 2 && j - i < 8) for (let m = i; m < j; m++) t[m] = 0; i = j; }
+    for (let i = 0; i < n; i++) if (t[i] === 2 && gr[i] - tgt[i] < 3) t[i] = 0;
+    for (let i = 0; i < n;) { let j = i; while (j < n && t[j] === t[i]) j++; if (t[i] === 2 && j - i < 5) for (let m = i; m < j; m++) t[m] = 0; i = j; }
+    // stations: level platforms, never in a tunnel
+    const HALF = { tokaido: 210, sanyo: 210, kyushu: 105, nishi: 80, tohoku: 210, hokkaido: 170, joetsu: 160, hokuriku: 160, yamagata: 80, akita: 80 }[k] || 160, sts = [];
+    for (const st of SK.RAIL[k].st) { const idx = Math.round(SK.RAIL[k].km[st[2]] / TRACK[k].step) - R.i0, hs = Math.ceil(HALF / 25); if (idx + hs < 0 || idx - hs >= n || !S[idx]) continue; sts.push({ name: st[0], idx, hs }); for (let m = Math.max(0, idx - hs - 4); m <= Math.min(n - 1, idx + hs + 4); m++) t[m] = 0; }
     // 4. clearance outside tunnels, then smooth and grade-limit (the envelope is always the last step)
     const req = new Float32Array(n); for (let i = 0; i < n; i++) req[i] = t[i] === 2 ? -1e9 : Math.max(tgt[i], gr[i] + 1.4);
     let z = Float32Array.from(tgt); envelope(z, req, SL); z = avg(z, mini ? 3 : 10, ok); envelope(z, req, SL); z = avg(z, mini ? 2 : 5, ok); envelope(z, req, SL); z = avg(z, mini ? 2 : 6, ok); envelope(z, req, SL);
+    for (const st of sts) { let m = -1e9; const a = Math.max(0, st.idx - st.hs - 2), b = Math.min(n - 1, st.idx + st.hs + 2); for (let i = a; i <= b; i++) m = Math.max(m, z[i]); for (let i = a; i <= b; i++) { z[i] = m; req[i] = m; } } envelope(z, req, SL);
     for (let i = 0; i < n; i++) { if (t[i] === 2 && gr[i] - z[i] < 3) t[i] = 0; if (t[i] !== 2) t[i] = !mini && z[i] - gr[i] > 3.5 ? (gr[i] < 1 ? 3 : 1) : 0; }
     for (let i = 0; i < n; i++) if (!ok[i]) z[i] = NaN;
-    ovr[k] = { i0: R.i0, z, t }; lines[k] = { S, z, t, mini }; for (const q of S) if (q) mark(q[0], q[1], 1); }
+    ovr[k] = { i0: R.i0, z, t }; lines[k] = { S, z, t, mini, sts, gr }; for (const q of S) if (q) mark(q[0], q[1], 1); }
   await yieldF();
   // start OSM buildings / roads in the background worker while we build the rest
   const VN = 100, vg = new Float32Array((VN + 1) * (VN + 1)); for (let j = 0; j <= VN; j++) for (let i = 0; i <= VN; i++) { const x = -VEC + i * 2 * VEC / VN, zz = -VEC + j * 2 * VEC / VN; vg[j * (VN + 1) + i] = meshH(x, zz); }
@@ -227,16 +232,16 @@ async function buildWorld(o, progress) {
   const deckPos = [], deckIdx = [], wallPos = [], wallIdx = [], bedPos = [], bedIdx = [], piers = [], poles = [], portals = [];
   const quadStrip = (P, I, pts, wHalf, yOff, yOff2) => { const base = P.length / 3; for (const q of pts) P.push(q[0] + q[3] * wHalf, q[2] + yOff, q[1] + q[4] * wHalf, q[0] - q[3] * wHalf, q[2] + (yOff2 ?? yOff), q[1] - q[4] * wHalf);
     for (let i = 0; i < pts.length - 1; i++) { const a = base + i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } };
-  for (const k in lines) { const { S, z, t, mini } = lines[k], DW = mini ? 2.6 : 6.2; let run = [];
+  for (const k in lines) { const { S, z, t, mini, sts } = lines[k], DW = mini ? 2.6 : 6.2, inSt = new Uint8Array(S.length); for (const st of sts) for (let m = Math.max(0, st.idx - st.hs); m <= Math.min(S.length - 1, st.idx + st.hs); m++) inSt[m] = 1; let run = [], wall = [];
     const flush = () => { if (run.length < 2) { run = []; return; }
       quadStrip(deckPos, deckIdx, run, DW, 0); for (const sd of [1, -1]) quadStrip(deckPos, deckIdx, run.map(q => [q[0] + q[3] * DW * sd, q[1] + q[4] * DW * sd, q[2], q[3], q[4]]), 0, sd > 0 ? 0 : -2.4, sd > 0 ? -2.4 : 0);
-      if (!mini) for (const sd of [1, -1]) quadStrip(wallPos, wallIdx, run.map(q => [q[0] + q[3] * 6 * sd, q[1] + q[4] * 6 * sd, q[2], q[3], q[4]]), 0, 0, 1.8);
+      if (!mini) { const segs = []; let cur = []; run.forEach((q, j) => { if (q[5]) { if (cur.length > 1) segs.push(cur); cur = []; } else cur.push(q); }); if (cur.length > 1) segs.push(cur); for (const sg of segs) for (const sd of [1, -1]) quadStrip(wallPos, wallIdx, sg.map(q => [q[0] + q[3] * 6 * sd, q[1] + q[4] * 6 * sd, q[2], q[3], q[4]]), 0, 0, 1.8); }
       for (const off of mini ? [0] : [2.3, -2.3]) quadStrip(bedPos, bedIdx, run.map(q => [q[0] + q[3] * off, q[1] + q[4] * off, q[2] + .12, q[3], q[4]]), 1.6, 0); run = []; };
     for (let i = 0; i < S.length; i++) { const q = S[i]; if (!q) { flush(); continue; } const a = S[i - 1] || q, b = S[i + 1] || q, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, zz = z[i];
       if (t[i] === 2) { if (run.length) { run.push([q[0], q[1], zz, nx, nz]); portals.push([q[0], q[1], zz, Math.atan2(dz, dx)]); } flush(); if (S[i + 1] && t[i + 1] !== 2) portals.push([q[0], q[1], zz, Math.atan2(dz, dx) + Math.PI]); continue; }
-      run.push([q[0], q[1], zz, nx, nz]);
+      run.push([q[0], q[1], zz, nx, nz, inSt[i]]);
       if (i % 2 === 0 && (t[i] === 1 || t[i] === 3)) { const g = meshH(q[0], q[1]); piers.push([q[0], q[1], zz, Math.atan2(dz, dx), Math.max(1, zz - 2.4 - Math.max(-30, g - 1))]); }
-      if (i % 2 === 0) for (const sd of mini ? [1] : [1, -1]) poles.push([q[0] + nx * (DW + .4) * sd, q[1] + nz * (DW + .4) * sd, zz, Math.atan2(dz, dx), sd]); }
+      if (i % 2 === 0) { const off = inSt[i] ? (mini ? 8 : 12.2) : DW + .4; for (const sd of mini ? [1] : [1, -1]) poles.push([q[0] + nx * off * sd, q[1] + nz * off * sd, zz, Math.atan2(dz, dx), sd]); } }
     flush(); }
   const mk = (P, I, mat, C) => { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', P instanceof Float32Array ? new THREE.BufferAttribute(P, 3) : new THREE.Float32BufferAttribute(P, 3)); if (C) gg.setAttribute('color', C instanceof Float32Array ? new THREE.BufferAttribute(C, 3) : new THREE.Float32BufferAttribute(C, 3)); gg.setIndex(I instanceof Uint32Array ? new THREE.BufferAttribute(I, 1) : I); gg.computeVertexNormals(); const m = new THREE.Mesh(gg, mat); m.receiveShadow = true; m.castShadow = true; grp.add(m); return m; };
   mk(deckPos, deckIdx, new THREE.MeshLambertMaterial({ color: 0xc2c4c6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
@@ -249,6 +254,32 @@ async function buildWorld(o, progress) {
     poles.forEach((q, i) => { dummy.scale.set(1, 1, 1); dummy.rotation.set(0, -q[3], 0); dummy.position.set(q[0], q[2], q[1]); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); dummy.position.set(q[0], q[2] + 8.2, q[1]); dummy.translateZ(-2.2 * q[4]); dummy.updateMatrix(); am.setMatrixAt(i, dummy.matrix); }); grp.add(im, am); }
   for (const q of portals) { const pg = new THREE.Group(), hood = new THREE.Mesh(new THREE.BoxGeometry(14, 11, 18), new THREE.MeshLambertMaterial({ color: 0xb7b9bb })); hood.position.set(0, 5, -4);
     const hole = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 8.5), new THREE.MeshBasicMaterial({ color: 0x050607 })); hole.position.set(0, 4.3, 5.05); pg.add(hood, hole); pg.position.set(q[0], q[2] - 1, q[1]); pg.rotation.y = -q[3] + Math.PI / 2; grp.add(pg); }
+  // ---- stations: platforms, canopies, concourse and name boards
+  const SP = [], SI = [], SC = [], cols = [], signs = [];
+  const box = (pts, w0, w1, y0, y1, c) => { // strip between lateral offsets w0..w1 along pts, from height y0 to y1 (top + outer faces)
+    const top = pts.map(q => [q[0], q[1], q[2] + y1, q[3], q[4]]), mid = (w0 + w1) / 2, hw = Math.abs(w1 - w0) / 2;
+    const add = (P2, off, hwid, yA, yB) => { const b = SP.length / 3; for (const q of P2) { SP.push(q[0] + q[3] * (off + hwid), q[2] + yA, q[1] + q[4] * (off + hwid), q[0] + q[3] * (off - hwid), q[2] + yB, q[1] + q[4] * (off - hwid)); SC.push(...c, ...c); } for (let i = 0; i < P2.length - 1; i++) { const a = b + i * 2; SI.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } };
+    add(pts, mid, hw, y1, y1); add(pts, w0, 0, y0, y1); add(pts, w1, 0, y0, y1); };
+  for (const k in lines) { const { S, z, mini, sts, gr } = lines[k];
+    for (const st of sts) { const pts = []; for (let i = Math.max(0, st.idx - st.hs); i <= Math.min(S.length - 1, st.idx + st.hs); i++) { const q = S[i]; if (!q) continue; const a = S[i - 1] || q, b = S[i + 1] || q, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; pts.push([q[0], q[1], z[i], -dz / L, dx / L]); }
+      if (pts.length < 3) continue; const c = pts[Math.floor(pts.length / 2)], g = Math.max(0, gr[st.idx] || 0);
+      const sides = mini ? [1] : [1, -1];
+      for (const sd of sides) { const p0 = mini ? 2.9 : 4.0, p1 = mini ? 7.5 : 10.8;
+        if (!mini) box(pts, 6.2 * sd, 11.6 * sd, -2.4, 0, [.76, .77, .78]);
+        box(pts, p0 * sd, p1 * sd, 0, mini ? .9 : 1.1, [.80, .80, .79]);
+        box(pts, (p0 + .5) * sd, (p0 + .85) * sd, 0, (mini ? .9 : 1.1) + .03, [.93, .78, .15]);
+        box(pts, (p0 + .2) * sd, (p1 + .3) * sd, 5.0, 5.35, [.62, .66, .70]);
+        if (!mini) box(pts, 11.5 * sd, 11.8 * sd, 0, 2.6, [.86, .9, .93]);
+        for (let i = 0; i < pts.length; i += 1) if (i % 1 === 0) { const q = pts[i]; cols.push([q[0] + q[3] * (p0 + p1) / 2 * sd, q[2] + (mini ? .9 : 1.1), q[1] + q[4] * (p0 + p1) / 2 * sd]); } }
+      // concourse building under or beside the platforms
+      const hgt = c[2] - g - 2.6; const bx = new THREE.Mesh(new THREE.BoxGeometry(mini ? 30 : 90, 1, mini ? 14 : 30), new THREE.MeshLambertMaterial({ color: 0xd9d2c3 }));
+      if (hgt > 6 && !mini) { bx.scale.y = hgt; bx.position.set(c[0], g + hgt / 2, c[1]); } else { bx.scale.y = 9; bx.position.set(c[0] + c[3] * (mini ? 16 : 30), g + 4.5, c[1] + c[4] * (mini ? 16 : 30)); }
+      bx.rotation.y = -Math.atan2(c[4], c[3]) + Math.PI / 2; bx.castShadow = bx.receiveShadow = true; grp.add(bx);
+      signs.push([st.name, c[0], c[2] + 10, c[1]]); } }
+  if (SP.length) mk(SP, SI, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), SC);
+  if (cols.length) { const cg = new THREE.CylinderGeometry(.25, .25, 4, 6); cg.translate(0, 2, 0); const im = new THREE.InstancedMesh(cg, new THREE.MeshLambertMaterial({ color: 0x9aa1a8 }), cols.length); cols.forEach((q, i) => { dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.position.set(q[0], q[1], q[2]); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); grp.add(im); }
+  for (const [nm, x, y, zz] of signs) { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g2 = cv.getContext('2d'); g2.fillStyle = '#1d3a8a'; g2.beginPath(); g2.roundRect(4, 4, 504, 120, 18); g2.fill(); g2.fillStyle = '#fff'; g2.font = '800 72px "Noto Sans TC",sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(nm, 256, 68);
+    const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthWrite: false })); sp.position.set(x, y, zz); sp.scale.set(40, 10, 1); grp.add(sp); }
   await yieldF();
   progress && progress('建築與道路');
   const V = await vjob;
@@ -275,7 +306,8 @@ function pathMap(tr, kmv) { // position on train path -> lat,lon,line,lineKm,hea
 }
 function placeConsist(cs, tr, p, offsetKm) {
   let inTunnel = false;
-  for (let i = 0; i < cs.n; i++) { const kmc = p.km - offsetKm - (i * CL + CL / 2) / 1000, a = pathMap(tr, kmc + .006), b = pathMap(tr, kmc - .006), m = pathMap(tr, kmc);
+  const endKm = tr.path.km[tr.path.km.length - 1], len = cs.n * CL / 1000, head = Math.max(len, Math.min(endKm - .003, p.km + len / 2)) - offsetKm;
+  for (let i = 0; i < cs.n; i++) { const kmc = head - (i * CL + CL / 2) / 1000, a = pathMap(tr, kmc + .006), b = pathMap(tr, kmc - .006), m = pathMap(tr, kmc);
     const [x, z] = toW(m.la, m.lon), [x1, z1] = toW(a.la, a.lon), [x2, z2] = toW(b.la, b.lon), tz = m.k ? trackZ(m.k, m.lkm) : { z: hAt(m.la, m.lon) + 1, t: 0 };
     const tza = a.k ? trackZ(a.k, a.lkm).z : tz.z, tzb = b.k ? trackZ(b.k, b.lkm).z : tz.z;
     const lat2 = m.k && SK.RAIL[m.k].mini ? 0 : 2.3, hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
@@ -284,12 +316,15 @@ function placeConsist(cs, tr, p, offsetKm) {
   return inTunnel;
 }
 // ---------- main ----------
-let lastPre = null;
+let lastPre = null, prewarmTr = null, prewarmT = 0, anim = null;
+function prewarm3D(tr) { if (!el) init(); prewarmTr = tr; if (!tr.path) SK.build(tr); clearInterval(prewarmT); const go = () => { if (followTr || prewarmTr !== tr) return; const p = SK.posOf(tr); if (p) ensureOrigin(p.ll[0], p.ll[1]); }; go(); prewarmT = setInterval(go, 2500); }
+function ready3D(tr) { return new Promise(res => { const t0 = performance.now(); const chk = () => { const p = SK.posOf(tr); if (!p || (origin && !building && Math.abs((p.ll[1] - origin.lon) * 111 * Math.cos(p.ll[0] * R2)) < 1.6 && Math.abs((p.ll[0] - origin.lat) * 111) < 1.6) || performance.now() - t0 > 15000) res(); else setTimeout(chk, 100); }; chk(); }); }
+window.prewarm3D = prewarm3D; window.ready3D = ready3D;
 function ensureOrigin(lat, lon) {
   const far = !origin || Math.abs((lon - origin.lon) * 111 * Math.cos(lat * R2)) > 1.6 || Math.abs((lat - origin.lat) * 111) > 1.6;
   if (!far || building) return; building = true; const o = { lat, lon }, first = !origin, ld = hud.querySelector('.ld');
   const progress = step => { if (first) ld.textContent = '載入中：' + step + '…'; };
-  (async () => { progress('地形'); await demLoad(o); const grp = await buildWorld(o, progress); if (!followTr) { building = false; return; }
+  (async () => { progress('地形'); await demLoad(o); const grp = await buildWorld(o, progress); if (!followTr && !prewarmTr) { building = false; return; }
     const old = origin; origin = o; OVR = grp.userData.ovr; if (old) { const dx = (old.lon - o.lon) * kx(), dz = -(old.lat - o.lat) * ky; tgt.x += dx; tgt.z += dz; camera.position.x += dx; camera.position.z += dz; }
     if (worldGrp) { root.remove(worldGrp); worldGrp.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.material && x.material.map) x.material.map.dispose(); }); }
     worldGrp = grp; root.add(grp); for (const [, cs] of consists) root.remove(cs.grp); consists.clear(); building = false;
@@ -330,6 +365,8 @@ function frame(t) {
   const focus = head.clone().addScaledVector(back, camState.mode === 3 ? -40 : Math.min(cs.len * .25, 120)); focus.y += 3;
   if (!tgtInit) { tgt.copy(focus); tgtInit = true; } tgt.lerp(focus, Math.min(1, dt * 4)); heading += (Math.atan2(Math.sin(cs.heading - heading), Math.cos(cs.heading - heading))) * Math.min(1, dt * 1.5);
   let yaw = heading + camState.yaw, pitch = camState.pitch, dist = camState.dist;
+  if (anim) { if (!anim.h0) { anim.h0 = 1; heading = cs.heading; tgt.copy(head); } const u = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    const y0 = anim.abs, y1 = heading + PRE[0][0]; let dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); yaw = y0 + dy * e; pitch = 1.52 + (PRE[0][1] - 1.52) * e; dist = Math.exp(Math.log(anim.dist0) + (Math.log(PRE[0][2]) - Math.log(anim.dist0)) * e); if (u >= 1) anim = null; }
   if (camState.mode === 3) { const eye = head.clone().addScaledVector(back, -2); eye.y += 4.2; camera.position.copy(eye); camera.lookAt(head.clone().addScaledVector(back, -200).setY(head.y + 2)); }
   else { const cp = new THREE.Vector3(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist);
     const [gl, go] = fromW(cp.x, cp.z), gh = Math.max(0, hAt(gl, go)) + 6; if (cp.y < gh) cp.y = gh; camera.position.copy(cp); camera.lookAt(tgt); }
@@ -367,12 +404,12 @@ function init() {
   const up = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; }; cv3.addEventListener('pointerup', up); cv3.addEventListener('pointercancel', up);
   cv3.addEventListener('wheel', e => { e.preventDefault(); camState.dist = Math.max(25, Math.min(4000, camState.dist * Math.exp(e.deltaY * .0012))); }, { passive: false });
 }
-function open3D(tr) {
-  if (!el) init(); window.__3don = true; followTr = tr; tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
+function open3D(tr, opt = {}) {
+  if (!el) init(); window.__3don = true; followTr = tr; prewarmTr = null; clearInterval(prewarmT); tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
   hud.querySelector('.nm').textContent = `${tr.kana} ${tr.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[tr.ser] || SK.SERIES.N700S).label + `・${cars(tr)} 節`;
-  setMode(0); heading = 0; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+  setMode(0); heading = 0; last = performance.now(); anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
 }
-function close3D() { window.__3don = false; el.classList.remove('on'); cancelAnimationFrame(raf); followTr = null; }
+function close3D() { window.__3don = false; anim = null; window.on3DClose && window.on3DClose(); el.classList.remove('on'); cancelAnimationFrame(raf); followTr = null; }
 window.open3D = open3D;
 window.__ovr = () => OVR;
 window.__three_ok = true;
