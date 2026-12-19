@@ -181,14 +181,31 @@ async function buildWorld(o, progress) {
     const a = g.h[j * g.N + i], b = g.h[j * g.N + i + 1], c = g.h[(j + 1) * g.N + i], d = g.h[(j + 1) * g.N + i + 1]; return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v + Math.abs(a + d - b - c) * .5; };
   // track profile corrected against the real terrain mesh: continuous deck, tunnels only where the ground is really above
   const ovr = {}, lines = {}, occ = new Set(), cell = 30, mark = (x, z, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) occ.add((Math.floor(x / cell) + a) + ',' + (Math.floor(z / cell) + b)); };
-  for (const k in SK.RAIL) { const R = lineRange(k, TW); if (!R) continue; const S = R.s, n = S.length, mini = SK.RAIL[k].mini, z = new Float32Array(n), t = new Uint8Array(n), req = new Float32Array(n), gr = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const q = S[i]; if (!q) { z[i] = NaN; continue; } const a = S[i - 1] || q, b = S[i + 1] || q, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L * 6, nz = dx / L * 6;
-      const g = Math.max(meshH(q[0], q[1]), meshH(q[0] + nx, q[1] + nz), meshH(q[0] - nx, q[1] - nz)); gr[i] = g; const deep = q[3] === 2 && g - q[2] > 6;
-      t[i] = deep ? 2 : 0; req[i] = deep ? q[2] : Math.max(q[2], g + 1.4); }
-    // drop tunnels shorter than 200 m
-    for (let i = 0; i < n;) { let j = i; while (j < n && t[j] === t[i]) j++; if (t[i] === 2 && j - i < 8) for (let m = i; m < j; m++) { t[m] = 0; req[m] = Math.max(S[m] ? S[m][2] : 0, gr[m] + 1.4); } i = j; }
-    for (let i = 0; i < n; i++) { if (t[i] === 2 || !S[i]) { z[i] = req[i]; continue; } let mx = -1e9, sm = 0, c = 0; for (let d = -3; d <= 3; d++) { const v = req[i + d]; if (v === undefined || !S[i + d] || t[i + d] === 2) continue; mx = Math.max(mx, d >= -1 && d <= 1 ? v : -1e9); sm += v; c++; } z[i] = Math.max(req[i], c ? sm / c : req[i], mx);
-      t[i] = z[i] - gr[i] > 3.5 && !mini ? (gr[i] < 1 ? 3 : 1) : 0; }
+  const avg = (arr, w, ok) => { const n = arr.length, out = new Float32Array(n), cs = new Float64Array(n + 1), cn = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) { const v = ok[i] ? arr[i] : 0; cs[i + 1] = cs[i] + v; cn[i + 1] = cn[i] + (ok[i] ? 1 : 0); }
+    for (let i = 0; i < n; i++) { const lo = Math.max(0, i - w), hi = Math.min(n, i + w + 1), c = cn[hi] - cn[lo]; out[i] = c ? (cs[hi] - cs[lo]) / c : arr[i]; } return out; };
+  const envelope = (z, req, sl) => { const n = z.length; for (let i = 0; i < n; i++) z[i] = Math.max(z[i], req[i]); for (let i = 1; i < n; i++) z[i] = Math.max(z[i], z[i - 1] - sl); for (let i = n - 2; i >= 0; i--) z[i] = Math.max(z[i], z[i + 1] - sl); };
+  for (const k in SK.RAIL) { const R = lineRange(k, TW); if (!R) continue; const S = R.s, n = S.length, mini = SK.RAIL[k].mini, ok = new Uint8Array(n), gr = new Float32Array(n), t = new Uint8Array(n);
+    // ground under the track = the drawn terrain mesh (centre and both sides)
+    for (let i = 0; i < n; i++) { const q = S[i]; if (!q) continue; ok[i] = 1; const a = S[i - 1] || q, b = S[i + 1] || q, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L * 6, nz = dx / L * 6;
+      gr[i] = Math.max(meshH(q[0], q[1]), meshH(q[0] + nx, q[1] + nz), meshH(q[0] - nx, q[1] - nz)); }
+    for (let i = 0; i < n; i++) if (!ok[i]) gr[i] = gr[i - 1] ?? 0;
+    const G0 = Float32Array.from(gr, v => Math.max(v, 0)), SL = (mini ? .035 : .016) * 25; // max grade per 25 m sample
+    // 1. smooth design line through the landscape
+    let tgt = avg(G0, mini ? 6 : 48, ok); for (let i = 0; i < n; i++) tgt[i] += mini ? 1 : 7;
+    // 2. tunnels: long stretches where the hill stands well above the design line
+    const above = Float32Array.from(gr, (g, i) => g - tgt[i]);
+    for (let i = 0; i < n;) { if (!(above[i] > 1.4)) { i++; continue; } let j = i, mx = -1e9; while (j < n && above[j] > 1.4) { mx = Math.max(mx, above[j]); j++; } if (!mini && mx > 6 && (j - i) >= 8) for (let m = i; m < j; m++) t[m] = 2; i = j; }
+    // special long undersea / mountain tunnels from the offline profile
+    for (let i = 0; i < n; i++) if (S[i] && S[i][3] === 2 && gr[i] - S[i][2] > 25) t[i] = 2;
+    // 3. drop tunnels where the design line is not really under the hill (open cut instead)
+    for (let i = 0; i < n; i++) if (t[i] === 2 && gr[i] - tgt[i] < 4) t[i] = 0;
+    for (let i = 0; i < n;) { let j = i; while (j < n && t[j] === t[i]) j++; if (t[i] === 2 && j - i < 8) for (let m = i; m < j; m++) t[m] = 0; i = j; }
+    // 4. clearance outside tunnels, then smooth and grade-limit (the envelope is always the last step)
+    const req = new Float32Array(n); for (let i = 0; i < n; i++) req[i] = t[i] === 2 ? -1e9 : Math.max(tgt[i], gr[i] + 1.4);
+    let z = Float32Array.from(tgt); envelope(z, req, SL); z = avg(z, mini ? 3 : 10, ok); envelope(z, req, SL); z = avg(z, mini ? 2 : 5, ok); envelope(z, req, SL); z = avg(z, mini ? 2 : 6, ok); envelope(z, req, SL);
+    for (let i = 0; i < n; i++) { if (t[i] === 2 && gr[i] - z[i] < 3) t[i] = 0; if (t[i] !== 2) t[i] = !mini && z[i] - gr[i] > 3.5 ? (gr[i] < 1 ? 3 : 1) : 0; }
+    for (let i = 0; i < n; i++) if (!ok[i]) z[i] = NaN;
     ovr[k] = { i0: R.i0, z, t }; lines[k] = { S, z, t, mini }; for (const q of S) if (q) mark(q[0], q[1], 1); }
   await yieldF();
   // start OSM buildings / roads in the background worker while we build the rest
@@ -357,4 +374,5 @@ function open3D(tr) {
 }
 function close3D() { window.__3don = false; el.classList.remove('on'); cancelAnimationFrame(raf); followTr = null; }
 window.open3D = open3D;
+window.__ovr = () => OVR;
 window.__three_ok = true;
