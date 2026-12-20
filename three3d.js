@@ -591,7 +591,17 @@ function platformSides(cs) { const P = platforms(), hits = [0, 0];
   for (const i of [1, cs.list.length >> 1, cs.list.length - 2]) { const h = cs.list[Math.max(0, Math.min(cs.list.length - 1, i))].holder, o = new THREE.Vector3(0, 3.2, s0 * 3.0).applyMatrix4(h.matrixWorld);
     rc.set(o, new THREE.Vector3(0, -1, 0)); const hit = rc.intersectObjects(root.children.filter(c => c !== cs.grp && c !== nearWater), true)[0]; if (hit) { const yl = hit.point.y - h.position.y; if (yl > .3 && yl < 2.6) hs.push(yl); } }
   cs.platY = hs.length ? hs.sort((a, b) => a - b)[hs.length >> 1] : .9;
-  const out = []; if (hits[0]) out.push(1); if (hits[1]) out.push(-1); if (!out.length) out.push((cs.lat0 || 0) < -.3 ? 1 : -1); return out; }
+  const out = []; if (hits[0]) out.push(1); if (hits[1]) out.push(-1); if (!out.length) out.push((cs.lat0 || 0) < -.3 ? 1 : -1);
+  // how far the platform surface reaches from the track centre on each open side: probe the modelled platform downward every 0.5 m,
+  // so on narrow island platforms nobody walks past the edge onto the next track (the OSM platform areas are often wider than the real platform)
+  const objs = root.children.filter(c => c !== cs.grp && c !== nearWater); cs.pdepth = {};
+  for (const s of out) { let dmin = 1e9;
+    for (const i of [cs.list.length >> 2, (cs.list.length * 3) >> 2]) { const h = cs.list[Math.max(0, Math.min(cs.list.length - 1, i))].holder; let last = 0;
+      for (let d = 2.2; d <= 12; d += .5) { const o = new THREE.Vector3(0, 3.2, s * d).applyMatrix4(h.matrixWorld); rc.set(o, new THREE.Vector3(0, -1, 0)); const hit = rc.intersectObjects(objs, true)[0];
+        if (!hit || Math.abs(hit.point.y - h.position.y - cs.platY) > .35) break; last = d; }
+      if (last) dmin = Math.min(dmin, last); }
+    cs.pdepth[s] = dmin < 1e9 ? Math.max(2.4, dmin - .5) : 7.5; }
+  return out; }
 function stopScene(cs, r) {
   const p = r.p, stopped = p.stop && p.kmh === 0 && p.sa != null, t = SK.simSec() - (p.sa || 0); let D = (p.sd || 0) - (p.sa || 0); if (D < 0) D += 86400;
   const key = stopped ? r.tr.no + '|' + r.tr.kana + '|' + p.stop + '|' + p.sa : ''; if (cs.sk !== key) { cs.sk = key; cs.sides = null; }
@@ -605,17 +615,17 @@ function stopScene(cs, r) {
       if (oo !== dd.o) { dd.o = oo; const e1 = cl01(oo / .25), e2 = cl01((oo - .25) / .75); dd.panel.position.set(d.xc + d.sl * d.w * .98 * e2, 0, d.side * (d.a + .02 + .055 * e1)); dd.way.visible = oo > 0; }
       if (!open || !PB) continue;
       // passengers for this door: counts vary door to door around the station's mean
-      const PY = cs.platY || .9, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
+      const LM = (cs.pdepth && cs.pdepth[hs]) || 5.5, PY = cs.platY || .9, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
       const nA = p.first ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed))), nB = p.last ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed + 1)));
       const ga = Math.min(1.8, avail * .35 / Math.max(1, nA)), tb0 = 4 + nA * ga + 1.2, gb = Math.max(.45, Math.min(1.5, (avail * .5 - nA * ga) / Math.max(1, nB)));
       for (let j = 0; j < nA; j++) { const e = t - (4 + j * ga); if (e < 0) break; const r1 = hsh(seed + 10 + j), dx = (r1 - .5) * 18, dl = 2.4 + hsh(seed + 30 + j) * 3.2;
         let x, l, y; if (e < 1) { x = hx; l = lerp(a - .4, a + .7, e); y = lerp(Math.max(1.32, PY), PY, cl01(e * 1.6)); } else { const L = Math.hypot(dx, dl - .7), u = (e - 1) * 1.3 / L; if (u > 1.6) continue; x = hx + dx * u; l = a + .7 + (dl - .7) * Math.min(u, 1) + (u > 1 ? (u - 1) * 3 : 0); y = PY; }
-        putPerson(H, x, y, hs * l, Math.atan2(hs * (l - a), x - hx) * 0 - Math.atan2(hs * 1, dx || .01), (seed + j) % 12, e > 1 ? Math.abs(Math.sin(e * 7)) * .035 : 0); }
+        putPerson(H, x, y, hs * Math.min(l, LM), Math.atan2(hs * (l - a), x - hx) * 0 - Math.atan2(hs * 1, dx || .01), (seed + j) % 12, e > 1 ? Math.abs(Math.sin(e * 7)) * .035 : 0); }
       const nQ = Math.ceil(nB * .65), tq = tb0 + nQ * gb, span = Math.max(4, (short ? D - 3 : D - 14) - tq);
       for (let k = 0; k < nB; k++) { const late = k >= nQ, sg = k % 2 ? 1 : -1, rank = (late ? k - nQ : k) >> 1; let sx = hx + sg * (.8 + hsh(seed + 50 + k) * .2), sl = a + .9 + rank * .62, ts = late ? tq + (k - nQ + hsh(seed + 70 + k)) * span / Math.max(1, nB - nQ) : tb0 + k * gb, e = t - ts; let x, l, y, bob = 0;
         if (late) { const fx = (hsh(seed + 90 + k) - .5) * 30, fl = a + 2 + hsh(seed + 95 + k) * 3, L0 = Math.hypot(fx, fl - a - .9), tw0 = L0 / 1.3; if (e < -tw0) continue; if (e < 0) { const u = 1 + e / tw0; sx = hx + fx * (1 - u) + sg * .3 * u; sl = lerp(fl, a + .9, u); bob = Math.abs(Math.sin(e * 7)) * .035; } else { sx = hx + sg * .3; sl = a + .9; } }
         if (e < 0) { x = sx; l = sl; y = PY; } else { const L = Math.hypot(sx - hx, sl - a - .45), tw = L / 1.25; if (e < tw) { const u = e / tw; x = lerp(sx, hx, u); l = lerp(sl, a + .45, u); y = PY; bob = Math.abs(Math.sin(e * 7)) * .035; } else { const u = (e - tw) / .9; if (u > 1) continue; x = hx; l = lerp(a + .45, a - .45, u); y = lerp(PY, Math.max(1.32, PY), cl01(u * 1.5)); } }
-        putPerson(H, x, y, hs * l, hs > 0 ? Math.PI / 2 : -Math.PI / 2, (seed + 40 + k) % 12, bob); } } }
+        putPerson(H, x, y, hs * Math.min(l, LM), hs > 0 ? Math.PI / 2 : -Math.PI / 2, (seed + 40 + k) % 12, bob); } } }
 }
 
 
