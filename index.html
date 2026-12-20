@@ -282,7 +282,7 @@ const KNAME={wd:'平日時刻',sat:'週六時刻',sun:'假日時刻'};
 function loadTT(kind){if(ttKind===kind||loading===kind)return;loading=kind;$('loading').style.display='';
   fetch('tt_'+kind+'.json').then(r=>r.json()).then(d=>{TRAINS=d.trains.map(([kana,no,ser,st])=>{const s=st.map(([i,a,dp])=>[d.names[i],a,dp]);return {kana,no,ser,st:s,c:TY[kana]||'#fff',path:null,
     t0:(s.find(x=>x[2]!=null)||s[0])[2]*60,t1:(s.slice().reverse().find(x=>x[1]!=null)||s.at(-1))[1]*60,from:s[0][0],to:s.at(-1)[0]}});
-    ttKind=kind;loading=null;$('loading').style.display='none';$('dkind').textContent='JST・'+KNAME[kind];if(board)renderBoard()}).catch(()=>{loading=null;$('loading').textContent='時刻表載入失敗'})}
+    ttKind=kind;loading=null;planService();$('loading').style.display='none';$('dkind').textContent='JST・'+KNAME[kind];if(board)renderBoard()}).catch(()=>{loading=null;$('loading').textContent='時刻表載入失敗'})}
 function build(tr){ // path with km and motion segments
   const pts=[],km=[],skm=[],lk=[];
   for(let i=0;i<tr.st.length;i++){const n=tr.st[i][0];if(i===0){pts.push([S[n].ll[1],S[n].ll[0]]);km.push(0);skm.push(0);lk.push(null);continue}
@@ -293,11 +293,73 @@ function build(tr){ // path with km and motion segments
     mv.push({t0:A.d,t1:B.a,D,k0:A.km,v,ta:disc>=0?ta:0,tb:disc>=0?tb:0,da,db,lin:disc<0,from:A.i,to:B.i})}
   tr.path={pts,km,skm,ev,mv,lk}}
 function locate(p,kmv){let lo=0,hi=p.km.length-1;while(lo<hi-1){const m=(lo+hi)>>1;if(p.km[m]<=kmv)lo=m;else hi=m}const A=p.pts[lo],B=p.pts[hi],u=(kmv-p.km[lo])/((p.km[hi]-p.km[lo])||1);return [A[1]+(B[1]-A[1])*u,A[0]+(B[0]-A[0])*u]}
-function posOf(tr,now){if(now<tr.t0-60||now>tr.t1+90)return null;if(!tr.path)build(tr);const p=tr.path,ev=p.ev;
-  if(now<tr.t0)return {ll:S[tr.from].ll,km:0,kmh:0,stop:tr.from,ni:ev[1]?.i,wait:1,sa:tr.t0-60,sd:tr.t0,first:1};
+// ===== out of service: turnbacks at the platform, empty runs to and from the depots, trains parked in the depots
+let DEPOT=null;fetch('depots.json').then(r=>r.json()).then(j=>{DEPOT=j;planService()}).catch(()=>{});
+function nCars(tr){const s=tr.ser,n=tr.st.map(x=>x[0]);if(s==='N700S'||s==='N700A')return n.includes('東京')||n.includes('名古屋')||n.includes('品川')?16:8;if(s==='N700K'||s==='500')return 8;if(s==='N700KM'||s==='800')return 6;if(s==='E5'||s==='H5'||s==='E2')return 10;if(s==='E6'||s==='E8'||s==='E3')return 7;return 12}
+const stops=tr=>tr.st.filter(x=>x[1]!=null||x[2]!=null);
+function lineOf(a,b){for(const k of (S[a]?S[a].lines:[]))if(RAIL[k].idx[b]!=null)return k;return null}
+const DV=11,DA=.4; // empty runs: about 40 km/h, gentle starts and stops
+function legTime(L){const ta=DV/DA,da=DV*DV/DA;return L>da?L/DV+ta:2*Math.sqrt(L/DA)}
+function legPos(L,t){const ta=DV/DA,da=DV*DV/DA;if(L>da){const T=L/DV+ta;if(t<ta)return DA*t*t/2;if(t<T-ta)return da/2+DV*(t-ta);const r=Math.max(0,T-t);return L-DA*r*r/2}const T=2*Math.sqrt(L/DA);if(t<T/2)return DA*t*t/2;const r=Math.max(0,T-t);return L-DA*r*r/2}
+function mkPath(P){const pts=[],z=[],km=[0];for(let i=0;i<P.length;i++){pts.push([P[i][1],P[i][0]]);z.push(P[i][2]);if(i)km.push(km[i-1]+hav(pts[i-1],pts[i]))}return {pts,km,z,lk:pts.map(()=>null)}}
+// legs (station -> slot) for one route slot; the train starts centred on the station and ends with its nose 8 m short of the buffer
+function slotLegs(st,slot,len){const N=DEPOT.nodes,P=slot.n.map(i=>N[i]);if(P.length<2)return null;const c=S[st].ll,z0=P[0][2];
+  let j=0;while(j<P.length-1&&hav([c[1],c[0]],[P[j][1],P[j][0]])<.12)j++;const kx=Math.cos(c[0]*R2),dx=(P[j][1]-c[1])*kx,dy=P[j][0]-c[0],dl=Math.hypot(dx,dy)||1,back=(len/2+30)/111320,lk=len/1000;
+  const ext=[[c[0]-dy/dl*back,c[1]-dx/dl*back/kx,z0],[c[0],c[1],z0]],rv=slot.rv;
+  const A=mkPath(ext.concat(rv!=null?P.slice(0,rv+1):P)),legs=[{path:A,k0:(len/2+30)/1000}];
+  if(rv!=null){const B=mkPath(P.slice(rv));legs[0].k1=A.km.at(-1)-lk/2;legs.push({path:B,k0:lk/2})}
+  const last=legs.at(-1);last.k1=last.path.km.at(-1)-lk/2-.008;if(legs.length===1)legs[0].k1=last.k1;
+  for(const g of legs){g.L=Math.max(0,(g.k1-g.k0)*1000);g.T=legTime(g.L)}return legs}
+const rev=P=>{const n=P.km.length,L=P.km[n-1];return {pts:P.pts.slice().reverse(),z:P.z.slice().reverse(),lk:P.lk,km:P.km.slice().reverse().map(k=>L-k)}};
+function outLegs(legs){return legs.slice().reverse().map(g=>{const p=rev(g.path),L=p.km.at(-1);return {path:p,k0:L-g.k1,k1:L-g.k0,L:g.L,T:g.T}})}
+function legsTime(legs){return legs.reduce((s,g)=>s+g.T,0)+60*(legs.length-1)}
+function deadAt(legs,t){let s=0;for(let i=0;i<legs.length;i++){const g=legs[i];if(t<s+g.T||i===legs.length-1){const u=Math.max(0,Math.min(g.T,t-s)),x=legPos(g.L,u),v=u<=0||u>=g.T?0:Math.min(DV,Math.sqrt(2*DA*Math.min(x,g.L-x)));return {g,dk:g.k0+x/1000,kmh:Math.round(v*3.6)}}s+=g.T;if(t<s+60)return {g,dk:g.k1,kmh:0};s+=60}}
+function planService(){if(!DEPOT||!TRAINS.length||TRAINS.planned)return;TRAINS.planned=1;
+  const arr=[],dep=[];for(const tr of TRAINS){tr.pre=tr.post=null;const s=stops(tr);if(s.length<2)continue;tr.len=nCars(tr)*25;
+    arr.push({tr,st:tr.to,nb:s.at(-2)[0],t:tr.t1});dep.push({tr,st:tr.from,nb:s[1][0],t:tr.t0})}
+  // turnbacks: an arriving set leaves again from the same platform toward where it came from
+  const byKey=new Map();for(const d of dep){const k=d.st+'|'+d.nb+'|'+d.tr.ser+'|'+d.tr.len;(byKey.get(k)||byKey.set(k,[]).get(k)).push(d)}for(const v of byKey.values())v.sort((a,b)=>a.t-b.t);
+  arr.sort((a,b)=>a.t-b.t);for(const a of arr){const L=byKey.get(a.st+'|'+a.nb+'|'+a.tr.ser+'|'+a.tr.len);if(!L)continue;const i=L.findIndex(d=>!d.used&&d.t>=a.t+360&&d.t<=a.t+3000);if(i<0)continue;const d=L[i];d.used=a.used=1;
+    a.tr.post={type:'turn',until:a.t+90,next:d.tr};d.tr.pre={type:'turn',from:a.t+90,prev:a.tr}}
+  // the rest run empty to or from a depot (or wait at the platform where there is none)
+  const ev=[];for(const a of arr){if(a.used)continue;const r=DEPOT.routes[a.st+'|'+lineOf(a.st,a.nb)];if(r&&r.slots.length)ev.push({io:1,a,r,t:a.t+240});else a.tr.post={type:'stand',until:a.t+600}}
+  for(const d of dep){if(d.used)continue;const r=DEPOT.routes[d.st+'|'+lineOf(d.st,d.nb)];if(r&&r.slots.length)ev.push({io:0,d,r,t:d.t-900});else d.tr.pre={type:'stand',from:d.t-900}}
+  const occ=new Map(),parked=new Map(),free=(dn,id,t0,t1)=>!(occ.get(dn+'|'+id)||[]).some(([a,b])=>a<t1&&b>t0),take=(dn,id,t0,t1,o)=>{const k=dn+'|'+id;(occ.get(k)||occ.set(k,[]).get(k)).push(o?o:[t0,t1])};
+  ev.sort((x,y)=>x.t-y.t);
+  for(const e of ev){const tr=e.io?e.a.tr:e.d.tr,dn=e.r.d,len=tr.len;
+    if(e.io){ // into the depot: pick a free parking track long enough for this set
+      const cand=e.r.slots.filter(s=>s.L>=len+15);let best=null,legs=null;for(const s of cand){legs=slotLegs(tr.to,s,len);if(!legs)continue;const tin=e.t+legsTime(legs);if(free(dn,s.n.at(-1),tin,tin+3600)){best=s;break}}
+      if(!best){tr.post={type:'stand',until:e.a.t+600};continue}const tin=e.t+legsTime(legs),iv=[tin,86400];take(dn,best.n.at(-1),0,0,iv);
+      tr.post={type:'dead',t0:e.t,t1:tin,legs,until:86400,depot:dn,iv};const k=dn+'|'+tr.ser+'|'+len;(parked.get(k)||parked.set(k,[]).get(k)).push({tr,slot:best,t:tin})}
+    else{ // out of the depot: the set parked longest that can reach this platform, otherwise one that stayed overnight
+      const k=dn+'|'+tr.ser+'|'+len,Q=parked.get(k)||[],ok=new Map(e.r.slots.map(s=>[s.n.at(-1),s]));let pick=-1;for(let i=0;i<Q.length;i++)if(Q[i].t<e.t-1200&&ok.has(Q[i].slot.n.at(-1))){pick=i;break}
+      let slot,from;if(pick>=0){const q=Q.splice(pick,1)[0];slot=ok.get(q.slot.n.at(-1));const legsO=outLegs(slotLegs(tr.from,slot,len)),tl=e.d.t-900-legsTime(legsO);q.tr.post.until=tl;q.tr.post.iv[1]=tl;tr.pre={type:'dead',from:tl,t0:tl,t1:e.d.t-900,legs:legsO,depot:dn};continue}
+      const cand=e.r.slots.filter(s=>s.L>=len+15);for(const s of cand){const lg=slotLegs(tr.from,s,len);if(!lg)continue;const tl=e.d.t-900-legsTime(lg);if(free(dn,s.n.at(-1),0,tl)){slot=s;break}}
+      if(!slot)slot=cand[0];if(!slot){tr.pre={type:'stand',from:e.d.t-900};continue}const legsO=outLegs(slotLegs(tr.from,slot,len)),tl=e.d.t-900-legsTime(legsO);take(dn,slot.n.at(-1),0,tl);tr.pre={type:'dead',from:0,t0:tl,t1:e.d.t-900,legs:legsO,depot:dn}}}
+}
+const depotName=dn=>DEPOT&&DEPOT.depots[dn]&&DEPOT.depots[dn].name||dn+'車両基地';
+
+function svcText(tr,sp,nn){const pre=tr.pre,post=tr.post;
+  if(sp.svc==='park')return sp.km?`已入庫，停放在 ${sp.dn}`:`停放在 ${sp.dn}，${hm(pre.t0)} 出庫回送到 ${tr.from}`;
+  if(sp.svc==='out')return `回送中：${sp.dn} → ${tr.from}，${hm(tr.t0)} 發車`;
+  if(sp.svc==='in')return `回送中：${tr.to} → ${sp.dn}`;
+  if(sp.wait)return `${sp.stop} 等待發車，${hm(tr.t0)} 開往 ${tr.to}`+(pre&&pre.type==='turn'?`（由 ${pre.prev.kana} ${pre.prev.no}號折返）`:pre&&pre.type==='dead'?`（從 ${depotName(pre.depot)}回送過來）`:'');
+  if(sp.stop&&!nn)return `已抵達終點 ${sp.stop}`+(post&&post.type==='turn'?`，之後折返為 ${post.next.kana} ${post.next.no}號（${hm(post.next.t0)}）`:post&&post.type==='dead'?`，之後回送到 ${depotName(post.depot)}`:'');
+  return sp.stop?`停靠 ${sp.stop}，下一站 ${nn} ${hm(sp.arr)}`:`${tr.from} → ${tr.to}｜開往 ${nn}，${hm(sp.arr)} 到站`}
+function svcNote(tr){const pre=tr.pre,post=tr.post,s=sim;
+  if(s>tr.t1){if(post&&post.type==='turn')return `已折返為 ${post.next.kana} ${post.next.no}號，${hm(post.next.t0)} 從 ${tr.to} 發車`;if(post&&post.type==='dead')return `今天的營運已結束，停放在 ${depotName(post.depot)}`;return `已在 ${tr.to} 結束營運`}
+  if(pre&&pre.type==='turn')return `前一班 ${pre.prev.kana} ${pre.prev.no}號 ${hm(pre.prev.t1)} 抵達 ${tr.from} 後折返，${hm(tr.t0)} 發車`;
+  if(pre&&pre.type==='dead')return `${hm(pre.t0)} 從 ${depotName(pre.depot)}出庫，${hm(tr.t0)} 從 ${tr.from} 發車`;
+  return `${hm(tr.t0)} 從 ${tr.from} 發車`}
+function posOf(tr,now){const pre=tr.pre,post=tr.post,ts=pre?pre.from:tr.t0-60,te=post?post.until:tr.t1+90;if(now<ts||now>te)return null;if(!tr.path)build(tr);const p=tr.path,ev=p.ev;
+  if(now<tr.t0){if(pre&&pre.type==='dead'&&now<pre.t1){const dn=depotName(pre.depot);if(now<pre.t0){const g=pre.legs[0];return {ll:locate(g.path,g.k0),km:0,kmh:0,stop:null,ni:ev[1]?.i,dead:1,svc:'park',path:g.path,dk:g.k0,dn}}
+      const d=deadAt(pre.legs,now-pre.t0);return {ll:locate(d.g.path,d.dk),km:0,kmh:d.kmh,stop:null,ni:ev[1]?.i,dead:1,svc:'out',path:d.g.path,dk:d.dk,dn}}
+    const sb=pre?(pre.type==='dead'?pre.t1:pre.from):tr.t0-60;return {ll:S[tr.from].ll,km:0,kmh:0,stop:tr.from,ni:ev[1]?.i,wait:1,sa:Math.max(sb,tr.t0-420),sd:tr.t0,first:1,svc:'pre'}}
   for(const e of ev)if(now>=e.a&&now<=e.d){const nx=ev[ev.indexOf(e)+1];return {ll:S[tr.st[e.i][0]].ll,km:e.km,kmh:0,stop:tr.st[e.i][0],ni:nx?nx.i:null,arr:nx?nx.a:null,sa:e.a,sd:e.d,first:ev.indexOf(e)===0?1:0,last:nx?0:1}}
   let lo=0,hi=p.mv.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(p.mv[m].t0<=now)lo=m;else hi=m-1}const m=p.mv[lo];
-  if(now>=m.t1){return {ll:S[tr.st[m.to][0]].ll,km:m.k0+m.D,kmh:0,stop:tr.st[m.to][0],ni:null,sa:m.t1,sd:tr.t1+90,last:1}}
+  if(now>=m.t1){const KE=m.k0+m.D;if(post&&post.type==='dead'&&now>=post.t0){const dn=depotName(post.depot);if(now>=post.t1){const g=post.legs.at(-1);return {ll:locate(g.path,g.k1),km:KE,kmh:0,stop:null,ni:null,dead:1,svc:'park',path:g.path,dk:g.k1,dn}}
+      const d=deadAt(post.legs,now-post.t0);return {ll:locate(d.g.path,d.dk),km:KE,kmh:d.kmh,stop:null,ni:null,dead:1,svc:'in',path:d.g.path,dk:d.dk,dn}}
+    return {ll:S[tr.st[m.to][0]].ll,km:KE,kmh:0,stop:tr.st[m.to][0],ni:null,sa:m.t1,sd:tr.t1+90,last:1,svc:'post'}}
   const t=now-m.t0,T=m.t1-m.t0;let x,v;
   if(m.lin){x=m.D*t/T;v=m.D/T}else if(t<m.ta){x=ACC*t*t/2;v=ACC*t}else if(t<T-m.tb){x=m.da+m.v*(t-m.ta);v=m.v}else{const r=T-t;x=m.D-DEC*r*r/2;v=DEC*r}
   x=Math.max(0,Math.min(m.D,x));return {ll:locate(p,m.k0+x),km:m.k0+x,kmh:Math.round(v*3600),stop:null,ni:m.to,arr:m.t1}}
@@ -374,7 +436,7 @@ $('back').onclick=()=>{setFollow(true);if(view.z<FZ*4)view.z=FZ*6};
 $('rnd').onclick=()=>pickRandom();
 const setZen=v=>{zen=v;$('zen').setAttribute('aria-pressed',v);if(v){pickRandom();zenAt=performance.now()}};$('zen').onclick=()=>setZen(!zen);
 let running=[];
-function pickRandom(){const c=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&r.tr!==sel);if(!c.length)return;select(c[Math.floor(Math.random()*c.length)].tr);setFollow(true);if(view.z<FZ*4)view.z=FZ*6}
+function pickRandom(){const c=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&!r.p.svc&&r.tr!==sel);if(!c.length)return;select(c[Math.floor(Math.random()*c.length)].tr);setFollow(true);if(view.z<FZ*4)view.z=FZ*6}
 let sceneScroll=0,sceneInfo={kind:'rural',sun:30,snow:false,fuji:false,tunnel:false},sceneAt=0;
 function select(tr){sel=tr;board=null;$('board').classList.remove('on');if(!tr.path)build(tr);
   $('iDot').style.background=tr.c;$('iDot').style.boxShadow='0 0 8px '+tr.c;$('iName').textContent=`${tr.kana} ${tr.no}號`;$('iSer').textContent=(SERIES[tr.ser]||SERIES.N700S).label;
@@ -453,10 +515,10 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   if(sel&&sel.path){cx.strokeStyle=sel.c;cx.lineWidth=5;cx.globalAlpha=.85;cx.beginPath();sel.path.pts.forEach(([lo,la],i)=>{const [x,y]=P(la,lo);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();cx.globalAlpha=1}
   const rz=Math.min(1.9,.8+zr*.1);cx.globalCompositeOperation='lighter';
   for(const r of running){const [x,y]=P(r.p.ll[0],r.p.ll[1]);r.x=x;r.y=y;if(hidden.has(r.tr.kana)||x<-20||y<-20||x>W+20||y>H+20)continue;
-    const c=r.tr.c,gl=cx.createRadialGradient(x,y,0,x,y,12*rz);gl.addColorStop(0,c+'dd');gl.addColorStop(1,c+'00');cx.fillStyle=gl;cx.beginPath();cx.arc(x,y,12*rz,0,7);cx.fill()}
+    if(r.p.dead)continue;const c=r.tr.c,gl=cx.createRadialGradient(x,y,0,x,y,12*rz);gl.addColorStop(0,c+'dd');gl.addColorStop(1,c+'00');cx.fillStyle=gl;cx.beginPath();cx.arc(x,y,12*rz,0,7);cx.fill()}
   cx.globalCompositeOperation='source-over';
   for(const r of running){const {x,y}=r;if(hidden.has(r.tr.kana)||x<-20||y<-20||x>W+20||y>H+20)continue;
-    cx.fillStyle=r.p.stop?'#ffffff':r.tr.c;cx.strokeStyle=r.p.stop?r.tr.c:'#0008';cx.lineWidth=r.p.stop?2.4:1.2;cx.beginPath();cx.arc(x,y,3.8*rz,0,7);cx.fill();cx.stroke()}
+    if(r.p.dead){cx.fillStyle='#8d97a6';cx.strokeStyle='#0008';cx.lineWidth=1;cx.beginPath();cx.arc(x,y,2.6*rz,0,7);cx.fill();cx.stroke();continue}cx.fillStyle=r.p.stop?'#ffffff':r.tr.c;cx.strokeStyle=r.p.stop?r.tr.c:'#0008';cx.lineWidth=r.p.stop?2.4:1.2;cx.beginPath();cx.arc(x,y,3.8*rz,0,7);cx.fill();cx.stroke()}
   const showAll=zr>3.2,selStops=sel?new Set(sel.st.filter(s=>s[2]!=null||s[1]!=null).map(s=>s[0])):null;cx.textBaseline='middle';
   LBL.length=0;for(const n in S){const [x,y]=P(...S[n].ll);if(x<-60||y<-30||x>W+60||y>H+30)continue;const onSel=selStops&&selStops.has(n),maj=onSel||(zr<1.8?TOP.has(n):MAJOR.has(n));
     if(!maj&&!showAll){cx.fillStyle='#ffffffcc';cx.beginPath();cx.arc(x,y,1.6,0,7);cx.fill();continue}
@@ -468,12 +530,12 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
     if(t-sceneAt>1000){sceneAt=t;sceneInfo=classify(sel,sp)}
     const nn=sp.ni!=null?sel.st[sp.ni][0]:null;
     $('iSpd').textContent=sp.kmh+' km/h';$('iKm').textContent=sp.km.toFixed(1)+' km';
-    $('iStat').textContent=sp.wait?`${sp.stop} 等待發車，${hm(sel.t0)} 開往 ${sel.to}`:sp.stop?(nn?`停靠 ${sp.stop}，下一站 ${nn} ${hm(sp.arr)}`:`已抵達終點 ${sp.stop}`):`${sel.from} → ${sel.to}｜開往 ${nn}，${hm(sp.arr)} 到站`;
+    $('iStat').textContent=svcText(sel,sp,nn);
     const ni=sp.stop?sel.st.findIndex(s=>s[0]===sp.stop):sp.ni;for(const el of $('iStops').children){const i=+el.dataset.i;el.className=i<ni?'done':i===ni?'nx':''}
     drawSceneCard(dt,sp)}
-  else if(sel){$('iStat').textContent='這班車現在不在路上';$('iSpd').textContent='—';drawSceneCard(dt,null)}
+  else if(sel){$('iStat').textContent=svcNote(sel);$('iSpd').textContent='—';drawSceneCard(dt,null)}
   if(board&&t-lastBoard>1000){lastBoard=t;renderBoard()}
-  $('cnt').textContent=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait).length;
+  $('cnt').textContent=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&!r.p.svc).length;
   requestAnimationFrame(frame)}
 const WXC={0:'晴',1:'大致晴朗',2:'局部多雲',3:'陰',45:'霧',48:'霧',51:'毛毛雨',53:'毛毛雨',55:'毛毛雨',56:'凍雨',57:'凍雨',61:'小雨',63:'雨',65:'大雨',66:'凍雨',67:'凍雨',71:'小雪',73:'下雪',75:'大雪',77:'雪粒',80:'陣雨',81:'陣雨',82:'強陣雨',85:'陣雪',86:'強陣雪',95:'雷雨',96:'雷雨',99:'雷雨'};
 const wxText=W=>`${WXC[W.weather_code]??''} ${Math.round(W.temperature_2m)}°C${W.precipitation>0?'・降水 '+W.precipitation+' mm':''}`;

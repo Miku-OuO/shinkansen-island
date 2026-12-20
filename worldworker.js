@@ -65,6 +65,10 @@ function initRail(m) { RAIL = m.rail; TRACK = {}; STATIONS = m.stations; PLS = m
     SAMP[k] = { la, lo }; } }
 // ---------- real station buildings, platforms and canopies (OSM, prepared offline) ----------
 const STF = new Map(), STP = new Map(), OSMST = new Set();
+// ---------- depot yards and the empty-run tracks to them (OSM, prepared offline with heights) ----------
+const DEPB = new Map();
+const depReady = fetch('depots.json').then(r => r.json()).then(j => { const N = j.nodes; for (const P of j.lines) for (let i = 0; i < P.length - 1; i++) { const a = N[P[i]], b = N[P[i + 1]]; if (a[4] && b[4]) continue;
+  const [px, py] = mercPx((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), key = Math.floor(px / 32) + ',' + Math.floor(py / 32); (DEPB.get(key) || DEPB.set(key, []).get(key)).push([a, b]); } }).catch(() => { });
 const stReady = fetch('stations3d.json').then(r => r.json()).then(j => { for (const n of j.osm) OSMST.add(n);
   for (const f of j.f) { let la = 0, lo = 0, a0 = 90, a1 = -90, o0 = 180, o1 = -180; const R = f.r; for (const p of R) { la += p[0]; lo += p[1]; a0 = Math.min(a0, p[0]); a1 = Math.max(a1, p[0]); o0 = Math.min(o0, p[1]); o1 = Math.max(o1, p[1]); }
     f.c = [la / R.length, lo / R.length]; const [px, py] = mercPx(f.c[0], f.c[1]), key = Math.floor(px / 32) + ',' + Math.floor(py / 32); if (!STF.has(key)) STF.set(key, []); STF.get(key).push(f);
@@ -160,7 +164,7 @@ async function buildChunk(m) {
   const span = 2 ** (12 - z) * 256, step = near ? span / 32 : span / 32, X0 = x * span, Y0 = y * span; // z12 pixels
   await ensureDem(Math.floor(X0) - 1, Math.floor(Y0) - 1, Math.ceil(X0 + span) + 1, Math.ceil(Y0 + span) + 1);
   const photoP = photo(z, x, y, true), vtP = near ? vtile(x >> 1, y >> 1) : null;
-  if (near) await stReady;
+  if (near) { await stReady; await depReady; }
   // terrain grid 33x33 at DEM pixels (+ skirt)
   const G = 33, pos = new Float32Array(G * G * 3 + 4 * G * 3), uv = new Float32Array(G * G * 2 + 4 * G * 2), hs = new Float32Array(G * G);
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const X = Math.round(X0 + i * step), Y = Math.round(Y0 + j * step); let h = hPix(X, Y); h = h > -.8 ? Math.max(h, .3) : Math.min(h, -3); const [la, lo] = pxLL(X, Y), [wx, wz] = TW(la, lo), k = j * G + i;
@@ -244,7 +248,17 @@ async function buildChunk(m) {
         if (f.st && STY[f.s]) { const sty = [...STY[f.s]]; if (f.rc && sty[2] === 'f') sty[3] = f.rc; styledBuilding(stg, W, y0, y1, sty); landmark(stg, f, W, y0, y1); }
         else { const wc = hexC(f.col, [.84, .83, .80]); extrude(stg, W, y0, y1, wc, hexC(f.rc, [.55, .57, .6]), Math.min(40, Math.max(1, Math.round((y1 - y0) / 4.2))), y0 > base + 1); } } }
     for (const L of LANDMARKS) { const [px, py] = mercPx(L.la, L.lo); if (Math.floor(px / 32) === x && Math.floor(py / 32) === y) { const [lx, lz] = TW(L.la, L.lo); try { L.fn(stg, lx, lz, Math.max(0, hLL(L.la, L.lo))); } catch (e) { } } } }
+  const DTR = []; if (near) { const DS = DEPB.get(x + ',' + y); if (DS) for (const [a, b] of DS) { // ballast, sleepers (texture) and rails; an embankment where the yard track is raised
+      const [ax, az] = TW(a[0], a[1]), [bx, bz] = TW(b[0], b[1]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < .05) continue; const nx = -dz / L, nz = dx / L, A = [ax, a[2], az, nx, nz], B = [bx, b[2], bz, nx, nz], off = (q, w_, y_) => [q[0] + q[3] * w_, q[1] + y_, q[2] + q[4] * w_];
+      const vA = 0, vB = L; bed.quadU(off(A, 1.5, .2), off(B, 1.5, .2), off(B, -1.5, .2), off(A, -1.5, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
+      for (const sd of [1, -1]) bed.quadU(off(A, 2.05 * sd, 0), off(B, 2.05 * sd, 0), off(B, 1.5 * sd, .2), off(A, 1.5 * sd, .2), [.9, .88, .86], [.02, vA, .02, vB, .06, vB, .06, vA]);
+      for (const c of [.7175, -.7175]) { rail.quad(off(A, c + .036, .34), off(B, c + .036, .34), off(B, c - .036, .34), off(A, c - .036, .34), [.78, .79, .8]); for (const sd of [1, -1]) rail.quad(off(A, c + .036 * sd, .2), off(B, c + .036 * sd, .2), off(B, c + .036 * sd, .34), off(A, c + .036 * sd, .34), [.32, .27, .23]); }
+      const ha = a[2] - a[3], hb = b[2] - b[3]; if (Math.max(ha, hb) > 1.2) for (const sd of [1, -1]) wall.quad(off(A, 2.05 * sd, 0), off(B, 2.05 * sd, 0), off(B, 2.6 * sd, -hb - .3), off(A, 2.6 * sd, -ha - .3), [.62, .6, .55]);
+      else DTR.push([ax, az, bx, bz, Math.min(a[2], b[2])]); } }
   // ground-level / cutting sections: lower the terrain mesh so it never covers the track
+  if (DTR.length) for (let v = 0; v < G * G; v++) { const vx = pos[v * 3], vz = pos[v * 3 + 2]; let best = 1e9; // yard tracks: keep the ground just under the ballast
+    for (const q of DTR) { const dx = q[2] - q[0], dz = q[3] - q[1], L2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((vx - q[0]) * dx + (vz - q[1]) * dz) / L2)), d = Math.hypot(vx - q[0] - u * dx, vz - q[1] - u * dz); if (d < 9) best = Math.min(best, q[4] - .25); }
+    if (best < pos[v * 3 + 1]) { pos[v * 3 + 1] = best; hs[v] = best; } }
   if (GTR.length) for (let v = 0; v < G * G; v++) { const vx = pos[v * 3], vz = pos[v * 3 + 2]; let best = 1e9;
     for (const q of GTR) { const d = Math.hypot(vx - q[0], vz - q[1]); if (d < q[3] + 22) { const lim = q[2] - .6 - Math.max(0, d - q[3] - 4) * .45; if (lim < best) best = lim; } }
     if (best < pos[v * 3 + 1]) { pos[v * 3 + 1] = best; hs[v] = best; } }

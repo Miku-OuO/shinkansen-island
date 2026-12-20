@@ -336,21 +336,21 @@ async function weather(lat, lon) {
   try { const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover`)).json(); WX = d.current; SK.setWX && SK.setWX(WX, lat, lon); } catch (e) { }
 }
 // ---------- train placement ----------
-function pathMap(tr, kmv) { // position on train path -> lat,lon,line,lineKm,heading
-  const p = tr.path; let lo = 0, hi = p.km.length - 1; kmv = Math.max(0, Math.min(p.km[hi], kmv)); while (lo < hi - 1) { const m = (lo + hi) >> 1; if (p.km[m] <= kmv) lo = m; else hi = m; }
+function pathMap(tr, kmv, P) { // position on train path (or an empty-run path) -> lat,lon,line,lineKm
+  const p = P || tr.path; let lo = 0, hi = p.km.length - 1; kmv = Math.max(0, Math.min(p.km[hi], kmv)); while (lo < hi - 1) { const m = (lo + hi) >> 1; if (p.km[m] <= kmv) lo = m; else hi = m; }
   const u = (kmv - p.km[lo]) / ((p.km[hi] - p.km[lo]) || 1), A = p.pts[lo], B = p.pts[hi], la = A[1] + (B[1] - A[1]) * u, lon = A[0] + (B[0] - A[0]) * u;
   const ka = p.lk[lo], kb = p.lk[hi]; let k = null, lkm = 0; if (ka && kb && ka[0] === kb[0]) { k = ka[0]; lkm = ka[1] + (kb[1] - ka[1]) * u; } else if (ka) { k = ka[0]; lkm = ka[1]; }
-  return { la, lon, k, lkm };
+  return { la, lon, k, lkm, z: p.z ? p.z[lo] + (p.z[hi] - p.z[lo]) * u : null };
 }
 const STOPS = new WeakMap();
 function stopsOf(tr) { let f = STOPS.get(tr); if (!f) { const set = new Set(tr.st.filter(x => x[1] != null || x[2] != null).map(x => x[0])); f = n => set.has(n); STOPS.set(tr, f); } return f; }
 function placeConsist(cs, tr, p, offsetKm) {
   let inTunnel = false;
-  const endKm = tr.path.km[tr.path.km.length - 1], len = cs.n * CL / 1000, head = Math.max(len, Math.min(endKm - .003, p.km + len / 2)) - offsetKm;
-  for (let i = 0; i < cs.n; i++) { const kmc = head - (i * CL + CL / 2) / 1000, a = pathMap(tr, kmc + .006), b = pathMap(tr, kmc - .006), m = pathMap(tr, kmc);
-    const [x, z] = toW(m.la, m.lon), [x1, z1] = toW(a.la, a.lon), [x2, z2] = toW(b.la, b.lon), tz = m.k ? trackZ(m.k, m.lkm) : { z: groundAt(m.la, m.lon) + 1, t: 0 };
-    const tza = a.k ? trackZ(a.k, a.lkm).z : tz.z, tzb = b.k ? trackZ(b.k, b.lkm).z : tz.z;
-    const fwd = a.k && b.k && a.k === b.k ? a.lkm >= b.lkm : true; if (i === 0 && m.k) { cs.line = m.k; cs.down = fwd; } const lat2 = m.k ? lateral(m.k, m.lkm, !fwd, stopsOf(tr)) : 2.3, hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
+  const P = p.dead ? p.path : null, PK = (P || tr.path).km, endKm = PK[PK.length - 1], len = cs.n * CL / 1000, head = Math.max(len, Math.min(endKm - .003, (P ? p.dk : p.km) + len / 2)) - (P ? 0 : offsetKm);
+  for (let i = 0; i < cs.n; i++) { const kmc = head - (i * CL + CL / 2) / 1000, a = pathMap(tr, kmc + .006, P), b = pathMap(tr, kmc - .006, P), m = pathMap(tr, kmc, P);
+    const [x, z] = toW(m.la, m.lon), [x1, z1] = toW(a.la, a.lon), [x2, z2] = toW(b.la, b.lon), tz = m.z != null ? { z: m.z, t: 0 } : m.k ? trackZ(m.k, m.lkm) : { z: groundAt(m.la, m.lon) + 1, t: 0 };
+    const tza = a.z != null ? a.z : a.k ? trackZ(a.k, a.lkm).z : tz.z, tzb = b.z != null ? b.z : b.k ? trackZ(b.k, b.lkm).z : tz.z;
+    const fwd = a.k && b.k && a.k === b.k ? a.lkm >= b.lkm : true; if (i === 0 && m.k) { cs.line = m.k; cs.down = fwd; } const lat2 = P ? 0 : m.k ? lateral(m.k, m.lkm, !fwd, stopsOf(tr)) : 2.3, hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
     const h = cs.list[i].holder; h.position.set(x + ox, tz.z + .34, z + oz); h.rotation.set(0, -Math.atan2(z1 - z2, x1 - x2), Math.atan2(tza - tzb, Math.hypot(x1 - x2, z1 - z2)), 'YZX');
     if (i === 0) { cs.lat0 = lat2; cs.hk = head; cs.tk = head - len; inTunnel = tz.t === 2; cs.head = [x + ox, tz.z, z + oz]; cs.heading = Math.atan2(z1 - z2, x1 - x2); } }
   return inTunnel;
@@ -645,7 +645,7 @@ function frame(t) {
     const [gl, go] = fromW(cp.x, cp.z), gh = Math.max(0, groundAt(gl, go)) + 6; if (cp.y < gh) cp.y = gh; camera.position.copy(cp); camera.lookAt(tgt); }
   sun.shadow.camera.updateProjectionMatrix();
   // HUD
-  hud.querySelector('.st').textContent = followSt ? `附近列車 ${near.length} 班` : `${p.kmh} km/h｜${p.stop ? '停靠 ' + p.stop : '開往 ' + (p.ni != null ? tr.st[p.ni][0] : '')}${cs.tun ? '｜隧道中' : ''}`;
+  hud.querySelector('.st').textContent = followSt ? `附近列車 ${near.length} 班` : p.dead ? (p.svc === 'park' ? `停放中｜${p.dn}` : `${p.kmh} km/h｜回送｜${p.svc === 'in' ? '往 ' : '從 '}${p.dn}`) : `${p.kmh} km/h｜${p.stop ? '停靠 ' + p.stop : '開往 ' + (p.ni != null ? tr.st[p.ni][0] : '')}${cs.tun ? '｜隧道中' : ''}`;
   hud.querySelector('.tm').textContent = SK.hm(SK.simSec()); updTB(); hud.querySelector('.wx').textContent = W ? SK.wxText(W) : '';
   draw();
 }
