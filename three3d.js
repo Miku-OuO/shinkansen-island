@@ -148,7 +148,7 @@ function partsFor(key) {
   }
   return GEO[key];
 }
-const DETM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7, metalness: .4 });
+const DETM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: .05, envMapIntensity: .25 });
 function pantoCars(n) { return n >= 16 ? [4, 12] : n >= 10 ? [3, n - 4] : n >= 8 ? [2, 6] : n >= 6 ? [2] : [1]; }
 function makeConsist(tr) {
   const key = SK.SERIES[tr.ser] ? tr.ser : 'N700S', n = cars(tr), geo = partsFor(key), grp = new THREE.Group(), list = [], pc = pantoCars(n);
@@ -310,7 +310,7 @@ function stream(lat, lon, tr, p) {
   if (Math.hypot(dx, dz) > 3000) { origin = { lat, lon }; for (const c of CH.values()) place(c); if (camera) { camera.position.x -= dx; camera.position.z -= dz; tgt.x -= dx; tgt.z -= dz; } weather(lat, lon); }
   const want = new Map(), add = (z, x, y, s) => { const k = keyOf(z, x, y); if (!want.has(k) || want.get(k)[3] > s) want.set(k, [z, x, y, s]); };
   let hx = 0, hy = 0; if (tr && tr.path && p) { const a = pathMap(tr, p.km + .6); const [ax, ay] = tileF(a.la, a.lon, 15), [bx, by] = tileF(lat, lon, 15); const L = Math.hypot(ax - bx, ay - by) || 1; hx = (ax - bx) / L; hy = (ay - by) / L;
-    for (const d of [1.2, 2.2, 3.2]) { const q = pathMap(tr, p.km + d), [qx, qy] = tileF(q.la, q.lon, 15); add(15, Math.floor(qx), Math.floor(qy), 3 + d); } }
+    for (const d of [1.2, 2.2, 3.2, 4.2, 5.4].filter(d => d < 2.5 || (p.kmh || 0) > 120)) { const q = pathMap(tr, p.km + d), [qx, qy] = tileF(q.la, q.lon, 15); add(15, Math.floor(qx), Math.floor(qy), 3 + d); } }
   const [cx, cy] = tileF(lat, lon, 15); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const X = Math.floor(cx) + i, Y = Math.floor(cy) + j, ddx = X + .5 - cx, ddy = Y + .5 - cy, d = Math.hypot(ddx, ddy); add(15, X, Y, d * 2 - (ddx * hx + ddy * hy) * .8); }
   const [fx, fy] = tileF(lat, lon, 13); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = Math.floor(fx) + i, Y = Math.floor(fy) + j, d = Math.hypot(X + .5 - fx, Y + .5 - fy); add(13, X, Y, d < .8 ? .5 : 2.5 + d); }
   const order = {}; for (const [k, v] of [...want].sort((a, b) => a[1][3] - b[1][3])) { request(v[0], v[1], v[2]); order[k] = v[3]; }
@@ -374,7 +374,7 @@ function frame(t) {
   scene.background = sky; scene.fog.color.copy(sky); scene.fog.density = 0.00016 + 0.00006 * night;
   const az = (SK.simSec() / 3600 - 12) * 15 * R2; sun.position.set(cs.head[0] + Math.sin(az) * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + Math.cos(az) * 400 + 200); sun.target.position.set(...cs.head); sun.intensity = .8 + 1.25 * day; sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
   hemi.intensity = .95; hemi.color.set(day > .3 ? 0xdfefff : 0x9db2d8); hemi.groundColor.set(day > .3 ? 0x3a4a30 : 0x2a3448);
-  for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } DETM.envMapIntensity = 1 - night * .85;
+  for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } DETM.envMapIntensity = .25 * (1 - night * .85);
   if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setRGB(night * .9, night * .8, night * .6); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setRGB(night * .9, night * .8, night * .6); });
   // snow
   const W = WX, code = W ? W.weather_code : -1, snowing = W ? (W.snowfall > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) : SK.snowAt(p.ll[0], p.ll[1]), raining = W && !snowing && (W.rain > 0 || W.precipitation > 0 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);

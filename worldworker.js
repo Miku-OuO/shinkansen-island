@@ -173,7 +173,7 @@ async function buildChunk(m) {
   for (let v = G * G; v < sk; v++) nor.set([0, 1, 0], v * 3);
   const res = { id: m.id, key: m.key, z, terrain: { p: pos, n: nor, uv, i: new Uint32Array(idx) }, layers: [], inst: {}, portals: [], signs: [] };
   // rail structures in this chunk
-  const CORR = [];
+  const CORR = [], GTR = [];
   const deck = new Geo(), wall = new Geo(), bed = new Geo(), slab = new Geo(), rail = new Geo(), wire = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
   const L15 = (near ? BUCKET15 : BUCKET13).get(x + ',' + y); const occ = new Set(), cell = 15, mark = (wx, wz, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) occ.add((Math.floor(wx / cell) + a) + ',' + (Math.floor(wz / cell) + b)); };
   if (L15) for (const [k, list] of L15) { const T = TRACK[k], S = SAMP[k], mini = RAIL[k].mini, DW = mini ? 2.6 : 6.2; const lo = Math.max(0, list[0] - 1), hi = Math.min(T.n - 1, list[list.length - 1] + 1);
@@ -185,6 +185,9 @@ async function buildChunk(m) {
       const off = (q, w, y) => [q[0] + q[3] * w, q[1] + y, q[2] + q[4] * w];
       const dc = [.76, .77, .78];
       deck.quad(off(A, DWa, 0), off(B, DWb, 0), off(B, -DWb, 0), off(A, -DWa, 0), dc);
+      if (!near) for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], sl_ = SLAB(k, i), hw = sl_ ? 1.17 : 1.5; // far chunks: plain track bed and rails so the line never looks empty
+        bed.quad(off(A, wa + hw, .2), off(B, wb + hw, .2), off(B, wb - hw, .2), off(A, wa - hw, .2), sl_ ? [.62, .62, .6] : [.47, .44, .41]);
+        for (const rw of [.7175, -.7175]) rail.quad(off(A, wa + rw + .05, .34), off(B, wb + rw + .05, .34), off(B, wb + rw - .05, .34), off(A, wa + rw - .05, .34), [.6, .6, .62]); }
       if (near) { for (const sd of [1, -1]) deck.quad(off(A, DWa * sd, 0), off(B, DWb * sd, 0), off(B, DWb * sd, -2.4), off(A, DWa * sd, -2.4), [.7, .71, .72]);
         if (!mini && !stIn.has(i) && OA.b === 0 && OB.b === 0) for (const sd of [1, -1]) wall.quad(off(A, 6 * sd, 0), off(B, 6 * sd, 0), off(B, 6 * sd, 1.8), off(A, 6 * sd, 1.8), [.85, .86, .87]);
         for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], offB = (q, w, y) => q === A ? off(A, wa + w, y) : off(B, wb + w, y); { const w0 = 0, off = offB; if (!SLAB(k, i)) { const vA = (i % 64) * 40, vB = vA + 40; bed.quadU(off(A, w0 + 1.5, .2), off(B, w0 + 1.5, .2), off(B, w0 - 1.5, .2), off(A, w0 - 1.5, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
@@ -205,6 +208,7 @@ async function buildChunk(m) {
           for (let d = 1; d < 5; d++) { const t = d / 5, Q = off(A, wa + (wb - wa) * t, 0), R_ = off(B, wa + (wb - wa) * t, 0), X = Q[0] + (R_[0] - Q[0]) * t, Z = Q[2] + (R_[2] - Q[2]) * t, Y = A[1] + (B[1] - A[1]) * t;
             wire.quad([X - .012, Y + 6.3, Z], [X + .012, Y + 6.3, Z], [X + .012, Y + 7.5, Z], [X - .012, Y + 7.5, Z], [.25, .25, .26]); } }
         mark(A[0], A[2], 1); CORR.push([A[0], A[2], B[0], B[2], Math.max(DWa, DWb) + 1.5]); }
+      if (T.t[i] === 0) GTR.push([A[0], A[2], A[1], DWa]);
       if (T.t[i] !== 2 && T.t[i + 1] === 2) res.portals.push([B[0], B[1], B[2], B[5]]); if (T.t[i] === 2 && T.t[i + 1] !== 2) res.portals.push([A[0], A[1], A[2], A[5] + Math.PI]); }
     // stations centred in this chunk
     if (near) for (const s of STATIONS) { if (s[0] !== k || s[2] < list[0] || s[2] > list[list.length - 1]) continue; const pts = []; for (let q = Math.max(0, s[2] - s[3]); q <= Math.min(T.n - 1, s[2] + s[3]); q++) pts.push(P(q));
@@ -235,6 +239,10 @@ async function buildChunk(m) {
         if (f.st && STY[f.s]) { const sty = [...STY[f.s]]; if (f.rc && sty[2] === 'f') sty[3] = f.rc; styledBuilding(stg, W, y0, y1, sty); landmark(stg, f, W, y0, y1); }
         else { const wc = hexC(f.col, [.84, .83, .80]); extrude(stg, W, y0, y1, wc, hexC(f.rc, [.55, .57, .6]), Math.min(40, Math.max(1, Math.round((y1 - y0) / 4.2))), y0 > base + 1); } } }
     for (const L of LANDMARKS) { const [px, py] = mercPx(L.la, L.lo); if (Math.floor(px / 32) === x && Math.floor(py / 32) === y) { const [lx, lz] = TW(L.la, L.lo); try { L.fn(stg, lx, lz, Math.max(0, hLL(L.la, L.lo))); } catch (e) { } } } }
+  // ground-level / cutting sections: lower the terrain mesh so it never covers the track
+  if (GTR.length) for (let v = 0; v < G * G; v++) { const vx = pos[v * 3], vz = pos[v * 3 + 2]; let best = 1e9;
+    for (const q of GTR) { const d = Math.hypot(vx - q[0], vz - q[1]); if (d < q[3] + 22) { const lim = q[2] - .6 - Math.max(0, d - q[3] - 4) * .45; if (lim < best) best = lim; } }
+    if (best < pos[v * 3 + 1]) { pos[v * 3 + 1] = best; hs[v] = best; } }
   for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bed, 'bed'], [slab, 'slab'], [rail, 'rail'], [wire, 'wire'], [stg, 'station']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
   res.inst.piers = piers; res.inst.poles = poles; res.inst.cols = cols;
   // OSM buildings and roads (near chunks)
