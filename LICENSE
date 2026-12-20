@@ -1,0 +1,76 @@
+新幹線島 Shinkansen Island — 原始碼公開授權（Source-Available License）
+Copyright (c) 2026 Miku-OuO. All rights reserved. 保留一切權利。
+
+本專案「公開原始碼」，但「不是」開放原始碼（open source）軟體。
+
+────────────────────────────────────────
+一、適用範圍
+────────────────────────────────────────
+本授權適用於本儲存庫中由作者原創的內容，包括但不限於：
+  - 所有程式碼（index.html、three3d.js、worldworker.js 及其他腳本）
+  - 列車 3D 模型、列車插圖、車站外觀風格與地標模型的設計與程式
+  - 軌道縱斷面（高架、隧道、坡度）與車站股道配置的計算結果
+  - 介面設計、文案、截圖與預覽圖
+
+第四條所列的第三方資料與素材不屬於本授權範圍，依各自授權處理。
+
+────────────────────────────────────────
+二、允許的行為
+────────────────────────────────────────
+  1. 在 GitHub 上瀏覽、閱讀本專案的原始碼。
+  2. 透過作者公開的網址（https://miku-ouo.github.io/shinkansen-island/）
+     個人、非商業地使用本網站。
+  3. 分享本網站的連結。
+
+────────────────────────────────────────
+三、禁止的行為（未經作者書面同意）
+────────────────────────────────────────
+  1. 複製本專案的全部或部分程式碼、模型或設計。
+  2. 修改、改作，或以本專案為基礎製作衍生作品。
+  3. 重新發布、轉載、鏡像或在其他網址架設本網站或其任何部分。
+  4. 任何商業用途。
+  5. 移除或變更本授權聲明及資料來源標示。
+
+如需上述任何用途，請先透過 GitHub（https://github.com/Miku-OuO）聯絡作者取得書面同意。
+
+────────────────────────────────────────
+四、第三方資料與素材（不受本授權限制，作者亦無權再授權）
+────────────────────────────────────────
+  - 車站月台、雨棚、站房資料（stations3d.json）及執行時載入的建築與道路：
+    © OpenStreetMap contributors，依 Open Database License（ODbL 1.0）提供。
+    由 OpenStreetMap 衍生的資料庫仍適用 ODbL。
+  - 車站周邊 3D 建築（plateau/ 資料夾）：
+    出典：国土交通省 Project PLATEAU 3D 都市モデル，依 CC BY 4.0 提供。
+  - 軌道與車站位置：国土交通省 国土数値情報（鉄道データ N02），依国土数値情報利用約款。
+  - 航空照片：国土地理院 シームレス空中写真（出典：国土地理院）。
+  - 高程：AWS Terrain Tiles（Mapzen），依各來源授權。
+  - 全球底圖：NASA Blue Marble／Black Marble。
+  - 天氣：Open-Meteo（CC BY 4.0）。
+  - 時刻表資料：整理自駅探 ekitan.com，著作權屬原權利人，僅供個人非商業參考。
+  - 配樂（music/ 資料夾）：Kimiko Ishizaka《Open Goldberg Variations》、
+    Musopen 等 CC0／公眾領域錄音。
+  - three.js（MIT License）由 CDN 載入，不包含於本儲存庫。
+
+────────────────────────────────────────
+五、GitHub 服務條款
+────────────────────────────────────────
+本儲存庫為公開儲存庫，依 GitHub 服務條款，GitHub 使用者可在 GitHub 平台上
+檢視及 fork 本儲存庫；此項權利僅限於 GitHub 平台內，不構成本授權第三條以外的任何許可。
+
+────────────────────────────────────────
+六、免責聲明
+────────────────────────────────────────
+本專案依「現狀」提供，不提供任何明示或默示的保證。列車位置依時刻表推算，
+並非即時資料；本專案與 JR 各公司無關。作者不對因使用本專案所生之任何損害負責。
+
+────────────────────────────────────────
+English summary
+────────────────────────────────────────
+Copyright (c) 2026 Miku-OuO. All rights reserved.
+This repository is source-available, NOT open source. You may view the source on
+GitHub and use the official website for personal, non-commercial purposes.
+Copying, modifying, creating derivative works, redistributing, mirroring/rehosting,
+or commercial use is prohibited without prior written permission from the author.
+Third-party data and media listed in Section 4 (OpenStreetMap/ODbL, MLIT PLATEAU/
+CC BY 4.0, GSI, MLIT N02, NASA, Open-Meteo, CC0 music, etc.) are not covered by this
+license and remain under their own terms.
