@@ -157,7 +157,7 @@ function makeConsist(tr) {
     const holder = new THREE.Group(); if (isTail && !isLead) m.rotation.y = Math.PI; holder.add(m);
     const d = new THREE.Mesh(isLead || isTail ? geo.dl : geo.dm, DETM); d.rotation.y = m.rotation.y; d.castShadow = true; holder.add(d);
     if (pc.includes(i)) { const p = new THREE.Mesh(geo.panto, DETM); holder.add(p); }
-    grp.add(holder); list.push({ holder, mesh: m, lead: isLead || isTail }); }
+    grp.add(holder); const car = { holder, mesh: m, lead: isLead || isTail }; addDoors(car, key, m); list.push(car); }
   return { grp, list, key, n, len: n * CL };
 }
 // ---------- streamed world: 1 km chunks near the camera, 4 km chunks far away ----------
@@ -352,7 +352,7 @@ function placeConsist(cs, tr, p, offsetKm) {
     const tza = a.k ? trackZ(a.k, a.lkm).z : tz.z, tzb = b.k ? trackZ(b.k, b.lkm).z : tz.z;
     const fwd = a.k && b.k && a.k === b.k ? a.lkm >= b.lkm : true; if (i === 0 && m.k) { cs.line = m.k; cs.down = fwd; } const lat2 = m.k ? lateral(m.k, m.lkm, !fwd, stopsOf(tr)) : 2.3, hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
     const h = cs.list[i].holder; h.position.set(x + ox, tz.z + .34, z + oz); h.rotation.set(0, -Math.atan2(z1 - z2, x1 - x2), Math.atan2(tza - tzb, Math.hypot(x1 - x2, z1 - z2)), 'YZX');
-    if (i === 0) { cs.hk = head; cs.tk = head - len; inTunnel = tz.t === 2; cs.head = [x + ox, tz.z, z + oz]; cs.heading = Math.atan2(z1 - z2, x1 - x2); } }
+    if (i === 0) { cs.lat0 = lat2; cs.hk = head; cs.tk = head - len; inTunnel = tz.t === 2; cs.head = [x + ox, tz.z, z + oz]; cs.heading = Math.atan2(z1 - z2, x1 - x2); } }
   return inTunnel;
 }
 // ---------- tunnel interior: a lined tube built around the followed train while riding in the cab ----------
@@ -508,6 +508,77 @@ function cabScreens(tr, p, acc, line) {
   const bn = acc < -.25 ? Math.min(7, Math.round(-acc / .38)) : kmh ? 0 : 7; CAB.brake.rotation.x += ((-.15 - bn * .09) - CAB.brake.rotation.x) * .3; CAB.mascon.rotation.x += ((acc > .25 ? .5 : -.1) - CAB.mascon.rotation.x) * .3;
 }
 
+// ---------- doors and passengers at stops (crowd size from each station's daily ridership) ----------
+let PAX = {}; fetch('pax.json').then(r => r.json()).then(j => { PAX = j; }).catch(() => { });
+let PLAT = null;
+function platforms() { if (PLAT === null) { PLAT = []; fetch('stations3d.json').then(r => r.json()).then(j => { PLAT = j.f.filter(f => f.k === 'p' && f.r.length >= 4).map(f => { let la = 0, lo = 0; for (const p of f.r) { la += p[0]; lo += p[1]; } return { r: f.r, c: [la / f.r.length, lo / f.r.length] }; }); }).catch(() => { }); } return PLAT; }
+const inPolyLL = (la, lo, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[0] > la) !== (b[0] > la) && lo < (b[1] - a[1]) * (la - a[0]) / (b[0] - a[0]) + a[1]) c = !c; } return c; };
+const DOORU = [[.055], [.03, .935]], DWU = .036, WAYM = new THREE.MeshLambertMaterial({ color: 0x5a5249 });
+const hsh = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
+function doorDefs(key, lead) { // door panels carry the body's own texture, so closed doors look exactly like the painted ones
+  const g = GEO[key] || (GEO[key] = {}), k = lead ? 'dl' : 'dm'; if (g['door' + k]) return g['door' + k];
+  const [Wd, Hb] = DIM[key] || DIM.N700S, len = CL - .5, a = Wd / 2, y0 = .95 + .11 * Hb, y1 = .95 + .83 * Hb, out = [];
+  for (const u of DOORU[lead ? 0 : 1]) { const x0 = u * len - len / 2, x1 = (u + DWU) * len - len / 2, xc = (x0 + x1) / 2, w = x1 - x0;
+    for (const side of [1, -1]) { const P = [-w / 2, y0, 0, w / 2, y0, 0, w / 2, y1, 0, -w / 2, y1, 0], U = [u, .11, u + DWU, .11, u + DWU, .83, u, .83], I = side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); pg.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); pg.setIndex(I); pg.computeVertexNormals();
+      const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 0 ? v * .98 : v), 3)); wg.setIndex(I); wg.computeVertexNormals();
+      out.push({ xc, side, a, pg, wg, sl: xc > 0 ? -1 : 1, w }); } }
+  return (g['door' + k] = out);
+}
+function addDoors(car, key, mesh) { car.doors = doorDefs(key, car.lead).map(d => { const panel = new THREE.Mesh(d.pg, mesh.material), way = new THREE.Mesh(d.wg, WAYM); panel.position.set(d.xc, 0, d.side * (d.a + .02)); way.position.set(d.xc, 0, d.side * (d.a + .008)); way.visible = false; mesh.add(panel, way); return { d, panel, way, o: 0 }; }); }
+// people: torso tinted per person, legs and head share one vertex-coloured mesh
+let PB = null, PH = null; const PMAX = 1600, pm = new THREE.Matrix4(), pq = new THREE.Quaternion(), pv = new THREE.Vector3(), ps = new THREE.Vector3(1, 1, 1), YAX = new THREE.Vector3(0, 1, 0);
+const CLOTH = [0x1f2a44, 0x222326, 0x3c3f45, 0x5d6168, 0xb9ab8e, 0xe8e6e0, 0x2f4a3a, 0x6b2a2a, 0x4a3a2c, 0x8a96a8, 0x1c1c1e, 0x30384a].map(c => new THREE.Color(c));
+function peopleMeshes() { if (PB) return;
+  const tor = new THREE.CylinderGeometry(.17, .2, .66, 8); tor.translate(0, 1.12, 0); PB = new THREE.InstancedMesh(tor, new THREE.MeshLambertMaterial({ color: 0xffffff }), PMAX); PB.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PMAX * 3), 3);
+  const parts = [], col = (g, c) => { const n = g.attributes.position.count, cc = new THREE.Color(c), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([cc.r, cc.g, cc.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.toNonIndexed ? (g.index ? g.toNonIndexed() : g) : g; };
+  const lg = new THREE.BoxGeometry(.13, .8, .16); for (const s of [-.08, .08]) { const g = lg.clone(); g.translate(0, .4, s); parts.push(col(g, 0x24262b)); }
+  const hd = new THREE.SphereGeometry(.105, 10, 8); hd.translate(0, 1.56, 0); parts.push(col(hd, 0xe0b896)); const hr = new THREE.SphereGeometry(.11, 10, 6, 0, Math.PI * 2, 0, Math.PI * .5); hr.translate(0, 1.575, 0); parts.push(col(hr, 0x1b1714));
+  const P = [], C = [], N = []; for (const g of parts) { const q = g.index ? g.toNonIndexed() : g; q.computeVertexNormals(); P.push(...q.attributes.position.array); C.push(...q.attributes.color.array); N.push(...q.attributes.normal.array); }
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); mg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  PH = new THREE.InstancedMesh(mg, new THREE.MeshLambertMaterial({ vertexColors: true }), PMAX);
+  for (const m of [PB, PH]) { m.count = 0; m.frustumCulled = false; m.castShadow = true; scene.add(m); }
+}
+let pn = 0;
+function putPerson(H, x, y, z, face, ci, bob) { if (pn >= PMAX) return; pv.set(x, y + bob, z); pq.setFromAxisAngle(YAX, face); pm.compose(pv, pq, ps).premultiply(H); PB.setMatrixAt(pn, pm); PH.setMatrixAt(pn, pm); PB.setColorAt(pn, CLOTH[ci % CLOTH.length]); pn++; }
+const lerp = (a, b, u) => a + (b - a) * u, cl01 = u => Math.max(0, Math.min(1, u));
+// which side of the train faces a platform: test just outside both sides against the real platform outlines
+function platformSides(cs) { const P = platforms(), hits = [0, 0];
+  if (P && P.length) for (const i of [0, cs.list.length >> 1, cs.list.length - 1]) { const h = cs.list[i].holder; h.updateMatrixWorld(true);
+    for (const [si, s] of [[0, 1], [1, -1]]) { const w = new THREE.Vector3(0, 1, s * 3.3).applyMatrix4(h.matrixWorld), [la, lo] = fromW(w.x, w.z);
+      for (const f of P) if (Math.abs(f.c[0] - la) < .004 && Math.abs(f.c[1] - lo) < .005 && inPolyLL(la, lo, f.r)) { hits[si]++; break; } } }
+  // platform top height beside the doors (the modelled platforms are not all 1.25 m above the rail)
+  const rc = new THREE.Raycaster(), hs = []; rc.far = 6; const s0 = hits[1] || !hits[0] ? -1 : 1;
+  for (const i of [1, cs.list.length >> 1, cs.list.length - 2]) { const h = cs.list[Math.max(0, Math.min(cs.list.length - 1, i))].holder, o = new THREE.Vector3(0, 3.2, s0 * 3.0).applyMatrix4(h.matrixWorld);
+    rc.set(o, new THREE.Vector3(0, -1, 0)); const hit = rc.intersectObjects(root.children.filter(c => c !== cs.grp && c !== nearWater), true)[0]; if (hit) { const yl = hit.point.y - h.position.y; if (yl > .3 && yl < 2.6) hs.push(yl); } }
+  cs.platY = hs.length ? hs.sort((a, b) => a - b)[hs.length >> 1] : .9;
+  const out = []; if (hits[0]) out.push(1); if (hits[1]) out.push(-1); if (!out.length) out.push((cs.lat0 || 0) < -.3 ? 1 : -1); return out; }
+function stopScene(cs, r) {
+  const p = r.p, stopped = p.stop && p.kmh === 0 && p.sa != null, t = SK.simSec() - (p.sa || 0); let D = (p.sd || 0) - (p.sa || 0); if (D < 0) D += 86400;
+  const key = stopped ? r.tr.no + '|' + r.tr.kana + '|' + p.stop + '|' + p.sa : ''; if (cs.sk !== key) { cs.sk = key; cs.sides = null; }
+  if (stopped && !cs.sides && PLAT !== null && (PLAT.length || platforms())) cs.sides = platformSides(cs); if (stopped) platforms();
+  if (stopped) cs.grp.updateMatrixWorld(true);
+  const sides = cs.sides || [], short = D < 20, oOpen = short ? cl01((t - .5) / 1.5) : cl01((t - 1) / 3), oClose = short ? cl01((D - 1 - t) / 2) : cl01((D - 4 - t) / 4), o = stopped && !(p.first && t < 0) ? Math.min(oOpen, oClose) : 0;
+  const pax = PAX[p.stop] ? PAX[p.stop][2] : 20, nDoorsSide = cs.list.reduce((s, c) => s + c.doors.length / 2, 0) || 1, mean = Math.min(9, pax / nDoorsSide), avail = Math.max(6, (short ? D - 4 : D - 12) - 4);
+  for (let ci = 0; ci < cs.list.length; ci++) { const car = cs.list[ci], tail = car.mesh.rotation.y !== 0, H = car.holder.matrixWorld;
+    for (let di = 0; di < car.doors.length; di++) { const dd = car.doors[di], d = dd.d, hs = tail ? -d.side : d.side, open = stopped && sides.includes(hs), oo = open ? o : 0;
+      if (car.mesh.material !== dd.panel.material) dd.panel.material = car.mesh.material;
+      if (oo !== dd.o) { dd.o = oo; const e1 = cl01(oo / .25), e2 = cl01((oo - .25) / .75); dd.panel.position.set(d.xc + d.sl * d.w * .98 * e2, 0, d.side * (d.a + .02 + .055 * e1)); dd.way.visible = oo > 0; }
+      if (!open || !PB) continue;
+      // passengers for this door: counts vary door to door around the station's mean
+      const PY = cs.platY || .9, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
+      const nA = p.first ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed))), nB = p.last ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed + 1)));
+      const ga = Math.min(1.8, avail * .35 / Math.max(1, nA)), tb0 = 4 + nA * ga + 1.2, gb = Math.max(.45, Math.min(1.5, (avail * .5 - nA * ga) / Math.max(1, nB)));
+      for (let j = 0; j < nA; j++) { const e = t - (4 + j * ga); if (e < 0) break; const r1 = hsh(seed + 10 + j), dx = (r1 - .5) * 18, dl = 2.4 + hsh(seed + 30 + j) * 3.2;
+        let x, l, y; if (e < 1) { x = hx; l = lerp(a - .4, a + .7, e); y = lerp(Math.max(1.32, PY), PY, cl01(e * 1.6)); } else { const L = Math.hypot(dx, dl - .7), u = (e - 1) * 1.3 / L; if (u > 1.6) continue; x = hx + dx * u; l = a + .7 + (dl - .7) * Math.min(u, 1) + (u > 1 ? (u - 1) * 3 : 0); y = PY; }
+        putPerson(H, x, y, hs * l, Math.atan2(hs * (l - a), x - hx) * 0 - Math.atan2(hs * 1, dx || .01), (seed + j) % 12, e > 1 ? Math.abs(Math.sin(e * 7)) * .035 : 0); }
+      const nQ = Math.ceil(nB * .65), tq = tb0 + nQ * gb, span = Math.max(4, (short ? D - 3 : D - 14) - tq);
+      for (let k = 0; k < nB; k++) { const late = k >= nQ, sg = k % 2 ? 1 : -1, rank = (late ? k - nQ : k) >> 1; let sx = hx + sg * (.8 + hsh(seed + 50 + k) * .2), sl = a + .9 + rank * .62, ts = late ? tq + (k - nQ + hsh(seed + 70 + k)) * span / Math.max(1, nB - nQ) : tb0 + k * gb, e = t - ts; let x, l, y, bob = 0;
+        if (late) { const fx = (hsh(seed + 90 + k) - .5) * 30, fl = a + 2 + hsh(seed + 95 + k) * 3, L0 = Math.hypot(fx, fl - a - .9), tw0 = L0 / 1.3; if (e < -tw0) continue; if (e < 0) { const u = 1 + e / tw0; sx = hx + fx * (1 - u) + sg * .3 * u; sl = lerp(fl, a + .9, u); bob = Math.abs(Math.sin(e * 7)) * .035; } else { sx = hx + sg * .3; sl = a + .9; } }
+        if (e < 0) { x = sx; l = sl; y = PY; } else { const L = Math.hypot(sx - hx, sl - a - .45), tw = L / 1.25; if (e < tw) { const u = e / tw; x = lerp(sx, hx, u); l = lerp(sl, a + .45, u); y = PY; bob = Math.abs(Math.sin(e * 7)) * .035; } else { const u = (e - tw) / .9; if (u > 1) continue; x = hx; l = lerp(a + .45, a - .45, u); y = lerp(PY, Math.max(1.32, PY), cl01(u * 1.5)); } }
+        putPerson(H, x, y, hs * l, hs > 0 ? Math.PI / 2 : -Math.PI / 2, (seed + 40 + k) % 12, bob); } } }
+}
+
 // ---------- main ----------
 let prewarmTr = null, prewarmT = 0, anim = null, idleRaf = 0;
 function idlePump() { idleRaf = 0; if (followTr) return; pumpUploads(6); if (upQ.length || prewarmTr) idleRaf = requestAnimationFrame(idlePump); }
@@ -522,14 +593,15 @@ function frame(t) {
   if (!origin || t - lastStream > 250) { stream(p.ll[0], p.ll[1], tr, p); lastStream = t; } pumpUploads(4); if (!origin) return;
   // trains near
   const near = SK.running().filter(r => { const d = Math.hypot((r.p.ll[1] - origin.lon) * 91, (r.p.ll[0] - origin.lat) * 111); return d < 7; });
-  const seen = new Set();
+  const seen = new Set(); peopleMeshes(); pn = 0;
   for (const r of near) { if (!r.tr.path) continue; seen.add(r.tr); let cs = consists.get(r.tr); if (!cs) { cs = makeConsist(r.tr); consists.set(r.tr, cs); root.add(cs.grp); }
     let off = 0; // coupled mini-shinkansen trails / leads its partner
     if (['E6', 'E8', 'E3'].includes(r.tr.ser)) { const mate = near.find(o => o !== r && ['E5', 'H5', 'E2'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate) off = r.tr.st[0][0] === '東京' ? (cars(mate.tr) * CL + 1) / 1000 : 0; }
     if (['E5', 'H5', 'E2'].includes(r.tr.ser)) { const mate = near.find(o => o !== r && ['E6', 'E8', 'E3'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate && mate.tr.st[0][0] !== '東京') off = (cars(mate.tr) * CL + 1) / 1000; }
-    const tun = placeConsist(cs, r.tr, r.p, off); cs.tun = tun; cs.grp.visible = !(tun && r.tr !== tr);
+    const tun = placeConsist(cs, r.tr, r.p, off); cs.tun = tun; stopScene(cs, r); cs.grp.visible = !(tun && r.tr !== tr);
     const xr = r.tr === tr && tun && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const want = c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } }
   for (const [k, cs] of consists) if (!seen.has(k)) { root.remove(cs.grp); consists.delete(k); }
+  PB.count = PH.count = pn; PB.instanceMatrix.needsUpdate = PH.instanceMatrix.needsUpdate = true; if (PB.instanceColor) PB.instanceColor.needsUpdate = true;
   const cs = followSt ? stSubject() : consists.get(tr); if (!cs || !cs.head) { draw(); return; }
   // lighting by sun
   const sa = SK.sunAlt(p.ll[0], p.ll[1]), day = Math.max(0, Math.min(1, (sa + 5) / 14)), night = 1 - day;
