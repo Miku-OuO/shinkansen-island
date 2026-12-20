@@ -70,6 +70,7 @@
 | 航空照片 | 国土地理院 シームレス空中写真 | 出典：国土地理院 |
 | 車站、建築與道路 | © OpenStreetMap contributors（含 OpenFreeMap 向量圖磚）| ODbL |
 | 車站周邊 3D 建築（27 站，含外牆照片貼圖） | 國土交通省 Project PLATEAU 3D 都市模型 | CC BY 4.0（出典：国土交通省 Project PLATEAU） |
+| 各站上下車人數 | 國土交通省「國土數值情報（駅別乗降客数データ）」2023 年度值；北陸新幹線延伸區間與嬉野溫泉為估計值 | 出典：「国土数値情報（駅別乗降客数データ）」（国土交通省） |
 | 高程 | AWS Terrain Tiles（Mapzen） | 各來源開放授權 |
 | 全球底圖 | NASA Blue Marble／Black Marble | NASA 開放資料 |
 | 天氣 | Open-Meteo | CC BY 4.0 |
