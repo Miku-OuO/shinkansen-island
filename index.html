@@ -71,9 +71,12 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 <style>
 .bottom{position:fixed;left:0;right:0;bottom:0;padding:0 10px 10px;display:flex;flex-direction:column;gap:8px;pointer-events:none;max-width:560px}
 .bottom>*{pointer-events:auto}
-.row{display:flex;gap:8px;align-items:center}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row .spd{flex:1 1 100%;justify-content:space-between}
 .spd{display:flex;background:var(--glass);border:1px solid #ffffff22;border-radius:999px;padding:3px}
-.spd button{background:none;color:#c9d3e0;border-radius:999px;padding:0 11px;height:38px;font-weight:800;font-size:14px}
+.spd button{background:none;color:#c9d3e0;border-radius:999px;padding:0 7px;height:38px;font-weight:800;font-size:13px;white-space:nowrap}
+.spd{overflow-x:auto;max-width:100%}
+.tpb{flex:1;height:38px;border-radius:10px;background:#fff;border:1px solid #0002;color:#1c2230;font-weight:700;font-size:13px}
 .spd button[aria-pressed=true]{background:var(--card);color:var(--red)}
 .now{background:var(--glass);border:1px solid #ffffff22;color:#c9d3e0;border-radius:999px;height:44px;padding:0 14px;font-weight:800;font-size:13px;flex:none}
 .cnt{margin-left:auto;font-size:13px;color:#c9d3e0;background:var(--glass);border-radius:999px;padding:6px 12px;border:1px solid #ffffff22;white-space:nowrap}
@@ -157,6 +160,10 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     <ul class="dep" id="bList"></ul>
   </div></div>
   <div class="legend" id="legend"></div>
+  <div class="card" id="tpick"><div class="in"><h2>指定時間<button class="x" id="tpX" aria-label="關閉">×</button></h2>
+    <div style="display:flex;gap:8px;margin:6px 0"><input type="date" id="tpD" style="flex:1;height:42px;border-radius:10px;border:1px solid #0003;padding:0 8px;font-size:16px"><input type="time" id="tpT" style="width:120px;height:42px;border-radius:10px;border:1px solid #0003;padding:0 8px;font-size:16px"></div>
+    <div style="display:flex;gap:6px;margin-bottom:8px"><button data-dh="-1" class="tpb">−1 小時</button><button data-dh="-0.1666667" class="tpb">−10 分</button><button data-dh="0.1666667" class="tpb">+10 分</button><button data-dh="1" class="tpb">+1 小時</button></div>
+    <button class="go3d" id="tpGo" style="width:100%">跳到這個時間</button><p style="font-size:12px;opacity:.7;margin:6px 0 0">平日、週六、週日／假日各用對應的時刻表。</p></div></div>
   <div class="row">
     <div class="spd" id="spd"></div>
     <button class="now" id="now">現在</button>
@@ -349,10 +356,16 @@ let sim=JST(),rate=1,last=performance.now(),live=true,dayOff=0;
 const $=i=>document.getElementById(i),hidden=new Set();
 $('legend').innerHTML=Object.keys(TY).map(k=>`<button aria-pressed="true" data-k="${k}"><i style="background:${TY[k]};box-shadow:0 0 6px ${TY[k]}"></i>${k}</button>`).join('');
 $('legend').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;hidden.has(k)?hidden.delete(k):hidden.add(k);b.setAttribute('aria-pressed',!hidden.has(k))});
-const RATES=[1,10,60,300];$('spd').innerHTML=RATES.map(r=>`<button aria-pressed="${r===1}" data-r="${r}">${r}×</button>`).join('');
+const RATES=[-300,-60,0,1,10,60,300],RL={'-300':'◀◀300','-60':'◀◀60','0':'❚❚'};$('spd').innerHTML=RATES.map(r=>`<button aria-pressed="${r===1}" data-r="${r}" aria-label="${r<0?'倒轉 '+(-r)+' 倍':r===0?'暫停':r+' 倍速'}">${RL[r]||r+'×'}</button>`).join('');
 const setRate=r=>{rate=r;for(const x of $('spd').children)x.setAttribute('aria-pressed',+x.dataset.r===r)};
 $('spd').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;live=false;setRate(+b.dataset.r)});
 $('now').onclick=()=>{sim=JST();live=true;dayOff=0;setRate(1)};
+// pick any date and time
+document.querySelector('.clock').style.cursor='pointer';document.querySelector('.clock').onclick=()=>{const d=$('tpick');const ds=jstDate(dayOff);$('tpD').value=ds;$('tpT').value=hm(sim);d.classList.add('on')};
+$('tpGo').onclick=()=>{const ds=$('tpD').value,ts=$('tpT').value;if(!ds||!ts)return;const [hh,mm]=ts.split(':').map(Number),today=new Date(jstDate(0)+'T00:00:00Z'),pick=new Date(ds+'T00:00:00Z');
+  dayOff=Math.round((pick-today)/864e5);sim=hh*3600+mm*60;live=false;setRate(rate===1||rate===0?rate:1);$('tpick').classList.remove('on')};
+$('tpX').onclick=()=>$('tpick').classList.remove('on');
+for(const b of document.querySelectorAll('#tpick [data-dh]'))b.onclick=()=>{live=false;sim+=+b.dataset.dh*3600;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}if(rate===1&&live)setRate(1);$('tpT').value=hm(sim);$('tpD').value=jstDate(dayOff)};
 const setFollow=v=>{follow=v;$('fol').setAttribute('aria-pressed',v);$('back').classList.toggle('on',!!sel&&!v)};
 $('fit').onclick=()=>{setFollow(false);setZen(false);fitAll()};
 $('cmp').onclick=()=>{const tgt=Math.abs(view.rot)>.01?0:uprightRot||-0.66;rotAnim={from:view.rot,to:tgt,t:performance.now()}};let rotAnim=null;
@@ -368,7 +381,7 @@ function select(tr){sel=tr;board=null;$('board').classList.remove('on');if(!tr.p
   $('iEnd').textContent=hmm(tr.st.at(-1)[1]);
   $('iStops').innerHTML=tr.st.map((s,i)=>s[1]==null&&s[2]==null?'':`<span data-i="${i}"><b>${s[0]}</b>${hmm(s[2]??s[1])}</span>`).join('');
   $('info').classList.add('on');$('back').classList.toggle('on',!follow);sceneAt=0;if(window.prewarm3D)window.prewarm3D(tr)}
-function closeAll(){sel=null;board=null;setFollow(false);setZen(false);$('info').classList.remove('on');$('board').classList.remove('on');$('stCard').classList.remove('on')}
+function closeAll(){sel=null;board=null;setFollow(false);setZen(false);$('info').classList.remove('on');$('board').classList.remove('on');$('stCard').classList.remove('on');$('tpick')&&$('tpick').classList.remove('on')}
 document.querySelectorAll('[data-x]').forEach(b=>b.onclick=closeAll);
 // station board
 $('stl').onclick=()=>{const box=$('stLines');if(!box.childElementCount){const NM={tokaido:'東海道',sanyo:'山陽',kyushu:'九州',nishi:'西九州',tohoku:'東北',hokkaido:'北海道',joetsu:'上越',hokuriku:'北陸',yamagata:'山形',akita:'秋田'},seen=new Set();
@@ -422,10 +435,10 @@ function drawSceneCard(dt,p){const c=$('scene'),w=c.clientWidth,h=c.clientHeight
 // ===== frame
 let lastBoard=0;
 function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
-  if(live&&rate===1)sim=JST();else{sim+=dt*rate;if(sim>=86400){sim-=86400;dayOff++}}
+  if(live&&rate===1)sim=JST();else{sim+=dt*rate;if(sim>=86400){sim-=86400;dayOff++}if(sim<0){sim+=86400;dayOff--}}
   const ds=jstDate(dayOff);loadTT(kindOf(ds));
   if(rotAnim){const u=Math.min(1,(t-rotAnim.t)/400);const e=u*u*(3-2*u);const tgt=rotAnim.from+(rotAnim.to-rotAnim.from)*e;rotateAt(OX,OY,tgt-view.rot);if(u>=1)rotAnim=null}
-  $('t').textContent=hm(sim);$('mode').textContent=live&&rate===1?'LIVE':rate+'× 快轉';
+  $('t').textContent=hm(sim);$('mode').textContent=live&&rate===1?'LIVE':rate===0?'暫停':rate<0?'倒轉 '+(-rate)+'×':rate===1?'指定時間':rate+'× 快轉';
   running=[];for(const tr of TRAINS){let p=posOf(tr,sim);if(!p&&sim<3*3600)p=posOf(tr,sim+86400);if(p)running.push({tr,p})}
   if(window.__3don){requestAnimationFrame(frame);return}
   let sp=null;if(sel){const r=running.find(r=>r.tr===sel);sp=r?r.p:null}

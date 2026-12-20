@@ -174,14 +174,19 @@ async function buildChunk(m) {
   const res = { id: m.id, key: m.key, z, terrain: { p: pos, n: nor, uv, i: new Uint32Array(idx) }, layers: [], inst: {}, portals: [], signs: [] };
   // rail structures in this chunk
   const CORR = [], GTR = [];
-  const deck = new Geo(), wall = new Geo(), bed = new Geo(), slab = new Geo(), rail = new Geo(), wire = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
+  const deck = new Geo(), wall = new Geo(), bed = new Geo(), slab = new Geo(), rail = new Geo(), wire = new Geo(), tube = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
   const L15 = (near ? BUCKET15 : BUCKET13).get(x + ',' + y); const occ = new Set(), cell = 15, mark = (wx, wz, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) occ.add((Math.floor(wx / cell) + a) + ',' + (Math.floor(wz / cell) + b)); };
   if (L15) for (const [k, list] of L15) { const T = TRACK[k], S = SAMP[k], mini = RAIL[k].mini, DW = mini ? 2.6 : 6.2; const lo = Math.max(0, list[0] - 1), hi = Math.min(T.n - 1, list[list.length - 1] + 1);
     const stIn = new Set(); for (const s of STATIONS) if (s[0] === k && s[2] + s[3] >= lo && s[2] - s[3] <= hi) for (let q = s[2] - s[3]; q <= s[2] + s[3]; q++) stIn.add(q);
     const P = i => { const [wx, wz] = TW(S.la[i], S.lo[i]), a = Math.max(0, i - 1), b = Math.min(T.n - 1, i + 1), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1; return [wx, T.z[i] / 10, wz, -dz / L, dx / L, Math.atan2(dz, dx)]; };
     const base = mini ? 0 : 2.3, offsAt = (i, full) => { const r = stInfl(k, i); if (!r && !full) return { o: mini ? [0] : [2.3, -2.3], b: 0 }; const [q, b] = r || [[0, 0, 0, base, base, base, base, 0], 0], f = T => base + (T - base) * b;
       return { o: mini ? [f(q[3]), -f(q[4])] : [f(q[3]), f(q[5]), -f(q[4]), -f(q[6])], b }; };
-    for (let i = lo; i < hi; i++) { if (T.t[i] === 2 && T.t[i + 1] === 2) continue; const A = P(i), B = P(i + 1), full = !!(stInfl(k, i) || stInfl(k, i + 1)), OA = offsAt(i, full), OB = offsAt(i + 1, full), DWa = Math.max(DW, ...OA.o.map(v => Math.abs(v) + 2)), DWb = Math.max(DW, ...OB.o.map(v => Math.abs(v) + 2)); if (!near && (i % 2)) { }
+    for (let i = lo; i < hi; i++) { if (T.t[i] === 2 && T.t[i + 1] === 2) { if (near) { // shallow tunnel: show the concrete tube where the ground cover is thin (it hides itself under real hills)
+        const A = P(i), B = P(i + 1), cA = hLL(S.la[i], S.lo[i]) - A[1], cB = hLL(S.la[i + 1], S.lo[i + 1]) - B[1];
+        if (Math.min(cA, cB) < 11) { const R_ = mini ? 3.4 : 5.8, Y_ = mini ? 2.6 : 4.2, n_ = 9, pt = (q, a, r) => [q[0] + q[3] * Math.cos(a) * r, q[1] + Y_ + Math.sin(a) * r, q[2] + q[4] * Math.cos(a) * r];
+          for (let s_ = 0; s_ < n_; s_++) { const a0 = s_ / n_ * Math.PI, a1 = (s_ + 1) / n_ * Math.PI; tube.quad(pt(A, a0, R_), pt(B, a0, R_), pt(B, a1, R_), pt(A, a1, R_), [.6, .59, .56]); }
+          for (const sd of [1, -1]) tube.quad([A[0] + A[3] * R_ * sd, A[1] - 1, A[2] + A[4] * R_ * sd], [B[0] + B[3] * R_ * sd, B[1] - 1, B[2] + B[4] * R_ * sd], [B[0] + B[3] * R_ * sd, B[1] + Y_, B[2] + B[4] * R_ * sd], [A[0] + A[3] * R_ * sd, A[1] + Y_, A[2] + A[4] * R_ * sd], [.56, .55, .52]); } }
+        continue; } const A = P(i), B = P(i + 1), full = !!(stInfl(k, i) || stInfl(k, i + 1)), OA = offsAt(i, full), OB = offsAt(i + 1, full), DWa = Math.max(DW, ...OA.o.map(v => Math.abs(v) + 2)), DWb = Math.max(DW, ...OB.o.map(v => Math.abs(v) + 2)); if (!near && (i % 2)) { }
       const off = (q, w, y) => [q[0] + q[3] * w, q[1] + y, q[2] + q[4] * w];
       const dc = [.76, .77, .78];
       deck.quad(off(A, DWa, 0), off(B, DWb, 0), off(B, -DWb, 0), off(A, -DWa, 0), dc);
@@ -209,7 +214,7 @@ async function buildChunk(m) {
             wire.quad([X - .012, Y + 6.3, Z], [X + .012, Y + 6.3, Z], [X + .012, Y + 7.5, Z], [X - .012, Y + 7.5, Z], [.25, .25, .26]); } }
         mark(A[0], A[2], 1); CORR.push([A[0], A[2], B[0], B[2], Math.max(DWa, DWb) + 1.5]); }
       if (T.t[i] === 0) GTR.push([A[0], A[2], A[1], DWa]);
-      if (T.t[i] !== 2 && T.t[i + 1] === 2) res.portals.push([B[0], B[1], B[2], B[5]]); if (T.t[i] === 2 && T.t[i + 1] !== 2) res.portals.push([A[0], A[1], A[2], A[5] + Math.PI]); }
+      if (T.t[i] !== 2 && T.t[i + 1] === 2) res.portals.push([B[0], B[1], B[2], B[5], mini ? 1 : 0]); if (T.t[i] === 2 && T.t[i + 1] !== 2) res.portals.push([A[0], A[1], A[2], A[5] + Math.PI, mini ? 1 : 0]); }
     // stations centred in this chunk
     if (near) for (const s of STATIONS) { if (s[0] !== k || s[2] < list[0] || s[2] > list[list.length - 1]) continue; const pts = []; for (let q = Math.max(0, s[2] - s[3]); q <= Math.min(T.n - 1, s[2] + s[3]); q++) pts.push(P(q));
       const off = (q, w, yy) => [q[0] + q[3] * w, q[1] + yy, q[2] + q[4] * w];
@@ -243,7 +248,7 @@ async function buildChunk(m) {
   if (GTR.length) for (let v = 0; v < G * G; v++) { const vx = pos[v * 3], vz = pos[v * 3 + 2]; let best = 1e9;
     for (const q of GTR) { const d = Math.hypot(vx - q[0], vz - q[1]); if (d < q[3] + 22) { const lim = q[2] - .6 - Math.max(0, d - q[3] - 4) * .45; if (lim < best) best = lim; } }
     if (best < pos[v * 3 + 1]) { pos[v * 3 + 1] = best; hs[v] = best; } }
-  for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bed, 'bed'], [slab, 'slab'], [rail, 'rail'], [wire, 'wire'], [stg, 'station']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
+  for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bed, 'bed'], [slab, 'slab'], [rail, 'rail'], [tube, 'wall'], [wire, 'wire'], [stg, 'station']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
   res.inst.piers = piers; res.inst.poles = poles; res.inst.cols = cols;
   // OSM buildings and roads (near chunks)
   const ph = await photoP;

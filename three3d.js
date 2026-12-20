@@ -205,8 +205,18 @@ function shared() { if (M.ok) return; M.ok = 1;
     const tr2 = tr.clone(); M.broadG = mergeG([[tr2, 0x5d4733, new THREE.Matrix4()], [bl, 0x557f3f, Mx(0, 4.4, 0)], [bl, 0x5c8744, Mx(1.3, 3.6, .6, 0, .7, .7, .7)], [bl, 0x4f783b, Mx(-1.1, 3.8, -.7, 0, .65, .65, .65)]]);
     M.treeM2 = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }); }
   M.boxG = new THREE.BoxGeometry(1, 1, 1); M.stM = new THREE.MeshLambertMaterial({ color: 0xd9d2c3 });
-  M.hoodG = new THREE.BoxGeometry(14, 11, 18); M.hoodG.translate(0, 5, -4); M.hoodM = new THREE.MeshLambertMaterial({ color: 0xb7b9bb });
-  M.holeG = new THREE.PlaneGeometry(10.5, 8.5); M.holeG.translate(0, 4.3, 5.05); M.holeM = new THREE.MeshBasicMaterial({ color: 0x050607 }); }
+  { // tunnel portal: concrete headwall with a horseshoe opening, wing walls, and a cut-and-cover hood reaching out of the hill
+    const C = 0x9c9890, horse = (sh, r, yc, w) => { sh.moveTo(-w, 0); sh.lineTo(-w, yc); sh.absarc(0, yc, r, Math.PI, 0, true); sh.lineTo(w, 0); sh.lineTo(-w, 0); };
+    const wall = new THREE.Shape(); wall.moveTo(-9, -1.5); wall.lineTo(9, -1.5); wall.lineTo(9, 10.5); wall.lineTo(-9, 10.5); wall.lineTo(-9, -1.5); const hole = new THREE.Path(); horse(hole, 5.8, 4.2, 5.8); wall.holes.push(hole);
+    const head = new THREE.ExtrudeGeometry(wall, { depth: 1.2, bevelEnabled: false }); head.rotateY(-Math.PI / 2); head.translate(.6, 0, 0); // face plane spans local z (across) and y
+    const ring = new THREE.Shape(); horse(ring, 6.6, 4.2, 6.6); const rh = new THREE.Path(); horse(rh, 5.8, 4.2, 5.8); ring.holes.push(rh); const hoodEnd = new THREE.ExtrudeGeometry(ring, { depth: 14, bevelEnabled: false }); hoodEnd.rotateY(-Math.PI / 2); hoodEnd.translate(-.6, 0, 0);
+    const wing = new THREE.BoxGeometry(10, 6, .8); const wings = [wing.clone().rotateY(.55).translate(-3.5, 2, 11.5), wing.clone().rotateY(-.55).translate(-3.5, 2, -11.5)];
+    const cap = new THREE.BoxGeometry(1.6, .8, 19); cap.translate(0, 10.9, 0);
+    const parts = [head, hoodEnd, ...wings, cap].map(g => g.index ? g.toNonIndexed() : g); const P = [], N = [], Cc = [], c3 = new THREE.Color(C);
+    for (const g of parts) { g.computeVertexNormals(); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) { const k = .92 + .08 * Math.random(); Cc.push(c3.r * k, c3.g * k, c3.b * k); } }
+    M.hoodG = new THREE.BufferGeometry(); M.hoodG.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); M.hoodG.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); M.hoodG.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
+    M.hoodM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const dark = new THREE.Shape(); horse(dark, 5.8, 4.2, 5.8); M.holeG = new THREE.ShapeGeometry(dark, 12); M.holeG.rotateY(-Math.PI / 2); M.holeG.translate(3, 0, 0); M.holeM = new THREE.MeshBasicMaterial({ color: 0x07080a, side: THREE.DoubleSide }); } }
 function facadeTex(t, lit) { const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); let sd = 7 + t * 31 + (lit ? 5 : 0); const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
   const base = ['#e8dfcf', '#f1f0ec', '#b99a7c', '#ecebe6', '#a98a70', '#90a6b8', '#c4c2bc', '#4f5c68'][t]; g.fillStyle = lit ? '#000' : base; g.fillRect(0, 0, S, S);
   const noise = (a) => { for (let i = 0; i < 1200; i++) { g.fillStyle = `rgba(0,0,0,${R() * a})`; g.fillRect(R() * S, R() * S, 2, 2); } };
@@ -259,7 +269,7 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   const tc = new THREE.Color(); for (const ty of [0, 1]) add(inst(ty ? M.broadG : M.coniferG, M.treeM2, (I.trees || []).filter(q => (q[7] || 0) === ty), (q, i, im) => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, q[4], 0); dummy.scale.set(q[3], q[3] * (.85 + q[6] * .4), q[3]); im.setColorAt(i, snow ? tc.setRGB(1.6, 1.65, 1.7) : tc.setRGB(.8 + q[6] * .3, .85 + q[6] * .25, .75 + q[6] * .2)); }, true));
   add(inst(M.portalG, M.portalM, I.portal, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3] + Math.PI / 2, 0); dummy.scale.set(q[4], 1, 1); }, true));
   add(inst(M.hangG, M.portalM, I.hang, q => { dummy.position.set(q[0], q[1] + (q[4] ? -.3 : 0), q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, false));
-  for (const q of r.portals) { for (const [G, Mt] of [[M.hoodG, M.hoodM], [M.holeG, M.holeM]]) { const m = new THREE.Mesh(G, Mt); m.userData.sh = 1; m.position.set(q[0], q[1] - 1, q[2]); m.rotation.y = -q[3] + Math.PI / 2; g.add(m); } }
+  for (const q of r.portals) { for (const [G, Mt] of [[M.hoodG, M.hoodM], [M.holeG, M.holeM]]) { const m = new THREE.Mesh(G, Mt); m.userData.sh = 1; m.position.set(q[0], q[1] - .2, q[2]); m.rotation.y = -q[3]; if (q[4]) m.scale.set(1, .7, .6); m.castShadow = true; m.receiveShadow = true; g.add(m); } }
   for (const q of r.signs) g.add(stationBoard(...q));
   c.grp = g; c.state = 'ok'; place(c); (near ? root : froot).add(g); }
 let STN = {}; fetch('stnames.json').then(r => r.json()).then(j => { STN = j; }).catch(() => { });
