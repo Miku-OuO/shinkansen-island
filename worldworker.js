@@ -280,9 +280,18 @@ async function buildChunk(m) {
   if (near) { const V = await vtP; if (V) { const [la0, lo0] = tileLL(x, y, 15), [la1, lo1] = tileLL(x + 1, y + 1, 15), inC = (la, lo) => la <= la0 && la > la1 && lo >= lo0 && lo < lo1;
       const bg = new Geo(), rg = new Geo(), FG = [...Array(8)].map(() => new Geo()), roof = new Geo(), FU = [[7, 3], [7, 3], [7, 3], [6, 3], [6, 3], [4, 4], [4, 4], [4, 4]];
       const SP = STP.get(x + ',' + y) || [];
-      for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; if (SP.some(f => inPoly(b.c[0], b.c[1], f.r))) continue; if (inPL(b.c[0], b.c[1])) continue; const [cx0, cz0] = TW(b.c[0], b.c[1]); const base = hLL(b.c[0], b.c[1]) - .5; if (base < -1) continue;
+      // buildings left out here (our own station buildings, PLATEAU areas, the track corridor, water): a building:part that stood on one
+      // of them must go too, or it hangs in the air; parts also take the ground height of the building they stand on, not their own centroid
+      const GONE = new Map(), isGone = b => { let g = GONE.get(b); if (g === undefined) { g = SP.some(f => inPoly(b.c[0], b.c[1], f.r)) || inPL(b.c[0], b.c[1]) || hLL(b.c[0], b.c[1]) - .5 < -1 || hitsTrack(b.ring.map(p => TW(p[0], p[1])), CORR); GONE.set(b, g); } return g; };
+      const under = b => { if (!(b.mh > .5)) return null; let lo = null; for (const o of V.B) if (o !== b && o.mh < b.mh - .5 && o.h >= b.mh - 3 && (!lo || o.mh < lo.mh) && inPoly(b.c[0], b.c[1], o.ring)) lo = o; return lo; };
+      const foot = b => { const W = b.ring.map(p => TW(p[0], p[1])); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of W) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+        for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) for (let j = Math.floor(z0 / cell); j <= Math.floor(z1 / cell); j++) { const px = (i + .5) * cell, pz = (j + .5) * cell; let c = false;
+          for (let a = 0, q = W.length - 1; a < W.length; q = a++) if ((W[a][1] > pz) !== (W[q][1] > pz) && px < (W[q][0] - W[a][0]) * (pz - W[a][1]) / (W[q][1] - W[a][1]) + W[a][0]) c = !c; if (c) occ.add(i + ',' + j); } };
+      for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; foot(b); mark(...TW(b.c[0], b.c[1]), 0); // keep forest trees off every building footprint, drawn here or by PLATEAU
+        if (isGone(b)) continue; let gb = b, orphan = false; for (let k = 0, u; k < 6 && (u = under(gb)); k++) { if (isGone(u)) { orphan = true; break; } gb = u; }
+        if (orphan || gb.mh > 30) continue; // an upper part whose lower part was left out, or that has nothing under it at all
+        const [cx0, cz0] = TW(b.c[0], b.c[1]); const [gx, gy] = mercPx(gb.c[0], gb.c[1]), gl = DEMS.get((gx >> 8) + '_' + (gy >> 8)) ? gb : b, base = hLL(gl.c[0], gl.c[1]) - .5;
         const hh = (Math.abs(cx0 * 7 + cz0 * 13) | 0), sh = .86 + (hh % 17) / 120, y0 = base + b.mh, y1 = base + b.h, W = b.ring.map(p => TW(p[0], p[1])), ht = b.h - b.mh;
-        if (hitsTrack(W, CORR)) continue;
         const r3 = (hh >> 3) % 7, t = ht <= 10 ? r3 % 3 : ht <= 28 ? (r3 < 3 ? 3 : r3 < 6 ? 4 : 6) : (r3 < 3 ? 5 : r3 < 5 ? 6 : 7), G = FG[t], [uw, uh] = FU[t], hv = ((hh >> 5) % 9 - 4) * .025, tint = [sh + hv, sh, sh - hv];
         let u = (hh % 7) / 7; const v1 = (y1 - y0) / uh;
         for (let i = 0; i < W.length - 1; i++) { const a = W[i], q = W[i + 1], L = Math.hypot(q[0] - a[0], q[1] - a[1]), u1 = u + Math.max(L > 1.5 ? 1 : 0, Math.round(L / uw));

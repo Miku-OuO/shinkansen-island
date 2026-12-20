@@ -384,11 +384,14 @@ const TUNMAT = new THREE.ShaderMaterial({
       vec3 alb = vC * (0.78 + 0.22 * ns(vec2(s * 0.4, h * 1.7 + x * 0.9)) + 0.12 * ns(vec2(s * 3.1, h * 6.0)));
       if (h > 0.55) { float j = abs(fract(s / 10.5) - 0.5) * 10.5; alb *= mix(0.3, 1.0, smoothstep(0.03, 0.12, j)); }
       if (h > 0.55 && h < 1.6) alb *= 0.8 + 0.2 * ns(vec2(s * 0.8, 3.0)); // damp band above the walkway
-      float side = x > 0.0 ? 25.0 : 0.0, ph = mod(s + side, 50.0) - 25.0;
-      float lamp = exp(-ph * ph / 9.0) * exp(-pow(h - 3.2, 2.0) / 2.2) * (abs(x) > 2.4 ? 1.0 : 0.0) * 1.6 + exp(-ph * ph / 40.0) * 0.12;
+      // lamps sit every 50 m on each wall, the right wall's half a period after the left's (same phase as the lamp boxes);
+      // each wall lights its own side, and the soft spill onto the crown blends across the centre instead of switching at x = 0
+      float pL = mod(s - 1.25 + 25.0, 50.0) - 25.0, pR = mod(s + 23.75 + 25.0, 50.0) - 25.0, wR = smoothstep(-3.0, 3.0, x), vh = exp(-pow(h - 3.2, 2.0) / 2.2);
+      float lamp = (exp(-pL * pL / 9.0) * (1.0 - smoothstep(-2.8, -2.0, x)) + exp(-pR * pR / 9.0) * smoothstep(2.0, 2.8, x)) * vh * 1.6
+                 + (exp(-pL * pL / 40.0) * (1.0 - wR) + exp(-pR * pR / 40.0) * wR) * 0.12;
       vec3 L = vec3(0.022, 0.024, 0.028) + vec3(1.0, 0.9, 0.74) * lamp;
       vec3 d = vW - hlP; float a = dot(d, hlD), r = length(d), c = a / max(r, 0.001);
-      L += hlC * smoothstep(0.9, 0.985, c) * clamp(110.0 / (a * a + 140.0), 0.0, 0.9) * step(0.0, a) * (0.25 + 0.75 * smoothstep(3.5, 0.2, h));
+      L += hlC * smoothstep(0.9, 0.985, c) * clamp(110.0 / (a * a + 140.0), 0.0, 0.9) * step(0.0, a) * (0.25 + 0.75 * (1.0 - smoothstep(0.2, 3.5, h)));
       L += vec3(0.9, 0.95, 1.0) * uDay * exp(-pd / 24.0);
       vec3 col = alb * L;
       float f = 1.0 - exp(-pow(uFog * length(vW - cameraPosition), 2.0)); col = mix(col, vec3(0.004, 0.004, 0.005), f);
