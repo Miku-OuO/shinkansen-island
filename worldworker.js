@@ -59,12 +59,30 @@ function initRail(m) { RAIL = m.rail; TRACK = {}; STATIONS = m.stations;
       lo[i] = a[0] + (b[0] - a[0]) * u; la[i] = a[1] + (b[1] - a[1]) * u;
       const [px, py] = mercPx(la[i], lo[i]); for (const [z, M] of [[15, BUCKET15], [13, BUCKET13]]) { const sh = 2 ** (z - 12) / 256, key = Math.floor(px * sh) + ',' + Math.floor(py * sh); let L = M.get(key); if (!L) M.set(key, L = new Map()); let A = L.get(k); if (!A) L.set(k, A = []); A.push(i); } }
     SAMP[k] = { la, lo }; } }
+// ---------- real station buildings, platforms and canopies (OSM, prepared offline) ----------
+const STF = new Map(), STP = new Map(), OSMST = new Set();
+const stReady = fetch('stations3d.json').then(r => r.json()).then(j => { for (const n of j.osm) OSMST.add(n);
+  for (const f of j.f) { let la = 0, lo = 0, a0 = 90, a1 = -90, o0 = 180, o1 = -180; const R = f.r; for (const p of R) { la += p[0]; lo += p[1]; a0 = Math.min(a0, p[0]); a1 = Math.max(a1, p[0]); o0 = Math.min(o0, p[1]); o1 = Math.max(o1, p[1]); }
+    f.c = [la / R.length, lo / R.length]; const [px, py] = mercPx(f.c[0], f.c[1]), key = Math.floor(px / 32) + ',' + Math.floor(py / 32); if (!STF.has(key)) STF.set(key, []); STF.get(key).push(f);
+    const [x0, y1] = mercPx(a0, o0), [x1, y0] = mercPx(a1, o1); for (let x = Math.floor(x0 / 32); x <= Math.floor(x1 / 32); x++) for (let y = Math.floor(y0 / 32); y <= Math.floor(y1 / 32); y++) { const k = x + ',' + y; if (!STP.has(k)) STP.set(k, []); STP.get(k).push(f); } } }).catch(() => { });
+const inPoly = (la, lo, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[0] > la) !== (b[0] > la) && lo < (b[1] - a[1]) * (la - a[0]) / (b[0] - a[0]) + a[1]) c = !c; } return c; };
+const hexC = (s, d) => { if (!s) return d; const N = { white: '#eeeeee', grey: '#9a9a9a', gray: '#9a9a9a', silver: '#c0c4c8', black: '#333333', brown: '#8a6a4a', beige: '#d8cdb5', red: '#b84a40', blue: '#5c7aa8', green: '#6c8a64', yellow: '#d8c070', orange: '#c88a50' }; s = N[s.toLowerCase()] || s;
+  const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(s); if (!m) return d; let h = m[1]; if (h.length === 3) h = h.split('').map(c => c + c).join(''); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16) / 255); };
+function extrude(G, W, y0, y1, wc, tc, bands, bottom) { // W: closed ring of [x,z]
+  for (let i = 0; i < W.length - 1; i++) { const a = W[i], b = W[i + 1];
+    if (bands) { const fh = (y1 - y0) / bands; for (let f = 0; f < bands; f++) { const ya = y0 + f * fh, ym = ya + fh * .5, yb = ya + fh;
+        G.quad([a[0], ya, a[1]], [b[0], ya, b[1]], [b[0], ym, b[1]], [a[0], ym, a[1]], wc); G.quad([a[0], ym, a[1]], [b[0], ym, b[1]], [b[0], yb, b[1]], [a[0], yb, a[1]], [.36, .45, .53]); } }
+    else G.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], wc); }
+  let ar = 0; for (let i = 0; i < W.length - 1; i++) ar += W[i][0] * W[i + 1][1] - W[i + 1][0] * W[i][1];
+  const pts = W.slice(0, -1), tri = earcut(pts); for (const [yy, up] of bottom ? [[y1, 1], [y0, 0]] : [[y1, 1]]) { const s0 = G.p.length / 3; for (const p of pts) { G.p.push(p[0], yy, p[1]); G.c.push(...(up ? tc : wc.map(v => v * .7))); }
+    for (let i = 0; i < tri.length; i += 3) if (up) G.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]); else G.i.push(s0 + tri[i], s0 + tri[i + 1], s0 + tri[i + 2]); } }
 // ---------- chunk builder ----------
 async function buildChunk(m) {
   const { z, x, y, o } = m, near = z === 15, KX = m.kx, TW = (lat, lon) => [(lon - o.lon) * KX, -(lat - o.lat) * ky];
   const span = 2 ** (12 - z) * 256, step = near ? span / 32 : span / 32, X0 = x * span, Y0 = y * span; // z12 pixels
   await ensureDem(Math.floor(X0) - 1, Math.floor(Y0) - 1, Math.ceil(X0 + span) + 1, Math.ceil(Y0 + span) + 1);
   const photoP = photo(z, x, y, true), vtP = near ? vtile(x >> 1, y >> 1) : null;
+  if (near) await stReady;
   // terrain grid 33x33 at DEM pixels (+ skirt)
   const G = 33, pos = new Float32Array(G * G * 3 + 4 * G * 3), uv = new Float32Array(G * G * 2 + 4 * G * 2), hs = new Float32Array(G * G);
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const X = Math.round(X0 + i * step), Y = Math.round(Y0 + j * step); let h = hPix(X, Y); h = h > -.8 ? Math.max(h, .3) : Math.min(h, -3); const [la, lo] = pxLL(X, Y), [wx, wz] = TW(la, lo), k = j * G + i;
@@ -100,21 +118,29 @@ async function buildChunk(m) {
     if (near) for (const s of STATIONS) { if (s[0] !== k || s[2] < list[0] || s[2] > list[list.length - 1]) continue; const pts = []; for (let q = Math.max(0, s[2] - s[3]); q <= Math.min(T.n - 1, s[2] + s[3]); q++) pts.push(P(q));
       const off = (q, w, yy) => [q[0] + q[3] * w, q[1] + yy, q[2] + q[4] * w];
       const strip = (w0, w1, y0, y1, col) => { for (let q = 0; q < pts.length - 1; q++) { const A = pts[q], B = pts[q + 1]; stg.quad(off(A, w0, y1), off(B, w0, y1), off(B, w1, y1), off(A, w1, y1), col); stg.quad(off(A, w0, y0), off(B, w0, y0), off(B, w0, y1), off(A, w0, y1), col); stg.quad(off(A, w1, y1), off(B, w1, y1), off(B, w1, y0), off(A, w1, y0), col); } };
+      const osm = OSMST.has(s[1]);
       for (const sd of mini ? [1] : [1, -1]) { const p0 = mini ? 2.9 : 4.0, p1 = mini ? 7.5 : 10.8, ph = mini ? .9 : 1.1;
-        if (!mini) strip(6.2 * sd, 11.6 * sd, -2.4, 0, [.76, .77, .78]);
+        if (!mini) strip(6.2 * sd, 11.6 * sd, -2.4, 0, [.76, .77, .78]); if (osm) continue;
         strip(p0 * sd, p1 * sd, 0, ph, [.80, .80, .79]); strip((p0 + .5) * sd, (p0 + .85) * sd, 0, ph + .03, [.93, .78, .15]); strip((p0 + .2) * sd, (p1 + .3) * sd, 5.0, 5.35, [.62, .66, .70]);
         if (!mini) strip(11.5 * sd, 11.8 * sd, 0, 2.6, [.86, .9, .93]);
         for (let q = 0; q < pts.length; q++) { const A = pts[q]; cols.push([A[0] + A[3] * (p0 + p1) / 2 * sd, A[1] + ph, A[2] + A[4] * (p0 + p1) / 2 * sd]); } }
       const c = pts[pts.length >> 1], g = Math.max(0, hLL(S.la[s[2]], S.lo[s[2]])), hh = c[1] - g - 2.6;
       res.signs.push([s[1], c[0], c[1] + 10, c[2]]);
-      res.inst.station = res.inst.station || []; res.inst.station.push(hh > 6 && !mini ? [c[0], g + hh / 2, c[2], c[5], mini ? 30 : 90, hh, mini ? 14 : 30] : [c[0] + c[3] * (mini ? 16 : 30), g + 4.5, c[2] + c[4] * (mini ? 16 : 30), c[5], mini ? 30 : 90, 9, mini ? 14 : 30]); } }
+      if (!osm) (res.inst.station = res.inst.station || []).push(hh > 6 && !mini ? [c[0], g + hh / 2, c[2], c[5], mini ? 30 : 90, hh, mini ? 14 : 30] : [c[0] + c[3] * (mini ? 16 : 30), g + 4.5, c[2] + c[4] * (mini ? 16 : 30), c[5], mini ? 30 : 90, 9, mini ? 14 : 30]); } }
+  if (near) { const SF = STF.get(x + ',' + y); if (SF) for (const f of SF) { const W = f.r.map(p => TW(p[0], p[1])), base = Math.max(0, hLL(f.c[0], f.c[1]));
+      if (f.k === 'p') { const y0 = f.a ? f.y0 : base + f.y0, y1 = f.a ? f.y1 : base + f.y1; extrude(stg, W, y0, y1, [.62, .62, .6], [.74, .74, .72], 0, 0); }
+      else if (f.k === 'r') { const y0 = f.a ? f.y0 : base + f.y0, y1 = f.a ? f.y1 : base + f.y1, cb = f.a ? f.c : base, rc = hexC(f.rc || f.col, [.6, .64, .68]); extrude(stg, W, y0, y1, rc.map(v => v * .85), rc, 0, 1);
+        const n = W.length - 1, st = Math.max(1, Math.floor(n / 14)); for (let i = 0; i < n; i += st) (res.inst.rcol = res.inst.rcol || []).push([W[i][0], cb, W[i][1], y0 - cb]); }
+      else { let y0 = base + f.y0, y1 = base + f.y1; if (f.over && f.over > y0) { y0 = f.over; y1 = Math.max(y1, y0 + 4); }
+        const wc = hexC(f.col, [.84, .83, .80]); extrude(stg, W, y0, y1, wc, hexC(f.rc, [.55, .57, .6]), Math.min(40, Math.max(1, Math.round((y1 - y0) / 4.2))), y0 > base + 1); } } }
   for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bed, 'bed'], [rail, 'rail'], [stg, 'station']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
   res.inst.piers = piers; res.inst.poles = poles; res.inst.cols = cols;
   // OSM buildings and roads (near chunks)
   const ph = await photoP;
   if (near) { const V = await vtP; if (V) { const [la0, lo0] = tileLL(x, y, 15), [la1, lo1] = tileLL(x + 1, y + 1, 15), inC = (la, lo) => la <= la0 && la > la1 && lo >= lo0 && lo < lo1;
       const bg = new Geo(), rg = new Geo();
-      for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; const [cx0, cz0] = TW(b.c[0], b.c[1]); if (occ.has(Math.floor(cx0 / cell) + ',' + Math.floor(cz0 / cell)) && b.h < 40) continue; const base = hLL(b.c[0], b.c[1]) - .5; if (base < -1) continue;
+      const SP = STP.get(x + ',' + y) || [];
+      for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; if (SP.some(f => inPoly(b.c[0], b.c[1], f.r))) continue; const [cx0, cz0] = TW(b.c[0], b.c[1]); if (occ.has(Math.floor(cx0 / cell) + ',' + Math.floor(cz0 / cell)) && b.h < 40) continue; const base = hLL(b.c[0], b.c[1]) - .5; if (base < -1) continue;
         const sh = .78 + ((Math.abs(cx0 * 7 + cz0 * 13) | 0) % 17) / 80, y0 = base + b.mh, y1 = base + b.h, W = b.ring.map(p => TW(p[0], p[1]));
         for (let i = 0; i < W.length - 1; i++) { const a = W[i], q = W[i + 1]; bg.quad([a[0], y0, a[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [a[0], y1, a[1]], [sh * .88, sh * .87, sh * .85]); }
         const pts = W.slice(0, -1), tri = earcut(pts), s0 = bg.p.length / 3; for (const p of pts) { bg.p.push(p[0], y1, p[1]); bg.c.push(sh, sh * .99, sh * .96); } for (let i = 0; i < tri.length; i += 3) bg.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]);
