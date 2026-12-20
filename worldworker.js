@@ -217,10 +217,15 @@ async function buildChunk(m) {
         if (!mini) strip(11.5 * sd, 11.8 * sd, 0, 2.6, [.86, .9, .93]);
         for (let q = 0; q < pts.length; q++) { const A = pts[q]; cols.push([A[0] + A[3] * (p0 + p1) / 2 * sd, A[1] + ph, A[2] + A[4] * (p0 + p1) / 2 * sd]); } }
       const c = pts[pts.length >> 1], g = Math.max(0, hLL(S.la[s[2]], S.lo[s[2]])), hh = c[1] - g - 2.6;
-      { const q = (SM[k] || []).find(q => q[1] === s[1]), mo = q ? Math.max(q[3], q[4], q[5], q[6]) : 2.3, lo_ = (mini ? 4 : mo) + 6.5; res.signs.push([s[1], c[0] + c[3] * lo_, c[1] + 9.5, c[2] + c[4] * lo_]); }
+      { const q = (SM[k] || []).find(q => q[1] === s[1]), mid = pts.length >> 1, step_ = Math.max(2, Math.floor(pts.length / 4));
+        for (const [sd, off_] of [[1, q ? q[3] : 2.3], [-1, q ? q[4] : 2.3]]) { if (mini && off_ < .5) continue; for (const j of [mid - step_, mid, mid + step_]) { const Q = pts[Math.max(0, Math.min(pts.length - 1, j))], lat_ = (off_ + 3.4) * sd;
+            res.signs.push([s[1], Q[0] + Q[3] * lat_, Q[1] + (mini ? 1 : 1.25), Q[2] + Q[4] * lat_, Q[5], sd, k]); } } }
       if (!osm) (res.inst.station = res.inst.station || []).push(hh > 6 && !mini ? [c[0], g + hh / 2, c[2], c[5], mini ? 30 : 90, hh, mini ? 14 : 30] : [c[0] + c[3] * (mini ? 16 : 30), g + 4.5, c[2] + c[4] * (mini ? 16 : 30), c[5], mini ? 30 : 90, 9, mini ? 14 : 30]); } }
   if (near) { const SF = STF.get(x + ',' + y); if (SF) for (const f of SF) { const W = f.r.map(p => TW(p[0], p[1])), base = Math.max(0, hLL(f.c[0], f.c[1]));
-      if (f.k === 'p') { const y0 = f.a ? f.y0 : base + f.y0, y1 = f.a ? f.y1 : base + f.y1; extrude(stg, W, y0, y1, [.62, .62, .6], [.74, .74, .72], 0, 0); }
+      if (f.k === 'p' && f.a && f.y0 > base + 3) { // elevated platform: slab on pillars, not a solid block and not floating
+        extrude(stg, W, f.y1 - 1.6, f.y1, [.62, .62, .6], [.74, .74, .72], 0, 1); const ax = axisOf(W), L = ax.l1 - ax.l0, n = Math.max(1, Math.floor(L / 12));
+        for (let q = 0; q <= n; q++) for (const wv of [ax.w0 + 1.2, ax.w1 - 1.2]) { if (ax.w1 - ax.w0 < 3 && wv !== ax.w0 + 1.2) continue; const [px, pz] = ax.P(ax.l0 + L * q / n, (ax.w1 - ax.w0) < 3 ? (ax.w0 + ax.w1) / 2 : wv); (res.inst.rcol = res.inst.rcol || []).push([px, base - .5, pz, f.y1 - 1.6 - base + .5]); } }
+      else if (f.k === 'p') { const y0 = f.a ? Math.min(f.y0, base - .5) : base + f.y0, y1 = f.a ? f.y1 : base + f.y1; extrude(stg, W, y0, y1, [.62, .62, .6], [.74, .74, .72], 0, 0); }
       else if (f.k === 'r' && (f.n === '鼓門' || f.n === 'もてなしドーム')) { landmark(stg, f, W, base + 4.6, base + 5.2); }
       else if (f.k === 'r') { const y0 = f.a ? f.y0 : base + f.y0, y1 = f.a ? f.y1 : base + f.y1, cb = f.a ? f.c : base, rc = hexC(f.rc || f.col, [.6, .64, .68]); extrude(stg, W, y0, y1, rc.map(v => v * .85), rc, 0, 1);
         const n = W.length - 1, st = Math.max(1, Math.floor(n / 14)); for (let i = 0; i < n; i += st) (res.inst.rcol = res.inst.rcol || []).push([W[i][0], cb, W[i][1], y0 - cb]); }
@@ -235,12 +240,12 @@ async function buildChunk(m) {
   // OSM buildings and roads (near chunks)
   const ph = await photoP;
   if (near) { const V = await vtP; if (V) { const [la0, lo0] = tileLL(x, y, 15), [la1, lo1] = tileLL(x + 1, y + 1, 15), inC = (la, lo) => la <= la0 && la > la1 && lo >= lo0 && lo < lo1;
-      const bg = new Geo(), rg = new Geo(), FG = [new Geo(), new Geo(), new Geo()], roof = new Geo(), FU = [[7, 3], [6, 3], [4, 4]];
+      const bg = new Geo(), rg = new Geo(), FG = [...Array(8)].map(() => new Geo()), roof = new Geo(), FU = [[7, 3], [7, 3], [7, 3], [6, 3], [6, 3], [4, 4], [4, 4], [4, 4]];
       const SP = STP.get(x + ',' + y) || [];
       for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; if (SP.some(f => inPoly(b.c[0], b.c[1], f.r))) continue; if (inPL(b.c[0], b.c[1])) continue; const [cx0, cz0] = TW(b.c[0], b.c[1]); const base = hLL(b.c[0], b.c[1]) - .5; if (base < -1) continue;
         const hh = (Math.abs(cx0 * 7 + cz0 * 13) | 0), sh = .86 + (hh % 17) / 120, y0 = base + b.mh, y1 = base + b.h, W = b.ring.map(p => TW(p[0], p[1])), ht = b.h - b.mh;
-        if (b.mh < 12 && hitsTrack(W, CORR)) continue;
-        const t = ht <= 10 ? 0 : ht <= 28 ? (hh % 3 ? 1 : 2) : 2, G = FG[t], [uw, uh] = FU[t], tint = t === 2 ? [sh * .95, sh * .98, sh] : [sh, sh * .98, sh * .94];
+        if (hitsTrack(W, CORR)) continue;
+        const r3 = (hh >> 3) % 7, t = ht <= 10 ? r3 % 3 : ht <= 28 ? (r3 < 3 ? 3 : r3 < 6 ? 4 : 6) : (r3 < 3 ? 5 : r3 < 5 ? 6 : 7), G = FG[t], [uw, uh] = FU[t], hv = ((hh >> 5) % 9 - 4) * .025, tint = [sh + hv, sh, sh - hv];
         let u = (hh % 7) / 7; const v1 = (y1 - y0) / uh;
         for (let i = 0; i < W.length - 1; i++) { const a = W[i], q = W[i + 1], L = Math.hypot(q[0] - a[0], q[1] - a[1]), u1 = u + Math.max(L > 1.5 ? 1 : 0, Math.round(L / uw));
           G.quadU([a[0], y0, a[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [a[0], y1, a[1]], tint, [u, 0, u1, 0, u1, v1, u, v1]); u = u1; }
