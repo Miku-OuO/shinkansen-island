@@ -76,7 +76,7 @@ function texFor(key, lead) {
 function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
 function carGeo(key, lead) {
   const dim = DIM[key] || DIM.N700S, [Wd, Hb, Ln, kind] = dim, M = 44, xs = [], len = CL - 0.5;
-  const endS = [[0, .9, .93], [.12, .955, .97], [.35, .985, .99], [.7, 1, 1]]; // rounded car ends: [dx, widthScale, heightScale]
+  const endS = [[0, .975, .985], [.06, .992, .996], [.18, 1, 1], [.7, 1, 1]]; // rounded car ends: [dx, widthScale, heightScale]
   for (const [d, a, b] of endS) xs.push([d, 0, a, b]);
   if (lead) { for (let i = 1; i <= 8; i++) xs.push([i / 8 * (len - Ln), 0, 1, 1]); for (let i = 1; i <= 30; i++) { const t = i / 30; xs.push([len - Ln + Ln * t, Math.min(t, .995), 1, 1]); } }
   else { for (let i = 1; i <= 8; i++) xs.push([.7 + i / 9 * (len - 1.4), 0, 1, 1]); for (const [d, a, b] of [...endS].reverse()) xs.push([len - d, 0, a, b]); }
@@ -95,6 +95,12 @@ function carGeo(key, lead) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
+function tube(key, sc, w) { // a short ring with the car's own cross-section (for the rubber gangway cover)
+  const [Wd, Hb] = DIM[key] || DIM.N700S, M = 44, P = [], I = []; const a = Wd / 2 * sc, zc = Hb / 2, b = Hb / 2 * sc, n = 2 / 4.2;
+  for (const x of [-w / 2, w / 2]) for (let j = 0; j <= M; j++) { const th = j / M * Math.PI * 2, c = Math.cos(th), s = Math.sin(th), lower = s < 0 ? 1 - .06 * Math.pow(-s, 3) : 1;
+    P.push(x, zc + b * Math.sign(s) * Math.pow(Math.abs(s), s < 0 ? n * .6 : n) + .95, a * lower * Math.sign(c) * Math.pow(Math.abs(c), n)); }
+  for (let j = 0; j < M; j++) I.push(j, j + M + 1, j + 1, j + 1, j + M + 1, j + M + 2);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
 // merge simple parts into one vertex-coloured geometry (one draw call per car)
 function merge(parts) { const P = [], N = [], C = [], I = []; for (const [geo, col, mtx] of parts) { const g = geo.index ? geo : geo; const off = P.length / 3, p = g.attributes.position, n = g.attributes.normal, nm = new THREE.Matrix3().getNormalMatrix(mtx), v = new THREE.Vector3(), cc = new THREE.Color(col);
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mtx); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); C.push(cc.r, cc.g, cc.b); }
@@ -112,13 +118,15 @@ function detailGeo(key, lead) { // bogies, wheels, underfloor covers, bellows
   // underfloor equipment covers between bogies
   parts.push([B, 0x3a3e44, MX(0, .8, 0, 0, 0, 0, 13.2, .42, Wd * .86)]);
   // gangway bellows at car ends
-  for (const ex of lead ? [-len / 2 - .15] : [-len / 2 - .15, len / 2 + .15]) { parts.push([B, rub, MX(ex, 2.55, 0, 0, 0, 0, .34, 2.75, 2.55)]); for (let k = -2; k <= 2; k++) parts.push([B, 0x0d0e10, MX(ex, 2.55 + k * .5, 0, 0, 0, 0, .36, .05, 2.57)]); }
+  for (const [ex, dir] of lead ? [[-len / 2, -1]] : [[-len / 2, -1], [len / 2, 1]]) {
+    parts.push([tube(key, .955, .27), 0x3b3f44, MX(ex + dir * .135, 0, 0)]);
+    for (let k = 0; k < 3; k++) parts.push([tube(key, .972, .035), 0x24272b, MX(ex + dir * (.05 + k * .09), 0, 0)]); }
   return merge(parts); }
 function pantoGeo(Hb) { const B = new THREE.BoxGeometry(1, 1, 1), y = .95 + Hb, P = [], st = 0x9ea4aa, ins = 0x6b4a3a;
   P.push([B, 0x8d939a, MX(0, y + .05, 0, 0, 0, 0, 2.6, .1, 1.4)]); for (const s of [-1, 1]) P.push([B, ins, MX(s * .9, y + .2, 0, 0, 0, 0, .16, .3, .16)]);
   P.push([B, st, MX(-.25, y + .52, 0, 0, 0, .42, 1.6, .07, .07)]); P.push([B, st, MX(.25, y + 1.05, 0, 0, 0, -.5, 1.5, .06, .06)]);
   P.push([B, 0x5b5f63, MX(-.2, y + 1.38, 0, 0, 0, 0, .26, .06, 1.9)]); P.push([B, st, MX(-.2, y + 1.33, 0, 0, 0, 0, .06, .12, 1.5)]);
-  for (const s of [-1, 1]) P.push([B, 0xdfe2e5, MX(0, y + .35, s * .95, 0, 0, 0, 3.4, .6, .06)]); // side covers
+  for (const s of [-1, 1]) P.push([B, 0xdfe2e5, MX(0, y + .12, s * .95, 0, 0, 0, 3.4, .38, .06)]); // side covers
   return merge(P); }
 function partsFor(key) {
   if (!GEO[key]) { const Hb = (DIM[key] || DIM.N700S)[1]; GEO[key] = { lead: carGeo(key, true), mid: carGeo(key, false), dl: detailGeo(key, true), dm: detailGeo(key, false), panto: pantoGeo(Hb) };
@@ -278,7 +286,7 @@ function frame(t) {
   snowPts.visible = !!snowing; if (snowPts.visible) { const a = snowPts.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 6; if (y < -20) y += 220; a.setY(i, y); } a.needsUpdate = true; snowPts.position.set(tgt.x, tgt.y, tgt.z); }
   // camera
   const head = new THREE.Vector3(...cs.head), back = new THREE.Vector3(-Math.cos(cs.heading), 0, -Math.sin(cs.heading));
-  const focus = head.clone().addScaledVector(back, camState.mode === 3 ? -40 : Math.min(cs.len * .25, 120)); focus.y += 3;
+  const focus = head.clone().addScaledVector(back, camState.mode === 3 ? -40 : (window.__fo ?? Math.min(cs.len * .25, 120))); focus.y += 3;
   if (!tgtInit) { tgt.copy(focus); tgtInit = true; } tgt.lerp(focus, Math.min(1, dt * 4)); heading += (Math.atan2(Math.sin(cs.heading - heading), Math.cos(cs.heading - heading))) * Math.min(1, dt * 1.5);
   let yaw = heading + camState.yaw, pitch = camState.pitch, dist = camState.dist;
   if (anim) { if (!anim.h0) { anim.h0 = 1; heading = cs.heading; tgt.copy(head); } const u = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
