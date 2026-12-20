@@ -150,6 +150,7 @@ function partsFor(key) {
 }
 const DETM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: .05, envMapIntensity: .25 });
 function pantoCars(n) { return n >= 16 ? [4, 12] : n >= 10 ? [3, n - 4] : n >= 8 ? [2, 6] : n >= 6 ? [2] : [1]; }
+const LINKM = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: .95, metalness: 0, side: THREE.DoubleSide }), LINKMX = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: .95, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: .55 }), _la = new THREE.Vector3(), _lb = new THREE.Vector3();
 function makeConsist(tr) {
   const key = SK.SERIES[tr.ser] ? tr.ser : 'N700S', n = cars(tr), geo = partsFor(key), grp = new THREE.Group(), list = [], pc = pantoCars(n);
   if (ENV) DETM.envMap = ENV;
@@ -158,7 +159,9 @@ function makeConsist(tr) {
     const d = new THREE.Mesh(isLead || isTail ? geo.dl : geo.dm, DETM); d.rotation.y = m.rotation.y; d.castShadow = true; holder.add(d);
     if (pc.includes(i)) { const p = new THREE.Mesh(geo.panto, DETM); holder.add(p); }
     grp.add(holder); const car = { holder, mesh: m, lead: isLead || isTail }; addDoors(car, key, m); list.push(car); }
-  return { grp, list, key, n, len: n * CL };
+  // rubber gangway bellows stretched between every pair of cars, so no gap ever opens on curves or crossovers
+  const G = GEO[key] || (GEO[key] = {}); if (!G.link) G.link = tube(key, .95, 1); const links = []; for (let i = 0; i < n - 1; i++) { const l = new THREE.Mesh(G.link, LINKM); l.castShadow = true; grp.add(l); links.push(l); }
+  return { grp, list, links, key, n, len: n * CL };
 }
 // ---------- streamed world: 1 km chunks near the camera, 4 km chunks far away ----------
 let HL = null, STL = [], cabOn = false, renderer, scene, farScene, camera, sun, hemi, fsun, fhemi, root, froot, waterMesh, nearWater, snowPts, rainSeg, el, hud, cv3;
@@ -256,14 +259,14 @@ const WXU = { uSnow: { value: 0 }, uWet: { value: 0 } };
 function wxPatch(m) { if (!m || m.userData.wx) return m; m.userData.wx = 1; const prev = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => { if (prev) prev(s, r); s.uniforms.uSnow = WXU.uSnow; s.uniforms.uWet = WXU.uWet;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow, uWet; varying float vUp;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .95, .98), uSnow * smoothstep(.5, .85, vUp));\ndiffuseColor.rgb *= 1.0 - uWet * .3 * (1.0 - uSnow);'); };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow, uWet; varying float vUp;').replace('#include <map_fragment>', '#include <map_fragment>\nfloat lum = dot(diffuseColor.rgb, vec3(.3, .59, .11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .92, .95) * (.82 + .25 * lum), uSnow * smoothstep(.6, .92, vUp) * (.55 + .45 * smoothstep(.15, .6, lum)));\ndiffuseColor.rgb *= 1.0 - uWet * .3 * (1.0 - uSnow);'); };
   m.customProgramCacheKey = () => 'wx' + m.type; m.needsUpdate = true; return m; }
 function mount(r) { // turn a worker result into scene objects (cheap: buffers are ready)
   const c = CH.get(r.key); if (!c) return; shared(); const g = new THREE.Group(), near = r.z === 15, winter = SK.winter();
   const tg = geom(r.terrain); let tx = null;
   if (r.photo) { tx = new THREE.Texture(r.photo); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; tx.generateMipmaps = true; tx.needsUpdate = true; renderer.initTexture(tx); }
   const snow = winter && (c.co.lat > 37.6); const tm = wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: tx ? 0xdcdcdc : 0x6b8a5c }));
-  for (const k of ['road', 'bed', 'slab', 'deck', 'bld', 'vc', 'treeM2']) wxPatch(M[k]); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
+  for (const k of ['bed', 'bld', 'treeM2']) wxPatch(M[k]); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   c.hs = r.terrain.p; // keep heights for ground queries
   for (const L of r.layers) { if (L.kind === 'roof' || L.kind[0] === 'f' && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : M.fac[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
     const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bld' ? M.bld : M.vc); m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
@@ -359,8 +362,11 @@ function placeConsist(cs, tr, p, offsetKm) {
     const [x, z] = toW(m.la, m.lon), [x1, z1] = toW(a.la, a.lon), [x2, z2] = toW(b.la, b.lon), tz = m.z != null ? { z: m.z, t: 0 } : m.k ? trackZ(m.k, m.lkm) : { z: groundAt(m.la, m.lon) + 1, t: 0 };
     const tza = a.z != null ? a.z : a.k ? trackZ(a.k, a.lkm).z : tz.z, tzb = b.z != null ? b.z : b.k ? trackZ(b.k, b.lkm).z : tz.z;
     const fwd = a.k && b.k && a.k === b.k ? a.lkm >= b.lkm : true; if (i === 0 && m.k) { cs.line = m.k; cs.down = fwd; } const lat2 = P ? 0 : m.k ? lateral(m.k, m.lkm, !fwd, stopsOf(tr)) : 2.3, hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
+    cs.list[i].tun = tz.t === 2 && groundAt(m.la, m.lon) > tz.z + 3;
     const h = cs.list[i].holder; h.position.set(x + ox, tz.z + .34, z + oz); h.rotation.set(0, -Math.atan2(z1 - z2, x1 - x2), Math.atan2(tza - tzb, Math.hypot(x1 - x2, z1 - z2)), 'YZX');
-    if (i === 0) { cs.lat0 = lat2; cs.hk = head; cs.tk = head - len; inTunnel = tz.t === 2; cs.head = [x + ox, tz.z, z + oz]; cs.heading = Math.atan2(z1 - z2, x1 - x2); } }
+    if (i === 0) { cs.lat0 = lat2; cs.hk = head; cs.tk = head - len; inTunnel = tz.t === 2 && groundAt(m.la, m.lon) > tz.z + 3; cs.head = [x + ox, tz.z, z + oz]; cs.heading = Math.atan2(z1 - z2, x1 - x2); } }
+  if (cs.links) { const L2 = (CL - .5) / 2; for (let i = 0; i < cs.links.length; i++) { const A = cs.list[i].holder, B = cs.list[i + 1].holder; A.updateMatrix(); B.updateMatrix(); _la.set(-L2, 0, 0).applyMatrix4(A.matrix); _lb.set(L2, 0, 0).applyMatrix4(B.matrix);
+      const lk = cs.links[i]; lk.position.copy(_la).add(_lb).multiplyScalar(.5); lk.quaternion.copy(A.quaternion).slerp(B.quaternion, .5); _la.sub(_lb); lk.position.y -= 0; lk.scale.set(_la.length() + .34, 1, 1); } }
   return inTunnel;
 }
 // ---------- tunnel interior: a lined tube built around the followed train while riding in the cab ----------
@@ -396,7 +402,7 @@ function buildTunnel(tr, kc, lenKm) {
   if (TUN.grp) { scene.remove(TUN.grp); TUN.grp.traverse(o => o.geometry && o.geometry !== BOXG && o.geometry.dispose()); TUN.grp = null; }
   const endKm = tr.path.km[tr.path.km.length - 1], k0 = Math.max(0, kc - lenKm - 1.2), k1 = Math.min(endKm, kc + 2.2), st = .0025;
   TUN.k0 = k0; TUN.k1 = k1; TUN.kc = kc; TUN.tr = tr; TUN.org = origin; TUN.runs = [];
-  const S = []; for (let km = k0; km <= k1 + 1e-9; km += st) { const m = pathMap(tr, km); if (!m.k) { S.push(null); continue; } const tz = trackZ(m.k, m.lkm), [x, z] = toW(m.la, m.lon); S.push({ km, x, z, y: tz.z, t: tz.t, mini: !!SK.RAIL[m.k].mini }); }
+  const S = []; for (let km = k0; km <= k1 + 1e-9; km += st) { const m = pathMap(tr, km); if (!m.k) { S.push(null); continue; } const tz = trackZ(m.k, m.lkm), [x, z] = toW(m.la, m.lon); const gh = tz.t === 2 ? groundAt(m.la, m.lon) : 0; S.push({ km, x, z, y: tz.z, t: tz.t === 2 && (gh === 0 || gh > tz.z + 3) ? 2 : tz.t === 2 ? 0 : tz.t, mini: !!SK.RAIL[m.k].mini }); }
   for (let i = 0; i < S.length;) { if (!S[i] || S[i].t !== 2) { i++; continue; } let j = i; while (j + 1 < S.length && S[j + 1] && S[j + 1].t === 2) j++; if (j > i) TUN.runs.push({ a: i, b: j, ka: S[i].km, kb: S[j].km, openA: i > 0, openB: j < S.length - 1 }); i = j + 1; }
   if (!TUN.runs.length) return;
   const P = [], C = [], A = [], I = [], grp = new THREE.Group(), lamps = [], wires = [];
@@ -657,7 +663,7 @@ function frame(t) {
     if (['E6', 'E8', 'E3'].includes(r.tr.ser)) { const mate = near.find(o => o.tr !== r.tr && ['E5', 'H5', 'E2'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate) off = r.tr.st[0][0] === '東京' ? (cars(mate.tr) * CL + 1) / 1000 : 0; }
     if (['E5', 'H5', 'E2'].includes(r.tr.ser)) { const mate = near.find(o => o.tr !== r.tr && ['E6', 'E8', 'E3'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate && mate.tr.st[0][0] !== '東京') off = (cars(mate.tr) * CL + 1) / 1000; }
     const tun = placeConsist(cs, r.tr, r.p, off); cs.tun = tun; stopScene(cs, r); cs.grp.visible = !(tun && r.tr !== tr);
-    const xr = r.tr === tr && tun && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const want = c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } }
+    const xr0 = r.tr === tr && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const xr = xr0 && c.tun, want = c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } if (cs.links) cs.links.forEach((l, i) => { const x = xr0 && cs.list[i].tun && cs.list[i + 1].tun; l.material = x ? LINKMX : LINKM; l.renderOrder = x ? 5 : 0; }); }
   for (const [k, cs] of consists) if (!seen.has(k)) { root.remove(cs.grp); consists.delete(k); }
   PB.count = PH.count = pn; PB.instanceMatrix.needsUpdate = PH.instanceMatrix.needsUpdate = true; if (PB.instanceColor) PB.instanceColor.needsUpdate = true;
   const cs = followSt ? stSubject() : consists.get(tr); if (!cs || !cs.head) { draw(); return; }
@@ -672,7 +678,7 @@ function frame(t) {
   // snow
   const W = WX, code = W ? W.weather_code : -1, snowing = W ? (W.snowfall > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) : SK.snowAt(p.ll[0], p.ll[1]), raining = W && !snowing && (W.rain > 0 || W.precipitation > 0 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);
   if (W) { const cl = (W.cloud_cover || 0) / 100; scene.background.lerp(new THREE.Color(0x8a9099).multiplyScalar(.35 + .65 * day), cl * .55 + (raining ? .25 : 0)); scene.fog.color.copy(scene.background); if (raining) scene.fog.density *= 1.6; sun.intensity *= 1 - cl * .55; }
-  { const W2 = WX, fogC = W2 && (W2.weather_code === 45 || W2.weather_code === 48), snowReg = SK.winter() && p.ll[0] > 37.6; WXU.uSnow.value += ((snowReg ? .85 : snowing ? .55 : 0) - WXU.uSnow.value) * Math.min(1, dt); WXU.uWet.value += ((raining ? 1 : W2 && W2.precipitation > 0 ? .6 : 0) - WXU.uWet.value) * Math.min(1, dt * .5);
+  { const W2 = WX, fogC = W2 && (W2.weather_code === 45 || W2.weather_code === 48), snowReg = SK.winter() && p.ll[0] > 37.6; WXU.uSnow.value += ((snowing ? .6 : snowReg ? .42 : 0) - WXU.uSnow.value) * Math.min(1, dt); WXU.uWet.value += ((raining ? 1 : W2 && W2.precipitation > 0 ? .6 : 0) - WXU.uWet.value) * Math.min(1, dt * .5);
     if (fogC) { scene.fog.density = Math.max(scene.fog.density, .0011); scene.fog.color.lerp(new THREE.Color(0xb7bcc2).multiplyScalar(.4 + .6 * day), .7); scene.background = scene.fog.color.clone(); }
     // night: the lead car's headlights light the track ahead; stations nearby glow with platform lighting
     const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[0].holder : null;
