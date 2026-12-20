@@ -4,12 +4,12 @@ import { VectorTile } from 'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2.0
 import Pbf from 'https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm';
 const R2 = Math.PI / 180, ky = 110574, N12 = 4096 * 256;
 let RAIL = null, TRACK = null, STATIONS = [], BUCKET15 = new Map(), BUCKET13 = new Map(), SAMP = {};
-// ---------- DEM (bundled z12, fallback AWS) ----------
+// ---------- DEM (bundled z12, fallback AWS; Tokyo area is GSI bare ground, see tools/gsi_dem.py) ----------
 const DEM = new Map();
 const bmp = async u => { const r = await fetch(u); if (!r.ok) throw 0; return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); };
 const pix = bm => { const c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bm, 0, 0); return g.getImageData(0, 0, bm.width, bm.height).data; };
 function demTile(x, y) { const k = x + '_' + y; if (!DEM.has(k)) DEM.set(k, (async () => {
-  try { const p = pix(await bmp(`dem12/${k}.png`)), a = new Float32Array(65536); for (let i = 0; i < 65536; i++) a[i] = p[i * 4] * 256 + p[i * 4 + 1] - 200; return a; } catch (e) { }
+  try { const p = pix(await bmp(`dem12/${k}.png`)), a = new Float32Array(65536); for (let i = 0; i < 65536; i++) a[i] = p[i * 4] * 256 + p[i * 4 + 1] - 200 + p[i * 4 + 2] / 256; return a; } catch (e) { }
   try { const p = pix(await bmp(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/${x}/${y}.png`)), a = new Float32Array(65536); for (let i = 0; i < 65536; i++) a[i] = p[i * 4] * 256 + p[i * 4 + 1] + p[i * 4 + 2] / 256 - 32768; return a; } catch (e) { }
   return null; })()); return DEM.get(k); }
 const DEMS = new Map(); // resolved

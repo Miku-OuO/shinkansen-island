@@ -75,7 +75,7 @@
 | 車站周邊 3D 建築（27 站，含外牆照片貼圖） | 國土交通省 Project PLATEAU 3D 都市模型 | CC BY 4.0（出典：国土交通省 Project PLATEAU） |
 | 東海道新幹線列車延誤 | JR東海「東海道新幹線旅客案内」公開資料（每 5 分鐘轉存一次） | 出典：JR東海 |
 | 各站上下車人數 | 國土交通省「國土數值情報（駅別乗降客数データ）」2023 年度值；北陸新幹線延伸區間與嬉野溫泉為估計值 | 出典：「国土数値情報（駅別乗降客数データ）」（国土交通省） |
-| 高程 | AWS Terrain Tiles（Mapzen） | 各來源開放授權 |
+| 高程 | AWS Terrain Tiles（Mapzen）；東京一帶改用國土地理院 基盤地図情報 数値標高モデル（DEM5A／DEM10B，不含建築的地面高度） | 各來源開放授權；出典：国土地理院 |
 | 全球底圖 | NASA Blue Marble／Black Marble | NASA 開放資料 |
 | 天氣 | Open-Meteo | CC BY 4.0 |
 | 配樂 | Kimiko Ishizaka《Open Goldberg Variations》、Musopen Chopin Collection 等 | CC0／公眾領域 |
