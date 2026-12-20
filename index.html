@@ -295,7 +295,7 @@ const P=(lat,lon)=>proj(lat,lon,view,OX,OY);
 const toU=(dx,dy)=>[dx*CS+dy*SN,-dx*SN+dy*CS];
 let follow=false,sel=null,zen=false,zenAt=0,board=null;
 function resize(){DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;uprightRot=W<H*0.9?-0.66:0;OX=W<600?W/2-20:W/2;OY=72+(H-262)/2;vecDirty=true}
-function fitAll(){setRot(uprightRot);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;const c=[136,36.5];
+function fitAll(){setRot(0);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;const c=[136,36.5];
   for(const n in S){const [la,lo]=S[n].ll,ux=(lo-c[0])*K,uy=c[1]-la,x=ux*CS-uy*SN,y=ux*SN+uy*CS;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
   const [ux,uy]=toU((x0+x1)/2,(y0+y1)/2);view.lon=c[0]+ux/K;view.lat=c[1]-uy;FZ=Math.min((W-(W<600?84:160))/(x1-x0),(H-270)/(y1-y0));view.z=FZ;vecDirty=true}
 // ===== terrain tiles

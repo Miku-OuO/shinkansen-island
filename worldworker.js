@@ -40,12 +40,12 @@ function vtile(x, y) { const k = x + '/' + y; if (!VT.has(k)) VT.set(k, (async (
     return { B, Rd }; } catch (e) { return null; } })()); if (VT.size > 80) VT.delete(VT.keys().next().value); return VT.get(k); }
 function mkB(ring, h, mh) { let la = 0, lo = 0; for (const p of ring) { la += p[0]; lo += p[1]; } return { ring, h, mh, c: [la / ring.length, lo / ring.length] }; }
 // ---------- geometry helpers ----------
-class Geo { constructor() { this.p = []; this.c = []; this.i = []; } quad(a, b, c, d, col) { const s = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); for (let k = 0; k < 4; k++) this.c.push(...col); this.i.push(s, s + 2, s + 1, s, s + 3, s + 2); }
+class Geo { constructor() { this.p = []; this.c = []; this.i = []; this.u = []; } quadU(a, b, c, d, col, uv) { this.u.push(...uv); this.quad(a, b, c, d, col); } quad(a, b, c, d, col) { const s = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); for (let k = 0; k < 4; k++) this.c.push(...col); this.i.push(s, s + 2, s + 1, s, s + 3, s + 2); }
   out() { const p = new Float32Array(this.p), i = new Uint32Array(this.i), n = new Float32Array(p.length);
     for (let k = 0; k < i.length; k += 3) { const a = i[k] * 3, b = i[k + 1] * 3, c = i[k + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       for (const q of [a, b, c]) { n[q] += nx; n[q + 1] += ny; n[q + 2] += nz; } }
     for (let k = 0; k < n.length; k += 3) { const l = Math.hypot(n[k], n[k + 1], n[k + 2]) || 1; n[k] /= l; n[k + 1] /= l; n[k + 2] /= l; }
-    return { p, n, c: new Float32Array(this.c), i }; } }
+    const r = { p, n, c: new Float32Array(this.c), i }; if (this.u.length) r.uv = new Float32Array(this.u); return r; } }
 function earcut(pts) { const ring = pts.map((_, i) => i); let area = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a[0] * b[1] - b[0] * a[1]; } if (area < 0) ring.reverse();
   const cr = (a, b, c) => (pts[b][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[c][0] - pts[a][0]), out = []; let g = 0;
   while (ring.length > 3 && g++ < 3000) { let cut = false; for (let i = 0; i < ring.length; i++) { const a = ring[(i + ring.length - 1) % ring.length], b = ring[i], c = ring[(i + 1) % ring.length]; if (cr(a, b, c) <= 0) continue; let ok = true;
@@ -145,6 +145,14 @@ const LANDMARKS = [{ la: 31.584109, lo: 130.542662, fn: (G, x, z, g) => { // Amu
         G.quad([A[0] + off[0], A[1] - .5, A[2] + off[2]], [B[0] + off[0], B[1] - .5, B[2] + off[2]], [B[0] + off[0], B[1] + .5, B[2] + off[2]], [A[0] + off[0], A[1] + .5, A[2] + off[2]], red); }
       if (i % 2 === 0) { const E = P(Math.cos(a0) * R, Math.sin(a0) * R); G.quad([x, hub - .2, z], [E[0], E[1] - .2, E[2]], [E[0], E[1] + .2, E[2]], [x, hub + .2, z], [.85, .85, .85]); box(G, E[0], E[2], E[1] - 3.4, E[1] - .6, 1.3, 1.3, ang, i % 6 ? [.9, .9, .9] : [.9, .3, .25]); } }
     for (const sd of [-1, 1]) box(G, x + Math.cos(ang) * 16 * sd, z + Math.sin(ang) * 16 * sd, g + 31, hub, .8, .8, ang, [.8, .8, .8]); } }];
+function dSeg(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L)); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
+function segX(a, b, c, d) { const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b); }
+function hitsTrack(W, CORR) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of W) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+  for (const s of CORR) { const r = s[4]; if (Math.max(s[0], s[2]) < x0 - r || Math.min(s[0], s[2]) > x1 + r || Math.max(s[1], s[3]) < z0 - r || Math.min(s[1], s[3]) > z1 + r) continue;
+    let inA = false, inB = false; for (let i = 0, j = W.length - 2; i < W.length - 1; j = i++) { const a = W[i], b = W[j]; if ((a[1] > s[1]) !== (b[1] > s[1]) && s[0] < (b[0] - a[0]) * (s[1] - a[1]) / (b[1] - a[1]) + a[0]) inA = !inA; if ((a[1] > s[3]) !== (b[1] > s[3]) && s[2] < (b[0] - a[0]) * (s[3] - a[1]) / (b[1] - a[1]) + a[0]) inB = !inB; }
+    if (inA || inB) return true;
+    for (let i = 0; i < W.length - 1; i++) { const a = W[i], b = W[i + 1]; if (segX(a, b, [s[0], s[1]], [s[2], s[3]]) || dSeg(a[0], a[1], s[0], s[1], s[2], s[3]) < r || dSeg(s[0], s[1], a[0], a[1], b[0], b[1]) < r || dSeg(s[2], s[3], a[0], a[1], b[0], b[1]) < r) return true; } }
+  return false; }
 // ---------- chunk builder ----------
 async function buildChunk(m) {
   const { z, x, y, o } = m, near = z === 15, KX = m.kx, TW = (lat, lon) => [(lon - o.lon) * KX, -(lat - o.lat) * ky];
@@ -164,6 +172,7 @@ async function buildChunk(m) {
   for (let v = G * G; v < sk; v++) nor.set([0, 1, 0], v * 3);
   const res = { id: m.id, key: m.key, z, terrain: { p: pos, n: nor, uv, i: new Uint32Array(idx) }, layers: [], inst: {}, portals: [], signs: [] };
   // rail structures in this chunk
+  const CORR = [];
   const deck = new Geo(), wall = new Geo(), bed = new Geo(), rail = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
   const L15 = (near ? BUCKET15 : BUCKET13).get(x + ',' + y); const occ = new Set(), cell = 15, mark = (wx, wz, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) occ.add((Math.floor(wx / cell) + a) + ',' + (Math.floor(wz / cell) + b)); };
   if (L15) for (const [k, list] of L15) { const T = TRACK[k], S = SAMP[k], mini = RAIL[k].mini, DW = mini ? 2.6 : 6.2; const lo = Math.max(0, list[0] - 1), hi = Math.min(T.n - 1, list[list.length - 1] + 1);
@@ -183,7 +192,7 @@ async function buildChunk(m) {
             for (const sd of [1, -1]) rail.quad(off(A, c + .036 * sd, .2), off(B, c + .036 * sd, .2), off(B, c + .036 * sd, .34), off(A, c + .036 * sd, .34), [.32, .27, .23]); } } }
         if (i % 2 === 0) { const g = hLL(S.la[i], S.lo[i]); if ((T.t[i] === 1 || T.t[i] === 3)) piers.push([A[0], A[1] - 2.4, A[2], A[5], Math.max(1, A[1] - 2.4 - Math.max(-30, g - 1))]);
           const po = stIn.has(i) ? (mini ? 8 : 12.2) : DW + .4; for (const sd of mini ? [1] : [1, -1]) poles.push([A[0] + A[3] * po * sd, A[1], A[2] + A[4] * po * sd, A[5], sd]); }
-        mark(A[0], A[2], 1); }
+        mark(A[0], A[2], 1); CORR.push([A[0], A[2], B[0], B[2], Math.max(DWa, DWb) + 1.5]); }
       if (T.t[i] !== 2 && T.t[i + 1] === 2) res.portals.push([B[0], B[1], B[2], B[5]]); if (T.t[i] === 2 && T.t[i + 1] !== 2) res.portals.push([A[0], A[1], A[2], A[5] + Math.PI]); }
     // stations centred in this chunk
     if (near) for (const s of STATIONS) { if (s[0] !== k || s[2] < list[0] || s[2] > list[list.length - 1]) continue; const pts = []; for (let q = Math.max(0, s[2] - s[3]); q <= Math.min(T.n - 1, s[2] + s[3]); q++) pts.push(P(q));
@@ -214,19 +223,25 @@ async function buildChunk(m) {
   // OSM buildings and roads (near chunks)
   const ph = await photoP;
   if (near) { const V = await vtP; if (V) { const [la0, lo0] = tileLL(x, y, 15), [la1, lo1] = tileLL(x + 1, y + 1, 15), inC = (la, lo) => la <= la0 && la > la1 && lo >= lo0 && lo < lo1;
-      const bg = new Geo(), rg = new Geo();
+      const bg = new Geo(), rg = new Geo(), FG = [new Geo(), new Geo(), new Geo()], roof = new Geo(), FU = [[7, 3], [6, 3], [4, 4]];
       const SP = STP.get(x + ',' + y) || [];
-      for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; if (SP.some(f => inPoly(b.c[0], b.c[1], f.r))) continue; if (inPL(b.c[0], b.c[1])) continue; const [cx0, cz0] = TW(b.c[0], b.c[1]); if (occ.has(Math.floor(cx0 / cell) + ',' + Math.floor(cz0 / cell)) && b.h < 40) continue; const base = hLL(b.c[0], b.c[1]) - .5; if (base < -1) continue;
-        const sh = .78 + ((Math.abs(cx0 * 7 + cz0 * 13) | 0) % 17) / 80, y0 = base + b.mh, y1 = base + b.h, W = b.ring.map(p => TW(p[0], p[1]));
-        for (let i = 0; i < W.length - 1; i++) { const a = W[i], q = W[i + 1]; bg.quad([a[0], y0, a[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [a[0], y1, a[1]], [sh * .88, sh * .87, sh * .85]); }
-        const pts = W.slice(0, -1), tri = earcut(pts), s0 = bg.p.length / 3; for (const p of pts) { bg.p.push(p[0], y1, p[1]); bg.c.push(sh, sh * .99, sh * .96); } for (let i = 0; i < tri.length; i += 3) bg.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]);
+      for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; if (SP.some(f => inPoly(b.c[0], b.c[1], f.r))) continue; if (inPL(b.c[0], b.c[1])) continue; const [cx0, cz0] = TW(b.c[0], b.c[1]); const base = hLL(b.c[0], b.c[1]) - .5; if (base < -1) continue;
+        const hh = (Math.abs(cx0 * 7 + cz0 * 13) | 0), sh = .86 + (hh % 17) / 120, y0 = base + b.mh, y1 = base + b.h, W = b.ring.map(p => TW(p[0], p[1])), ht = b.h - b.mh;
+        if (b.mh < 12 && hitsTrack(W, CORR)) continue;
+        const t = ht <= 10 ? 0 : ht <= 28 ? (hh % 3 ? 1 : 2) : 2, G = FG[t], [uw, uh] = FU[t], tint = t === 2 ? [sh * .95, sh * .98, sh] : [sh, sh * .98, sh * .94];
+        let u = (hh % 7) / 7; const v1 = (y1 - y0) / uh;
+        for (let i = 0; i < W.length - 1; i++) { const a = W[i], q = W[i + 1], L = Math.hypot(q[0] - a[0], q[1] - a[1]), u1 = u + Math.max(L > 1.5 ? 1 : 0, Math.round(L / uw));
+          G.quadU([a[0], y0, a[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [a[0], y1, a[1]], tint, [u, 0, u1, 0, u1, v1, u, v1]); u = u1; }
+        const pts = W.slice(0, -1), tri = earcut(pts), s0 = roof.p.length / 3;
+        for (let k = 0; k < pts.length; k++) { const p = pts[k], [mx, my] = mercPx(b.ring[k][0], b.ring[k][1]); roof.p.push(p[0], y1 + .05, p[1]); roof.c.push(1, 1, 1); roof.u.push((mx - X0) / span, (my - Y0) / span); }
+        for (let i = 0; i < tri.length; i += 3) roof.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]);
         mark(cx0, cz0, 0); }
       for (const r of V.Rd) { const P2 = r.pts.map(p => [...TW(p[0], p[1]), p]); for (let i = 0; i < P2.length - 1; i++) { const [ax, az, pa] = P2[i], [bx, bz, pb] = P2[i + 1]; if (!inC((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2)) continue;
           const L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L * r.w / 2, nz = (bx - ax) / L * r.w / 2, n = Math.max(1, Math.ceil(L / 40)), c = .3 + .02 * (10 - r.w);
           for (let s = 0; s < n; s++) { const u0 = s / n, u1 = (s + 1) / n, x0 = ax + (bx - ax) * u0, z0 = az + (bz - az) * u0, x1 = ax + (bx - ax) * u1, z1 = az + (bz - az) * u1, la_0 = pa[0] + (pb[0] - pa[0]) * u0, lo_0 = pa[1] + (pb[1] - pa[1]) * u0, la_1 = pa[0] + (pb[0] - pa[0]) * u1, lo_1 = pa[1] + (pb[1] - pa[1]) * u1;
             const y0 = Math.max(.3, hLL(la_0, lo_0)) + (r.br ? 1.5 : .45), y1 = Math.max(.3, hLL(la_1, lo_1)) + (r.br ? 1.5 : .45);
             rg.quad([x0 + nx, y0, z0 + nz], [x1 + nx, y1, z1 + nz], [x1 - nx, y1, z1 - nz], [x0 - nx, y0, z0 - nz], [c, c, c * 1.01]); mark(x0, z0, 0); } } }
-      if (bg.i.length) res.layers.push({ kind: 'bld', ...bg.out() }); if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
+      if (bg.i.length) res.layers.push({ kind: 'bld', ...bg.out() }); FG.forEach((g, t) => { if (g.i.length) res.layers.push({ kind: 'f' + t, ...g.out() }); }); if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out() }); if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
     // trees where the aerial photo is forest-green
     const tr = []; let sd = (x * 73856093 ^ y * 19349663) & 0x7fffffff || 1; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd & 0xffffff) / 0xffffff; };
     for (let n = 0; n < 2200 && tr.length < 420; n++) { const fi = rnd() * 32, fj = rnd() * 32, i0 = Math.floor(fi), j0 = Math.floor(fj), k = j0 * G + i0, wx = pos[k * 3] + (pos[(k + 1) * 3] - pos[k * 3]) * (fi - i0), wz = pos[k * 3 + 2] + (pos[(k + G) * 3 + 2] - pos[k * 3 + 2]) * (fj - j0);

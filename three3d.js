@@ -166,6 +166,7 @@ const M = {}; // shared materials / geometries
 function shared() { if (M.ok) return; M.ok = 1;
   M.vc = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   M.bld = new THREE.MeshLambertMaterial({ vertexColors: true });
+  M.fac = [0, 1, 2].map(t => new THREE.MeshLambertMaterial({ map: facadeTex(t), emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true }));
   M.road = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   M.bed = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   M.deck = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -176,6 +177,16 @@ function shared() { if (M.ok) return; M.ok = 1;
   M.boxG = new THREE.BoxGeometry(1, 1, 1); M.stM = new THREE.MeshLambertMaterial({ color: 0xd9d2c3 });
   M.hoodG = new THREE.BoxGeometry(14, 11, 18); M.hoodG.translate(0, 5, -4); M.hoodM = new THREE.MeshLambertMaterial({ color: 0xb7b9bb });
   M.holeG = new THREE.PlaneGeometry(10.5, 8.5); M.holeG.translate(0, 4.3, 5.05); M.holeM = new THREE.MeshBasicMaterial({ color: 0x050607 }); }
+function facadeTex(t, lit) { const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); let sd = 7 + t * 31 + (lit ? 5 : 0); const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  g.fillStyle = lit ? '#000' : ['#e9e4da', '#dcd9d2', '#7d8c99'][t]; g.fillRect(0, 0, S, S);
+  if (!lit && t < 2) { for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(0,0,0,${R() * .05})`; g.fillRect(R() * S, R() * S, 2, 2); } g.fillStyle = 'rgba(0,0,0,.10)'; g.fillRect(0, S - 6, S, 6); }
+  const win = (x, y, w, h) => { if (lit) { if (R() < .45) { g.fillStyle = R() < .5 ? '#ffd9a0' : '#fff1cf'; g.fillRect(x, y, w, h); } return; }
+    g.fillStyle = '#4a5560'; g.fillRect(x - 3, y - 3, w + 6, h + 6); const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#8fa3b5'); gr.addColorStop(1, '#2b3540'); g.fillStyle = gr; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x, y, w * .3, h); };
+  if (t === 0) { win(40, 70, 90, 110); win(170, 90, 50, 70); if (!lit) { g.fillStyle = '#6b5a4a'; g.fillRect(0, 0, S, 10); } }           // house: 7 m x 3 m
+  if (t === 1) { win(20, 40, 150, 150); win(190, 60, 46, 110); if (!lit) { g.fillStyle = '#cfcac0'; g.fillRect(0, 180, S, 50); g.fillStyle = 'rgba(0,0,0,.25)'; for (let x = 0; x < S; x += 16) g.fillRect(x, 182, 3, 46); } } // apartment with balcony
+  if (t === 2) { if (!lit) { const gr = g.createLinearGradient(0, 0, S, S); gr.addColorStop(0, '#c3d2de'); gr.addColorStop(.5, '#8ea3b4'); gr.addColorStop(1, '#b5c6d3'); g.fillStyle = gr; g.fillRect(0, 0, S, S); g.fillStyle = '#9aa3ab'; g.fillRect(0, 0, S, 26); for (let x = 0; x < S; x += 64) g.fillRect(x, 0, 6, S); }
+    else for (let x = 0; x < S; x += 64) if (R() < .55) { g.fillStyle = '#fff3d6'; g.fillRect(x + 8, 30, 52, S - 30); } }        // office curtain wall
+  const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = 8; if (!lit) tx.colorSpace = THREE.SRGBColorSpace; return tx; }
 function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
@@ -198,7 +209,8 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   const snow = winter && (c.co.lat > 37.6); const tm = new THREE.MeshLambertMaterial({ map: tx, color: tx ? (snow ? 0xf2f6fa : 0xdcdcdc) : 0x6b8a5c });
   const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   c.hs = r.terrain.p; // keep heights for ground queries
-  for (const L of r.layers) { const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'deck' ? M.deck : L.kind === 'bld' ? M.bld : M.vc); m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed'; m.receiveShadow = near; g.add(m); }
+  for (const L of r.layers) { if (L.kind === 'roof' || L.kind[0] === 'f' && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 }) : M.bld) : M.fac[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
+    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'deck' ? M.deck : L.kind === 'bld' ? M.bld : M.vc); m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed'; m.receiveShadow = near; g.add(m); }
   const I = r.inst, add = o => o && g.add(o);
   add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
   add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
@@ -224,13 +236,17 @@ function groundOpt(lat, lon) { for (const z of [15, 13]) { const [fx, fy] = tile
 async function loadPL(n, s) { const e = { s }; PLL.set(n, e);
   try { const L = await gltfLoader(), grp = new THREE.Group(); let smp = [];
     for (const f of s.files) { const g = await L.loadAsync('plateau/' + encodeURIComponent(f)); smp = smp.concat(g.scene.userData.samples || []);
-      g.scene.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.castShadow = true; o.receiveShadow = true; const m = o.material; o.material = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.map ? 0xffffff : 0xd6d4ce }); if (m.map) { m.map.anisotropy = 4; m.map.colorSpace = THREE.SRGBColorSpace; } m.dispose(); } }); grp.add(g.scene); }
+      g.scene.traverse(o => { if (o.isMesh && !o.material.map) { // untextured PLATEAU: wrap walls with the generic facade texture
+        shared(); let ge = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; ge.computeVertexNormals(); const P = ge.attributes.position, N = ge.attributes.normal, uv = new Float32Array(P.count * 2);
+        for (let i = 0; i < P.count; i++) { const nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); if (Math.abs(ny) < .5) { const L = Math.hypot(nx, nz) || 1; uv[i * 2] = (P.getX(i) * -nz / L + P.getZ(i) * nx / L) / 6; uv[i * 2 + 1] = P.getY(i) / 3; } else { uv[i * 2] = .02; uv[i * 2 + 1] = .5; } }
+        ge.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (ge !== o.geometry) o.geometry.dispose(); o.geometry = ge; o.material.dispose(); o.material = new THREE.MeshLambertMaterial({ map: M.fac[1].map, emissiveMap: M.fac[1].emissiveMap, emissive: 0 }); o.userData.fac = 1; o.castShadow = true; o.receiveShadow = true; return; }
+      if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.castShadow = true; o.receiveShadow = true; const m = o.material; o.material = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.map ? 0xffffff : 0xd6d4ce }); if (m.map) { m.map.anisotropy = 4; m.map.colorSpace = THREE.SRGBColorSpace; } m.dispose(); } }); grp.add(g.scene); }
     if (!PLL.has(n)) return; e.grp = grp; e.smp = smp; root.add(grp); placePL(); } catch (err) { console.warn('PLATEAU', n, err); } }
 function placePL() { for (const [n, e] of PLL) { if (!e.grp) continue; const s = e.s, [x, z] = toW(s.lat, s.lon), kx0 = 111320 * Math.cos(s.lat * R2), d = [];
     for (const q of e.smp) { const g = groundOpt(s.lat - q[1] / ky, s.lon + q[0] / kx0); if (g != null) d.push(Math.max(0, g) - q[2]); }
     if (d.length > 5) { d.sort((a, b) => a - b); e.off = d[d.length >> 1]; } e.grp.position.set(x, e.off ?? -1e4, z); } }
 function plateauNear(lat, lon) { if (!PLX) return; for (const n in PLX) { const s = PLX[n], d = Math.hypot((s.lon - lon) * KXF, (s.lat - lat) * ky); if (d < 2500 && !PLL.has(n)) loadPL(n, s); }
-  for (const [n, e] of PLL) { const s = e.s; if (Math.hypot((s.lon - lon) * KXF, (s.lat - lat) * ky) > 6000) { if (e.grp) { root.remove(e.grp); e.grp.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.map && o.material.map.dispose(); o.material.dispose(); } }); } PLL.delete(n); } }
+  for (const [n, e] of PLL) { const s = e.s; if (Math.hypot((s.lon - lon) * KXF, (s.lat - lat) * ky) > 6000) { if (e.grp) { root.remove(e.grp); e.grp.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (!o.userData.fac) o.material.map && o.material.map.dispose(); o.material.dispose(); } }); } PLL.delete(n); } }
   placePL(); }
 // which chunks we want, most important first
 function stream(lat, lon, tr, p) {
@@ -304,7 +320,7 @@ function frame(t) {
   const az = (SK.simSec() / 3600 - 12) * 15 * R2; sun.position.set(cs.head[0] + Math.sin(az) * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + Math.cos(az) * 400 + 200); sun.target.position.set(...cs.head); sun.intensity = .8 + 1.25 * day; sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
   hemi.intensity = .95; hemi.color.set(day > .3 ? 0xdfefff : 0x9db2d8); hemi.groundColor.set(day > .3 ? 0x3a4a30 : 0x2a3448);
   for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } DETM.envMapIntensity = 1 - night * .85;
-  if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night);
+  if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setRGB(night * .9, night * .8, night * .6); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setRGB(night * .9, night * .8, night * .6); });
   // snow
   const W = WX, code = W ? W.weather_code : -1, snowing = W ? (W.snowfall > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) : SK.snowAt(p.ll[0], p.ll[1]), raining = W && !snowing && (W.rain > 0 || W.precipitation > 0 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);
   if (W) { const cl = (W.cloud_cover || 0) / 100; scene.background.lerp(new THREE.Color(0x8a9099).multiplyScalar(.35 + .65 * day), cl * .55 + (raining ? .25 : 0)); scene.fog.color.copy(scene.background); if (raining) scene.fog.density *= 1.6; sun.intensity *= 1 - cl * .55; }
