@@ -188,6 +188,8 @@ async function buildChunk(m) {
   const CORR = [], GTR = [];
   const deck = new Geo(), wall = new Geo(), bed = new Geo(), slab = new Geo(), rail = new Geo(), wire = new Geo(), tube = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
   const L15 = (near ? BUCKET15 : BUCKET13).get(x + ',' + y); const occ = new Set(), cell = 15, mark = (wx, wz, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) occ.add((Math.floor(wx / cell) + a) + ',' + (Math.floor(wz / cell) + b)); };
+  const TRK = []; if (L15) for (const [k2, list2] of L15) { const S2 = SAMP[k2]; for (const q of list2) { const [wx, wz] = TW(S2.la[q], S2.lo[q]); TRK.push([wx, wz, k2]); } }
+  const onOtherTrack = (px, pz, k) => { for (const q of TRK) if (q[2] !== k && (q[0] - px) * (q[0] - px) + (q[1] - pz) * (q[1] - pz) < 49) return true; return false; };
   if (L15) for (const [k, list] of L15) { const T = TRACK[k], S = SAMP[k], mini = RAIL[k].mini, DW = mini ? 2.6 : 6.2; const lo = Math.max(0, list[0] - 1), hi = Math.min(T.n - 1, list[list.length - 1] + 1);
     const stIn = new Set(); for (const s of STATIONS) if (s[0] === k && s[2] + s[3] >= lo && s[2] - s[3] <= hi) for (let q = s[2] - s[3]; q <= s[2] + s[3]; q++) stIn.add(q);
     const P = i => { const [wx, wz] = TW(S.la[i], S.lo[i]), a = Math.max(0, i - 1), b = Math.min(T.n - 1, i + 1), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1; return [wx, T.z[i] / 10, wz, -dz / L, dx / L, Math.atan2(dz, dx)]; };
@@ -214,8 +216,8 @@ async function buildChunk(m) {
           for (const rw of [.7175, -.7175]) { const c = w0 + rw; rail.quad(off(A, c + .036, .34), off(B, c + .036, .34), off(B, c - .036, .34), off(A, c - .036, .34), [.78, .79, .8]);
             for (const sd of [1, -1]) rail.quad(off(A, c + .036 * sd, .2), off(B, c + .036 * sd, .2), off(B, c + .036 * sd, .34), off(A, c + .036 * sd, .34), [.32, .27, .23]); } } }
         if (i % 2 === 0) { const g = hLL(S.la[i], S.lo[i]); if ((T.t[i] === 1 || T.t[i] === 3)) piers.push([A[0], A[1] - 2.4, A[2], A[5], Math.max(1, A[1] - 2.4 - Math.max(-30, g - 1))]);
-          const po = (stIn.has(i) && !OA.b ? (mini ? 8 : 12.2) : DWa) + .4; for (const sd of mini ? [1] : [1, -1]) { const tr_ = OA.o.filter(v => v * sd > -.01).map(v => Math.abs(v)), near_ = tr_.length ? Math.min(...tr_) : 2.3; poles.push([A[0] + A[3] * po * sd, A[1], A[2] + A[4] * po * sd, A[5], sd, Math.max(2, po - near_ + .8)]); } }
-        if (i % 2 === 0 && !mini) { const po2 = (stIn.has(i) && !OA.b ? 12.2 : DWa) + .4; (res.inst.portal = res.inst.portal || []).push([A[0], A[1], A[2], A[5], po2 * 2]);
+          const po = DWa + .4; if (!stIn.has(i)) for (const sd of mini ? [1] : [1, -1]) { const tr_ = OA.o.filter(v => v * sd > -.01).map(v => Math.abs(v)), near_ = tr_.length ? Math.min(...tr_) : 2.3, PX = A[0] + A[3] * po * sd, PZ = A[2] + A[4] * po * sd; if (onOtherTrack(PX, PZ, k)) continue; poles.push([A[0] + A[3] * po * sd, A[1], A[2] + A[4] * po * sd, A[5], sd, Math.max(2, po - near_ + .8)]); } }
+        if (i % 2 === 0 && !mini) { const po2 = DWa + .4; if (!stIn.has(i) && !onOtherTrack(A[0] + A[3] * po2, A[2] + A[4] * po2, k) && !onOtherTrack(A[0] - A[3] * po2, A[2] - A[4] * po2, k)) (res.inst.portal = res.inst.portal || []).push([A[0], A[1], A[2], A[5], po2 * 2]);
           for (const v of OA.o) { const hz = v + (i % 4 === 0 ? .2 : -.2); (res.inst.hang = res.inst.hang || []).push([A[0] + A[3] * hz, A[1], A[2] + A[4] * hz, A[5]]); } }
         if (i % 2 === 0 && mini) for (const v of OA.o) (res.inst.hang = res.inst.hang || []).push([A[0] + A[3] * v, A[1], A[2] + A[4] * v, A[5], 1]);
         // overhead line: contact wire (zig-zag) and messenger wire over every track
