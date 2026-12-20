@@ -168,12 +168,29 @@ function shared() { if (M.ok) return; M.ok = 1;
   M.bld = new THREE.MeshLambertMaterial({ vertexColors: true });
   M.fac = [0, 1, 2].map(t => new THREE.MeshLambertMaterial({ map: facadeTex(t), emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true }));
   M.road = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-  M.bed = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  M.bed = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   M.deck = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   M.pierG = new THREE.BoxGeometry(2.6, 1, 6); M.pierM = new THREE.MeshLambertMaterial({ color: 0xaeb1b4 });
   M.poleG = new THREE.CylinderGeometry(.18, .22, 8.5, 6); M.poleG.translate(0, 4.25, 0); M.poleM = new THREE.MeshLambertMaterial({ color: 0x8d9298 }); M.armG = new THREE.BoxGeometry(.2, .2, 4.4);
   M.colG = new THREE.CylinderGeometry(.25, .25, 4, 6); M.colG.translate(0, 2, 0); M.colM = new THREE.MeshLambertMaterial({ color: 0x9aa1a8 });
   M.treeG = new THREE.ConeGeometry(4.2, 12, 5); M.treeG.translate(0, 6, 0); M.treeM = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#7d756c'; g.fillRect(0, 0, 128, 64);
+    for (let i = 0; i < 1400; i++) { const v = 70 + Math.random() * 90 | 0; g.fillStyle = `rgb(${v},${v - 6},${v - 12})`; g.fillRect(Math.random() * 128, Math.random() * 64, 2 + Math.random() * 2, 2 + Math.random() * 2); }
+    g.fillStyle = '#a9a8a3'; g.fillRect(8, 22, 112, 20); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(8, 40, 112, 2); g.fillStyle = '#5a5550'; for (const x of [34, 90]) g.fillRect(x, 26, 6, 12);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; M.bed.map = t; M.bed.needsUpdate = true; }
+  const mergeG = parts => { const P = [], N = [], C = [], I = []; for (const [geo, col, m] of parts) { const g = geo.clone().applyMatrix4(m), o = P.length / 3, cc = new THREE.Color(col); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) C.push(cc.r, cc.g, cc.b); for (const v of g.index.array) I.push(v + o); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; };
+  const Mx = (x, y, z, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz)), new THREE.Vector3(sx, sy, sz));
+  const B1 = new THREE.BoxGeometry(1, 1, 1), steel = 0x8e959c;
+  { const P = [[B1, steel, Mx(0, 8.9, 0, 0, 1, .14, .14)], [B1, steel, Mx(0, 8.1, 0, 0, 1, .12, .12)]]; for (let k = 0; k < 16; k++) { const x = -.5 + (k + .5) / 16; P.push([B1, steel, Mx(x, 8.5, 0, k % 2 ? .9 : -.9, .06, .9, .05)]); }
+    M.portalG = mergeG(P); M.portalM = new THREE.MeshLambertMaterial({ vertexColors: true }); }
+  { const C1 = new THREE.CylinderGeometry(.13, .13, .05, 10), P = [[B1, 0x6f767d, Mx(0, 7.95, 0, 0, .05, .5, .05)]]; for (let k = 0; k < 6; k++) P.push([C1, 0x7a4a32, Mx(0, 7.6 - k * .07, 0)]);
+    P.push([B1, 0x6f767d, Mx(0, 6.9, 0, 0, .04, 1.1, .04)], [B1, 0x6f767d, Mx(.25, 6.45, 0, .9, .04, .6, .04)]); M.hangG = mergeG(P); }
+  { const tr = new THREE.CylinderGeometry(.18, .26, 3.2, 6); tr.translate(0, 1.6, 0); const c1 = new THREE.ConeGeometry(2.6, 5.5, 7), c2 = new THREE.ConeGeometry(1.9, 4.6, 7), c3 = new THREE.ConeGeometry(1.2, 3.4, 7);
+    M.coniferG = mergeG([[tr, 0x5a4230, new THREE.Matrix4()], [c1, 0x3a6634, Mx(0, 5.2, 0)], [c2, 0x3f6d37, Mx(0, 7.6, 0)], [c3, 0x46763c, Mx(0, 9.8, 0)]]);
+    const blob = new THREE.IcosahedronGeometry(2.6, 1), p = blob.attributes.position; for (let i = 0; i < p.count; i++) { const f = .85 + .3 * Math.sin(p.getX(i) * 3.1 + p.getZ(i) * 2.3); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * .85, p.getZ(i) * f); } blob.computeVertexNormals(); const bl = blob.toNonIndexed(); bl.setIndex([...Array(bl.attributes.position.count).keys()]);
+    const tr2 = tr.clone(); M.broadG = mergeG([[tr2, 0x5d4733, new THREE.Matrix4()], [bl, 0x557f3f, Mx(0, 4.4, 0)], [bl, 0x5c8744, Mx(1.3, 3.6, .6, 0, .7, .7, .7)], [bl, 0x4f783b, Mx(-1.1, 3.8, -.7, 0, .65, .65, .65)]]);
+    M.treeM2 = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }); }
   M.boxG = new THREE.BoxGeometry(1, 1, 1); M.stM = new THREE.MeshLambertMaterial({ color: 0xd9d2c3 });
   M.hoodG = new THREE.BoxGeometry(14, 11, 18); M.hoodG.translate(0, 5, -4); M.hoodM = new THREE.MeshLambertMaterial({ color: 0xb7b9bb });
   M.holeG = new THREE.PlaneGeometry(10.5, 8.5); M.holeG.translate(0, 4.3, 5.05); M.holeM = new THREE.MeshBasicMaterial({ color: 0x050607 }); }
@@ -214,11 +231,13 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   const I = r.inst, add = o => o && g.add(o);
   add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
   add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
-  add(inst(M.armG, M.poleM, I.poles, q => { const L = q[5] || 4.4; dummy.position.set(q[0], q[1] + 8.2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, L / 4.4); dummy.translateZ(-L / 2 * q[4]); }, false));
+  add(inst(M.armG, M.poleM, (I.poles || []).filter(q => !I.portal || !I.portal.length), q => { const L = q[5] || 4.4; dummy.position.set(q[0], q[1] + 8.2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, L / 4.4); dummy.translateZ(-L / 2 * q[4]); }, false));
   add(inst(M.colG, M.colM, I.rcol, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, 0, 0); dummy.scale.set(1.3, Math.max(.2, q[3] / 4), 1.3); }, true));
   add(inst(M.colG, M.colM, I.cols, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); }, false));
   add(inst(M.boxG, M.stM, I.station, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(q[4], q[5], q[6]); }, true));
-  const tc = new THREE.Color(); add(inst(M.treeG, M.treeM, I.trees, (q, i, im) => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, q[4], 0); dummy.scale.set(q[3], q[3] * (.8 + q[6] * .6), q[3]); im.setColorAt(i, tc.setHSL(q[5], .42, (snow ? .72 : .2) + q[6] * .08)); }, true));
+  const tc = new THREE.Color(); for (const ty of [0, 1]) add(inst(ty ? M.broadG : M.coniferG, M.treeM2, (I.trees || []).filter(q => (q[7] || 0) === ty), (q, i, im) => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, q[4], 0); dummy.scale.set(q[3], q[3] * (.85 + q[6] * .4), q[3]); im.setColorAt(i, snow ? tc.setRGB(1.6, 1.65, 1.7) : tc.setRGB(.8 + q[6] * .3, .85 + q[6] * .25, .75 + q[6] * .2)); }, true));
+  add(inst(M.portalG, M.portalM, I.portal, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3] + Math.PI / 2, 0); dummy.scale.set(q[4], 1, 1); }, true));
+  add(inst(M.hangG, M.portalM, I.hang, q => { dummy.position.set(q[0], q[1] + (q[4] ? -.3 : 0), q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, false));
   for (const q of r.portals) { for (const [G, Mt] of [[M.hoodG, M.hoodM], [M.holeG, M.holeM]]) { const m = new THREE.Mesh(G, Mt); m.userData.sh = 1; m.position.set(q[0], q[1] - 1, q[2]); m.rotation.y = -q[3] + Math.PI / 2; g.add(m); } }
   for (const [nm, x, y, z] of r.signs) { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g2 = cv.getContext('2d'); g2.fillStyle = '#1d3a8a'; g2.beginPath(); g2.roundRect(4, 4, 504, 120, 18); g2.fill(); g2.fillStyle = '#fff'; g2.font = 'bold 72px sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(nm, 256, 68);
     const st = new THREE.CanvasTexture(cv); st.colorSpace = THREE.SRGBColorSpace; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, depthWrite: false })); sp.userData.own = 1; sp.position.set(x, y, z); sp.scale.set(26, 6.5, 1); g.add(sp); }

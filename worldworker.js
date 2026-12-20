@@ -186,16 +186,21 @@ async function buildChunk(m) {
       deck.quad(off(A, DWa, 0), off(B, DWb, 0), off(B, -DWb, 0), off(A, -DWa, 0), dc);
       if (near) { for (const sd of [1, -1]) deck.quad(off(A, DWa * sd, 0), off(B, DWb * sd, 0), off(B, DWb * sd, -2.4), off(A, DWa * sd, -2.4), [.7, .71, .72]);
         if (!mini && !stIn.has(i) && OA.b === 0 && OB.b === 0) for (const sd of [1, -1]) wall.quad(off(A, 6 * sd, 0), off(B, 6 * sd, 0), off(B, 6 * sd, 1.8), off(A, 6 * sd, 1.8), [.85, .86, .87]);
-        for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], offB = (q, w, y) => q === A ? off(A, wa + w, y) : off(B, wb + w, y); { const w0 = 0, off = offB; bed.quad(off(A, w0 + 1.3, .2), off(B, w0 + 1.3, .2), off(B, w0 - 1.3, .2), off(A, w0 - 1.3, .2), [.55, .56, .57]);
-          for (const sd of [1, -1]) bed.quad(off(A, w0 + 1.3 * sd, 0), off(B, w0 + 1.3 * sd, 0), off(B, w0 + 1.3 * sd, .2), off(A, w0 + 1.3 * sd, .2), [.48, .49, .5]);
+        for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], offB = (q, w, y) => q === A ? off(A, wa + w, y) : off(B, wb + w, y); { const w0 = 0, off = offB; const vA = (i % 64) * 40, vB = vA + 40; bed.quadU(off(A, w0 + 1.5, .2), off(B, w0 + 1.5, .2), off(B, w0 - 1.5, .2), off(A, w0 - 1.5, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
+          for (const sd of [1, -1]) bed.quadU(off(A, w0 + 2.05 * sd, 0), off(B, w0 + 2.05 * sd, 0), off(B, w0 + 1.5 * sd, .2), off(A, w0 + 1.5 * sd, .2), [.9, .88, .86], [.02, vA, .02, vB, .06, vB, .06, vA]);
           for (const rw of [.7175, -.7175]) { const c = w0 + rw; rail.quad(off(A, c + .036, .34), off(B, c + .036, .34), off(B, c - .036, .34), off(A, c - .036, .34), [.78, .79, .8]);
             for (const sd of [1, -1]) rail.quad(off(A, c + .036 * sd, .2), off(B, c + .036 * sd, .2), off(B, c + .036 * sd, .34), off(A, c + .036 * sd, .34), [.32, .27, .23]); } } }
         if (i % 2 === 0) { const g = hLL(S.la[i], S.lo[i]); if ((T.t[i] === 1 || T.t[i] === 3)) piers.push([A[0], A[1] - 2.4, A[2], A[5], Math.max(1, A[1] - 2.4 - Math.max(-30, g - 1))]);
           const po = (stIn.has(i) && !OA.b ? (mini ? 8 : 12.2) : DWa) + .4; for (const sd of mini ? [1] : [1, -1]) { const tr_ = OA.o.filter(v => v * sd > -.01).map(v => Math.abs(v)), near_ = tr_.length ? Math.min(...tr_) : 2.3; poles.push([A[0] + A[3] * po * sd, A[1], A[2] + A[4] * po * sd, A[5], sd, Math.max(2, po - near_ + .8)]); } }
+        if (i % 2 === 0 && !mini) { const po2 = (stIn.has(i) && !OA.b ? 12.2 : DWa) + .4; (res.inst.portal = res.inst.portal || []).push([A[0], A[1], A[2], A[5], po2 * 2]);
+          for (const v of OA.o) { const hz = v + (i % 4 === 0 ? .2 : -.2); (res.inst.hang = res.inst.hang || []).push([A[0] + A[3] * hz, A[1], A[2] + A[4] * hz, A[5]]); } }
+        if (i % 2 === 0 && mini) for (const v of OA.o) (res.inst.hang = res.inst.hang || []).push([A[0] + A[3] * v, A[1], A[2] + A[4] * v, A[5], 1]);
         // overhead line: contact wire (zig-zag) and messenger wire over every track
         for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const zg = j => (j % 4 === 0 ? .2 : j % 4 === 2 ? -.2 : 0), wa = OA.o[ti] + zg(i), wb = OB.o[ti] + zg(i + 1);
           for (const [hy, th] of [[6.3, .022], [7.5, .018]]) { const P1 = off(A, wa, hy), P2 = off(B, wb, hy); wire.quad([P1[0] - A[3] * th, P1[1], P1[2] - A[4] * th], [P2[0] - B[3] * th, P2[1], P2[2] - B[4] * th], [P2[0] + B[3] * th, P2[1], P2[2] + B[4] * th], [P1[0] + A[3] * th, P1[1], P1[2] + A[4] * th], [.12, .12, .13]);
-            wire.quad([P1[0], P1[1] - th, P1[2]], [P2[0], P2[1] - th, P2[2]], [P2[0], P2[1] + th, P2[2]], [P1[0], P1[1] + th, P1[2]], [.12, .12, .13]); } }
+            wire.quad([P1[0], P1[1] - th, P1[2]], [P2[0], P2[1] - th, P2[2]], [P2[0], P2[1] + th, P2[2]], [P1[0], P1[1] + th, P1[2]], [.12, .12, .13]);}
+          for (let d = 1; d < 5; d++) { const t = d / 5, Q = off(A, wa + (wb - wa) * t, 0), R_ = off(B, wa + (wb - wa) * t, 0), X = Q[0] + (R_[0] - Q[0]) * t, Z = Q[2] + (R_[2] - Q[2]) * t, Y = A[1] + (B[1] - A[1]) * t;
+            wire.quad([X - .012, Y + 6.3, Z], [X + .012, Y + 6.3, Z], [X + .012, Y + 7.5, Z], [X - .012, Y + 7.5, Z], [.25, .25, .26]); } }
         mark(A[0], A[2], 1); CORR.push([A[0], A[2], B[0], B[2], Math.max(DWa, DWb) + 1.5]); }
       if (T.t[i] !== 2 && T.t[i + 1] === 2) res.portals.push([B[0], B[1], B[2], B[5]]); if (T.t[i] === 2 && T.t[i + 1] !== 2) res.portals.push([A[0], A[1], A[2], A[5] + Math.PI]); }
     // stations centred in this chunk
@@ -249,9 +254,12 @@ async function buildChunk(m) {
     // trees where the aerial photo is forest-green
     const tr = []; let sd = (x * 73856093 ^ y * 19349663) & 0x7fffffff || 1; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd & 0xffffff) / 0xffffff; };
     for (let n = 0; n < 2200 && tr.length < 420; n++) { const fi = rnd() * 32, fj = rnd() * 32, i0 = Math.floor(fi), j0 = Math.floor(fj), k = j0 * G + i0, wx = pos[k * 3] + (pos[(k + 1) * 3] - pos[k * 3]) * (fi - i0), wz = pos[k * 3 + 2] + (pos[(k + G) * 3 + 2] - pos[k * 3 + 2]) * (fj - j0);
-      if (occ.has(Math.floor(wx / cell) + ',' + Math.floor(wz / cell))) continue; const h = hs[k]; if (h < 1) continue; let green = h > 150 && !ph;
+      if (occ.has(Math.floor(wx / cell) + ',' + Math.floor(wz / cell))) continue; const h = hs[k]; if (h < 1) continue;
+      const kr = Math.min(G - 1, i0 + 1), kd = Math.min(G - 1, j0 + 1), dh = Math.max(Math.abs(hs[j0 * G + kr] - h), Math.abs(hs[kd * G + i0] - h)) / Math.max(1, Math.abs(pos[(j0 * G + kr) * 3] - pos[k * 3]) || step * 30);
+      if (dh < .07 && h < 120) continue; // flat ground (fields, towns): no forest trees
+      let green = h > 150 && !ph;
       if (ph) { const u = Math.floor(fi / 32 * ph.S), v = Math.floor(fj / 32 * ph.S), q = (v * ph.S + u) * 4, r = ph.data[q], g = ph.data[q + 1], b = ph.data[q + 2]; green = g > r * 1.04 && g >= b * .95 && r + g + b < 330; }
-      if (green) tr.push([wx, h - .8, wz, .6 + rnd() * .8, rnd() * 6, .28 + rnd() * .07, rnd()]); }
+      if (green) tr.push([wx, h - .6, wz, .7 + rnd() * .7, rnd() * 6, .26 + rnd() * .08, rnd(), h > 350 || rnd() < .45 ? 0 : 1]); }
     res.inst.trees = tr; }
   if (ph) res.photo = ph.bitmap;
   return res;
