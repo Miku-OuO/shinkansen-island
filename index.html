@@ -133,6 +133,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div class="card" id="board"><div class="in">
     <h2><span id="bName"></span><button class="x" data-x aria-label="關閉">×</button></h2>
     <p id="bSub"></p>
+    <button class="go3d" id="st3d" style="width:100%;margin:6px 0 4px">3D 看車站</button>
     <ul class="dep" id="bList"></ul>
   </div></div>
   <div class="legend" id="legend"></div>
@@ -446,6 +447,11 @@ $('go3d').onclick=async()=>{if(!sel||zoomAnim)return;const tr=sel;$('go3d').disa
   try{await load3D();window.prewarm3D(tr)}catch(e){$('go3d').textContent='3D 載入失敗';$('go3d').disabled=false;zoomAnim=null;return}
   await Promise.all([window.ready3D(tr),new Promise(r=>setTimeout(r,1600))]);
   window.open3D(tr,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('go3d').disabled=false};
+$('st3d').onclick=async()=>{if(!board||zoomAnim)return;const n=board;$('st3d').disabled=true;$('board').classList.remove('on');
+  setFollow(false);view.lon=S[n].ll[1];view.lat=S[n].ll[0];const z0=view.z,z1=111000/3;zoomAnim={t0:performance.now(),dur:1600,z0,z1};back2D={z:z0};
+  try{await load3D();window.prewarmStation(n)}catch(e){$('st3d').textContent='3D 載入失敗';$('st3d').disabled=false;zoomAnim=null;return}
+  await Promise.all([window.readyStation(n),new Promise(r=>setTimeout(r,1600))]);
+  window.open3DStation(n,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('st3d').disabled=false};
 window.on3DClose=()=>{$('info').style.visibility='';view.z=Math.max(FZ*6,Math.min(back2D?back2D.z:FZ*6,FZ*12));setFollow(true)};
 let toastT=0,lastIdx=null,lastTr=null;
 function toast(a,b){const el=$('toast');el.innerHTML=a+(b?`<small>${b}</small>`:'');el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),3200)}

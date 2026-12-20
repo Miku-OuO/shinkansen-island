@@ -78,6 +78,72 @@ function extrude(G, W, y0, y1, wc, tc, bands, bottom) { // W: closed ring of [x,
   let ar = 0; for (let i = 0; i < W.length - 1; i++) ar += W[i][0] * W[i + 1][1] - W[i + 1][0] * W[i][1];
   const pts = W.slice(0, -1), tri = earcut(pts); for (const [yy, up] of bottom ? [[y1, 1], [y0, 0]] : [[y1, 1]]) { const s0 = G.p.length / 3; for (const p of pts) { G.p.push(p[0], yy, p[1]); G.c.push(...(up ? tc : wc.map(v => v * .7))); }
     for (let i = 0; i < tri.length; i += 3) if (up) G.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]); else G.i.push(s0 + tri[i], s0 + tri[i + 1], s0 + tri[i + 2]); } }
+// ---------- per-station look: material, wall colour, roof form; plus hand-built landmarks ----------
+// m: b brick, s stone, g glass curtain wall, p white panels, c concrete, w timber louvres; r: f flat, g gable, v barrel vault
+const STY = { 東京: ['#b4563f', 'b', 'f'], 品川: ['#dfe3e6', 'g', 'f'], 新橫濱: ['#c9d3da', 'g', 'f'], 小田原: ['#e6e1d6', 'p', 'f'], 熱海: ['#e4d9c4', 'p', 'f'], 三島: ['#e8e6e0', 'p', 'g'], 新富士: ['#cfcfcb', 'c', 'f'], 靜岡: ['#e2e0da', 'p', 'f'],
+  掛川: ['#9a7a55', 'w', 'g'], 濱松: ['#c8c6c0', 'c', 'f'], 豐橋: ['#e3e1dc', 'p', 'f'], 三河安城: ['#e6e4de', 'p', 'f'], 名古屋: ['#c6d0d8', 'g', 'f'], 岐阜羽島: ['#cfcdc6', 'c', 'f'], 米原: ['#e6e3dc', 'p', 'f'],
+  京都: ['#aeb8c0', 'g', 'f'], 新大阪: ['#d5dade', 'g', 'v'], 新神戶: ['#cbc8c0', 'c', 'f'], 西明石: ['#e4e2dc', 'p', 'f'], 姬路: ['#d9e0e4', 'g', 'f'], 相生: ['#e4e2dc', 'p', 'f'], 岡山: ['#e2ded4', 'p', 'f'], 新倉敷: ['#e6e3dc', 'p', 'f'],
+  福山: ['#d2cfc8', 'c', 'f'], 新尾道: ['#e8e6e1', 'p', 'v'], 三原: ['#cdcac2', 'c', 'f'], 東廣島: ['#e6e4de', 'p', 'f'], 廣島: ['#d3dbe1', 'g', 'f'], 新岩國: ['#e3e1db', 'p', 'v'], 德山: ['#b9c6cf', 'g', 'f'], 新山口: ['#b08a5e', 'w', 'f'],
+  厚狹: ['#e5e3dd', 'p', 'f'], 新下關: ['#cdcac2', 'c', 'f'], 小倉: ['#d0cdc5', 'c', 'f'], 博多: ['#e7dfcf', 's', 'f'], 新鳥栖: ['#e8e6e1', 'p', 'v'], 久留米: ['#c5d1d9', 'g', 'f'], 筑後船小屋: ['#a8875f', 'w', 'f'], 新大牟田: ['#e6e4de', 'p', 'v'],
+  新玉名: ['#e6e4de', 'p', 'f'], 熊本: ['#ecebe7', 'p', 'f'], 新八代: ['#e6e4de', 'p', 'f'], 新水俁: ['#d5dde2', 'g', 'v'], 出水: ['#cfccc4', 'c', 'f'], 川内: ['#e6e4de', 'p', 'f'], 鹿兒島中央: ['#d4dbe0', 'g', 'f'],
+  武雄溫泉: ['#9d7b52', 'w', 'g'], 嬉野溫泉: ['#e8e6e1', 'p', 'v'], 新大村: ['#e6e4de', 'p', 'g'], 諫早: ['#cad5dc', 'g', 'f'], 長崎: ['#d6dde2', 'g', 'v'], 上野: ['#d9cfbd', 's', 'f'], 大宮: ['#cfccc5', 'c', 'f'], 小山: ['#cdcbc4', 'c', 'f'],
+  宇都宮: ['#d2d0c9', 'c', 'f'], 那須鹽原: ['#e6e3dc', 'p', 'f'], 新白河: ['#e6e3dc', 'p', 'f'], 郡山: ['#e3e1db', 'p', 'f'], 福島: ['#cfccc4', 'c', 'f'], 白石藏王: ['#e6e3dc', 'p', 'f'], 仙台: ['#d6d3cb', 'c', 'f'], 古川: ['#e6e3dc', 'p', 'f'],
+  栗駒高原: ['#e6e3dc', 'p', 'g'], 一之關: ['#e3e1db', 'p', 'f'], 水澤江刺: ['#e6e3dc', 'p', 'g'], 北上: ['#e3e1db', 'p', 'f'], 新花卷: ['#e6e3dc', 'p', 'g'], 盛岡: ['#b9a184', 's', 'f'], 岩手沼宮內: ['#e6e3dc', 'p', 'g'], 二戶: ['#e6e3dc', 'p', 'g'],
+  八戶: ['#cfd8de', 'g', 'f'], 七戶十和田: ['#e6e3dc', 'p', 'g'], 新青森: ['#eceae6', 'p', 'g'], 奧津輕今別: ['#e6e3dc', 'p', 'g'], 木古內: ['#e6e3dc', 'p', 'g'], 新函館北斗: ['#e9e9e6', 'p', 'g'], 熊谷: ['#cfccc5', 'c', 'f'],
+  本庄早稻田: ['#e6e3dc', 'p', 'f'], 高崎: ['#d0cdc6', 'c', 'f'], 上毛高原: ['#e6e3dc', 'p', 'g'], 越後湯澤: ['#e3e1db', 'p', 'g'], 浦佐: ['#e6e3dc', 'p', 'f'], 長岡: ['#cfccc5', 'c', 'f'], 燕三條: ['#cfccc5', 'c', 'f'], 新潟: ['#d2dbe1', 'g', 'f'],
+  安中榛名: ['#e6e3dc', 'p', 'g'], 輕井澤: ['#a48460', 'w', 'g'], 佐久平: ['#e6e3dc', 'p', 'f'], 上田: ['#5e5a55', 'c', 'f'], 長野: ['#9c7b53', 'w', 'f'], 飯山: ['#a38359', 'w', 'g'], 上越妙高: ['#a68660', 'w', 'f'], 糸魚川: ['#e6e3dc', 'p', 'f'],
+  黑部宇奈月溫泉: ['#e6e3dc', 'p', 'g'], 富山: ['#d5dde2', 'g', 'f'], 新高岡: ['#e6e3dc', 'p', 'f'], 金澤: ['#d3dbe0', 'g', 'f'], 小松: ['#cfd8de', 'g', 'f'], 加賀溫泉: ['#e3e1db', 'p', 'g'], 蘆原溫泉: ['#a8875f', 'w', 'g'], 福井: ['#d6dde2', 'g', 'f'],
+  越前武生: ['#a48460', 'w', 'g'], 敦賀: ['#d2dbe1', 'g', 'f'], 米澤: ['#d9cfbd', 's', 'g'], 高畠: ['#e6e3dc', 'p', 'g'], 赤湯: ['#e6e3dc', 'p', 'g'], 上山溫泉: ['#e6e3dc', 'p', 'g'], 山形: ['#d0d9df', 'g', 'f'], 天童: ['#e6e3dc', 'p', 'g'],
+  櫻桃東根: ['#e6e3dc', 'p', 'g'], 村山: ['#e6e3dc', 'p', 'f'], 大石田: ['#e6e3dc', 'p', 'g'], 新庄: ['#e6e3dc', 'p', 'f'], 雫石: ['#e6e3dc', 'p', 'g'], 田澤湖: ['#d4dce1', 'g', 'g'], 角館: ['#5a4a3c', 'w', 'g'], 大曲: ['#e6e3dc', 'p', 'f'], 秋田: ['#d3dbe0', 'g', 'f'] };
+const HOV = { 京都駅ビル: [0, 60], 東京駅丸の内駅舎: [0, 22] };
+const rgb = h => hexC(h, [.85, .84, .8]);
+const MATS = { b: { win: [.22, .24, .27], ratio: .32, trim: [.93, .92, .88] }, s: { win: [.3, .34, .38], ratio: .38, trim: [.95, .94, .9] }, g: { win: [.34, .46, .56], ratio: .82, trim: null }, p: { win: [.32, .4, .48], ratio: .45, trim: null }, c: { win: [.3, .36, .42], ratio: .4, trim: null }, w: { win: [.3, .34, .38], ratio: .5, trim: null } };
+function axisOf(W) { let cx = 0, cz = 0, n = W.length - 1; for (let i = 0; i < n; i++) { cx += W[i][0]; cz += W[i][1]; } cx /= n; cz /= n; let a = 0, b = 0, c = 0; for (let i = 0; i < n; i++) { const x = W[i][0] - cx, z = W[i][1] - cz; a += x * x; b += x * z; c += z * z; }
+  const th = .5 * Math.atan2(2 * b, a - c), ux = Math.cos(th), uz = Math.sin(th); let l0 = 1e9, l1 = -1e9, w0 = 1e9, w1 = -1e9; for (let i = 0; i < n; i++) { const x = W[i][0] - cx, z = W[i][1] - cz, l = x * ux + z * uz, w = -x * uz + z * ux; l0 = Math.min(l0, l); l1 = Math.max(l1, l); w0 = Math.min(w0, w); w1 = Math.max(w1, w); }
+  const P = (l, w) => [cx + ux * l - uz * w, cz + uz * l + ux * w]; return { cx, cz, ux, uz, l0, l1, w0, w1, P }; }
+function styledBuilding(G, W, y0, y1, sty) { const [hex, m] = sty, wc = rgb(hex), M_ = MATS[m] || MATS.p, n = Math.max(1, Math.round((y1 - y0) / 4.2)), fh = (y1 - y0) / n;
+  for (let i = 0; i < W.length - 1; i++) { const a = W[i], b = W[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .1) continue;
+    if (m === 'w' || m === 'g') { // vertical rhythm: louvres / mullions every ~1.8 m
+      const k = Math.max(1, Math.round(L / 1.8)); for (let j = 0; j < k; j++) { const u0 = j / k, u1 = (j + .78) / k, u2 = (j + 1) / k, A = [a[0] + (b[0] - a[0]) * u0, a[1] + (b[1] - a[1]) * u0], B = [a[0] + (b[0] - a[0]) * u1, a[1] + (b[1] - a[1]) * u1], C = [a[0] + (b[0] - a[0]) * u2, a[1] + (b[1] - a[1]) * u2];
+        G.quad([A[0], y0, A[1]], [B[0], y0, B[1]], [B[0], y1, B[1]], [A[0], y1, A[1]], m === 'w' ? wc.map((v, q) => v * (.9 + .1 * (j % 2))) : M_.win); G.quad([B[0], y0, B[1]], [C[0], y0, C[1]], [C[0], y1, C[1]], [B[0], y1, B[1]], m === 'w' ? M_.win : wc); }
+      if (m === 'g') for (let f = 1; f < n; f++) { const y = y0 + f * fh; G.quad([a[0], y - .25, a[1]], [b[0], y - .25, b[1]], [b[0], y + .25, b[1]], [a[0], y + .25, a[1]], wc); }
+      continue; }
+    for (let f = 0; f < n; f++) { const ya = y0 + f * fh, yw0 = ya + fh * (1 - M_.ratio) * .55, yw1 = yw0 + fh * M_.ratio, yb = ya + fh;
+      G.quad([a[0], ya, a[1]], [b[0], ya, b[1]], [b[0], yw0, b[1]], [a[0], yw0, a[1]], wc);
+      // individual windows for masonry, ribbon windows otherwise
+      if (m === 'b' || m === 's') { const k = Math.max(1, Math.round(L / 3.2)); for (let j = 0; j < k; j++) { const u0 = j / k, u1 = (j + .35) / k, u2 = (j + .75) / k, u3 = (j + 1) / k, p = u => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], A = p(u0), B = p(u1), C = p(u2), D = p(u3);
+          G.quad([A[0], yw0, A[1]], [B[0], yw0, B[1]], [B[0], yw1, B[1]], [A[0], yw1, A[1]], wc); G.quad([B[0], yw0, B[1]], [C[0], yw0, C[1]], [C[0], yw1, C[1]], [B[0], yw1, B[1]], M_.win); G.quad([C[0], yw0, C[1]], [D[0], yw0, D[1]], [D[0], yw1, D[1]], [C[0], yw1, C[1]], wc); } }
+      else G.quad([a[0], yw0, a[1]], [b[0], yw0, b[1]], [b[0], yw1, b[1]], [a[0], yw1, a[1]], M_.win);
+      G.quad([a[0], yw1, a[1]], [b[0], yw1, b[1]], [b[0], yb, b[1]], [a[0], yb, a[1]], M_.trim && f % 1 === 0 ? M_.trim : wc); } }
+  // parapet + roof
+  const ax = axisOf(W), rc = sty[3] ? rgb(sty[3]) : (m === 'g' ? [.62, .66, .7] : [.58, .58, .57]);
+  const pts = W.slice(0, -1), tri = earcut(pts), s0 = G.p.length / 3; for (const p of pts) { G.p.push(p[0], y1, p[1]); G.c.push(...rc); } for (let i = 0; i < tri.length; i += 3) G.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]);
+  const r = sty[2], len = ax.l1 - ax.l0, wid = ax.w1 - ax.w0;
+  if ((r === 'g' || r === 'v') && wid > 4 && wid < 120) { const H = r === 'g' ? Math.min(9, wid * .28) : Math.min(14, wid * .35), seg = r === 'g' ? 2 : 10, col = r === 'v' ? [.62, .72, .8] : rgb(sty[3] || (m === 'w' ? '#5b5550' : '#6c7278')), sec = [];
+    for (let i = 0; i <= seg; i++) { const t = i / seg, w = ax.w0 + wid * t, h = r === 'g' ? H * (1 - Math.abs(2 * t - 1)) : H * Math.sin(Math.PI * t); sec.push([w, h]); }
+    for (let i = 0; i < seg; i++) { const [w0, h0] = sec[i], [w1, h1] = sec[i + 1], A = ax.P(ax.l0, w0), B = ax.P(ax.l1, w0), C = ax.P(ax.l1, w1), D = ax.P(ax.l0, w1);
+      G.quad([A[0], y1 + h0, A[1]], [B[0], y1 + h0, B[1]], [C[0], y1 + h1, C[1]], [D[0], y1 + h1, D[1]], col); }
+    for (const l of [ax.l0, ax.l1]) for (let i = 0; i < seg; i++) { const [w0, h0] = sec[i], [w1, h1] = sec[i + 1], A = ax.P(l, w0), B = ax.P(l, w1); G.quad([A[0], y1, A[1]], [B[0], y1, B[1]], [B[0], y1 + h1, B[1]], [A[0], y1 + h0, A[1]], m === 'g' || r === 'v' ? [.5, .6, .68] : wc); } }
+  return ax; }
+function dome(G, cx, cz, y, r, h, col, seg = 12) { const rings = 6; for (let i = 0; i < rings; i++) { const a0 = i / rings * Math.PI / 2, a1 = (i + 1) / rings * Math.PI / 2;
+    for (let j = 0; j < seg; j++) { const b0 = j / seg * Math.PI * 2, b1 = (j + 1) / seg * Math.PI * 2, p = (a, b) => [cx + Math.cos(b) * Math.cos(a) * r, y + Math.sin(a) * h, cz + Math.sin(b) * Math.cos(a) * r]; G.quad(p(a0, b0), p(a0, b1), p(a1, b1), p(a1, b0), col); } } }
+function box(G, cx, cz, y0, y1, hw, hd, ang, col) { const c = Math.cos(ang), s = Math.sin(ang), P = (x, z) => [cx + x * c - z * s, cz + x * s + z * c], Q = [P(-hw, -hd), P(hw, -hd), P(hw, hd), P(-hw, hd), P(-hw, -hd)]; extrude(G, Q.map(q => [q[0], q[1]]), y0, y1, col, col.map(v => v * 1.05), 0, 0); }
+function landmark(G, f, W, y0, y1) { const n = f.n;
+  if (n === '東京駅丸の内駅舎') { const ax = axisOf(W), ends = [ax.l0 + 22, ax.l1 - 22]; for (const l of ends) { const [x, z] = ax.P(l, 0); box(G, x, z, y1, y1 + 6, 13, 13, Math.atan2(ax.uz, ax.ux), [.71, .34, .25]); dome(G, x, z, y1 + 6, 13.5, 14, [.26, .3, .28], 8); }
+    const [x, z] = ax.P((ax.l0 + ax.l1) / 2, 0); box(G, x, z, y1, y1 + 5, 16, 10, Math.atan2(ax.uz, ax.ux), [.71, .34, .25]); dome(G, x, z, y1 + 5, 9, 7, [.26, .3, .28], 4); return true; }
+  if (n === 'もてなしドーム') { const ax = axisOf(W), wid = ax.w1 - ax.w0, len = ax.l1 - ax.l0, seg = 14, col = [.66, .78, .86];
+    for (let i = 0; i < seg; i++) for (let j = 0; j < seg; j++) { const p = (a, b) => { const t = a / seg, s = b / seg, l = ax.l0 + len * t, w = ax.w0 + wid * s, h = 29 * Math.sqrt(Math.max(0, Math.sin(Math.PI * t) * Math.sin(Math.PI * s))), q = ax.P(l, w); return [q[0], y0 - 4.6 + h, q[1]]; };
+      G.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), (i + j) % 2 ? col : col.map(v => v * .93)); } return true; }
+  if (n === '鼓門') { const ax = axisOf(W), [cx, cz] = ax.P((ax.l0 + ax.l1) / 2, (ax.w0 + ax.w1) / 2), ang = Math.atan2(ax.uz, ax.ux), wood = [.45, .28, .16], base = y0 - 4.6;
+    for (const sd of [-1, 1]) { const px = cx + Math.cos(ang) * 9 * sd, pz = cz + Math.sin(ang) * 9 * sd; for (let k = 0; k < 8; k++) { const tw = k / 8 * Math.PI * 2; for (let q = 0; q < 6; q++) { const y = base + q * 2.3, r = 2.6 - Math.sin(q / 5 * Math.PI) * .9, t2 = tw + q * .25; box(G, px + Math.cos(t2) * r, pz + Math.sin(t2) * r, y, y + 2.35, .3, .3, t2, wood); } } }
+    box(G, cx, cz, base + 13.7, base + 14.6, 13, 3.4, ang, wood); box(G, cx, cz, base + 14.6, base + 15.2, 11, 2.6, ang, [.3, .2, .12]); return true; }
+  return false; }
+const LANDMARKS = [{ la: 31.584109, lo: 130.542662, fn: (G, x, z, g) => { // Amu Plaza Kagoshima Ferris wheel (diameter 60 m, top 91 m)
+    const hub = g + 61, R = 30, n = 36, red = [.78, .16, .14], ang = 1.2, c = Math.cos(ang), s = Math.sin(ang), P = (u, v) => [x + u * c, hub + v, z + u * s];
+    for (let i = 0; i < n; i++) { const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2; for (const d of [-1.2, 1.2]) { const A = P(Math.cos(a0) * R, Math.sin(a0) * R), B = P(Math.cos(a1) * R, Math.sin(a1) * R), off = [-s * d, 0, c * d];
+        G.quad([A[0] + off[0], A[1] - .5, A[2] + off[2]], [B[0] + off[0], B[1] - .5, B[2] + off[2]], [B[0] + off[0], B[1] + .5, B[2] + off[2]], [A[0] + off[0], A[1] + .5, A[2] + off[2]], red); }
+      if (i % 2 === 0) { const E = P(Math.cos(a0) * R, Math.sin(a0) * R); G.quad([x, hub - .2, z], [E[0], E[1] - .2, E[2]], [E[0], E[1] + .2, E[2]], [x, hub + .2, z], [.85, .85, .85]); box(G, E[0], E[2], E[1] - 3.4, E[1] - .6, 1.3, 1.3, ang, i % 6 ? [.9, .9, .9] : [.9, .3, .25]); } }
+    for (const sd of [-1, 1]) box(G, x + Math.cos(ang) * 16 * sd, z + Math.sin(ang) * 16 * sd, g + 31, hub, .8, .8, ang, [.8, .8, .8]); } }];
 // ---------- chunk builder ----------
 async function buildChunk(m) {
   const { z, x, y, o } = m, near = z === 15, KX = m.kx, TW = (lat, lon) => [(lon - o.lon) * KX, -(lat - o.lat) * ky];
@@ -133,10 +199,14 @@ async function buildChunk(m) {
       if (!osm) (res.inst.station = res.inst.station || []).push(hh > 6 && !mini ? [c[0], g + hh / 2, c[2], c[5], mini ? 30 : 90, hh, mini ? 14 : 30] : [c[0] + c[3] * (mini ? 16 : 30), g + 4.5, c[2] + c[4] * (mini ? 16 : 30), c[5], mini ? 30 : 90, 9, mini ? 14 : 30]); } }
   if (near) { const SF = STF.get(x + ',' + y); if (SF) for (const f of SF) { const W = f.r.map(p => TW(p[0], p[1])), base = Math.max(0, hLL(f.c[0], f.c[1]));
       if (f.k === 'p') { const y0 = f.a ? f.y0 : base + f.y0, y1 = f.a ? f.y1 : base + f.y1; extrude(stg, W, y0, y1, [.62, .62, .6], [.74, .74, .72], 0, 0); }
+      else if (f.k === 'r' && (f.n === '鼓門' || f.n === 'もてなしドーム')) { landmark(stg, f, W, base + 4.6, base + 5.2); }
       else if (f.k === 'r') { const y0 = f.a ? f.y0 : base + f.y0, y1 = f.a ? f.y1 : base + f.y1, cb = f.a ? f.c : base, rc = hexC(f.rc || f.col, [.6, .64, .68]); extrude(stg, W, y0, y1, rc.map(v => v * .85), rc, 0, 1);
         const n = W.length - 1, st = Math.max(1, Math.floor(n / 14)); for (let i = 0; i < n; i += st) (res.inst.rcol = res.inst.rcol || []).push([W[i][0], cb, W[i][1], y0 - cb]); }
-      else { let y0 = base + f.y0, y1 = base + f.y1; if (f.over && f.over > y0) { y0 = f.over; y1 = Math.max(y1, y0 + 4); }
-        const wc = hexC(f.col, [.84, .83, .80]); extrude(stg, W, y0, y1, wc, hexC(f.rc, [.55, .57, .6]), Math.min(40, Math.max(1, Math.round((y1 - y0) / 4.2))), y0 > base + 1); } } }
+      else { let y0 = base + f.y0, y1 = base + f.y1; const ho = HOV[f.n]; if (ho) { y0 = base + ho[0]; y1 = base + ho[1]; }
+        if (f.n === '鼓門' || f.n === 'もてなしドーム') { landmark(stg, f, W, y0, y1); continue; }
+        if (f.st && STY[f.s]) { const sty = [...STY[f.s]]; if (f.rc && sty[2] === 'f') sty[3] = f.rc; styledBuilding(stg, W, y0, y1, sty); landmark(stg, f, W, y0, y1); }
+        else { const wc = hexC(f.col, [.84, .83, .80]); extrude(stg, W, y0, y1, wc, hexC(f.rc, [.55, .57, .6]), Math.min(40, Math.max(1, Math.round((y1 - y0) / 4.2))), y0 > base + 1); } } }
+    for (const L of LANDMARKS) { const [px, py] = mercPx(L.la, L.lo); if (Math.floor(px / 32) === x && Math.floor(py / 32) === y) { const [lx, lz] = TW(L.la, L.lo); try { L.fn(stg, lx, lz, Math.max(0, hLL(L.la, L.lo))); } catch (e) { } } } }
   for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bed, 'bed'], [rail, 'rail'], [stg, 'station']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
   res.inst.piers = piers; res.inst.poles = poles; res.inst.cols = cols;
   // OSM buildings and roads (near chunks)
