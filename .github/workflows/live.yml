@@ -1,7 +1,9 @@
 name: live delays
+# GitHub runs scheduled workflows late or skips them when busy, so one run keeps relaying every 5 minutes
+# for about 25 minutes, and a new run starts every half hour.
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '3,33 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,15 +13,23 @@ concurrency:
 jobs:
   relay:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: tools
-      - run: python3 tools/live.py
-      - name: publish to the live branch (one commit, overwritten each time)
+      - name: relay JR Central delays to the live branch every 5 minutes
         run: |
-          mkdir out && mv delay.json out/ && cd out
-          git init -q -b live && git add delay.json
-          git -c user.name=relay -c user.email=relay@users.noreply.github.com commit -qm "live delays"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live
+          for i in 1 2 3 4 5 6; do
+            h=$(TZ=Asia/Tokyo date +%-H)
+            if [ "$h" -ge 1 ] && [ "$h" -lt 6 ]; then echo "night: no trains"; break; fi
+            rm -f delay.json
+            python3 tools/live.py || true
+            if [ -s delay.json ]; then
+              rm -rf out && mkdir out && cp delay.json out/ && (cd out
+                git init -q -b live && git add delay.json
+                git -c user.name=relay -c user.email=relay@users.noreply.github.com commit -qm "live delays"
+                git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live) || echo "push failed"
+            fi
+            if [ "$i" -lt 6 ]; then sleep 270; fi
+          done

@@ -130,7 +130,8 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .h3 .cars button{height:40px;min-width:44px;border-radius:12px;background:var(--card);color:var(--cardink);font-weight:800;box-shadow:0 4px 14px #0007;font-size:15px}
 .h3 .cars .cn{flex:1}
 .h3 .cars[hidden]{display:none}
-.h3 .nt{position:absolute;bottom:8px;left:10px;right:10px;font-size:10.5px;color:#fff;text-shadow:0 1px 3px #000}
+.h3 .nt{position:absolute;bottom:8px;left:10px;right:10px;font-size:10.5px;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;cursor:pointer}
+.h3 .nt.open{white-space:normal;bottom:136px;background:#000b;border-radius:10px;padding:8px 10px;text-shadow:none}
 .dep{list-style:none;margin:8px 0 0;padding:0;max-height:36vh;overflow-y:auto}
 .dep li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 4px;border-top:1px solid #e1d8c2;cursor:pointer}
 .dep li:first-child{border-top:0}
@@ -456,7 +457,7 @@ let sceneScroll=0,sceneInfo={kind:'rural',sun:30,snow:false,fuji:false,tunnel:fa
 function select(tr){sel=tr;board=null;$('board').classList.remove('on');if(!tr.path)build(tr);
   $('iDot').style.background=tr.c;$('iDot').style.boxShadow='0 0 8px '+tr.c;$('iName').textContent=`${tr.kana} ${tr.no}號`;$('iSer').textContent=(SERIES[tr.ser]||SERIES.N700S).label;
   $('iEnd').textContent=hmm(tr.st.at(-1)[1]);
-  $('iStops').innerHTML=tr.st.map((s,i)=>s[1]==null&&s[2]==null?'':`<span data-i="${i}"><b>${s[0]}</b>${hmm(s[2]??s[1])}</span>`).join('');
+  $('iStops').innerHTML=tr.st.map((s,i)=>s[1]==null&&s[2]==null?'':`<span data-i="${i}" title="${s[1]!=null?'到 '+hmm(s[1]):''}${s[1]!=null&&s[2]!=null?'／':''}${s[2]!=null?'發 '+hmm(s[2]):''}"><b>${s[0]}</b>${hmm(s[1]??s[2])}</span>`).join('');
   $('info').classList.add('on');$('back').classList.toggle('on',!follow);sceneAt=0;if(window.prewarm3D)window.prewarm3D(tr)}
 function closeAll(){sel=null;board=null;setFollow(false);setZen(false);$('info').classList.remove('on');$('board').classList.remove('on');$('stCard').classList.remove('on');$('tpick')&&$('tpick').classList.remove('on')}
 document.querySelectorAll('[data-x]').forEach(b=>b.onclick=closeAll);
@@ -563,21 +564,26 @@ function playNext(){const rain=selWX&&(selWX.precipitation>0||selWX.rain>0);let 
 $('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=.55;audio.onended=playNext}const on=$('mus').getAttribute('aria-pressed')!=='true';$('mus').setAttribute('aria-pressed',on);if(on)playNext();else audio.pause()};
 let TRACKRAW=null,threeLoading=false;
 window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr);return posOf(tr,ts)||(ts<3*3600?posOf(tr,ts+86400):null)},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:(W)=>{selWX=W},
-  winter:()=>{const m=new Date(Date.now()+9*3600e3).getUTCMonth()+1;return m===12||m<=3},snowAt:(la,lo)=>{const m=new Date(Date.now()+9*3600e3).getUTCMonth()+1;return (m===12||m<=3)&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5))},get TRACKRAW(){return TRACKRAW}};
+  winter:()=>{const m=simMonth();return m===12||m<=3},snowAt:(la,lo)=>{const m=simMonth();return (m===12||m<=3)&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5))},get TRACKRAW(){return TRACKRAW}};
 Object.assign(window.SK,{posAt:(tr,t)=>posOf(tr,t),rate:()=>rate,isLive:()=>live&&rate===1,setRate:r=>{live=false;setRate(r)},goLive:()=>$('now').onclick()});
+function simMonth(){return +jstDate(live?0:dayOff).slice(5,7)}
 let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 let zoomAnim=null,back2D=null;
 $('go3d').onclick=async()=>{if(!sel||zoomAnim)return;const tr=sel;$('go3d').disabled=true;
   setFollow(true);setZen(false);$('info').style.visibility='hidden';const z0=view.z,z1=111000/3;zoomAnim={t0:performance.now(),dur:1600,z0,z1};back2D={z:z0};
-  try{await load3D();window.prewarm3D(tr)}catch(e){$('go3d').textContent='3D 載入失敗';$('go3d').disabled=false;zoomAnim=null;return}
-  await Promise.all([window.ready3D(tr),new Promise(r=>setTimeout(r,1600))]);
-  window.open3D(tr,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('go3d').disabled=false};
+  const t0=performance.now();let tR=0;
+  try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarm3D(tr)}catch(e){fail3D(e);$('go3d').disabled=false;zoomAnim=null;setFollow(false);$('info').style.visibility='';return}
+  await Promise.all([window.ready3D(tr).then(()=>tR=performance.now()-t0),new Promise(r=>setTimeout(r,1600))]);
+  window.open3D(tr,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('go3d').disabled=false;loadTime(tR)};
 $('st3d').onclick=async()=>{if(!board||zoomAnim)return;const n=board;$('st3d').disabled=true;$('board').classList.remove('on');
   setFollow(false);view.lon=S[n].ll[1];view.lat=S[n].ll[0];const z0=view.z,z1=111000/3;zoomAnim={t0:performance.now(),dur:1600,z0,z1};back2D={z:z0};
-  try{await load3D();window.prewarmStation(n)}catch(e){$('st3d').textContent='3D 載入失敗';$('st3d').disabled=false;zoomAnim=null;return}
-  await Promise.all([window.readyStation(n),new Promise(r=>setTimeout(r,1600))]);
-  window.open3DStation(n,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('st3d').disabled=false};
+  const t0=performance.now();let tR=0;
+  try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarmStation(n)}catch(e){fail3D(e);$('st3d').disabled=false;zoomAnim=null;return}
+  await Promise.all([window.readyStation(n).then(()=>tR=performance.now()-t0),new Promise(r=>setTimeout(r,1600))]);
+  window.open3DStation(n,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('st3d').disabled=false;loadTime(tR)};
+function fail3D(e){console.error('[3D]',e);const gl=String(e&&e.message||e).includes('WebGL');toast(gl?'這個瀏覽器無法顯示 3D':'3D 載入失敗',gl?'請開啟瀏覽器的硬體加速，或改用最新版 Chrome／Safari':'請檢查網路後再試一次')}
+function loadTime(ms){const s=(ms/1000).toFixed(2);console.log(`[3D] 資料載入 ${s} 秒（點下按鈕到附近地形、建築準備好）`);toast(`3D 載入 ${s} 秒`,ms<=1000?'在 1 秒內':ms>=3900?'超過 4 秒，先顯示已載入的部分':'超過 1 秒')}
 window.on3DClose=()=>{$('info').style.visibility='';view.z=Math.max(FZ*6,Math.min(back2D?back2D.z:FZ*6,FZ*12));setFollow(true)};
 let toastT=0,lastIdx=null,lastTr=null;
 function toast(a,b){const el=$('toast');el.innerHTML=a+(b?`<small>${b}</small>`:'');el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),3200)}
