@@ -115,13 +115,19 @@ function merge(parts) { const P = [], N = [], C = [], I = []; for (const [geo, c
 const MX = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 function detailGeo(key, lead) { // bogies, wheels, underfloor covers, bellows
   const Wd = (DIM[key] || DIM.N700S)[0], len = CL - .5, B = new THREE.BoxGeometry(1, 1, 1), Wh = new THREE.CylinderGeometry(.43, .43, .13, 18), Ax = new THREE.CylinderGeometry(.09, .09, 1.6, 8), parts = [];
-  const dark = 0x2a2d31, steel = 0x5b6067, wheel = 0x8c8f93, rub = 0x17191c;
-  for (const bx of [-8.75, 8.75]) {
+  const dark = 0x2a2d31, steel = 0x4a4f55, wheel = 0x3b3e42, rub = 0x17191c, skirt = 0x6b7076;
+  const BX = lead ? [-8.75, len / 2 - 7.5] : [-8.75, 8.75];
+  for (const bx of BX) {
     for (const s of [1, -1]) { parts.push([B, dark, MX(bx, .62, s * .98, 0, 0, 0, 3.1, .34, .2)]); parts.push([B, steel, MX(bx, .55, s * 1.12, 0, 0, 0, .7, .45, .08)]);
       for (const wx of [-1.25, 1.25]) { parts.push([Wh, wheel, MX(bx + wx, .43, s * .72, Math.PI / 2)]); parts.push([B, dark, MX(bx + wx, .5, s * 1.0, 0, 0, 0, .42, .3, .26)]); } }
     for (const wx of [-1.25, 1.25]) parts.push([Ax, steel, MX(bx + wx, .43, 0, Math.PI / 2)]);
     parts.push([B, dark, MX(bx, .82, 0, 0, 0, 0, .7, .22, 2.3)]); }
-  // underfloor equipment covers between bogies
+  // body-mounted side skirts that hide most of the bogies (as on real Shinkansen cars), leaving the wheel bottoms visible
+  for (const bx of BX) for (const sd of [1, -1]) parts.push([B, skirt, MX(bx, .72, sd * (Wd / 2 - .16) * (lead && bx > 0 ? .93 : 1), 0, 0, 0, 3.6, .46, .06)]);
+  // front skirt / snowplough under the nose of the leading car, and the end skirt of the other cars
+  if (lead) { const Ln = (DIM[key] || DIM.N700S)[2], x0 = len / 2 - Ln; for (let k = 0; k < 6; k++) { const t = (k + .5) / 6, w = Wd * (.92 - .55 * t * t); parts.push([B, skirt, MX(x0 + Ln * .55 * t + 1.2, .62, 0, 0, 0, 0, Ln * .55 / 6 + .05, .62, w)]); }
+    parts.push([B, 0x2c2f33, MX(x0 + Ln * .62, .38, 0, 0, 0, 0, .25, .3, Wd * .55)]); }
+
   parts.push([B, 0x3a3e44, MX(0, .8, 0, 0, 0, 0, 13.2, .42, Wd * .86)]);
   // gangway bellows at car ends
   for (const [ex, dir] of lead ? [[-len / 2, -1]] : [[-len / 2, -1], [len / 2, 1]]) {
