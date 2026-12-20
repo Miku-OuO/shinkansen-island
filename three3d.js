@@ -431,7 +431,8 @@ function buildTunnel(tr, kc, lenKm) {
         for (const [px, ph] of lin) { P.push(f.x + f.rx * px, f.y + ph, f.z + f.rz * px); C.push(0, 0, 0); A.push(f.s, 50, 0, 1e4); } for (let j = 1; j < lin.length; j++) I.push(base, base + j, base + j + 1); } }
     // lamps every 50 m, alternating walls; contact wire with hangers from the crown
     for (let i = 0; i < n; i++) { const f = F[i]; for (const sd of [-1, 1]) { const ph = ((f.s + (sd > 0 ? 25 : 0)) % 50 + 50) % 50; if (ph < 2.5) lamps.push([f.x + f.rx * sd * (Rr - .08), f.y + 3.2, f.z + f.rz * sd * (Rr - .08), Math.atan2(f.rz, f.rx)]); } }
-    for (const c of tracks) { const wh = mini ? 4.9 : 5.05; for (let i = 0; i < n - 1; i += 2) { const f = F[i], g = F[Math.min(n - 1, i + 2)], zz = ((i / 2) % 25 < 12 ? .15 : -.15); wires.push(f.x + f.rx * (c + zz), f.y + wh, f.z + f.rz * (c + zz), g.x + g.rx * (c - zz), g.y + wh, g.z + g.rz * (c - zz));
+    for (const c of tracks) { const wh = mini ? 4.9 : 5.05; const zg = i => { const u = (((i % 40) + 40) % 40) / 20; return u < 1 ? -.15 + .3 * u : .45 - .3 * u; }; // stagger moves smoothly between supports 50 m apart
+      for (let i = 0; i < n - 1; i += 2) { const f = F[i], j = Math.min(n - 1, i + 2), g = F[j]; wires.push(f.x + f.rx * (c + zg(i)), f.y + wh, f.z + f.rz * (c + zg(i)), g.x + g.rx * (c + zg(j)), g.y + wh, g.z + g.rz * (c + zg(j)));
         if (i % 20 === 0) { const top = hc + Math.sqrt(Math.max(0, Rr * Rr - c * c)) - .05; wires.push(f.x + f.rx * c, f.y + wh, f.z + f.rz * c, f.x + f.rx * c, f.y + top, f.z + f.rz * c); } } }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aux', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I);
@@ -710,10 +711,11 @@ function frame(t) {
   let yaw = heading + camState.yaw, pitch = camState.pitch, dist = camState.dist;
   if (anim) { if (!anim.h0) { anim.h0 = 1; heading = cs.heading; tgt.copy(head); } const u = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
     const T0 = anim.st ? [camState.yaw, camState.pitch, camState.dist] : PRE[0], y0 = anim.abs, y1 = heading + T0[0]; let dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); yaw = y0 + dy * e; pitch = 1.52 + (T0[1] - 1.52) * e; dist = Math.exp(Math.log(anim.dist0) + (Math.log(T0[2]) - Math.log(anim.dist0)) * e); if (u >= 1) anim = null; }
-  cabOn = !followSt && camState.mode >= 3; if (TUN.grp) TUN.grp.visible = cabOn; let fv = 45;
+  cabOn = !followSt && camState.mode >= 3; if (TUN.grp) TUN.grp.visible = cabOn; if (M.holeM) M.holeM.visible = !cabOn; /* the dark plug in tunnel mouths is for outside views; in the cab the lined tube takes over, so the train no longer runs into a black wall */ let fv = 45;
   if (cabOn) { if (!CAB) buildCab(); const seatV = camState.mode === 5; if (seatV && !CAB.seat) buildSeat(); CAB.G.visible = !seatV; if (CAB.seat) CAB.seat.visible = seatV;
     const rear = camState.mode === 4, nC = cs.list.length, ci = seatV ? carIndex(tr, nC, camState.car || Math.ceil(nC / 2)) : rear ? nC - 1 : 0, h = cs.list[Math.max(0, Math.min(nC - 1, ci))].holder, [Wd, Hb, Ln] = DIM[cs.key] || DIM.N700S, ex = (CL - .5) / 2 - Ln * .8;
-    h.updateMatrixWorld(true); const eye = (seatV ? new THREE.Vector3(2.4, 2.35, -(Wd / 2 - .62)) : new THREE.Vector3(rear ? -ex : ex, .95 + Hb * .62, rear ? .45 : -.45)).applyMatrix4(h.matrixWorld);
+    h.updateMatrixWorld(true); const eyeY = .95 + Hb * (sectionShape((DIM[cs.key] || DIM.N700S)[3], .2)[1] + .04); // just above the nose top where the cab sits: from inside the body the nose is invisible and only the skirt under it showed
+    const eye = (seatV ? new THREE.Vector3(2.4, 2.35, -(Wd / 2 - .62)) : new THREE.Vector3(rear ? -ex : ex, eyeY, rear ? .45 : -.45)).applyMatrix4(h.matrixWorld);
     const lookE = new THREE.Euler(camState.pitch - (seatV ? .05 : .17), camState.yaw, 0, 'YXZ'), tq = h.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), seatV ? -.32 : rear ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(lookE));
     camera.position.copy(eye); if (!CAB.qi || CAB.qi !== tr) { camera.quaternion.copy(tq); CAB.qi = tr; } else camera.quaternion.slerp(tq, Math.min(1, dt * 9)); cabCam.quaternion.setFromEuler(lookE);
     fv = seatV ? (camera.aspect < 1 ? 76 : 60) : camera.aspect < 1 ? 80 : 58;
