@@ -52,7 +52,9 @@ function earcut(pts) { const ring = pts.map((_, i) => i); let area = 0; for (let
       for (const p of ring) { if (p === a || p === b || p === c) continue; if (cr(a, b, p) >= 0 && cr(b, c, p) >= 0 && cr(c, a, p) >= 0) { ok = false; break; } } if (ok) { out.push(a, b, c); ring.splice(i, 1); cut = true; break; } } if (!cut) break; }
   if (ring.length === 3) out.push(...ring); return out; }
 // ---------- rail data ----------
-function initRail(m) { RAIL = m.rail; TRACK = {}; STATIONS = m.stations;
+const SM = {}; const sst = x => x * x * (3 - 2 * x);
+function stInfl(k, i) { const L = SM[k]; if (!L) return null; let best = null, bb = 0; for (const q of L) { const d = Math.abs(i - q[2]) - q[7] - 1, b = d <= 0 ? 1 : d >= 12 ? 0 : sst(1 - d / 12); if (b > bb) { bb = b; best = q; } } return best ? [best, bb] : null; }
+function initRail(m) { RAIL = m.rail; TRACK = {}; STATIONS = m.stations; for (const q of m.meta || []) (SM[q[0]] = SM[q[0]] || []).push(q);
   for (const k in m.track) { const t = m.track[k]; TRACK[k] = { n: t.n, step: t.step, z: new Int16Array(t.z), t: new Uint8Array(t.t) }; }
   for (const k in RAIL) { const ln = RAIL[k], T = TRACK[k]; if (!T) continue; const la = new Float64Array(T.n), lo = new Float64Array(T.n); let vi = 0;
     for (let i = 0; i < T.n; i++) { const s = i * T.step; while (vi < ln.km.length - 2 && ln.km[vi + 1] < s) vi++; const a = ln.xy[vi], b = ln.xy[vi + 1], u = Math.min(1, Math.max(0, (s - ln.km[vi]) / ((ln.km[vi + 1] - ln.km[vi]) || 1)));
@@ -100,16 +102,18 @@ async function buildChunk(m) {
   if (L15) for (const [k, list] of L15) { const T = TRACK[k], S = SAMP[k], mini = RAIL[k].mini, DW = mini ? 2.6 : 6.2; const lo = Math.max(0, list[0] - 1), hi = Math.min(T.n - 1, list[list.length - 1] + 1);
     const stIn = new Set(); for (const s of STATIONS) if (s[0] === k && s[2] + s[3] >= lo && s[2] - s[3] <= hi) for (let q = s[2] - s[3]; q <= s[2] + s[3]; q++) stIn.add(q);
     const P = i => { const [wx, wz] = TW(S.la[i], S.lo[i]), a = Math.max(0, i - 1), b = Math.min(T.n - 1, i + 1), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1; return [wx, T.z[i] / 10, wz, -dz / L, dx / L, Math.atan2(dz, dx)]; };
-    for (let i = lo; i < hi; i++) { if (T.t[i] === 2 && T.t[i + 1] === 2) continue; const A = P(i), B = P(i + 1); if (!near && (i % 2)) { }
+    const base = mini ? 0 : 2.3, offsAt = (i, full) => { const r = stInfl(k, i); if (!r && !full) return { o: mini ? [0] : [2.3, -2.3], b: 0 }; const [q, b] = r || [[0, 0, 0, base, base, base, base, 0], 0], f = T => base + (T - base) * b;
+      return { o: mini ? [f(q[3]), -f(q[4])] : [f(q[3]), f(q[5]), -f(q[4]), -f(q[6])], b }; };
+    for (let i = lo; i < hi; i++) { if (T.t[i] === 2 && T.t[i + 1] === 2) continue; const A = P(i), B = P(i + 1), full = !!(stInfl(k, i) || stInfl(k, i + 1)), OA = offsAt(i, full), OB = offsAt(i + 1, full), DWa = Math.max(DW, ...OA.o.map(v => Math.abs(v) + 2)), DWb = Math.max(DW, ...OB.o.map(v => Math.abs(v) + 2)); if (!near && (i % 2)) { }
       const off = (q, w, y) => [q[0] + q[3] * w, q[1] + y, q[2] + q[4] * w];
       const dc = [.76, .77, .78];
-      deck.quad(off(A, DW, 0), off(B, DW, 0), off(B, -DW, 0), off(A, -DW, 0), dc);
-      if (near) { for (const sd of [1, -1]) deck.quad(off(A, DW * sd, 0), off(B, DW * sd, 0), off(B, DW * sd, -2.4), off(A, DW * sd, -2.4), [.7, .71, .72]);
-        if (!mini && !stIn.has(i)) for (const sd of [1, -1]) wall.quad(off(A, 6 * sd, 0), off(B, 6 * sd, 0), off(B, 6 * sd, 1.8), off(A, 6 * sd, 1.8), [.85, .86, .87]);
-        for (const w0 of mini ? [0] : [2.3, -2.3]) { bed.quad(off(A, w0 + 1.3, .2), off(B, w0 + 1.3, .2), off(B, w0 - 1.3, .2), off(A, w0 - 1.3, .2), [.55, .56, .57]);
+      deck.quad(off(A, DWa, 0), off(B, DWb, 0), off(B, -DWb, 0), off(A, -DWa, 0), dc);
+      if (near) { for (const sd of [1, -1]) deck.quad(off(A, DWa * sd, 0), off(B, DWb * sd, 0), off(B, DWb * sd, -2.4), off(A, DWa * sd, -2.4), [.7, .71, .72]);
+        if (!mini && !stIn.has(i) && OA.b === 0 && OB.b === 0) for (const sd of [1, -1]) wall.quad(off(A, 6 * sd, 0), off(B, 6 * sd, 0), off(B, 6 * sd, 1.8), off(A, 6 * sd, 1.8), [.85, .86, .87]);
+        for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], offB = (q, w, y) => q === A ? off(A, wa + w, y) : off(B, wb + w, y); { const w0 = 0, off = offB; bed.quad(off(A, w0 + 1.3, .2), off(B, w0 + 1.3, .2), off(B, w0 - 1.3, .2), off(A, w0 - 1.3, .2), [.55, .56, .57]);
           for (const sd of [1, -1]) bed.quad(off(A, w0 + 1.3 * sd, 0), off(B, w0 + 1.3 * sd, 0), off(B, w0 + 1.3 * sd, .2), off(A, w0 + 1.3 * sd, .2), [.48, .49, .5]);
           for (const rw of [.7175, -.7175]) { const c = w0 + rw; rail.quad(off(A, c + .036, .34), off(B, c + .036, .34), off(B, c - .036, .34), off(A, c - .036, .34), [.78, .79, .8]);
-            for (const sd of [1, -1]) rail.quad(off(A, c + .036 * sd, .2), off(B, c + .036 * sd, .2), off(B, c + .036 * sd, .34), off(A, c + .036 * sd, .34), [.32, .27, .23]); } }
+            for (const sd of [1, -1]) rail.quad(off(A, c + .036 * sd, .2), off(B, c + .036 * sd, .2), off(B, c + .036 * sd, .34), off(A, c + .036 * sd, .34), [.32, .27, .23]); } } }
         if (i % 2 === 0) { const g = hLL(S.la[i], S.lo[i]); if ((T.t[i] === 1 || T.t[i] === 3)) piers.push([A[0], A[1] - 2.4, A[2], A[5], Math.max(1, A[1] - 2.4 - Math.max(-30, g - 1))]);
           const po = stIn.has(i) ? (mini ? 8 : 12.2) : DW + .4; for (const sd of mini ? [1] : [1, -1]) poles.push([A[0] + A[3] * po * sd, A[1], A[2] + A[4] * po * sd, A[5], sd]); }
         mark(A[0], A[2], 1); }

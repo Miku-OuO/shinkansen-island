@@ -9,6 +9,12 @@ for (const k in TJ.lines) { const t = TJ.lines[k]; TRACK[k] = { n: t.n, step: t.
 // precomputed track profile (decimetres): height and type (0 ground, 1 viaduct, 2 tunnel, 3 bridge)
 const trackZ = (k, lkm) => { const T = TRACK[k]; if (!T) return { z: 10, t: 1 }; const f = Math.max(0, Math.min(T.n - 1.001, lkm / T.step)), i = Math.floor(f), u = f - i;
   return { z: (T.z[i] + (T.z[i + 1] - T.z[i]) * u) / 10, t: T.t[Math.round(f)] }; };
+// station track layout: stopping / passing track offsets from the real OSM track layout
+const SMETA = {}; let SMETA_RAW = [];
+const smReady = fetch('stmeta.json').then(r => r.json()).then(m => { SMETA_RAW = m; for (const q of m) (SMETA[q[0]] = SMETA[q[0]] || []).push({ nm: q[1], i: q[2], op: q[3], om: q[4], pp: q[5], pm: q[6], hs: q[7] }); }).catch(() => { });
+const sstep = x => x * x * (3 - 2 * x);
+function stInfl(k, i) { const L = SMETA[k]; if (!L) return null; let best = null, bb = 0; for (const q of L) { const d = Math.abs(i - q.i) - q.hs - 1, b = d <= 0 ? 1 : d >= 12 ? 0 : sstep(1 - d / 12); if (b > bb) { bb = b; best = q; } } return best ? [best, bb] : null; }
+function lateral(k, lkm, plus, stops) { const base = SK.RAIL[k].mini ? 0 : 2.3, r = stInfl(k, lkm / .025); if (!r) return base; const [q, b] = r, T = stops(q.nm) ? (plus ? q.op : q.om) : (plus ? q.pp : q.pm); return base + (T - base) * b; }
 // ---------- train models ----------
 const DIM = { // body width, height, nose length (m), nose kind, cars per default
   N700S: [3.38, 3.6, 10.7, 'duck'], N700A: [3.38, 3.6, 10.7, 'duck'], N700K: [3.38, 3.6, 10.7, 'duck'], N700KM: [3.38, 3.6, 10.7, 'duck'],
@@ -173,7 +179,7 @@ function shared() { if (M.ok) return; M.ok = 1;
 function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
-  WK.postMessage({ type: 'init', rail, track, stations: TJ.stations });
+  smReady.then(() => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW }));
   WK.onmessage = e => { const r = e.data, c = CH.get(r.key); if (!c || c.id !== r.id) { r.photo && r.photo.close && r.photo.close(); return; } if (r.err) { c.state = 'err'; c.t = performance.now(); return; } c.state = 'built'; upQ.push(r); }; return WK; }
 const keyOf = (z, x, y) => z + '/' + x + '/' + y;
 function request(z, x, y) { const key = keyOf(z, x, y); let c = CH.get(key); if (c && (c.state !== 'err' || performance.now() - c.t < 8000)) return c;
@@ -238,13 +244,15 @@ function pathMap(tr, kmv) { // position on train path -> lat,lon,line,lineKm,hea
   const ka = p.lk[lo], kb = p.lk[hi]; let k = null, lkm = 0; if (ka && kb && ka[0] === kb[0]) { k = ka[0]; lkm = ka[1] + (kb[1] - ka[1]) * u; } else if (ka) { k = ka[0]; lkm = ka[1]; }
   return { la, lon, k, lkm };
 }
+const STOPS = new WeakMap();
+function stopsOf(tr) { let f = STOPS.get(tr); if (!f) { const set = new Set(tr.st.filter(x => x[1] != null || x[2] != null).map(x => x[0])); f = n => set.has(n); STOPS.set(tr, f); } return f; }
 function placeConsist(cs, tr, p, offsetKm) {
   let inTunnel = false;
   const endKm = tr.path.km[tr.path.km.length - 1], len = cs.n * CL / 1000, head = Math.max(len, Math.min(endKm - .003, p.km + len / 2)) - offsetKm;
   for (let i = 0; i < cs.n; i++) { const kmc = head - (i * CL + CL / 2) / 1000, a = pathMap(tr, kmc + .006), b = pathMap(tr, kmc - .006), m = pathMap(tr, kmc);
     const [x, z] = toW(m.la, m.lon), [x1, z1] = toW(a.la, a.lon), [x2, z2] = toW(b.la, b.lon), tz = m.k ? trackZ(m.k, m.lkm) : { z: groundAt(m.la, m.lon) + 1, t: 0 };
     const tza = a.k ? trackZ(a.k, a.lkm).z : tz.z, tzb = b.k ? trackZ(b.k, b.lkm).z : tz.z;
-    const lat2 = m.k && SK.RAIL[m.k].mini ? 0 : 2.3, hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
+    const fwd = a.k && b.k && a.k === b.k ? a.lkm >= b.lkm : true, lat2 = m.k ? lateral(m.k, m.lkm, !fwd, stopsOf(tr)) : 2.3, hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
     const h = cs.list[i].holder; h.position.set(x + ox, tz.z + .34, z + oz); h.rotation.set(0, -Math.atan2(z1 - z2, x1 - x2), Math.atan2(tza - tzb, Math.hypot(x1 - x2, z1 - z2)), 'YZX');
     if (i === 0) { inTunnel = tz.t === 2; cs.head = [x + ox, tz.z, z + oz]; cs.heading = Math.atan2(z1 - z2, x1 - x2); } }
   return inTunnel;
