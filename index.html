@@ -116,13 +116,13 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #toast small{display:block;font-weight:500;font-size:11px;color:var(--sub);text-align:center}
 #v3d{position:fixed;inset:0;z-index:20;display:none;background:#9cc3e6}#v3d.on{display:block}
 #v3d canvas{width:100%;height:100%;display:block;touch-action:none}
-#v3d.tun::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 48%,#0000 0,#000a 22%,#000f 60%),repeating-linear-gradient(90deg,#0000 0 46%,#ffb34a55 48%,#0000 52%);animation:tl .35s linear infinite}@keyframes tl{to{background-position:0 0,120px 0}}
 .h3{position:absolute;inset:0;pointer-events:none}
 .h3 .t3{position:absolute;top:10px;left:10px;right:10px;background:var(--card);color:var(--cardink);border-radius:12px;padding:8px 12px;display:flex;align-items:baseline;gap:8px;box-shadow:0 6px 18px #0006;flex-wrap:wrap}
 .h3 .t3 b{font-size:18px}.h3 .t3 small{color:var(--sub);font-size:12px}.h3 .t3 .tm{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
 .h3 .st{position:absolute;top:62px;left:10px;background:#0d1d2cd9;color:#fff;border-radius:999px;padding:5px 12px;font-size:14px;font-weight:800}
 .h3 .wx{position:absolute;top:62px;right:10px;background:#0d1d2cd9;color:#fff;border-radius:999px;padding:5px 12px;font-size:13px}.h3 .wx:empty{display:none}
-.h3 .ld{position:absolute;top:100px;left:10px;color:#fff;font-size:13px;text-shadow:0 1px 3px #000}
+.h3 .tb3{position:absolute;top:100px;left:10px;display:flex;align-items:center;gap:4px;background:#0d1d2cd9;border-radius:999px;padding:3px;pointer-events:auto}.h3 .tb3 button{height:34px;min-width:40px;border-radius:999px;background:none;color:#fff;font-weight:800;font-size:13px}.h3 .tb3 button[aria-pressed=true]{background:var(--card);color:var(--red)}.h3 .tb3 .pp{background:var(--card);color:var(--cardink)}.h3 .tb3 .md{color:#fff;font-size:12px;font-weight:700;padding:0 8px 0 4px}
+.h3 .ld{position:absolute;top:146px;left:10px;color:#fff;font-size:13px;text-shadow:0 1px 3px #000}
 .h3 .b3{position:absolute;bottom:34px;left:10px;right:10px;display:flex;gap:8px;pointer-events:auto}
 .h3 .b3 button{flex:1;height:46px;border-radius:12px;background:var(--card);color:var(--cardink);font-weight:800;box-shadow:0 4px 14px #0007}
 .h3 .b3 .cl{background:var(--red);color:#fff}
@@ -487,6 +487,7 @@ $('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=.55;audio.onende
 let TRACKRAW=null,threeLoading=false;
 window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>posOf(tr,sim)||(sim<3*3600?posOf(tr,sim+86400):null),running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:(W)=>{selWX=W},
   winter:()=>{const m=new Date(Date.now()+9*3600e3).getUTCMonth()+1;return m===12||m<=3},snowAt:(la,lo)=>{const m=new Date(Date.now()+9*3600e3).getUTCMonth()+1;return (m===12||m<=3)&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5))},get TRACKRAW(){return TRACKRAW}};
+Object.assign(window.SK,{posAt:(tr,t)=>posOf(tr,t),rate:()=>rate,isLive:()=>live&&rate===1,setRate:r=>{live=false;setRate(r)},goLive:()=>$('now').onclick()});
 let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 let zoomAnim=null,back2D=null;
