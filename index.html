@@ -65,6 +65,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <button id="cmp" aria-label="地圖方向：按一下切換北方朝上或日本直立"><svg viewBox="0 0 24 24" id="needle"><path d="M12 2l4 10h-8z" fill="#e8473b"/><path d="M12 22l-4-10h8z" fill="#8a8f9c"/></svg></button>
   <button id="mus" aria-pressed="false" aria-label="鋼琴配樂">♪</button>
   <button id="fit" aria-label="看全日本">全</button>
+  <button id="stl" aria-label="車站列表">站</button>
 </div>
 
 <style>
@@ -144,6 +145,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
       <div class="row2"><button class="back" id="back">回到列車</button><button class="go3d" id="go3d">3D 跟車</button></div>
     </div>
   </div>
+  <div class="card" id="stCard"><div class="in"><h2>選擇車站<button class="x" data-x aria-label="關閉">×</button></h2><div id="stLines" style="max-height:52vh;overflow:auto"></div></div></div>
   <div class="card" id="board"><div class="in">
     <h2><span id="bName"></span><button class="x" data-x aria-label="關閉">×</button></h2>
     <p id="bSub"></p>
@@ -356,10 +358,15 @@ function select(tr){sel=tr;board=null;$('board').classList.remove('on');if(!tr.p
   $('iEnd').textContent=hmm(tr.st.at(-1)[1]);
   $('iStops').innerHTML=tr.st.map((s,i)=>s[1]==null&&s[2]==null?'':`<span data-i="${i}"><b>${s[0]}</b>${hmm(s[2]??s[1])}</span>`).join('');
   $('info').classList.add('on');$('back').classList.toggle('on',!follow);sceneAt=0;if(window.prewarm3D)window.prewarm3D(tr)}
-function closeAll(){sel=null;board=null;setFollow(false);setZen(false);$('info').classList.remove('on');$('board').classList.remove('on')}
+function closeAll(){sel=null;board=null;setFollow(false);setZen(false);$('info').classList.remove('on');$('board').classList.remove('on');$('stCard').classList.remove('on')}
 document.querySelectorAll('[data-x]').forEach(b=>b.onclick=closeAll);
 // station board
-function openBoard(n){board=n;sel=null;setFollow(false);setZen(false);$('info').classList.remove('on');$('bName').textContent=n+' 站';renderBoard();$('board').classList.add('on')}
+$('stl').onclick=()=>{const box=$('stLines');if(!box.childElementCount){const NM={tokaido:'東海道',sanyo:'山陽',kyushu:'九州',nishi:'西九州',tohoku:'東北',hokkaido:'北海道',joetsu:'上越',hokuriku:'北陸',yamagata:'山形',akita:'秋田'},seen=new Set();
+  for(const k in RAIL){const d=document.createElement('div');d.innerHTML='<b style="display:block;margin:8px 0 4px;font-size:13px">'+(NM[k]||k)+'新幹線</b>';const w=document.createElement('div');w.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
+    for(const s of RAIL[k].st){const n=s[0];const b=document.createElement('button');b.textContent=n;b.style.cssText='padding:6px 10px;border-radius:14px;border:1px solid #0002;background:'+(seen.has(n)?'#eee':'#fff')+';font-size:13px;color:#1c2230;font-weight:600';seen.add(n);
+      b.onclick=()=>{$('stCard').classList.remove('on');setFollow(false);view.lon=S[n].ll[1];view.lat=S[n].ll[0];if(view.z<FZ*3)view.z=FZ*6;openBoard(n)};w.appendChild(b)}d.appendChild(w);box.appendChild(d)}}
+  $('info').classList.remove('on');$('board').classList.remove('on');$('stCard').classList.add('on')};
+function openBoard(n){$('stCard').classList.remove('on');board=n;sel=null;setFollow(false);setZen(false);$('info').classList.remove('on');$('bName').textContent=n+' 站';renderBoard();$('board').classList.add('on')}
 function renderBoard(){const n=board,out=[],now=sim/60;
   for(const tr of TRAINS){const i=tr.st.findIndex(s=>s[0]===n&&s[2]!=null);if(i<0)continue;const d=tr.st[i][2];let dd=d-now;if(dd<-600)dd+=1440;if(dd>=0&&dd<=90)out.push([dd,d,tr])}
   out.sort((a,b)=>a[0]-b[0]);const lines=[...new Set(S[n].lines.map(k=>RAIL[k].n+'新幹線'))].join('・');
@@ -383,7 +390,11 @@ function anchor(x,y){const [ux,uy]=toU(x-OX,y-OY);return [view.lon+ux/(K*view.z)
 function place(x,y,ll){const [ux,uy]=toU(x-OX,y-OY);view.lon=ll[0]-ux/(K*view.z);view.lat=ll[1]+uy/view.z}
 function zoomAt(x,y,f){const nz=Math.max(FZ*.7,Math.min(FZ*40,view.z*f));if(follow){view.z=nz;return}const ll=anchor(x,y);view.z=nz;place(x,y,ll)}
 function rotateAt(x,y,da){if(!da)return;if(follow){setRot(view.rot+da);return}const ll=anchor(x,y);setRot(view.rot+da);place(x,y,ll)}
-function tap(x,y){let best=null,bd=22;for(const r of running){if(hidden.has(r.tr.kana)||r.x==null)continue;const d=Math.hypot(r.x-x,r.y-y);if(d<bd){bd=d;best=r}}
+const LBL=[];
+function tap(x,y){let lb=null,lbd=1e9;for(const L of LBL){if(x>=L[1]&&x<=L[3]&&y>=L[2]&&y<=L[4]){const d=Math.abs(y-L[6])*3+Math.abs(x-(L[1]+L[3])/2);if(d<lbd){lbd=d;lb=L[0]}}}if(lb){openBoard(lb);return}
+  let st=null,sd2=20;for(const n in S){const [sx,sy]=P(...S[n].ll);const d=Math.hypot(sx-x,sy-y);if(d<sd2){sd2=d;st=n}}
+  let best=null,bd=22;for(const r of running){if(hidden.has(r.tr.kana)||r.x==null)continue;const d=Math.hypot(r.x-x,r.y-y);if(d<bd){bd=d;best=r}}
+  if(st&&(!best||sd2<=bd+6)){openBoard(st);return}
   if(best){select(best.tr);return}let bs=null,sd=16;for(const n in S){const [sx,sy]=P(...S[n].ll);const d=Math.hypot(sx-x,sy-y);if(d<sd){sd=d;bs=n}}
   if(bs){openBoard(bs);return}if(!follow&&(sel||board))closeAll()}
 // ===== scene classification
@@ -424,10 +435,10 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   for(const r of running){const {x,y}=r;if(hidden.has(r.tr.kana)||x<-20||y<-20||x>W+20||y>H+20)continue;
     cx.fillStyle=r.p.stop?'#ffffff':r.tr.c;cx.strokeStyle=r.p.stop?r.tr.c:'#0008';cx.lineWidth=r.p.stop?2.4:1.2;cx.beginPath();cx.arc(x,y,3.8*rz,0,7);cx.fill();cx.stroke()}
   const showAll=zr>3.2,selStops=sel?new Set(sel.st.filter(s=>s[2]!=null||s[1]!=null).map(s=>s[0])):null;cx.textBaseline='middle';
-  for(const n in S){const [x,y]=P(...S[n].ll);if(x<-60||y<-30||x>W+60||y>H+30)continue;const onSel=selStops&&selStops.has(n),maj=onSel||(zr<1.8?TOP.has(n):MAJOR.has(n));
+  LBL.length=0;for(const n in S){const [x,y]=P(...S[n].ll);if(x<-60||y<-30||x>W+60||y>H+30)continue;const onSel=selStops&&selStops.has(n),maj=onSel||(zr<1.8?TOP.has(n):MAJOR.has(n));
     if(!maj&&!showAll){cx.fillStyle='#ffffffcc';cx.beginPath();cx.arc(x,y,1.6,0,7);cx.fill();continue}
     cx.fillStyle=n===board?'#ffcf3f':'#ffffff';cx.strokeStyle='#0a1622';cx.lineWidth=2;cx.beginPath();cx.arc(x,y,maj?3.6:2.4,0,7);cx.fill();cx.stroke();
-    if(maj||zr>4.5){cx.font=(maj?'800 13px':'500 11px')+' "Noto Sans TC",sans-serif';const w=cx.measureText(n).width,lx=LEFT.has(n)?x-7-w:x+7;
+    if(maj||zr>4.5){cx.font=(maj?'800 13px':'500 11px')+' "Noto Sans TC",sans-serif';const w=cx.measureText(n).width,lx=LEFT.has(n)?x-7-w:x+7;LBL.push([n,lx-3,y-9,lx+w+3,y+9,x,y]);
       if(onSel){cx.fillStyle='#f6f1e4';cx.beginPath();cx.roundRect(lx-4,y-9,w+8,18,5);cx.fill();cx.fillStyle='#1c2230';cx.fillText(n,lx,y)}
       else{cx.lineWidth=3.5;cx.strokeStyle='#04101cdd';cx.strokeText(n,lx,y);cx.fillStyle='#ffffff';cx.fillText(n,lx,y)}}}
   if(sp){const [x,y]=P(sp.ll[0],sp.ll[1]),pulse=6+4*Math.sin(t/250);cx.strokeStyle='#ffffff';cx.lineWidth=2;cx.beginPath();cx.arc(x,y,9*rz+pulse,0,7);cx.stroke();

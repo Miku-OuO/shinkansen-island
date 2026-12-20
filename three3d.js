@@ -156,7 +156,7 @@ function makeConsist(tr) {
 }
 // ---------- streamed world: 1 km chunks near the camera, 4 km chunks far away ----------
 let renderer, scene, farScene, camera, sun, hemi, fsun, fhemi, root, froot, waterMesh, nearWater, snowPts, rainSeg, el, hud, cv3;
-let origin = null, KXF = 0, followTr = null, consists = new Map(), camState = { yaw: 2.6, pitch: .42, dist: 260, mode: 0 }, tgt = new THREE.Vector3(), tgtInit = false, heading = 0;
+let origin = null, KXF = 0, followTr = null, consists = new Map(), camState = { yaw: 2.6, pitch: .42, dist: 260, mode: 0, px: 0, pz: 0 }, tgt = new THREE.Vector3(), tgtInit = false, heading = 0;
 const ky = 110574; const kx = () => KXF;
 const toW = (lat, lon) => [(lon - origin.lon) * KXF, -(lat - origin.lat) * ky];
 const fromW = (x, z) => [origin.lat - z / ky, origin.lon + x / KXF];
@@ -347,12 +347,13 @@ function init() {
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); snowPts = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, transparent: true, opacity: .85 })); scene.add(snowPts);
   hud.querySelector('.cl').onclick = close3D; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % 4); };
   addEventListener('resize', () => el.classList.contains('on') && onResize());
-  cv3.addEventListener('pointerdown', e => { cv3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist: camState.dist }; } });
+  cv3.addEventListener('pointerdown', e => { cv3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist: camState.dist, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; } });
   cv3.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; const q = ptrs.get(e.pointerId), dx = e.clientX - q[0], dy = e.clientY - q[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-    if (ptrs.size === 1 && camState.mode !== 3) { camState.yaw += dx * .006; camState.pitch = Math.max(.03, Math.min(1.45, camState.pitch + dy * .004)); }
-    else if (ptrs.size === 2 && pinch) { const [a, b] = [...ptrs.values()]; camState.dist = Math.max(25, Math.min(4000, pinch.dist * pinch.d / Math.hypot(a[0] - b[0], a[1] - b[1]))); } });
+    if (ptrs.size === 1 && camState.mode !== 3) { if (followSt && e.shiftKey) panBy(dx, dy); else { camState.yaw += dx * .006; camState.pitch = Math.max(.03, Math.min(1.45, camState.pitch + dy * .004)); } }
+    else if (ptrs.size === 2 && pinch) { const [a, b] = [...ptrs.values()], minD = followSt ? 8 : 25; camState.dist = Math.max(minD, Math.min(4000, pinch.dist * pinch.d / Math.hypot(a[0] - b[0], a[1] - b[1])));
+      if (followSt) { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang = Math.atan2(b[1] - a[1], b[0] - a[0]); panBy(m[0] - pinch.m[0], m[1] - pinch.m[1]); let da = ang - pinch.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); camState.yaw -= da; pinch.m = m; pinch.ang = ang; } } });
   const up = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; }; cv3.addEventListener('pointerup', up); cv3.addEventListener('pointercancel', up);
-  cv3.addEventListener('wheel', e => { e.preventDefault(); camState.dist = Math.max(25, Math.min(4000, camState.dist * Math.exp(e.deltaY * .0012))); }, { passive: false });
+  cv3.addEventListener('wheel', e => { e.preventDefault(); camState.dist = Math.max(followSt ? 8 : 25, Math.min(4000, camState.dist * Math.exp(e.deltaY * .0012))); }, { passive: false });
 }
 function open3D(tr, opt = {}) {
   if (!el) init(); window.__3don = true; followTr = tr; prewarmTr = null; clearInterval(prewarmT); tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
@@ -364,12 +365,16 @@ function close3D() { window.__3don = false; anim = null; window.on3DClose && win
 let followSt = null;
 function stationAt(name) { for (const k in SK.RAIL) { const ln = SK.RAIL[k], s = ln.st.find(x => x[0] === name); if (!s) continue; const vi = s[2], a = ln.xy[Math.max(0, vi - 1)], b = ln.xy[Math.min(ln.xy.length - 1, vi + 1)];
     return { name, k, lkm: ln.km[vi], lat: ln.xy[vi][1], lon: ln.xy[vi][0], dir: [b[0] - a[0], b[1] - a[1]] }; } return null; }
-function stSubject() { const s = followSt, [x, z] = toW(s.lat, s.lon), tz = trackZ(s.k, s.lkm).z, h = Math.atan2(-s.dir[1] * ky, s.dir[0] * KXF); return { head: [x, tz, z], heading: h, len: 0, tun: false }; }
+function stSubject() { const s = followSt, [x0, z0] = toW(s.lat, s.lon), x = x0 + camState.px, z = z0 + camState.pz, far = Math.hypot(camState.px, camState.pz) > 80, ll = fromW(x, z), tz = far ? Math.max(0, groundAt(ll[0], ll[1])) + 2 : trackZ(s.k, s.lkm).z, h = Math.atan2(-s.dir[1] * ky, s.dir[0] * KXF);
+  s.p.ll = ll; return { head: [x, tz, z], heading: h, len: 0, tun: false }; }
+// move the station view around: the ground follows the fingers
+function panBy(dx, dy) { if (!camera) return; const d = new THREE.Vector3(); camera.getWorldDirection(d); let fx = d.x, fz = d.z, L = Math.hypot(fx, fz) || 1; fx /= L; fz /= L; const rx = -fz, rz = fx, k = camState.dist * .0018 + .05;
+  camState.px -= (rx * dx - fx * dy) * k; camState.pz -= (rz * dx - fz * dy) * k; const r = Math.hypot(camState.px, camState.pz); if (r > 3000) { camState.px *= 3000 / r; camState.pz *= 3000 / r; } }
 function prewarmStation(name) { if (!el) init(); const s = stationAt(name); if (!s) return; stream(s.lat, s.lon, null, null); if (!idleRaf) idleRaf = requestAnimationFrame(idlePump); }
 function readyStation(name) { const s = stationAt(name); return new Promise(res => { const t0 = performance.now(); const chk = () => { if (!s || ready(s.lat, s.lon) || performance.now() - t0 > 4000) res(); else setTimeout(chk, 50); }; chk(); }); }
 function open3DStation(name, opt = {}) { const s = stationAt(name); if (!s) return; if (!el) init(); window.__3don = true; followTr = null; prewarmTr = null; clearInterval(prewarmT); tgtInit = false;
   followSt = { ...s, p: { ll: [s.lat, s.lon], km: 0, kmh: 0, stop: name } }; el.classList.add('on'); onResize();
-  hud.querySelector('.nm').textContent = name + ' 站'; hud.querySelector('.sr').textContent = '車站 3D'; setMode(0); camState.yaw = 2.2; camState.pitch = .55; camState.dist = 420; heading = 0; last = performance.now();
+  hud.querySelector('.nm').textContent = name + ' 站'; hud.querySelector('.sr').textContent = '車站 3D・單指旋轉／雙指縮放、移動、轉向'; setMode(0); camState.px = 0; camState.pz = 0; camState.yaw = 2.2; camState.pitch = .55; camState.dist = 420; heading = 0; last = performance.now();
   anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000, st: 1 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
 window.prewarmStation = prewarmStation; window.readyStation = readyStation; window.open3DStation = open3DStation;
 window.open3D = open3D;
