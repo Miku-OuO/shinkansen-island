@@ -161,7 +161,7 @@ function makeConsist(tr) {
   return { grp, list, key, n, len: n * CL };
 }
 // ---------- streamed world: 1 km chunks near the camera, 4 km chunks far away ----------
-let cabOn = false, renderer, scene, farScene, camera, sun, hemi, fsun, fhemi, root, froot, waterMesh, nearWater, snowPts, rainSeg, el, hud, cv3;
+let HL = null, STL = [], cabOn = false, renderer, scene, farScene, camera, sun, hemi, fsun, fhemi, root, froot, waterMesh, nearWater, snowPts, rainSeg, el, hud, cv3;
 let origin = null, KXF = 0, followTr = null, consists = new Map(), camState = { yaw: 2.6, pitch: .42, dist: 260, mode: 0, px: 0, pz: 0 }, tgt = new THREE.Vector3(), tgtInit = false, heading = 0;
 const ky = 110574; const kx = () => KXF;
 const toW = (lat, lon) => [(lon - origin.lon) * KXF, -(lat - origin.lat) * ky];
@@ -250,14 +250,22 @@ const BA = (a, n) => new THREE.BufferAttribute(a, n);
 function geom(L) { const g = new THREE.BufferGeometry(); g.setAttribute('position', BA(L.p, 3)); g.setAttribute('normal', BA(L.n, 3)); if (L.c) g.setAttribute('color', BA(L.c, 3)); if (L.uv) g.setAttribute('uv', BA(L.uv, 2)); g.setIndex(BA(L.i, 1)); g.computeBoundingSphere(); return g; }
 const dummy = new THREE.Object3D();
 function inst(geo, mat, list, fn, shadow) { if (!list || !list.length) return null; const im = new THREE.InstancedMesh(geo, mat, list.length); im.userData.sh = 1; list.forEach((q, i) => { fn(q, i, im); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); im.computeBoundingSphere(); im.castShadow = !!shadow; im.receiveShadow = true; return im; }
+
+// ---------- weather on surfaces: snow settles on upward faces, rain darkens and wets them ----------
+const WXU = { uSnow: { value: 0 }, uWet: { value: 0 } };
+function wxPatch(m) { if (!m || m.userData.wx) return m; m.userData.wx = 1; const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => { if (prev) prev(s, r); s.uniforms.uSnow = WXU.uSnow; s.uniforms.uWet = WXU.uWet;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow, uWet; varying float vUp;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .95, .98), uSnow * smoothstep(.5, .85, vUp));\ndiffuseColor.rgb *= 1.0 - uWet * .3 * (1.0 - uSnow);'); };
+  m.customProgramCacheKey = () => 'wx' + m.type; m.needsUpdate = true; return m; }
 function mount(r) { // turn a worker result into scene objects (cheap: buffers are ready)
   const c = CH.get(r.key); if (!c) return; shared(); const g = new THREE.Group(), near = r.z === 15, winter = SK.winter();
   const tg = geom(r.terrain); let tx = null;
   if (r.photo) { tx = new THREE.Texture(r.photo); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; tx.generateMipmaps = true; tx.needsUpdate = true; renderer.initTexture(tx); }
-  const snow = winter && (c.co.lat > 37.6); const tm = new THREE.MeshLambertMaterial({ map: tx, color: tx ? (snow ? 0xf2f6fa : 0xdcdcdc) : 0x6b8a5c });
-  const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
+  const snow = winter && (c.co.lat > 37.6); const tm = wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: tx ? 0xdcdcdc : 0x6b8a5c }));
+  for (const k of ['road', 'bed', 'slab', 'deck', 'bld', 'vc', 'treeM2']) wxPatch(M[k]); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   c.hs = r.terrain.p; // keep heights for ground queries
-  for (const L of r.layers) { if (L.kind === 'roof' || L.kind[0] === 'f' && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 }) : M.bld) : M.fac[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
+  for (const L of r.layers) { if (L.kind === 'roof' || L.kind[0] === 'f' && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : M.fac[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
     const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bld' ? M.bld : M.vc); m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
   const I = r.inst, add = o => o && g.add(o);
   add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
@@ -476,6 +484,27 @@ function buildCab() {
   for (let i = 0; i < 10; i++) box(.028, .012, .028, i === 4 ? mat(0xc8352d, .5) : i === 5 ? mat(0xe8e8e8, .5) : mat(0x1a1b1d, .6), -.2 + i * .045, -.606, -.27);
   CAB = { G, scr, lampsM, mascon, brake, amb, key, t: 0, acc: 0 };
 }
+
+// ---------- window seat: the cabin around a passenger looking out of the window ----------
+function buildSeat() { const S = new THREE.Group(); S.rotation.y = .32; cabScene.add(S); CAB.seat = S;
+  const mat = (c, r = .85, e) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: .02, emissive: e || 0x000000 });
+  const wallM = mat(0xe9e6df), dark = mat(0x5d6168), seatM = mat(0x3d5a86, .95), headM = mat(0xf1efe9, .95), floorM = mat(0x8f8a82), rackM = mat(0xb9bcc0, .5);
+  const box = (w, h, d, m, x, y, z, ry = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.y = ry; S.add(b); return b; };
+  // side wall with the window opening (rounded corners), a deep sill and a roller blind
+  const sh = new THREE.Shape(); sh.moveTo(-4, -1.3); sh.lineTo(4, -1.3); sh.lineTo(4, 1.1); sh.lineTo(-4, 1.1); sh.lineTo(-4, -1.3);
+  const x0 = -.2, x1 = .62, y0 = -.24, y1 = .3, r = .07, ho = new THREE.Path(); ho.moveTo(x0 + r, y0); ho.lineTo(x1 - r, y0); ho.quadraticCurveTo(x1, y0, x1, y0 + r); ho.lineTo(x1, y1 - r); ho.quadraticCurveTo(x1, y1, x1 - r, y1); ho.lineTo(x0 + r, y1); ho.quadraticCurveTo(x0, y1, x0, y1 - r); ho.lineTo(x0, y0 + r); ho.quadraticCurveTo(x0, y0, x0 + r, y0); sh.holes.push(ho);
+  const wall = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: .09, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 2, curveSegments: 8 }), wallM); wall.position.z = -.62; S.add(wall);
+  box(x1 - x0 + .1, .03, .16, wallM, (x0 + x1) / 2, y0 - .015, -.52); box(x1 - x0 - .02, .07, .012, mat(0xd9d4c8), (x0 + x1) / 2, y1 - .04, -.535);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), new THREE.MeshBasicMaterial({ color: 0x9fb4c4, transparent: true, opacity: .07, depthWrite: false })); glass.position.set((x0 + x1) / 2, (y0 + y1) / 2, -.57); S.add(glass);
+  // ceiling, light strip, luggage rack, floor
+  box(8, .03, 2.4, wallM, 0, 1.0, .3); box(8, .02, .14, mat(0xffffff, .5, 0xfff6e0), 0, .985, .45); box(8, .03, .42, rackM, 0, .74, -.36); box(8, .1, .03, rackM, 0, .7, -.15); box(8, .02, 2.4, floorM, 0, -1.15, .3);
+  // the seat row in front (its back and headrest cover), the armrest under the window, the aisle-side seat
+  const back = new THREE.Group(); back.position.set(.92, 0, -.2); S.add(back); const bb = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); back.add(b); return b; };
+  bb(.16, 1.0, .5, seatM, 0, -.38, 0); bb(.17, .26, .44, headM, -.005, .1, 0); bb(.03, .3, .36, mat(0x2f4466), -.09, -.42, 0); bb(.02, .02, .12, dark, -.1, -.27, 0);
+  bb(.16, 1.0, .5, seatM, 0, -.38, .56); bb(.17, .26, .44, headM, -.005, .1, .56);
+  box(.5, .06, .1, dark, .35, -.56, -.5); box(1.6, .3, .06, dark, .1, -.86, -.55);
+  CAB.seatGlow = wallM;
+}
 const ATCcolor = '#ffb21e';
 function cabScreens(tr, p, acc, line) {
   const [c0, c1, c2] = CAB.scr, kmh = p ? p.kmh : 0, lim = Math.min(LINEMAX[line] || 260, SERMAX[tr.ser] || 300);
@@ -579,6 +608,35 @@ function stopScene(cs, r) {
         putPerson(H, x, y, hs * l, hs > 0 ? Math.PI / 2 : -Math.PI / 2, (seed + 40 + k) % 12, bob); } } }
 }
 
+
+// ---------- sound: synthesized in the browser (rolling noise, motor, wind, tunnels, passing trains, doors, station) ----------
+const SND = { on: false, ctx: null };
+try { SND.on = localStorage.getItem('si_snd') === '1'; } catch (e) { }
+function noiseBuf(ctx, brown) { const n = ctx.sampleRate * 2, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + .02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; } return b; }
+function sndInit() { if (SND.ctx) return; const C = SND.ctx = new (window.AudioContext || window.webkitAudioContext)(), out = C.createGain(); out.gain.value = .8; out.connect(C.destination); SND.out = out;
+  const loop = (buf, f, type, q) => { const s = C.createBufferSource(); s.buffer = buf; s.loop = true; const fl = C.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || .7; const g = C.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(out); s.start(); return { fl, g }; };
+  const W = noiseBuf(C, false), B = noiseBuf(C, true);
+  SND.roll = loop(B, 300, 'lowpass'); SND.wind = loop(W, 1200, 'bandpass', .5); SND.pass = loop(W, 700, 'bandpass', .8); SND.rain = loop(W, 4000, 'highpass'); SND.crowd = loop(B, 600, 'bandpass', 1.2);
+  const o = C.createOscillator(); o.type = 'sawtooth'; const of = C.createBiquadFilter(); of.type = 'bandpass'; of.Q.value = 6; const og = C.createGain(); og.gain.value = 0; o.connect(of).connect(og).connect(out); o.start(); SND.motor = { o, of, g: og };
+}
+function sndSet(p, v, k = .25) { if (!SND.ctx) return; p.setTargetAtTime(v, SND.ctx.currentTime, k); }
+function tone(freqs, dur, type = 'sine', vol = .12, gap = 0) { if (!SND.on || !SND.ctx) return; const C = SND.ctx; let t0 = C.currentTime + .02;
+  for (const f of freqs) { const o = C.createOscillator(), g = C.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + .02); g.gain.exponentialRampToValueAtTime(.0005, t0 + dur); o.connect(g).connect(SND.out); o.start(t0); o.stop(t0 + dur + .05); t0 += gap || dur * .8; } }
+function boom() { if (!SND.on || !SND.ctx) return; const C = SND.ctx, s = C.createBufferSource(); s.buffer = noiseBuf(C, true); const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 160; const g = C.createGain(), t0 = C.currentTime; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1.4, t0 + .05); g.gain.exponentialRampToValueAtTime(.001, t0 + 1.6); s.connect(f).connect(g).connect(SND.out); s.start(t0); s.stop(t0 + 1.8); }
+const SST = { tun: false, door: 0, dep: '', kmh: 0 };
+function sndFrame(cs, p, near, raining) { if (!SND.on || !SND.ctx) return; const kmh = p ? p.kmh : 0, v = kmh / 300, cab = camState.mode >= 3 && !followSt, inside = cab, tun = !!(cs && cs.tun) && !followSt;
+  if (tun && !SST.tun && kmh > 60) boom(); SST.tun = tun;
+  const roll = Math.min(1, v * 1.2) * (tun ? 1.9 : 1) * (inside ? .55 : 1); sndSet(SND.roll.g.gain, roll * .55); sndSet(SND.roll.fl.frequency, 120 + kmh * (tun ? 2.2 : 3.2));
+  sndSet(SND.wind.g.gain, (inside ? .06 : .35) * v * v * (tun ? 1.6 : 1)); sndSet(SND.wind.fl.frequency, 700 + kmh * 5);
+  const acc = SST.kmh ? kmh - SST.kmh : 0; SST.kmh = kmh; sndSet(SND.motor.o.frequency, 60 + kmh * 2.4, .1); sndSet(SND.motor.of.frequency, 300 + kmh * 9, .1); sndSet(SND.motor.g.gain, kmh > 1 && kmh < 200 ? (inside ? .05 : .03) * (1 - kmh / 200) * (Math.abs(acc) > .002 ? 1.6 : .6) : 0);
+  let pass = 0; if (camera) for (const r of near) { const c2 = consists.get(r.tr); if (!c2 || c2 === cs || !c2.head || !c2.grp.visible) continue; const d = camera.position.distanceTo(new THREE.Vector3(...c2.head)); if (r.p.kmh > 30 && d < 300) pass = Math.max(pass, (r.p.kmh / 300) * Math.exp(-d / 70)); }
+  sndSet(SND.pass.g.gain, pass * (inside ? .5 : 1.1), .08);
+  sndSet(SND.rain.g.gain, raining && !tun ? (inside ? .03 : .09) : 0, .8);
+  const atSt = p && p.stop && kmh === 0; sndSet(SND.crowd.g.gain, atSt && !inside ? .07 : atSt ? .025 : 0, .8);
+  // door chime when the doors start to open or close, and a short original melody 30 s before departure
+  if (p && p.stop && p.sa != null) { const t = SK.simSec() - p.sa, D = (p.sd - p.sa + 86400) % 86400, ph = t < 4 ? 1 : t > D - 8 ? 2 : 0; if (ph && ph !== SST.door) tone(ph === 1 ? [880, 698] : [698, 880, 698], .5, 'sine', .1, .35); SST.door = ph;
+    const key = p.stop + p.sd; if (D > 50 && t > D - 32 && t < D - 25 && SST.dep !== key) { SST.dep = key; tone([784, 988, 1175, 1568, 1175, 1318], .45, 'triangle', .07, .3); } } else SST.door = 0;
+}
 // ---------- main ----------
 let prewarmTr = null, prewarmT = 0, anim = null, idleRaf = 0;
 function idlePump() { idleRaf = 0; if (followTr) return; pumpUploads(6); if (upQ.length || prewarmTr) idleRaf = requestAnimationFrame(idlePump); }
@@ -594,10 +652,10 @@ function frame(t) {
   // trains near
   const near = SK.running().filter(r => { const d = Math.hypot((r.p.ll[1] - origin.lon) * 91, (r.p.ll[0] - origin.lat) * 111); return d < 7; });
   const seen = new Set(); peopleMeshes(); pn = 0;
-  for (const r of near) { if (!r.tr.path) continue; seen.add(r.tr); let cs = consists.get(r.tr); if (!cs) { cs = makeConsist(r.tr); consists.set(r.tr, cs); root.add(cs.grp); }
+  for (const r0 of near) { const r = { tr: r0.tr, p: r0.tr === tr ? p : (SK.posOf(r0.tr) || r0.p) }; if (!r.tr.path) continue; seen.add(r.tr); let cs = consists.get(r.tr); if (!cs) { cs = makeConsist(r.tr); consists.set(r.tr, cs); root.add(cs.grp); }
     let off = 0; // coupled mini-shinkansen trails / leads its partner
-    if (['E6', 'E8', 'E3'].includes(r.tr.ser)) { const mate = near.find(o => o !== r && ['E5', 'H5', 'E2'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate) off = r.tr.st[0][0] === '東京' ? (cars(mate.tr) * CL + 1) / 1000 : 0; }
-    if (['E5', 'H5', 'E2'].includes(r.tr.ser)) { const mate = near.find(o => o !== r && ['E6', 'E8', 'E3'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate && mate.tr.st[0][0] !== '東京') off = (cars(mate.tr) * CL + 1) / 1000; }
+    if (['E6', 'E8', 'E3'].includes(r.tr.ser)) { const mate = near.find(o => o.tr !== r.tr && ['E5', 'H5', 'E2'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate) off = r.tr.st[0][0] === '東京' ? (cars(mate.tr) * CL + 1) / 1000 : 0; }
+    if (['E5', 'H5', 'E2'].includes(r.tr.ser)) { const mate = near.find(o => o.tr !== r.tr && ['E6', 'E8', 'E3'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate && mate.tr.st[0][0] !== '東京') off = (cars(mate.tr) * CL + 1) / 1000; }
     const tun = placeConsist(cs, r.tr, r.p, off); cs.tun = tun; stopScene(cs, r); cs.grp.visible = !(tun && r.tr !== tr);
     const xr = r.tr === tr && tun && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const want = c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } }
   for (const [k, cs] of consists) if (!seen.has(k)) { root.remove(cs.grp); consists.delete(k); }
@@ -614,6 +672,14 @@ function frame(t) {
   // snow
   const W = WX, code = W ? W.weather_code : -1, snowing = W ? (W.snowfall > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) : SK.snowAt(p.ll[0], p.ll[1]), raining = W && !snowing && (W.rain > 0 || W.precipitation > 0 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);
   if (W) { const cl = (W.cloud_cover || 0) / 100; scene.background.lerp(new THREE.Color(0x8a9099).multiplyScalar(.35 + .65 * day), cl * .55 + (raining ? .25 : 0)); scene.fog.color.copy(scene.background); if (raining) scene.fog.density *= 1.6; sun.intensity *= 1 - cl * .55; }
+  { const W2 = WX, fogC = W2 && (W2.weather_code === 45 || W2.weather_code === 48), snowReg = SK.winter() && p.ll[0] > 37.6; WXU.uSnow.value += ((snowReg ? .85 : snowing ? .55 : 0) - WXU.uSnow.value) * Math.min(1, dt); WXU.uWet.value += ((raining ? 1 : W2 && W2.precipitation > 0 ? .6 : 0) - WXU.uWet.value) * Math.min(1, dt * .5);
+    if (fogC) { scene.fog.density = Math.max(scene.fog.density, .0011); scene.fog.color.lerp(new THREE.Color(0xb7bcc2).multiplyScalar(.4 + .6 * day), .7); scene.background = scene.fog.color.clone(); }
+    // night: the lead car's headlights light the track ahead; stations nearby glow with platform lighting
+    const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[0].holder : null;
+    if (HL) { if (hc && (nt > 0 || cs.tun)) { hc.updateMatrixWorld(true); HL.position.set((CL - .5) / 2, 1.2, 0).applyMatrix4(hc.matrixWorld); HL.target.position.set((CL - .5) / 2 + 120, -2, 0).applyMatrix4(hc.matrixWorld); HL.intensity = 4 * Math.max(nt, cs.tun ? 1 : 0); } else HL.intensity = 0; }
+    if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt);
+    let sb = null, sd2 = 1e9; for (const n in STN) { } const st = p.stop ? p.stop : null; if (STL.length) { const ps = st && !followSt ? cs.head : followSt ? cs.head : null;
+      for (let i = 0; i < STL.length; i++) { const l = STL[i]; if (ps && nt > 0) { l.position.set(ps[0] + Math.cos(cs.heading) * (i ? 90 : -90), ps[1] + 7, ps[2] + Math.sin(cs.heading) * (i ? 90 : -90)); l.intensity = 30 * nt; } else l.intensity = 0; } } }
   rainSeg.visible = !!raining; if (raining) { const a = rainSeg.geometry.attributes.position, sp = dt * 55; for (let i = 0; i < a.count; i += 2) { let y = a.getY(i) - sp; if (y < -30) y += 260; a.setY(i, y); a.setY(i + 1, y + 2.6); } a.needsUpdate = true; rainSeg.position.copy(camera.position).setY(camera.position.y - 120); rainSeg.material.opacity = Math.min(.55, .2 + (W.precipitation || 1) * .08); }
   snowPts.visible = !!snowing; if (snowPts.visible) { const a = snowPts.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 6; if (y < -20) y += 220; a.setY(i, y); } a.needsUpdate = true; snowPts.position.set(tgt.x, tgt.y, tgt.z); }
   // camera
@@ -625,19 +691,20 @@ function frame(t) {
   if (anim) { if (!anim.h0) { anim.h0 = 1; heading = cs.heading; tgt.copy(head); } const u = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
     const T0 = anim.st ? [camState.yaw, camState.pitch, camState.dist] : PRE[0], y0 = anim.abs, y1 = heading + T0[0]; let dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); yaw = y0 + dy * e; pitch = 1.52 + (T0[1] - 1.52) * e; dist = Math.exp(Math.log(anim.dist0) + (Math.log(T0[2]) - Math.log(anim.dist0)) * e); if (u >= 1) anim = null; }
   cabOn = !followSt && camState.mode >= 3; if (TUN.grp) TUN.grp.visible = cabOn; let fv = 45;
-  if (cabOn) { if (!CAB) buildCab(); const rear = camState.mode === 4, ci = rear ? cs.list.length - 1 : 0, h = cs.list[ci].holder, [, Hb, Ln] = DIM[cs.key] || DIM.N700S, ex = (CL - .5) / 2 - Ln * .8;
-    h.updateMatrixWorld(true); const eye = new THREE.Vector3(rear ? -ex : ex, .95 + Hb * .62, rear ? .45 : -.45).applyMatrix4(h.matrixWorld);
-    const lookE = new THREE.Euler(camState.pitch - .17, camState.yaw, 0, 'YXZ'), tq = h.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rear ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(lookE));
+  if (cabOn) { if (!CAB) buildCab(); const seatV = camState.mode === 5; if (seatV && !CAB.seat) buildSeat(); CAB.G.visible = !seatV; if (CAB.seat) CAB.seat.visible = seatV;
+    const rear = camState.mode === 4, nC = cs.list.length, ci = seatV ? carIndex(tr, nC, camState.car || Math.ceil(nC / 2)) : rear ? nC - 1 : 0, h = cs.list[Math.max(0, Math.min(nC - 1, ci))].holder, [Wd, Hb, Ln] = DIM[cs.key] || DIM.N700S, ex = (CL - .5) / 2 - Ln * .8;
+    h.updateMatrixWorld(true); const eye = (seatV ? new THREE.Vector3(2.4, 2.35, -(Wd / 2 - .62)) : new THREE.Vector3(rear ? -ex : ex, .95 + Hb * .62, rear ? .45 : -.45)).applyMatrix4(h.matrixWorld);
+    const lookE = new THREE.Euler(camState.pitch - (seatV ? .05 : .17), camState.yaw, 0, 'YXZ'), tq = h.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), seatV ? -.32 : rear ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(lookE));
     camera.position.copy(eye); if (!CAB.qi || CAB.qi !== tr) { camera.quaternion.copy(tq); CAB.qi = tr; } else camera.quaternion.slerp(tq, Math.min(1, dt * 9)); cabCam.quaternion.setFromEuler(lookE);
-    fv = camera.aspect < 1 ? 80 : 58;
+    fv = seatV ? (camera.aspect < 1 ? 76 : 60) : camera.aspect < 1 ? 80 : 58;
     // tunnel lining around the train, darkness inside, daylight back near the portal ahead
-    if (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5) buildTunnel(tr, p.km, cs.n * CL / 1000);
-    const kmE = rear ? cs.tk : cs.hk, R = tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
+    if (!p.dead && (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5)) buildTunnel(tr, p.km, cs.n * CL / 1000);
+    const kmE = rear ? cs.tk : cs.hk, R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
     root.visible = froot.visible = !(R && (ahead > 380 || !open)); if (R) { sun.intensity *= lf; hemi.intensity *= lf; rainSeg.visible = false; snowPts.visible = false; }
     const fw = new THREE.Vector3(rear ? -1 : 1, -.04, 0).transformDirection(h.matrixWorld); TUNMAT.uniforms.hlP.value.set(rear ? -(CL - .5) / 2 : (CL - .5) / 2, 1.1, 0).applyMatrix4(h.matrixWorld); TUNMAT.uniforms.hlD.value.copy(fw);
     TUNMAT.uniforms.hlC.value.setRGB(rear ? .5 : 1, rear ? .03 : 1, rear ? .02 : .97); TUNMAT.uniforms.uDay.value = .15 + .85 * day;
-    const li = (.25 + .75 * day) * lf; CAB.amb.intensity = .25 + .8 * li; CAB.key.intensity = .2 + 1.5 * li;
-    CAB.t += dt; if (CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, a = pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
+    const li = (.25 + .75 * day) * lf; CAB.amb.intensity = seatV ? .75 + .3 * li : .25 + .8 * li; CAB.key.intensity = seatV ? .3 + 1.1 * li : .2 + 1.5 * li; if (CAB.seatGlow) CAB.seatGlow.emissive.setRGB(.1 * (1 - li), .09 * (1 - li), .07 * (1 - li));
+    CAB.t += dt; if (!seatV && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, a = pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
   else { root.visible = froot.visible = true; CAB && (CAB.qi = null); }
   if (camera.fov !== fv) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
   if (cabOn) { }
@@ -646,29 +713,30 @@ function frame(t) {
   sun.shadow.camera.updateProjectionMatrix();
   // HUD
   hud.querySelector('.st').textContent = followSt ? `附近列車 ${near.length} 班` : p.dead ? (p.svc === 'park' ? `停放中｜${p.dn}` : `${p.kmh} km/h｜回送｜${p.svc === 'in' ? '往 ' : '從 '}${p.dn}`) : `${p.kmh} km/h｜${p.stop ? '停靠 ' + p.stop : '開往 ' + (p.ni != null ? tr.st[p.ni][0] : '')}${cs.tun ? '｜隧道中' : ''}`;
-  hud.querySelector('.tm').textContent = SK.hm(SK.simSec()); updTB(); hud.querySelector('.wx').textContent = W ? SK.wxText(W) : '';
+  hud.querySelector('.tm').textContent = SK.hm(SK.simSec()); updTB(); sndFrame(followSt ? null : cs, followSt ? null : p, near, raining); hud.querySelector('.wx').textContent = W ? SK.wxText(W) : '';
   draw();
 }
 function onResize() { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-const MODES = ['空拍', '追車', '側拍', '駕駛室', '車尾駕駛室'], PRE = [[2.6, .62, 520], [Math.PI, .22, 140], [Math.PI / 2, .08, 75], [0, 0, 0], [0, 0, 0]];
+const MODES = ['空拍', '追車', '側拍', '駕駛室', '車尾駕駛室', '靠窗座位'], PRE = [[2.6, .62, 520], [Math.PI, .22, 140], [Math.PI / 2, .08, 75], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
 // JR car numbers: Tokaido/Sanyo/Kyushu/Nishi-Kyushu have car 1 at the west end (Hakata, Kagoshima, Nagasaki side); the other lines have car 1 at the Tokyo end.
 // Line km grows away from Tokyo on every line, so a train running +km is a down train.
 function carIndex(tr, n, no) { const cs = consists.get(tr), west = cs && /^(tokaido|sanyo|kyushu|nishi)$/.test(cs.line || ''), down = cs ? cs.down !== false : true;
   const headIsOne = west ? down : !down; return headIsOne ? no - 1 : n - no; }
-function updCarUI() { const c = hud.querySelector('.cars'); if (!c) return; c.hidden = !!followSt || camState.mode >= 3; const n = followTr && consists.get(followTr) ? consists.get(followTr).list.length : 0; hud.querySelector('.cn').textContent = camState.car ? `${camState.car} 號車（共 ${n} 節）` : '全編成'; }
+function updCarUI() { const c = hud.querySelector('.cars'); if (!c) return; c.hidden = !!followSt || camState.mode === 3 || camState.mode === 4; const n = followTr && consists.get(followTr) ? consists.get(followTr).list.length : 0; hud.querySelector('.cn').textContent = camState.car ? `${camState.car} 號車（共 ${n} 節）` : '全編成'; }
 function stepCar(d) { const cs = followTr && consists.get(followTr); if (!cs) return; const n = cs.list.length; let c = (camState.car || 0) + d; if (c > n) c = 0; if (c < 0) c = n; camState.car = c; if (c && camState.mode < 3) { camState.dist = Math.min(camState.dist, 70); } updCarUI(); }
 function updTB() { if (!SK.rate) return; const r = SK.rate(), tb = hud.querySelector('.tb3'); tb.querySelector('.pp').textContent = r === 0 ? '▶' : '❚❚'; tb.querySelector('.pp').setAttribute('aria-label', r === 0 ? '繼續' : '暫停');
   const [bb, , ff] = tb.querySelectorAll('button[data-r], .pp'); tb.children[0].setAttribute('aria-pressed', r < 0); tb.children[2].setAttribute('aria-pressed', r > 1);
   tb.querySelector('.md').textContent = SK.isLive() ? 'LIVE' : r === 0 ? '暫停' : r < 0 ? '倒轉 ' + (-r) + '×' : r === 1 ? '指定時間' : r + '× 快轉'; }
 function setMode(m) { camState.mode = m; [camState.yaw, camState.pitch, camState.dist] = PRE[m]; if (camState.car && m < 3) camState.dist = Math.min(camState.dist, 70); hud.querySelector('.cam').textContent = '視角：' + MODES[m]; updCarUI(); }
 function init() {
-  el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><b class="nm"></b><small class="sr"></small><span class="tm"></span></div><div class="st"></div><div class="wx"></div><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">◀◀</button><button class="pp" aria-label="暫停">❚❚</button><button data-r="60" aria-label="快轉">▶▶</button><button class="lv">現在</button><span class="md"></span></div>
-  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><div class="b3"><button class="cam">視角：空拍</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜上下車人數：國土數值情報（駅別乗降客数）｜高架與隧道依地形推算</div></div>`;
+  el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><b class="nm"></b><small class="sr"></small><span class="tm"></span></div><div class="st"></div><div class="wx"></div><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">◀◀</button><button class="pp" aria-label="暫停">❚❚</button><button data-r="60" aria-label="快轉">▶▶</button><button class="lv">現在</button><span class="md"></span><button class="snd" aria-label="音效">🔇</button></div>
+  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><div class="b3"><button class="cam">視角：空拍</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</div></div>`;
   document.body.appendChild(el); cv3 = el.querySelector('canvas'); hud = el.querySelector('.h3');
   renderer = new THREE.WebGLRenderer({ canvas: cv3, antialias: true }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(0xbcd4ea, 0.00012); farScene = new THREE.Scene(); farScene.fog = scene.fog; froot = new THREE.Group(); farScene.add(froot); renderer.autoClear = false; camera = new THREE.PerspectiveCamera(45, 1, 1, 30000);
   root = new THREE.Group(); scene.add(root);
+  HL = new THREE.SpotLight(0xfff4e0, 0, 420, .3, .6, 1); HL.castShadow = false; scene.add(HL, HL.target); STL = [0, 1].map(() => { const l = new THREE.PointLight(0xfff0d8, 0, 160, 1.2); scene.add(l); return l; });
   hemi = new THREE.HemisphereLight(0xdfefff, 0x3a4a30, .9); scene.add(hemi); fhemi = hemi.clone(); fsun = new THREE.DirectionalLight(0xffffff, 2); farScene.add(fhemi, fsun, fsun.target);
   sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -260; sc.right = 260; sc.top = 260; sc.bottom = -260; sc.near = 10; sc.far = 1600; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.8; scene.add(sun, sun.target);
   waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshPhongMaterial({ color: 0x2a6497, shininess: 80, specular: 0x6688aa, transparent: true, opacity: .92 })); waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -1; farScene.add(waterMesh); nearWater = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200), waterMesh.material); nearWater.rotation.x = -Math.PI / 2; root.add(nearWater);
@@ -676,9 +744,9 @@ function init() {
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3)); rainSeg = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xc8d6e6, transparent: true, opacity: .4 })); rainSeg.visible = false; scene.add(rainSeg);
   const sp = new Float32Array(1800 * 3); for (let i = 0; i < 1800; i++) { sp[i * 3] = (Math.random() - .5) * 400; sp[i * 3 + 1] = Math.random() * 220 - 20; sp[i * 3 + 2] = (Math.random() - .5) * 400; }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); snowPts = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, transparent: true, opacity: .85 })); scene.add(snowPts);
-  const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (!b || !SK.setRate) return; const r = SK.rate();
+  const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { SND.on = !SND.on; try { localStorage.setItem('si_snd', SND.on ? '1' : '0'); } catch (er) { } if (SND.on) { sndInit(); SND.ctx.resume(); } else if (SND.ctx) SND.ctx.suspend(); b.textContent = SND.on ? '🔊' : '🔇'; return; } if (!b || !SK.setRate) return; const r = SK.rate();
     if (b.classList.contains('pp')) SK.setRate(r === 0 ? 1 : 0); else if (b.classList.contains('lv')) SK.goLive(); else { const d = +b.dataset.r, seq = d < 0 ? [-60, -300] : [10, 60, 300], i = seq.indexOf(r); SK.setRate(seq[(i + 1) % seq.length]); } updTB(); };
-  hud.querySelector('.cl').onclick = close3D; hud.querySelector('.cp').onclick = () => stepCar(-1); hud.querySelector('.cx').onclick = () => stepCar(1); hud.querySelector('.cn').onclick = () => { camState.car = 0; updCarUI(); }; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % MODES.length); };
+  hud.querySelector('.cl').onclick = close3D; hud.querySelector('.snd').textContent = SND.on ? '🔊' : '🔇'; hud.querySelector('.cp').onclick = () => stepCar(-1); hud.querySelector('.cx').onclick = () => stepCar(1); hud.querySelector('.cn').onclick = () => { camState.car = 0; updCarUI(); }; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % MODES.length); };
   addEventListener('resize', () => el.classList.contains('on') && onResize());
   cv3.addEventListener('pointerdown', e => { cv3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist: camState.dist, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; } });
   cv3.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; const q = ptrs.get(e.pointerId), dx = e.clientX - q[0], dy = e.clientY - q[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
@@ -689,12 +757,12 @@ function init() {
   const up = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; }; cv3.addEventListener('pointerup', up); cv3.addEventListener('pointercancel', up);
   cv3.addEventListener('wheel', e => { e.preventDefault(); camState.dist = Math.max(followSt ? 8 : 25, Math.min(4000, camState.dist * Math.exp(e.deltaY * .0012))); }, { passive: false });
 }
-function open3D(tr, opt = {}) { camState.car = 0;
+function open3D(tr, opt = {}) { camState.car = 0; if (SND.on) { try { sndInit(); SND.ctx.resume(); } catch (e) { } }
   if (!el) init(); window.__3don = true; followTr = tr; prewarmTr = null; clearInterval(prewarmT); tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
   hud.querySelector('.nm').textContent = `${tr.kana} ${tr.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[tr.ser] || SK.SERIES.N700S).label + `・${cars(tr)} 節`;
   setMode(0); heading = 0; last = performance.now(); anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
 }
-function close3D() { window.__3don = false; anim = null; window.on3DClose && window.on3DClose(); el.classList.remove('on'); cancelAnimationFrame(raf); followTr = null; followSt = null; setMode(0); }
+function close3D() { if (SND.ctx) SND.ctx.suspend(); window.__3don = false; anim = null; window.on3DClose && window.on3DClose(); el.classList.remove('on'); cancelAnimationFrame(raf); followTr = null; followSt = null; setMode(0); }
 // ---------- station view: orbit around a station ----------
 let followSt = null;
 function stationAt(name) { for (const k in SK.RAIL) { const ln = SK.RAIL[k], s = ln.st.find(x => x[0] === name); if (!s) continue; const vi = s[2], a = ln.xy[Math.max(0, vi - 1)], b = ln.xy[Math.min(ln.xy.length - 1, vi + 1)];

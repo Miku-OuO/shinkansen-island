@@ -1,0 +1,25 @@
+name: live delays
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: live
+  cancel-in-progress: true
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - run: python3 tools/live.py
+      - name: publish to the live branch (one commit, overwritten each time)
+        run: |
+          mkdir out && mv delay.json out/ && cd out
+          git init -q -b live && git add delay.json
+          git -c user.name=relay -c user.email=relay@users.noreply.github.com commit -qm "live delays"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live

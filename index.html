@@ -54,7 +54,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 <canvas id="map" aria-label="新幹線列車地圖"></canvas>
 <div class="top">
   <div class="brand"><b>新幹線島</b><small>全日本 10 條路線</small></div>
-  <div class="clock"><div id="t">--:--</div><div><i class="dot"></i> <span id="mode">LIVE</span><br><em id="dkind">JST</em></div></div>
+  <div class="clock"><div id="t">--:--</div><div><i class="dot"></i> <span id="mode">LIVE</span><br><em id="dkind">JST</em><br><em id="jrst" style="display:none;font-size:11px;color:#b8452f;font-style:normal"></em></div></div>
 </div>
 <div id="loading">載入時刻表…</div>
 <div id="toast"></div>
@@ -293,6 +293,14 @@ function build(tr){ // path with km and motion segments
     mv.push({t0:A.d,t1:B.a,D,k0:A.km,v,ta:disc>=0?ta:0,tb:disc>=0?tb:0,da,db,lin:disc<0,from:A.i,to:B.i})}
   tr.path={pts,km,skm,ev,mv,lk}}
 function locate(p,kmv){let lo=0,hi=p.km.length-1;while(lo<hi-1){const m=(lo+hi)>>1;if(p.km[m]<=kmv)lo=m;else hi=m}const A=p.pts[lo],B=p.pts[hi],u=(kmv-p.km[lo])/((p.km[hi]-p.km[lo])||1);return [A[1]+(B[1]-A[1])*u,A[0]+(B[0]-A[0])*u]}
+// ===== live delays (JR Central publishes each Tokaido train's delay; a GitHub Action relays it every few minutes)
+let DELAY=null;const DELAY_URL='https://raw.githubusercontent.com/Miku-OuO/shinkansen-island/live/delay.json';
+function loadDelay(){fetch(DELAY_URL+'?m='+Math.floor(Date.now()/120000),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.trains){DELAY=j;showStatus()}}).catch(()=>{})}
+function delayOf(tr){if(!live||!DELAY||Date.now()/1000-DELAY.t>2400)return 0;const v=DELAY.trains[tr.kana+'|'+tr.no];return v>0?v*60:0}
+function stopOf(tr){if(!live||!DELAY||!DELAY.stop||Date.now()/1000-DELAY.t>2400)return null;return DELAY.stop[tr.kana+'|'+tr.no]||null}
+function showStatus(){const el=$('jrst');if(!el)return;const fresh=DELAY&&Date.now()/1000-DELAY.t<2400,n=fresh?Object.values(DELAY.trains).filter(v=>v>=5).length:0,msg=fresh&&DELAY.status&&DELAY.status.length?DELAY.status[0]:'';
+  el.textContent=!fresh?'':msg?('JR東海：'+msg):n?`東海道新幹線 ${n} 班晚 5 分以上`:'東海道新幹線 大致準點';el.style.display=fresh&&live?'':'none'}
+loadDelay();setInterval(loadDelay,120000);setInterval(showStatus,30000);
 // ===== out of service: turnbacks at the platform, empty runs to and from the depots, trains parked in the depots
 let DEPOT=null;fetch('depots.json').then(r=>r.json()).then(j=>{DEPOT=j;planService()}).catch(()=>{});
 function nCars(tr){const s=tr.ser,n=tr.st.map(x=>x[0]);if(s==='N700S'||s==='N700A')return n.includes('東京')||n.includes('名古屋')||n.includes('品川')?16:8;if(s==='N700K'||s==='500')return 8;if(s==='N700KM'||s==='800')return 6;if(s==='E5'||s==='H5'||s==='E2')return 10;if(s==='E6'||s==='E8'||s==='E3')return 7;return 12}
@@ -301,20 +309,27 @@ function lineOf(a,b){for(const k of (S[a]?S[a].lines:[]))if(RAIL[k].idx[b]!=null
 const DV=11,DA=.4; // empty runs: about 40 km/h, gentle starts and stops
 function legTime(L){const ta=DV/DA,da=DV*DV/DA;return L>da?L/DV+ta:2*Math.sqrt(L/DA)}
 function legPos(L,t){const ta=DV/DA,da=DV*DV/DA;if(L>da){const T=L/DV+ta;if(t<ta)return DA*t*t/2;if(t<T-ta)return da/2+DV*(t-ta);const r=Math.max(0,T-t);return L-DA*r*r/2}const T=2*Math.sqrt(L/DA);if(t<T/2)return DA*t*t/2;const r=Math.max(0,T-t);return L-DA*r*r/2}
-function mkPath(P){const pts=[],z=[],km=[0];for(let i=0;i<P.length;i++){pts.push([P[i][1],P[i][0]]);z.push(P[i][2]);if(i)km.push(km[i-1]+hav(pts[i-1],pts[i]))}return {pts,km,z,lk:pts.map(()=>null)}}
+function mkPath(P){const pts=[],z=[],km=[0];let ml=-1;for(let i=0;i<P.length;i++){pts.push([P[i][1],P[i][0]]);z.push(P[i][2]);if(i)km.push(km[i-1]+hav(pts[i-1],pts[i]));if(ml<0&&!P[i][4]&&i>1)ml=km[i]}return {pts,km,z,lk:pts.map(()=>null),ml:ml<0?km.at(-1):ml}}
 // legs (station -> slot) for one route slot; the train starts centred on the station and ends with its nose 8 m short of the buffer
 function slotLegs(st,slot,len){const N=DEPOT.nodes,P=slot.n.map(i=>N[i]);if(P.length<2)return null;const c=S[st].ll,z0=P[0][2];
-  let j=0;while(j<P.length-1&&hav([c[1],c[0]],[P[j][1],P[j][0]])<.12)j++;const kx=Math.cos(c[0]*R2),dx=(P[j][1]-c[1])*kx,dy=P[j][0]-c[0],dl=Math.hypot(dx,dy)||1,back=(len/2+30)/111320,lk=len/1000;
-  const ext=[[c[0]-dy/dl*back,c[1]-dx/dl*back/kx,z0],[c[0],c[1],z0]],rv=slot.rv;
+  // start on the real platform track: the station centre projected onto the first stretch of the route
+  let j=1;while(j<P.length-1&&hav([P[0][1],P[0][0]],[P[j][1],P[j][0]])<.12)j++;const kx=Math.cos(c[0]*R2),dx=(P[j][1]-P[0][1])*kx,dy=P[j][0]-P[0][0],dl=Math.hypot(dx,dy)||1,ux=dx/dl,uy=dy/dl,pr=((c[1]-P[0][1])*kx*ux+(c[0]-P[0][0])*uy),cc=[P[0][0]+uy*pr,P[0][1]+ux*pr/kx],back=(len/2+30)/111320,lk=len/1000;
+  const ext=[[cc[0]-uy*back,cc[1]-ux*back/kx,z0,0,1],[cc[0],cc[1],z0,0,1]],rv=slot.rv;
   const A=mkPath(ext.concat(rv!=null?P.slice(0,rv+1):P)),legs=[{path:A,k0:(len/2+30)/1000}];
   if(rv!=null){const B=mkPath(P.slice(rv));legs[0].k1=A.km.at(-1)-lk/2;legs.push({path:B,k0:lk/2})}
   const last=legs.at(-1);last.k1=last.path.km.at(-1)-lk/2-.008;if(legs.length===1)legs[0].k1=last.k1;
   for(const g of legs){g.L=Math.max(0,(g.k1-g.k0)*1000);g.T=legTime(g.L)}return legs}
-const rev=P=>{const n=P.km.length,L=P.km[n-1];return {pts:P.pts.slice().reverse(),z:P.z.slice().reverse(),lk:P.lk,km:P.km.slice().reverse().map(k=>L-k)}};
+const rev=P=>{const n=P.km.length,L=P.km[n-1];return {pts:P.pts.slice().reverse(),z:P.z.slice().reverse(),lk:P.lk,km:P.km.slice().reverse().map(k=>L-k),ml:L-P.ml}};
 function outLegs(legs){return legs.slice().reverse().map(g=>{const p=rev(g.path),L=p.km.at(-1);return {path:p,k0:L-g.k1,k1:L-g.k0,L:g.L,T:g.T}})}
 function legsTime(legs){return legs.reduce((s,g)=>s+g.T,0)+60*(legs.length-1)}
 function deadAt(legs,t){let s=0;for(let i=0;i<legs.length;i++){const g=legs[i];if(t<s+g.T||i===legs.length-1){const u=Math.max(0,Math.min(g.T,t-s)),x=legPos(g.L,u),v=u<=0||u>=g.T?0:Math.min(DV,Math.sqrt(2*DA*Math.min(x,g.L-x)));return {g,dk:g.k0+x/1000,kmh:Math.round(v*3.6)}}s+=g.T;if(t<s+60)return {g,dk:g.k1,kmh:0};s+=60}}
+function mainLineTime(legs,out){const g=out?legs.at(-1):legs[0],P=out?g.path:g.path,L=P.km.at(-1);return Math.max(20,(out?L-P.ml:P.ml)*1000/DV+20)}
+function clearTime(times,t,tm,lo,hi,out){ // first start (or arrival) time near t whose main-line stretch keeps 60 s from every revenue train at the station
+  if(!times||!times.length)return t;const busy=(a,b)=>{let l=0,r=times.length;while(l<r){const m=(l+r)>>1;if(times[m]<a)l=m+1;else r=m}return l<times.length&&times[l]<=b};
+  for(let k=0;k<=40;k++){for(const sgn of out?[1,-1]:[1]){const c=t+sgn*k*30;if(c<lo||c>hi)continue;const a=out?c-tm-60:c-60,b=out?c+60:c+tm+60;if(!busy(a,b))return c}}return t}
+function routeAt(st,k){const R=DEPOT.routes;if(R[st+'|'+k]&&R[st+'|'+k].slots.length)return R[st+'|'+k];for(const key in R)if(key.startsWith(st+'|')&&R[key].slots.length)return R[key];return null}
 function planService(){if(!DEPOT||!TRAINS.length||TRAINS.planned)return;TRAINS.planned=1;
+  const EVT=new Map();for(const tr of TRAINS){const s=tr.st;for(let i=0;i<s.length;i++){if(s[i][1]==null&&s[i][2]==null)continue;const nb=s[i+1]?s[i+1][0]:s[i-1]?s[i-1][0]:null;if(!nb)continue;const k=s[i][0]+'|'+lineOf(s[i][0],nb);let L=EVT.get(k);if(!L)EVT.set(k,L=[]);if(s[i][1]!=null)L.push(s[i][1]*60);if(s[i][2]!=null&&s[i][2]!==s[i][1])L.push(s[i][2]*60)}}for(const L of EVT.values())L.sort((a,b)=>a-b);
   const arr=[],dep=[];for(const tr of TRAINS){tr.pre=tr.post=null;const s=stops(tr);if(s.length<2)continue;tr.len=nCars(tr)*25;
     arr.push({tr,st:tr.to,nb:s.at(-2)[0],t:tr.t1});dep.push({tr,st:tr.from,nb:s[1][0],t:tr.t0})}
   // turnbacks: an arriving set leaves again from the same platform toward where it came from
@@ -322,20 +337,20 @@ function planService(){if(!DEPOT||!TRAINS.length||TRAINS.planned)return;TRAINS.p
   arr.sort((a,b)=>a.t-b.t);for(const a of arr){const L=byKey.get(a.st+'|'+a.nb+'|'+a.tr.ser+'|'+a.tr.len);if(!L)continue;const i=L.findIndex(d=>!d.used&&d.t>=a.t+360&&d.t<=a.t+3000);if(i<0)continue;const d=L[i];d.used=a.used=1;
     a.tr.post={type:'turn',until:a.t+90,next:d.tr};d.tr.pre={type:'turn',from:a.t+90,prev:a.tr}}
   // the rest run empty to or from a depot (or wait at the platform where there is none)
-  const ev=[];for(const a of arr){if(a.used)continue;const r=DEPOT.routes[a.st+'|'+lineOf(a.st,a.nb)];if(r&&r.slots.length)ev.push({io:1,a,r,t:a.t+240});else a.tr.post={type:'stand',until:a.t+600}}
-  for(const d of dep){if(d.used)continue;const r=DEPOT.routes[d.st+'|'+lineOf(d.st,d.nb)];if(r&&r.slots.length)ev.push({io:0,d,r,t:d.t-900});else d.tr.pre={type:'stand',from:d.t-900}}
+  const ev=[];for(const a of arr){if(a.used)continue;const r=routeAt(a.st,lineOf(a.st,a.nb));if(r&&r.slots.length)ev.push({io:1,a,r,t:a.t+240});else a.tr.post={type:'stand',until:a.t+600}}
+  for(const d of dep){if(d.used)continue;const r=routeAt(d.st,lineOf(d.st,d.nb));if(r&&r.slots.length)ev.push({io:0,d,r,t:d.t-900});else d.tr.pre={type:'stand',from:d.t-900}}
   const occ=new Map(),parked=new Map(),free=(dn,id,t0,t1)=>!(occ.get(dn+'|'+id)||[]).some(([a,b])=>a<t1&&b>t0),take=(dn,id,t0,t1,o)=>{const k=dn+'|'+id;(occ.get(k)||occ.set(k,[]).get(k)).push(o?o:[t0,t1])};
   ev.sort((x,y)=>x.t-y.t);
   for(const e of ev){const tr=e.io?e.a.tr:e.d.tr,dn=e.r.d,len=tr.len;
     if(e.io){ // into the depot: pick a free parking track long enough for this set
       const cand=e.r.slots.filter(s=>s.L>=len+15);let best=null,legs=null;for(const s of cand){legs=slotLegs(tr.to,s,len);if(!legs)continue;const tin=e.t+legsTime(legs);if(free(dn,s.n.at(-1),tin,tin+3600)){best=s;break}}
-      if(!best){tr.post={type:'stand',until:e.a.t+600};continue}const tin=e.t+legsTime(legs),iv=[tin,86400];take(dn,best.n.at(-1),0,0,iv);
-      tr.post={type:'dead',t0:e.t,t1:tin,legs,until:86400,depot:dn,iv};const k=dn+'|'+tr.ser+'|'+len;(parked.get(k)||parked.set(k,[]).get(k)).push({tr,slot:best,t:tin})}
+      if(!best){tr.post={type:'stand',until:e.a.t+600};continue}const ts=clearTime(EVT.get(tr.to+'|'+lineOf(tr.to,e.a.nb)),e.t,mainLineTime(legs,0),e.t,e.t+720,0),tin=ts+legsTime(legs),iv=[tin,86400];take(dn,best.n.at(-1),0,0,iv);
+      tr.post={type:'dead',t0:ts,t1:tin,legs,until:86400,depot:dn,iv};const k=dn+'|'+tr.ser+'|'+len;(parked.get(k)||parked.set(k,[]).get(k)).push({tr,slot:best,t:tin})}
     else{ // out of the depot: the set parked longest that can reach this platform, otherwise one that stayed overnight
       const k=dn+'|'+tr.ser+'|'+len,Q=parked.get(k)||[],ok=new Map(e.r.slots.map(s=>[s.n.at(-1),s]));let pick=-1;for(let i=0;i<Q.length;i++)if(Q[i].t<e.t-1200&&ok.has(Q[i].slot.n.at(-1))){pick=i;break}
-      let slot,from;if(pick>=0){const q=Q.splice(pick,1)[0];slot=ok.get(q.slot.n.at(-1));const legsO=outLegs(slotLegs(tr.from,slot,len)),tl=e.d.t-900-legsTime(legsO);q.tr.post.until=tl;q.tr.post.iv[1]=tl;tr.pre={type:'dead',from:tl,t0:tl,t1:e.d.t-900,legs:legsO,depot:dn};continue}
+      let slot,from;if(pick>=0){const q=Q.splice(pick,1)[0];slot=ok.get(q.slot.n.at(-1));const legsO=outLegs(slotLegs(tr.from,slot,len)),ta=clearTime(EVT.get(tr.from+'|'+lineOf(tr.from,e.d.nb)),e.d.t-900,mainLineTime(legsO,1),e.d.t-1500,e.d.t-420,1),tl=ta-legsTime(legsO);q.tr.post.until=tl;q.tr.post.iv[1]=tl;tr.pre={type:'dead',from:tl,t0:tl,t1:ta,legs:legsO,depot:dn};continue}
       const cand=e.r.slots.filter(s=>s.L>=len+15);for(const s of cand){const lg=slotLegs(tr.from,s,len);if(!lg)continue;const tl=e.d.t-900-legsTime(lg);if(free(dn,s.n.at(-1),0,tl)){slot=s;break}}
-      if(!slot)slot=cand[0];if(!slot){tr.pre={type:'stand',from:e.d.t-900};continue}const legsO=outLegs(slotLegs(tr.from,slot,len)),tl=e.d.t-900-legsTime(legsO);take(dn,slot.n.at(-1),0,tl);tr.pre={type:'dead',from:0,t0:tl,t1:e.d.t-900,legs:legsO,depot:dn}}}
+      if(!slot)slot=cand[0];if(!slot){tr.pre={type:'stand',from:e.d.t-900};continue}const legsO=outLegs(slotLegs(tr.from,slot,len)),ta=clearTime(EVT.get(tr.from+'|'+lineOf(tr.from,e.d.nb)),e.d.t-900,mainLineTime(legsO,1),e.d.t-1500,e.d.t-420,1),tl=ta-legsTime(legsO);take(dn,slot.n.at(-1),0,tl);tr.pre={type:'dead',from:0,t0:tl,t1:ta,legs:legsO,depot:dn}}}
 }
 const depotName=dn=>DEPOT&&DEPOT.depots[dn]&&DEPOT.depots[dn].name||dn+'車両基地';
 
@@ -435,7 +450,7 @@ $('fol').onclick=()=>{if(!sel){pickRandom();return}setFollow(!follow);if(follow&
 $('back').onclick=()=>{setFollow(true);if(view.z<FZ*4)view.z=FZ*6};
 $('rnd').onclick=()=>pickRandom();
 const setZen=v=>{zen=v;$('zen').setAttribute('aria-pressed',v);if(v){pickRandom();zenAt=performance.now()}};$('zen').onclick=()=>setZen(!zen);
-let running=[];
+let running=[],lastRun=-1e9,lastSim=null;
 function pickRandom(){const c=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&!r.p.svc&&r.tr!==sel);if(!c.length)return;select(c[Math.floor(Math.random()*c.length)].tr);setFollow(true);if(view.z<FZ*4)view.z=FZ*6}
 let sceneScroll=0,sceneInfo={kind:'rural',sun:30,snow:false,fuji:false,tunnel:false},sceneAt=0;
 function select(tr){sel=tr;board=null;$('board').classList.remove('on');if(!tr.path)build(tr);
@@ -501,7 +516,7 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   const ds=jstDate(dayOff);loadTT(kindOf(ds));
   if(rotAnim){const u=Math.min(1,(t-rotAnim.t)/400);const e=u*u*(3-2*u);const tgt=rotAnim.from+(rotAnim.to-rotAnim.from)*e;rotateAt(OX,OY,tgt-view.rot);if(u>=1)rotAnim=null}
   $('t').textContent=hm(sim);$('mode').textContent=live&&rate===1?'LIVE':rate===0?'暫停':rate<0?'倒轉 '+(-rate)+'×':rate===1?'指定時間':rate+'× 快轉';
-  running=[];for(const tr of TRAINS){let p=posOf(tr,sim);if(!p&&sim<3*3600)p=posOf(tr,sim+86400);if(p)running.push({tr,p})}
+  if(t-lastRun>=200||lastSim===null||Math.abs(sim-lastSim)>600){lastRun=t;lastSim=sim;running=[];for(const tr of TRAINS){if(stopOf(tr)==='all')continue;const ts=sim-delayOf(tr);let p=posOf(tr,ts);if(!p&&ts<3*3600)p=posOf(tr,ts+86400);if(p)running.push({tr,p})}}
   if(window.__3don){requestAnimationFrame(frame);return}
   let sp=null;if(sel){const r=running.find(r=>r.tr===sel);sp=r?r.p:null}
   if(zen&&(t-zenAt>45000||(sel&&!sp))){zenAt=t;pickRandom()}
@@ -530,10 +545,10 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
     if(t-sceneAt>1000){sceneAt=t;sceneInfo=classify(sel,sp)}
     const nn=sp.ni!=null?sel.st[sp.ni][0]:null;
     $('iSpd').textContent=sp.kmh+' km/h';$('iKm').textContent=sp.km.toFixed(1)+' km';
-    $('iStat').textContent=svcText(sel,sp,nn);
+    $('iStat').textContent=svcText(sel,sp,nn)+(delayOf(sel)&&!sp.svc?`｜晚約 ${Math.round(delayOf(sel)/60)} 分`:'')+(stopOf(sel)==='part'?'｜部分區間停駛':'');
     const ni=sp.stop?sel.st.findIndex(s=>s[0]===sp.stop):sp.ni;for(const el of $('iStops').children){const i=+el.dataset.i;el.className=i<ni?'done':i===ni?'nx':''}
     drawSceneCard(dt,sp)}
-  else if(sel){$('iStat').textContent=svcNote(sel);$('iSpd').textContent='—';drawSceneCard(dt,null)}
+  else if(sel){$('iStat').textContent=stopOf(sel)==='all'?'今天停駛（JR東海公告）':svcNote(sel);$('iSpd').textContent='—';drawSceneCard(dt,null)}
   if(board&&t-lastBoard>1000){lastBoard=t;renderBoard()}
   $('cnt').textContent=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&!r.p.svc).length;
   requestAnimationFrame(frame)}
@@ -547,7 +562,7 @@ function playNext(){const rain=selWX&&(selWX.precipitation>0||selWX.rain>0);let 
   audio.src=m.f;audio.play().then(()=>toast('♪ '+m.t,m.a+'・'+m.l)).catch(()=>{});}
 $('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=.55;audio.onended=playNext}const on=$('mus').getAttribute('aria-pressed')!=='true';$('mus').setAttribute('aria-pressed',on);if(on)playNext();else audio.pause()};
 let TRACKRAW=null,threeLoading=false;
-window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>posOf(tr,sim)||(sim<3*3600?posOf(tr,sim+86400):null),running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:(W)=>{selWX=W},
+window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr);return posOf(tr,ts)||(ts<3*3600?posOf(tr,ts+86400):null)},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:(W)=>{selWX=W},
   winter:()=>{const m=new Date(Date.now()+9*3600e3).getUTCMonth()+1;return m===12||m<=3},snowAt:(la,lo)=>{const m=new Date(Date.now()+9*3600e3).getUTCMonth()+1;return (m===12||m<=3)&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5))},get TRACKRAW(){return TRACKRAW}};
 Object.assign(window.SK,{posAt:(tr,t)=>posOf(tr,t),rate:()=>rate,isLive:()=>live&&rate===1,setRate:r=>{live=false;setRate(r)},goLive:()=>$('now').onclick()});
 let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js')})().catch(e=>{threeP=null;throw e});return threeP}
