@@ -178,6 +178,13 @@ function shared() { if (M.ok) return; M.ok = 1;
     for (let i = 0; i < 1400; i++) { const v = 70 + Math.random() * 90 | 0; g.fillStyle = `rgb(${v},${v - 6},${v - 12})`; g.fillRect(Math.random() * 128, Math.random() * 64, 2 + Math.random() * 2, 2 + Math.random() * 2); }
     g.fillStyle = '#a9a8a3'; g.fillRect(8, 22, 112, 20); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(8, 40, 112, 2); g.fillStyle = '#5a5550'; for (const x of [34, 90]) g.fillRect(x, 26, 6, 12);
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; M.bed.map = t; M.bed.needsUpdate = true; }
+  { // slab track: 4.95 m precast slab, mortar joint, rail fastenings every 0.625 m
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#a7a59f'; g.fillRect(0, 0, 128, 256);
+    for (let i = 0; i < 700; i++) { const v = 150 + Math.random() * 30 | 0; g.fillStyle = `rgba(${v},${v},${v - 4},.35)`; g.fillRect(Math.random() * 128, Math.random() * 256, 2, 2); }
+    g.fillStyle = '#6d6a64'; g.fillRect(0, 0, 128, 5); g.fillStyle = '#8f8c86'; g.fillRect(0, 5, 128, 3); g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(52, 20, 24, 210);
+    for (let k = 0; k < 8; k++) { const y = 12 + k * 31; for (const x of [28, 94]) { g.fillStyle = '#4b4a48'; g.fillRect(x - 9, y, 18, 10); g.fillStyle = '#2f2e2c'; g.fillRect(x - 3, y + 2, 6, 6); } }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    M.slab = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); }
   const mergeG = parts => { const P = [], N = [], C = [], I = []; for (const [geo, col, m] of parts) { const g = geo.clone().applyMatrix4(m), o = P.length / 3, cc = new THREE.Color(col); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) C.push(cc.r, cc.g, cc.b); for (const v of g.index.array) I.push(v + o); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; };
   const Mx = (x, y, z, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz)), new THREE.Vector3(sx, sy, sz));
@@ -227,7 +234,7 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   c.hs = r.terrain.p; // keep heights for ground queries
   for (const L of r.layers) { if (L.kind === 'roof' || L.kind[0] === 'f' && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 }) : M.bld) : M.fac[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
-    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'deck' ? M.deck : L.kind === 'bld' ? M.bld : M.vc); m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed'; m.receiveShadow = near; g.add(m); }
+    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bld' ? M.bld : M.vc); m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
   const I = r.inst, add = o => o && g.add(o);
   add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
   add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
