@@ -173,7 +173,7 @@ async function buildChunk(m) {
   const res = { id: m.id, key: m.key, z, terrain: { p: pos, n: nor, uv, i: new Uint32Array(idx) }, layers: [], inst: {}, portals: [], signs: [] };
   // rail structures in this chunk
   const CORR = [];
-  const deck = new Geo(), wall = new Geo(), bed = new Geo(), rail = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
+  const deck = new Geo(), wall = new Geo(), bed = new Geo(), rail = new Geo(), wire = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
   const L15 = (near ? BUCKET15 : BUCKET13).get(x + ',' + y); const occ = new Set(), cell = 15, mark = (wx, wz, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) occ.add((Math.floor(wx / cell) + a) + ',' + (Math.floor(wz / cell) + b)); };
   if (L15) for (const [k, list] of L15) { const T = TRACK[k], S = SAMP[k], mini = RAIL[k].mini, DW = mini ? 2.6 : 6.2; const lo = Math.max(0, list[0] - 1), hi = Math.min(T.n - 1, list[list.length - 1] + 1);
     const stIn = new Set(); for (const s of STATIONS) if (s[0] === k && s[2] + s[3] >= lo && s[2] - s[3] <= hi) for (let q = s[2] - s[3]; q <= s[2] + s[3]; q++) stIn.add(q);
@@ -191,7 +191,11 @@ async function buildChunk(m) {
           for (const rw of [.7175, -.7175]) { const c = w0 + rw; rail.quad(off(A, c + .036, .34), off(B, c + .036, .34), off(B, c - .036, .34), off(A, c - .036, .34), [.78, .79, .8]);
             for (const sd of [1, -1]) rail.quad(off(A, c + .036 * sd, .2), off(B, c + .036 * sd, .2), off(B, c + .036 * sd, .34), off(A, c + .036 * sd, .34), [.32, .27, .23]); } } }
         if (i % 2 === 0) { const g = hLL(S.la[i], S.lo[i]); if ((T.t[i] === 1 || T.t[i] === 3)) piers.push([A[0], A[1] - 2.4, A[2], A[5], Math.max(1, A[1] - 2.4 - Math.max(-30, g - 1))]);
-          const po = stIn.has(i) ? (mini ? 8 : 12.2) : DW + .4; for (const sd of mini ? [1] : [1, -1]) poles.push([A[0] + A[3] * po * sd, A[1], A[2] + A[4] * po * sd, A[5], sd]); }
+          const po = (stIn.has(i) && !OA.b ? (mini ? 8 : 12.2) : DWa) + .4; for (const sd of mini ? [1] : [1, -1]) { const tr_ = OA.o.filter(v => v * sd > -.01).map(v => Math.abs(v)), near_ = tr_.length ? Math.min(...tr_) : 2.3; poles.push([A[0] + A[3] * po * sd, A[1], A[2] + A[4] * po * sd, A[5], sd, Math.max(2, po - near_ + .8)]); } }
+        // overhead line: contact wire (zig-zag) and messenger wire over every track
+        for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const zg = j => (j % 4 === 0 ? .2 : j % 4 === 2 ? -.2 : 0), wa = OA.o[ti] + zg(i), wb = OB.o[ti] + zg(i + 1);
+          for (const [hy, th] of [[6.3, .022], [7.5, .018]]) { const P1 = off(A, wa, hy), P2 = off(B, wb, hy); wire.quad([P1[0] - A[3] * th, P1[1], P1[2] - A[4] * th], [P2[0] - B[3] * th, P2[1], P2[2] - B[4] * th], [P2[0] + B[3] * th, P2[1], P2[2] + B[4] * th], [P1[0] + A[3] * th, P1[1], P1[2] + A[4] * th], [.12, .12, .13]);
+            wire.quad([P1[0], P1[1] - th, P1[2]], [P2[0], P2[1] - th, P2[2]], [P2[0], P2[1] + th, P2[2]], [P1[0], P1[1] + th, P1[2]], [.12, .12, .13]); } }
         mark(A[0], A[2], 1); CORR.push([A[0], A[2], B[0], B[2], Math.max(DWa, DWb) + 1.5]); }
       if (T.t[i] !== 2 && T.t[i + 1] === 2) res.portals.push([B[0], B[1], B[2], B[5]]); if (T.t[i] === 2 && T.t[i + 1] !== 2) res.portals.push([A[0], A[1], A[2], A[5] + Math.PI]); }
     // stations centred in this chunk
@@ -205,7 +209,7 @@ async function buildChunk(m) {
         if (!mini) strip(11.5 * sd, 11.8 * sd, 0, 2.6, [.86, .9, .93]);
         for (let q = 0; q < pts.length; q++) { const A = pts[q]; cols.push([A[0] + A[3] * (p0 + p1) / 2 * sd, A[1] + ph, A[2] + A[4] * (p0 + p1) / 2 * sd]); } }
       const c = pts[pts.length >> 1], g = Math.max(0, hLL(S.la[s[2]], S.lo[s[2]])), hh = c[1] - g - 2.6;
-      res.signs.push([s[1], c[0], c[1] + 10, c[2]]);
+      { const q = (SM[k] || []).find(q => q[1] === s[1]), mo = q ? Math.max(q[3], q[4], q[5], q[6]) : 2.3, lo_ = (mini ? 4 : mo) + 6.5; res.signs.push([s[1], c[0] + c[3] * lo_, c[1] + 9.5, c[2] + c[4] * lo_]); }
       if (!osm) (res.inst.station = res.inst.station || []).push(hh > 6 && !mini ? [c[0], g + hh / 2, c[2], c[5], mini ? 30 : 90, hh, mini ? 14 : 30] : [c[0] + c[3] * (mini ? 16 : 30), g + 4.5, c[2] + c[4] * (mini ? 16 : 30), c[5], mini ? 30 : 90, 9, mini ? 14 : 30]); } }
   if (near) { const SF = STF.get(x + ',' + y); if (SF) for (const f of SF) { const W = f.r.map(p => TW(p[0], p[1])), base = Math.max(0, hLL(f.c[0], f.c[1]));
       if (f.k === 'p') { const y0 = f.a ? f.y0 : base + f.y0, y1 = f.a ? f.y1 : base + f.y1; extrude(stg, W, y0, y1, [.62, .62, .6], [.74, .74, .72], 0, 0); }
@@ -218,7 +222,7 @@ async function buildChunk(m) {
         if (f.st && STY[f.s]) { const sty = [...STY[f.s]]; if (f.rc && sty[2] === 'f') sty[3] = f.rc; styledBuilding(stg, W, y0, y1, sty); landmark(stg, f, W, y0, y1); }
         else { const wc = hexC(f.col, [.84, .83, .80]); extrude(stg, W, y0, y1, wc, hexC(f.rc, [.55, .57, .6]), Math.min(40, Math.max(1, Math.round((y1 - y0) / 4.2))), y0 > base + 1); } } }
     for (const L of LANDMARKS) { const [px, py] = mercPx(L.la, L.lo); if (Math.floor(px / 32) === x && Math.floor(py / 32) === y) { const [lx, lz] = TW(L.la, L.lo); try { L.fn(stg, lx, lz, Math.max(0, hLL(L.la, L.lo))); } catch (e) { } } } }
-  for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bed, 'bed'], [rail, 'rail'], [stg, 'station']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
+  for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bed, 'bed'], [rail, 'rail'], [wire, 'wire'], [stg, 'station']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
   res.inst.piers = piers; res.inst.poles = poles; res.inst.cols = cols;
   // OSM buildings and roads (near chunks)
   const ph = await photoP;

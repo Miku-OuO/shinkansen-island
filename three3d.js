@@ -214,14 +214,14 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   const I = r.inst, add = o => o && g.add(o);
   add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
   add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
-  add(inst(M.armG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1] + 8.2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); dummy.translateZ(-2.2 * q[4]); }, false));
+  add(inst(M.armG, M.poleM, I.poles, q => { const L = q[5] || 4.4; dummy.position.set(q[0], q[1] + 8.2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, L / 4.4); dummy.translateZ(-L / 2 * q[4]); }, false));
   add(inst(M.colG, M.colM, I.rcol, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, 0, 0); dummy.scale.set(1.3, Math.max(.2, q[3] / 4), 1.3); }, true));
   add(inst(M.colG, M.colM, I.cols, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); }, false));
   add(inst(M.boxG, M.stM, I.station, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(q[4], q[5], q[6]); }, true));
   const tc = new THREE.Color(); add(inst(M.treeG, M.treeM, I.trees, (q, i, im) => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, q[4], 0); dummy.scale.set(q[3], q[3] * (.8 + q[6] * .6), q[3]); im.setColorAt(i, tc.setHSL(q[5], .42, (snow ? .72 : .2) + q[6] * .08)); }, true));
   for (const q of r.portals) { for (const [G, Mt] of [[M.hoodG, M.hoodM], [M.holeG, M.holeM]]) { const m = new THREE.Mesh(G, Mt); m.userData.sh = 1; m.position.set(q[0], q[1] - 1, q[2]); m.rotation.y = -q[3] + Math.PI / 2; g.add(m); } }
   for (const [nm, x, y, z] of r.signs) { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g2 = cv.getContext('2d'); g2.fillStyle = '#1d3a8a'; g2.beginPath(); g2.roundRect(4, 4, 504, 120, 18); g2.fill(); g2.fillStyle = '#fff'; g2.font = 'bold 72px sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(nm, 256, 68);
-    const st = new THREE.CanvasTexture(cv); st.colorSpace = THREE.SRGBColorSpace; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, depthWrite: false })); sp.userData.own = 1; sp.position.set(x, y, z); sp.scale.set(40, 10, 1); g.add(sp); }
+    const st = new THREE.CanvasTexture(cv); st.colorSpace = THREE.SRGBColorSpace; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, depthWrite: false })); sp.userData.own = 1; sp.position.set(x, y, z); sp.scale.set(26, 6.5, 1); g.add(sp); }
   c.grp = g; c.state = 'ok'; place(c); (near ? root : froot).add(g); }
 function pumpUploads(budgetMs) { const t0 = performance.now(); let n = 0; while (upQ.length && (n === 0 || performance.now() - t0 < budgetMs)) { const r = upQ.shift(); try { mount(r); } catch (e) { console.error('MOUNT', e); } n++; } }
 // ground height from loaded chunks (near first, then far)
