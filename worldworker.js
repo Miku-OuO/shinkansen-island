@@ -54,7 +54,8 @@ function earcut(pts) { const ring = pts.map((_, i) => i); let area = 0; for (let
 // ---------- rail data ----------
 const SM = {}; const sst = x => x * x * (3 - 2 * x);
 function stInfl(k, i) { const L = SM[k]; if (!L) return null; let best = null, bb = 0; for (const q of L) { const d = Math.abs(i - q[2]) - q[7] - 1, b = d <= 0 ? 1 : d >= 12 ? 0 : sst(1 - d / 12); if (b > bb) { bb = b; best = q; } } return best ? [best, bb] : null; }
-function initRail(m) { RAIL = m.rail; TRACK = {}; STATIONS = m.stations; for (const q of m.meta || []) (SM[q[0]] = SM[q[0]] || []).push(q);
+let PLS = []; const inPL = (la, lo) => PLS.some(p => Math.hypot((lo - p[1]) * 111320 * Math.cos(p[0] * R2), (la - p[0]) * ky) < p[2]);
+function initRail(m) { RAIL = m.rail; TRACK = {}; STATIONS = m.stations; PLS = m.plateau || []; for (const q of m.meta || []) (SM[q[0]] = SM[q[0]] || []).push(q);
   for (const k in m.track) { const t = m.track[k]; TRACK[k] = { n: t.n, step: t.step, z: new Int16Array(t.z), t: new Uint8Array(t.t) }; }
   for (const k in RAIL) { const ln = RAIL[k], T = TRACK[k]; if (!T) continue; const la = new Float64Array(T.n), lo = new Float64Array(T.n); let vi = 0;
     for (let i = 0; i < T.n; i++) { const s = i * T.step; while (vi < ln.km.length - 2 && ln.km[vi + 1] < s) vi++; const a = ln.xy[vi], b = ln.xy[vi + 1], u = Math.min(1, Math.max(0, (s - ln.km[vi]) / ((ln.km[vi + 1] - ln.km[vi]) || 1)));
@@ -202,6 +203,7 @@ async function buildChunk(m) {
       else if (f.k === 'r' && (f.n === '鼓門' || f.n === 'もてなしドーム')) { landmark(stg, f, W, base + 4.6, base + 5.2); }
       else if (f.k === 'r') { const y0 = f.a ? f.y0 : base + f.y0, y1 = f.a ? f.y1 : base + f.y1, cb = f.a ? f.c : base, rc = hexC(f.rc || f.col, [.6, .64, .68]); extrude(stg, W, y0, y1, rc.map(v => v * .85), rc, 0, 1);
         const n = W.length - 1, st = Math.max(1, Math.floor(n / 14)); for (let i = 0; i < n; i += st) (res.inst.rcol = res.inst.rcol || []).push([W[i][0], cb, W[i][1], y0 - cb]); }
+      else if (inPL(f.c[0], f.c[1]) && f.n !== '鼓門' && f.n !== 'もてなしドーム') { }
       else { let y0 = base + f.y0, y1 = base + f.y1; const ho = HOV[f.n]; if (ho) { y0 = base + ho[0]; y1 = base + ho[1]; }
         if (f.n === '鼓門' || f.n === 'もてなしドーム') { landmark(stg, f, W, y0, y1); continue; }
         if (f.st && STY[f.s]) { const sty = [...STY[f.s]]; if (f.rc && sty[2] === 'f') sty[3] = f.rc; styledBuilding(stg, W, y0, y1, sty); landmark(stg, f, W, y0, y1); }
@@ -214,7 +216,7 @@ async function buildChunk(m) {
   if (near) { const V = await vtP; if (V) { const [la0, lo0] = tileLL(x, y, 15), [la1, lo1] = tileLL(x + 1, y + 1, 15), inC = (la, lo) => la <= la0 && la > la1 && lo >= lo0 && lo < lo1;
       const bg = new Geo(), rg = new Geo();
       const SP = STP.get(x + ',' + y) || [];
-      for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; if (SP.some(f => inPoly(b.c[0], b.c[1], f.r))) continue; const [cx0, cz0] = TW(b.c[0], b.c[1]); if (occ.has(Math.floor(cx0 / cell) + ',' + Math.floor(cz0 / cell)) && b.h < 40) continue; const base = hLL(b.c[0], b.c[1]) - .5; if (base < -1) continue;
+      for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; if (SP.some(f => inPoly(b.c[0], b.c[1], f.r))) continue; if (inPL(b.c[0], b.c[1])) continue; const [cx0, cz0] = TW(b.c[0], b.c[1]); if (occ.has(Math.floor(cx0 / cell) + ',' + Math.floor(cz0 / cell)) && b.h < 40) continue; const base = hLL(b.c[0], b.c[1]) - .5; if (base < -1) continue;
         const sh = .78 + ((Math.abs(cx0 * 7 + cz0 * 13) | 0) % 17) / 80, y0 = base + b.mh, y1 = base + b.h, W = b.ring.map(p => TW(p[0], p[1]));
         for (let i = 0; i < W.length - 1; i++) { const a = W[i], q = W[i + 1]; bg.quad([a[0], y0, a[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [a[0], y1, a[1]], [sh * .88, sh * .87, sh * .85]); }
         const pts = W.slice(0, -1), tri = earcut(pts), s0 = bg.p.length / 3; for (const p of pts) { bg.p.push(p[0], y1, p[1]); bg.c.push(sh, sh * .99, sh * .96); } for (let i = 0; i < tri.length; i += 3) bg.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]);

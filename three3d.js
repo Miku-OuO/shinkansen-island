@@ -179,7 +179,7 @@ function shared() { if (M.ok) return; M.ok = 1;
 function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
-  smReady.then(() => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW }));
+  Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
   WK.onmessage = e => { const r = e.data, c = CH.get(r.key); if (!c || c.id !== r.id) { r.photo && r.photo.close && r.photo.close(); return; } if (r.err) { c.state = 'err'; c.t = performance.now(); return; } c.state = 'built'; upQ.push(r); }; return WK; }
 const keyOf = (z, x, y) => z + '/' + x + '/' + y;
 function request(z, x, y) { const key = keyOf(z, x, y); let c = CH.get(key); if (c && (c.state !== 'err' || performance.now() - c.t < 8000)) return c;
@@ -216,6 +216,22 @@ function pumpUploads(budgetMs) { const t0 = performance.now(); let n = 0; while 
 function groundAt(lat, lon) { for (const z of [15, 13]) { const [fx, fy] = tileF(lat, lon, z), c = CH.get(keyOf(z, Math.floor(fx), Math.floor(fy))); if (!c || !c.hs) continue;
     const u = (fx - c.x) * 32, v = (fy - c.y) * 32, i = Math.min(31, Math.floor(u)), j = Math.min(31, Math.floor(v)), a = u - i, b = v - j, p = c.hs, h = (q, w) => p[((j + w) * 33 + i + q) * 3 + 1];
     return h(0, 0) * (1 - a) * (1 - b) + h(1, 0) * a * (1 - b) + h(0, 1) * (1 - a) * b + h(1, 1) * a * b; } return 0; }
+// ---------- PLATEAU textured LOD2 buildings around stations (MLIT open data) ----------
+let PLX = null, GLTFL = null; const PLL = new Map();
+fetch('plateau/index.json').then(r => r.json()).then(j => { PLX = j; }).catch(() => { PLX = {}; });
+async function gltfLoader() { if (!GLTFL) { const m = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'); GLTFL = new m.GLTFLoader(); } return GLTFL; }
+function groundOpt(lat, lon) { for (const z of [15, 13]) { const [fx, fy] = tileF(lat, lon, z), c = CH.get(keyOf(z, Math.floor(fx), Math.floor(fy))); if (c && c.hs) return groundAt(lat, lon); } return null; }
+async function loadPL(n, s) { const e = { s }; PLL.set(n, e);
+  try { const L = await gltfLoader(), grp = new THREE.Group(); let smp = [];
+    for (const f of s.files) { const g = await L.loadAsync('plateau/' + encodeURIComponent(f)); smp = smp.concat(g.scene.userData.samples || []);
+      g.scene.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.castShadow = true; o.receiveShadow = true; const m = o.material; o.material = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.map ? 0xffffff : 0xd6d4ce }); if (m.map) { m.map.anisotropy = 4; m.map.colorSpace = THREE.SRGBColorSpace; } m.dispose(); } }); grp.add(g.scene); }
+    if (!PLL.has(n)) return; e.grp = grp; e.smp = smp; root.add(grp); placePL(); } catch (err) { console.warn('PLATEAU', n, err); } }
+function placePL() { for (const [n, e] of PLL) { if (!e.grp) continue; const s = e.s, [x, z] = toW(s.lat, s.lon), kx0 = 111320 * Math.cos(s.lat * R2), d = [];
+    for (const q of e.smp) { const g = groundOpt(s.lat - q[1] / ky, s.lon + q[0] / kx0); if (g != null) d.push(Math.max(0, g) - q[2]); }
+    if (d.length > 5) { d.sort((a, b) => a - b); e.off = d[d.length >> 1]; } e.grp.position.set(x, e.off ?? -1e4, z); } }
+function plateauNear(lat, lon) { if (!PLX) return; for (const n in PLX) { const s = PLX[n], d = Math.hypot((s.lon - lon) * KXF, (s.lat - lat) * ky); if (d < 2500 && !PLL.has(n)) loadPL(n, s); }
+  for (const [n, e] of PLL) { const s = e.s; if (Math.hypot((s.lon - lon) * KXF, (s.lat - lat) * ky) > 6000) { if (e.grp) { root.remove(e.grp); e.grp.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.map && o.material.map.dispose(); o.material.dispose(); } }); } PLL.delete(n); } }
+  placePL(); }
 // which chunks we want, most important first
 function stream(lat, lon, tr, p) {
   if (!origin || (followTr && Math.hypot((lon - origin.lon) * KXF, (lat - origin.lat) * ky) > 60000)) { for (const c of [...CH.values()]) dropChunk(c); origin = { lat, lon }; KXF = 111320 * Math.cos(lat * R2); weather(lat, lon); }
@@ -228,6 +244,7 @@ function stream(lat, lon, tr, p) {
   const [fx, fy] = tileF(lat, lon, 13); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = Math.floor(fx) + i, Y = Math.floor(fy) + j, d = Math.hypot(X + .5 - fx, Y + .5 - fy); add(13, X, Y, d < .8 ? .5 : 2.5 + d); }
   const order = {}; for (const [k, v] of [...want].sort((a, b) => a[1][3] - b[1][3])) { request(v[0], v[1], v[2]); order[k] = v[3]; }
   WK && WK.postMessage({ type: 'prio', order });
+  plateauNear(lat, lon);
   for (const c of [...CH.values()]) if (!want.has(c.key)) { const [tx, ty] = tileF(lat, lon, c.z), d = Math.max(Math.abs(c.x + .5 - tx), Math.abs(c.y + .5 - ty)); if (d > (c.z === 15 ? 4 : 2.6) || c.state === 'q') dropChunk(c); }
   if (nearWater) { const [wx, wz] = toW(lat, lon); nearWater.position.set(wx, -1, wz); }
 }
@@ -315,7 +332,7 @@ const MODES = ['空拍', '追車', '側拍', '車頭'], PRE = [[2.6, .62, 520], 
 function setMode(m) { camState.mode = m; [camState.yaw, camState.pitch, camState.dist] = PRE[m]; hud.querySelector('.cam').textContent = '視角：' + MODES[m]; }
 function init() {
   el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><b class="nm"></b><small class="sr"></small><span class="tm"></span></div><div class="st"></div><div class="wx"></div><div class="ld"></div>
-  <div class="b3"><button class="cam">視角：空拍</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap｜天氣：Open-Meteo｜高架與隧道依地形推算</div></div>`;
+  <div class="b3"><button class="cam">視角：空拍</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜高架與隧道依地形推算</div></div>`;
   document.body.appendChild(el); cv3 = el.querySelector('canvas'); hud = el.querySelector('.h3');
   renderer = new THREE.WebGLRenderer({ canvas: cv3, antialias: true }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
