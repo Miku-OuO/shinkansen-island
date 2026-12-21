@@ -195,6 +195,15 @@ function shared() { if (M.ok) return; M.ok = 1;
     for (let k = 0; k < 8; k++) { const y = 12 + k * 31; for (const x of [28, 94]) { g.fillStyle = '#4b4a48'; g.fillRect(x - 9, y, 18, 10); g.fillStyle = '#2f2e2c'; g.fillRect(x - 3, y + 2, 6, 6); } }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     M.slab = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); }
+  { // viaduct sound barrier: 8 m of wall (u) by its 1.8 m height (v); the seams sliding past the window are what show the real speed
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d9d9d4'; g.fillRect(0, 0, 512, 128);
+    for (let i = 0; i < 2600; i++) { const v = 196 + Math.random() * 40 | 0; g.fillStyle = `rgba(${v},${v},${v - 6},.45)`; g.fillRect(Math.random() * 512, Math.random() * 128, 2, 2); }
+    for (let k = 0; k < 9; k++) { const x = Math.random() * 512, w = 6 + Math.random() * 22, gr = g.createLinearGradient(0, 18, 0, 128); gr.addColorStop(0, 'rgba(90,88,80,.22)'); gr.addColorStop(1, 'rgba(90,88,80,0)'); g.fillStyle = gr; g.fillRect(x, 18, w, 110); }
+    g.fillStyle = '#eeeeea'; g.fillRect(0, 0, 512, 14); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 14, 512, 3);
+    for (let k = 0; k < 4; k++) { const x = k * 128; g.fillStyle = 'rgba(40,40,40,.45)'; g.fillRect(x, 0, k ? 3 : 5, 128); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + (k ? 3 : 5), 0, 2, 128); }
+    g.fillStyle = 'rgba(60,60,58,.3)'; for (let k = 0; k < 4; k++) for (const y of [44, 96]) g.fillRect(k * 128 + 60, y, 8, 5);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    M.bar = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide }); }
   const mergeG = parts => { const P = [], N = [], C = [], I = []; for (const [geo, col, m] of parts) { const g = geo.clone().applyMatrix4(m), o = P.length / 3, cc = new THREE.Color(col); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) C.push(cc.r, cc.g, cc.b); for (const v of g.index.array) I.push(v + o); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; };
   const Mx = (x, y, z, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz)), new THREE.Vector3(sx, sy, sz));
@@ -270,7 +279,7 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   for (const k of ['bed', 'bld', 'treeM2']) wxPatch(M[k]); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   c.hs = r.terrain.p; // keep heights for ground queries
   for (const L of r.layers) { if (L.kind === 'roof' || L.kind[0] === 'f' && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : M.fac[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
-    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
+    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bar' ? M.bar : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
   const I = r.inst, add = o => o && g.add(o);
   add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
   add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
@@ -879,6 +888,7 @@ window.prewarm3D = prewarm3D; window.ready3D = ready3D;
 let lastStream = -1e9, last = performance.now(), raf = 0, ptrs = new Map(), pinch = null, tap = null;
 function frame(t) {
   raf = requestAnimationFrame(frame); const dt = Math.min(.1, (t - last) / 1000); last = t;
+  MB.cs = null; // set again below once the followed train is placed; until then nothing is blurred
   const tr = followTr; if (!tr && !followSt) return; const p = followSt ? followSt.p : SK.posOf(tr); if (!p) { hud.querySelector('.st').textContent = '這班車現在不在路上'; draw(); return; }
   if (!origin || t - lastStream > 250) { stream(p.ll[0], p.ll[1], tr, p); lastStream = t; } pumpUploads(4); if (!origin) return;
   // trains near
@@ -942,10 +952,11 @@ function frame(t) {
     const li = (.25 + .75 * day) * lf; CAB.amb.intensity = seatV ? 1.05 + .25 * li : .25 + .8 * li; CAB.key.intensity = seatV ? .35 + .55 * li : .2 + 1.5 * li; // the saloon lights stay on, daylight adds a little
     CAB.t += dt; if (!seatV && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, a = pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
   else { root.visible = froot.visible = true; CAB && (CAB.qi = null); }
-  if (camera.fov !== fv) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
+  fv += speedFov(dt, p); if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
   if (cabOn) { }
   else { const cp = new THREE.Vector3(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist);
     const [gl, go] = fromW(cp.x, cp.z), gh = Math.max(0, groundAt(gl, go)) + 6; if (cp.y < gh) cp.y = gh; camera.position.copy(cp); camera.lookAt(tgt); }
+  speedFx(cs, p);
   sun.shadow.camera.updateProjectionMatrix();
   // HUD
   hud.querySelector('.st').textContent = followSt ? `附近列車 ${near.length} 班` : p.dead ? (p.svc === 'park' ? `停放中｜${p.dn}` : `${p.kmh} km/h｜回送｜${p.svc === 'in' ? '往 ' : '從 '}${p.dn}`) : `${p.kmh} km/h｜${p.stop ? '停靠 ' + p.stop : '開往 ' + (p.ni != null ? tr.st[p.ni][0] : '')}${cs.tun ? '｜隧道中' : ''}`;
@@ -1029,6 +1040,52 @@ window.open3D = open3D; window.has3D = () => GLOK;
 window.__cam = () => camState; window.__TUNMAT = TUNMAT;
 window.__tun = () => ({ runs: TUN.runs.map(r => [r.ka.toFixed(3), r.kb.toFixed(3), r.openA, r.openB]), grp: !!TUN.grp, vis: TUN.grp && TUN.grp.visible, kc: TUN.kc, root: root.visible, cs: (() => { const c = consists.get(followTr); return c ? [c.hk, c.tk] : null })(), n: TUN.grp ? TUN.grp.children[0].geometry.attributes.position.count : 0 });
 window.__chunks = () => [...CH.values()].map(c => c.key + ':' + c.state);
-function draw() { const bg = scene.background; scene.background = null; renderer.setClearColor(bg || 0x9fb8d0); renderer.clear(); fhemi.color.copy(hemi.color); fhemi.groundColor.copy(hemi.groundColor); fhemi.intensity = hemi.intensity; fsun.color.copy(sun.color); fsun.intensity = sun.intensity; fsun.position.copy(sun.position); fsun.target.position.copy(sun.target.position);
-  renderer.render(farScene, camera); renderer.clearDepth(); renderer.render(scene, camera); if (cabOn && cabScene) { renderer.clearDepth(); renderer.render(cabScene, cabCam); } scene.background = bg; }
+function draw() { const bg = scene.background; scene.background = null; renderer.setClearColor(bg || 0x9fb8d0); fhemi.color.copy(hemi.color); fhemi.groundColor.copy(hemi.groundColor); fhemi.intensity = hemi.intensity; fsun.color.copy(sun.color); fsun.intensity = sun.intensity; fsun.position.copy(sun.position); fsun.target.position.copy(sun.target.position);
+  const blur = MB.ok !== false && MB.cs && MB.d.lengthSq() > .01 && mbInit();
+  if (blur) renderer.setRenderTarget(MB.rt); renderer.clear();
+  renderer.render(farScene, camera); renderer.clearDepth(); renderer.render(scene, camera);
+  if (blur) { mbMask(); renderer.setRenderTarget(null); renderer.clear(); mbPass(); }
+  if (cabOn && cabScene) { renderer.clearDepth(); renderer.render(cabScene, cabCam); } scene.background = bg; }
+// ---------- speed feel ----------
+// The world is at true scale and trains run at their real speed, but a screen hides most of the cues the eye uses: there is no
+// peripheral vision and no blur. So: the view widens a little with speed, the cab and the seat ride with a small vibration,
+// and near things smear the way a real camera (1/90 s exposure) shows them, from the depth of every pixel, so a wall a few metres
+// away streaks and the mountains stay sharp, and 60, 140 and 300 km/h each look like themselves.
+const MB = { ok: null, rt: null, d: new THREE.Vector3(), cs: null, sh: 1 / 90, fov: 0, L: 7 }, RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function speedFov(dt, p) { const k = followSt || !p || camState.mode === 0 ? 0 : Math.min(1, Math.abs(p.kmh || 0) / 320), want = (cabOn ? 10 : 7) * Math.pow(k, 1.15);
+  MB.fov += (want - MB.fov) * Math.min(1, dt * 1.2); return MB.fov; }
+function speedFx(cs, p) { const kmh = followSt || !p ? 0 : (p.kmh || 0), r = SK.rate ? SK.rate() : 1;
+  MB.cs = followSt || !cs.grp ? null : cs; MB.d.set(Math.cos(cs.heading || 0), 0, Math.sin(cs.heading || 0)).multiplyScalar(kmh / 3.6 * r * MB.sh);
+  if (!cabOn || RM || !kmh) return; // ride vibration: slow body sway plus fast track buzz, growing with speed; only the world moves, as it does from a seat
+  const a = Math.min(1, kmh / 300), t = performance.now() / 1000, Q = camera.quaternion;
+  const y = a * (.010 * Math.sin(t * 2.1) + .006 * Math.sin(t * 3.7 + 1)) + a * a * (.0035 * Math.sin(t * 17.3) + .0025 * Math.sin(t * 29.1 + 2)), x = a * .008 * Math.sin(t * 1.3 + .5) + a * a * .0025 * Math.sin(t * 23.7);
+  camera.position.y += y; camera.position.add(new THREE.Vector3(1, 0, 0).applyQuaternion(Q).multiplyScalar(x)); camera.rotateZ(a * a * .0012 * Math.sin(t * 11.3)); }
+function mbInit() { if (MB.ok) return mbSize(), true;
+  try { if (!renderer.capabilities.isWebGL2) throw 0; const ex = renderer.extensions, hf = ex.has('EXT_color_buffer_float') || ex.has('EXT_color_buffer_half_float');
+    MB.rt = new THREE.WebGLRenderTarget(4, 4, { type: hf ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: Math.min(4, renderer.capabilities.maxSamples || 0), depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+    MB.mask = new THREE.MeshBasicMaterial({ blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor, depthWrite: false, depthFunc: THREE.LessEqualDepth });
+    MB.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
+      uniforms: { tCol: { value: MB.rt.texture }, tDep: { value: MB.rt.depthTexture }, pInv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, dV: { value: new THREE.Vector3() }, res: { value: new THREE.Vector2() } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: `uniform sampler2D tCol; uniform sampler2D tDep; uniform mat4 pInv; uniform mat4 proj; uniform vec3 dV; uniform vec2 res; varying vec2 vUv;
+        void main() { vec4 c0 = texture2D(tCol, vUv); vec2 vel = vec2(0.); float z = texture2D(tDep, vUv).x;
+          if (c0.a > .5 && z < 1.) { vec4 v = pInv * vec4(vUv * 2. - 1., z * 2. - 1., 1.); v.xyz /= v.w; vec4 q = proj * vec4(v.xyz + dV, 1.);
+            if (q.w > .05) vel = vUv - (q.xy / q.w * .5 + .5); float L = length(vel * res), mx = .07 * res.x; if (L > mx) vel *= mx / L; }
+          vec3 acc = c0.rgb; float w = 1.;
+          if (dot(vel * res, vel * res) > .6) { float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+            for (int i = 0; i < 12; i++) { float t = (float(i) + n) / 12. - .5; vec4 s = texture2D(tCol, vUv + vel * t); if (s.a > .5) { acc += s.rgb; w += 1.; } } }
+          gl_FragColor = vec4(acc / w, 1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), MB.mat); q.frustumCulled = false; MB.scene = new THREE.Scene(); MB.scene.add(q); MB.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    MB.ok = true; mbSize(); return true; } catch (e) { MB.ok = false; return false; } }
+function mbSize() { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); if (MB.rt.width !== v.x || MB.rt.height !== v.y) MB.rt.setSize(v.x, v.y); MB.mat.uniforms.res.value.copy(v); }
+// own train: cleared from the blur (its alpha is zeroed), since it moves with the camera
+function mbMask() { const cs = MB.cs; if (!cs.mbL) { cs.grp.traverse(o => o.layers.enable(MB.L)); cs.mbL = 1; }
+  const lm = camera.layers.mask, au = renderer.shadowMap.autoUpdate; camera.layers.set(MB.L); renderer.shadowMap.autoUpdate = false; scene.overrideMaterial = MB.mask;
+  renderer.render(scene, camera); scene.overrideMaterial = null; camera.layers.mask = lm; renderer.shadowMap.autoUpdate = au; }
+function mbPass() { const U = MB.mat.uniforms; camera.updateMatrixWorld(); U.proj.value.copy(camera.projectionMatrix); U.pInv.value.copy(camera.projectionMatrixInverse);
+  U.dV.value.copy(MB.d).applyMatrix3(new THREE.Matrix3().setFromMatrix4(camera.matrixWorldInverse)); renderer.render(MB.scene, MB.cam);
+  if (MB.ok === true) { MB.ok = 'checked'; const pr = renderer.properties.get(MB.mat).currentProgram, d = pr && pr.diagnostics, e = renderer.getContext().getError(); if (!pr || (d && d.runnable === false) || e) { console.warn('speed blur off', e); MB.ok = false; } } }
 window.__three_ok = true;
