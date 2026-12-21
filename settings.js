@@ -1,0 +1,64 @@
+// 設定選單：每個人自己的操作方向、視角靈敏度、走路速度與聲音，存在自己的瀏覽器（localStorage）
+(() => {
+  const KEY = 'si_set', DEF = { invX: false, invY: false, sens: 100, walk: 100, sfxVol: 100, musVol: 55 };
+  const S = Object.assign({}, DEF);
+  try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
+  for (const k of ['sens', 'walk', 'sfxVol', 'musVol']) { const v = +S[k]; S[k] = isFinite(v) ? v : DEF[k]; }
+  S.invX = !!S.invX; S.invY = !!S.invY;
+  // the 3D sound switch already had its own key; keep it so earlier choices still count
+  const sndOn = () => { try { return localStorage.getItem('si_snd') === '1'; } catch (e) { return false; } };
+  window.SISET = S;
+  const save = () => { try { const o = {}; for (const k in DEF) o[k] = S[k]; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { } };
+  const changed = () => { save(); (window.SISET_HOOKS || []).forEach(f => { try { f(S); } catch (e) { } }); };
+  window.SISET_HOOKS = window.SISET_HOOKS || [];
+
+  const css = document.createElement('style');
+  css.textContent = `#sett{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:#0008;padding:12px}#sett.on{display:flex}
+#sett .bx{width:100%;max-width:400px;max-height:calc(100% - 8px);overflow:auto;background:var(--card);color:var(--cardink);border-radius:16px;box-shadow:0 8px 30px #000a;padding:12px 16px 14px;-webkit-user-select:none;user-select:none;touch-action:pan-y}
+#sett h2{margin:0 0 4px;font-size:19px;font-weight:800;display:flex;align-items:center}
+#sett h2 button{margin-left:auto;background:#e4dcc8;border-radius:10px;width:38px;height:38px;font-size:18px;color:#444}
+#sett h3{margin:12px 0 2px;font-size:13px;color:var(--sub);font-weight:800;letter-spacing:.05em}
+#sett .r{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #e1d8c2;font-size:15px}
+#sett h3+.r{border-top:0}
+#sett .r>span{flex:1}#sett .r small{display:block;font-size:12px;color:var(--sub)}
+#sett .r output{width:48px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+#sett input[type=range]{width:132px;accent-color:#1d5bc4;touch-action:pan-x}
+#sett .sw{appearance:none;-webkit-appearance:none;width:48px;height:28px;border-radius:999px;background:#cfc6b0;position:relative;cursor:pointer;flex:none;margin:0;transition:background .15s}
+#sett .sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:left .15s}
+#sett .sw:checked{background:#1d5bc4}#sett .sw:checked::after{left:23px}
+#sett .sw:focus-visible,#sett input[type=range]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#sett .ft{display:flex;gap:8px;margin-top:12px}#sett .ft button{flex:1;height:42px;border-radius:12px;font-weight:800}
+#sett .rs{background:#e4dcc8;color:#444}#sett .ok{background:#1d5bc4;color:#fff}
+#sett p{margin:10px 0 0;font-size:12px;color:var(--sub)}`;
+  document.head.appendChild(css);
+
+  const el = document.createElement('div'); el.id = 'sett'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '設定');
+  const sw = (k, t, sub) => `<label class="r"><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" class="sw" data-k="${k}"></label>`;
+  const sl = (k, t, min, max, step, sub) => `<label class="r"><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}"><output data-o="${k}"></output></label>`;
+  el.innerHTML = `<div class="bx"><h2>設定<button class="x" aria-label="關閉">×</button></h2>
+<h3>操作方向</h3>${sw('invY', '上下反轉', '拖動畫面看上看下的方向相反')}${sw('invX', '左右反轉', '拖動畫面轉左轉右的方向相反')}
+<h3>視角與走路</h3>${sl('sens', '視角靈敏度', 30, 250, 5, '拖動時畫面轉多快')}${sl('walk', '走路速度', 50, 200, 5, '在車廂內走動的速度')}
+<h3>聲音</h3>${sw('sfx', '3D 音效', '跟車時的行駛聲、車門鈴聲')}${sl('sfxVol', '音效音量', 0, 100, 5)}${sl('musVol', '鋼琴配樂音量', 0, 100, 5)}
+<div class="ft"><button class="rs">恢復預設</button><button class="ok">完成</button></div>
+<p>設定只存在這個瀏覽器，換手機或電腦要再設一次。</p></div>`;
+  document.body.appendChild(el);
+
+  const fill = () => {
+    el.querySelectorAll('[data-k]').forEach(i => { const k = i.dataset.k; if (i.type === 'checkbox') i.checked = k === 'sfx' ? sndOn() : !!S[k]; else i.value = S[k]; });
+    el.querySelectorAll('[data-o]').forEach(o => { o.textContent = S[o.dataset.o] + '%'; });
+  };
+  el.addEventListener('input', e => { const i = e.target, k = i.dataset && i.dataset.k; if (!k) return;
+    if (k === 'sfx') { try { localStorage.setItem('si_snd', i.checked ? '1' : '0'); } catch (er) { } }
+    else S[k] = i.type === 'checkbox' ? i.checked : +i.value;
+    fill(); changed(); });
+  let back = null;
+  const close = () => { el.classList.remove('on'); if (back && back.focus) back.focus(); };
+  window.openSettings = () => { back = document.activeElement; fill(); el.classList.add('on'); const f = el.querySelector('.ok'); f && f.focus(); };
+  el.querySelector('.x').onclick = close; el.querySelector('.ok').onclick = close;
+  el.querySelector('.rs').onclick = () => { Object.assign(S, DEF); fill(); changed(); };
+  el.addEventListener('pointerdown', e => { if (e.target === el) close(); });
+  addEventListener('keydown', e => { if (el.classList.contains('on') && e.key === 'Escape') { e.preventDefault(); close(); } }, true);
+  // keys typed while the panel is open must not walk the passenger around behind it
+  ['keydown', 'keyup'].forEach(t => el.addEventListener(t, e => e.stopPropagation()));
+  const b = document.getElementById('set'); if (b) b.onclick = () => window.openSettings();
+})();
