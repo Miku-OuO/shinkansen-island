@@ -474,6 +474,8 @@ function buildCab() {
   // side walls with side windows, pillars
   for (const s of [-1, 1]) { const ws = new THREE.Shape(); ws.moveTo(-1.6, -1); ws.lineTo(.6, -1); ws.lineTo(.6, .8); ws.lineTo(-1.6, .8); const wh = new THREE.Path(); wh.moveTo(-.95, -.08); wh.lineTo(-.25, -.08); wh.lineTo(-.25, .26); wh.lineTo(-.9, .26); wh.lineTo(-.95, -.08); ws.holes.push(wh);
     const m = new THREE.Mesh(new THREE.ShapeGeometry(ws), panel); m.rotation.y = -Math.PI / 2; m.position.x = s * 1.02; m.material.side = THREE.DoubleSide; G.add(m); box(.12, 1.2, .14, panel, s * .95, .1, -1.0, 0, 0, s * .12); }
+  // floor and back wall close the cab: looking down or to the side used to show the outside world (track, ground) under the desk
+  box(2.1, .04, 1.9, dark, 0, -1.0, -.18); box(2.1, 1.85, .04, panel, 0, -.08, .62);
   // glare shield and the main console sloping toward the driver
   const sl = (w, x0, y0, z0, y1, z1, m) => { const L = Math.hypot(y1 - y0, z1 - z0), b = new THREE.Mesh(new THREE.BoxGeometry(w, .03, L), m); b.position.set(x0, (y0 + y1) / 2, (z0 + z1) / 2); b.rotation.x = Math.atan2(y0 - y1, z1 - z0); G.add(b); return b; };
   sl(2.0, 0, -.215, -1.02, -.24, -.72, dark);
@@ -553,7 +555,7 @@ let PAX = {}; fetch('pax.json').then(r => r.json()).then(j => { PAX = j; }).catc
 let PLAT = null;
 function platforms() { if (PLAT === null) { PLAT = []; fetch('stations3d.json').then(r => r.json()).then(j => { PLAT = j.f.filter(f => f.k === 'p' && f.r.length >= 4).map(f => { let la = 0, lo = 0; for (const p of f.r) { la += p[0]; lo += p[1]; } return { r: f.r, c: [la / f.r.length, lo / f.r.length] }; }); }).catch(() => { }); } return PLAT; }
 const inPolyLL = (la, lo, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[0] > la) !== (b[0] > la) && lo < (b[1] - a[1]) * (la - a[0]) / (b[0] - a[0]) + a[1]) c = !c; } return c; };
-const DOORU = [[.055], [.03, .935]], DWU = .036, WAYM = new THREE.MeshLambertMaterial({ color: 0x5a5249 });
+const DOORU = [[.055], [.03, .935]], DWU = .036, WAYM = new THREE.MeshLambertMaterial({ color: 0x2a2622, emissive: 0x1a160f });
 const hsh = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
 function doorDefs(key, lead) { // door panels carry the body's own texture, so closed doors look exactly like the painted ones
   const g = GEO[key] || (GEO[key] = {}), k = lead ? 'dl' : 'dm'; if (g['door' + k]) return g['door' + k];
@@ -587,25 +589,24 @@ function platformSides(cs) { const P = platforms(), hits = [0, 0];
   if (P && P.length) for (const i of [0, cs.list.length >> 1, cs.list.length - 1]) { const h = cs.list[i].holder; h.updateMatrixWorld(true);
     for (const [si, s] of [[0, 1], [1, -1]]) { const w = new THREE.Vector3(0, 1, s * 3.3).applyMatrix4(h.matrixWorld), [la, lo] = fromW(w.x, w.z);
       for (const f of P) if (Math.abs(f.c[0] - la) < .004 && Math.abs(f.c[1] - lo) < .005 && inPolyLL(la, lo, f.r)) { hits[si]++; break; } } }
-  // platform top height beside the doors (the modelled platforms are not all 1.25 m above the rail)
-  const rc = new THREE.Raycaster(), hs = []; rc.far = 6; const s0 = hits[1] || !hits[0] ? -1 : 1;
-  for (const i of [1, cs.list.length >> 1, cs.list.length - 2]) { const h = cs.list[Math.max(0, Math.min(cs.list.length - 1, i))].holder, o = new THREE.Vector3(0, 3.2, s0 * 3.0).applyMatrix4(h.matrixWorld);
-    rc.set(o, new THREE.Vector3(0, -1, 0)); const hit = rc.intersectObjects(root.children.filter(c => c !== cs.grp && c !== nearWater), true)[0]; if (hit) { const yl = hit.point.y - h.position.y; if (yl > .3 && yl < 2.6) hs.push(yl); } }
-  cs.platY = hs.length ? hs.sort((a, b) => a - b)[hs.length >> 1] : .9;
+  // probe straight down beside the train every 0.25 m: where the platform surface starts (it can stand off the body when the
+  // OSM outline does not hug the track), where it ends (narrow island platforms) and how high it is above the rail
+  const rc = new THREE.Raycaster(); rc.far = 7; const objs = root.children.filter(c => c !== cs.grp && c !== nearWater), down = new THREE.Vector3(0, -1, 0);
   const out = []; if (hits[0]) out.push(1); if (hits[1]) out.push(-1); if (!out.length) out.push((cs.lat0 || 0) < -.3 ? 1 : -1);
-  // how far the platform surface reaches from the track centre on each open side: probe the modelled platform downward every 0.5 m,
-  // so on narrow island platforms nobody walks past the edge onto the next track (the OSM platform areas are often wider than the real platform)
-  const objs = root.children.filter(c => c !== cs.grp && c !== nearWater); cs.pdepth = {};
-  for (const s of out) { let dmin = 1e9;
-    for (const i of [cs.list.length >> 2, (cs.list.length * 3) >> 2]) { const h = cs.list[Math.max(0, Math.min(cs.list.length - 1, i))].holder; let last = 0;
-      for (let d = 2.2; d <= 12; d += .5) { const o = new THREE.Vector3(0, 3.2, s * d).applyMatrix4(h.matrixWorld); rc.set(o, new THREE.Vector3(0, -1, 0)); const hit = rc.intersectObjects(objs, true)[0];
-        if (!hit || Math.abs(hit.point.y - h.position.y - cs.platY) > .35) break; last = d; }
-      if (last) dmin = Math.min(dmin, last); }
-    cs.pdepth[s] = dmin < 1e9 ? Math.max(2.4, dmin - .5) : 7.5; }
+  cs.pdepth = {}; cs.pnear = {}; const ys = [];
+  for (const s of out) { let dmin = 1e9, nmax = 0;
+    for (const i of [cs.list.length >> 2, (cs.list.length * 3) >> 2]) { const h = cs.list[Math.max(0, Math.min(cs.list.length - 1, i))].holder; let near = 0, last = 0, y0 = null;
+      for (let d = 1.8; d <= 12; d += .3) { const o = new THREE.Vector3(0, 3.2, s * d).applyMatrix4(h.matrixWorld); rc.set(o, down); const hit = rc.intersectObjects(objs, true)[0];
+        const yl = hit ? hit.point.y - h.position.y : null, ok = yl != null && yl > .3 && yl < 2.6 && (y0 == null || Math.abs(yl - y0) < .35);
+        if (ok) { if (!near) { near = d; y0 = yl; ys.push(yl); } last = d; } else if (near) break; }
+      if (near) { dmin = Math.min(dmin, last); nmax = Math.max(nmax, near); } }
+    cs.pdepth[s] = dmin < 1e9 ? Math.max(nmax + .6, dmin - .5) : 0; cs.pnear[s] = nmax ? nmax + .35 : 0; }
+  cs.platY = ys.length ? ys.sort((a, b) => a - b)[ys.length >> 1] : .9; cs.sideT = performance.now();
   return out; }
 function stopScene(cs, r) {
   const p = r.p, stopped = p.stop && p.kmh === 0 && p.sa != null, t = SK.simSec() - (p.sa || 0); let D = (p.sd || 0) - (p.sa || 0); if (D < 0) D += 86400;
   const key = stopped ? r.tr.no + '|' + r.tr.kana + '|' + p.stop + '|' + p.sa : ''; if (cs.sk !== key) { cs.sk = key; cs.sides = null; }
+  if (stopped && cs.sides && cs.pdepth && !Object.values(cs.pdepth).some(v => v) && performance.now() - (cs.sideT || 0) > 1500) cs.sides = null; // platform chunk may not have streamed in yet: look again
   if (stopped && !cs.sides && PLAT !== null && (PLAT.length || platforms())) cs.sides = platformSides(cs); if (stopped) platforms();
   if (stopped) cs.grp.updateMatrixWorld(true);
   const sides = cs.sides || [], short = D < 20, oOpen = short ? cl01((t - .5) / 1.5) : cl01((t - 1) / 3), oClose = short ? cl01((D - 1 - t) / 2) : cl01((D - 4 - t) / 4), o = stopped && !(p.first && t < 0) ? Math.min(oOpen, oClose) : 0;
@@ -616,15 +617,16 @@ function stopScene(cs, r) {
       if (oo !== dd.o) { dd.o = oo; const e1 = cl01(oo / .25), e2 = cl01((oo - .25) / .75); dd.panel.position.set(d.xc + d.sl * d.w * .98 * e2, 0, d.side * (d.a + .02 + .055 * e1)); dd.way.visible = oo > 0; }
       if (!open || !PB) continue;
       // passengers for this door: counts vary door to door around the station's mean
-      const LM = (cs.pdepth && cs.pdepth[hs]) || 5.5, PY = cs.platY || .9, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
+      if (cs.pdepth && cs.pdepth[hs] === 0) continue; // no platform found on this side: nobody stands in the air over the track
+      const LM = (cs.pdepth && cs.pdepth[hs]) || 5.5, PN = (cs.pnear && cs.pnear[hs]) || 0, PY = cs.platY || .9, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
       const nA = p.first ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed))), nB = p.last ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed + 1)));
       const ga = Math.min(1.8, avail * .35 / Math.max(1, nA)), tb0 = 4 + nA * ga + 1.2, gb = Math.max(.45, Math.min(1.5, (avail * .5 - nA * ga) / Math.max(1, nB)));
       for (let j = 0; j < nA; j++) { const e = t - (4 + j * ga); if (e < 0) break; const r1 = hsh(seed + 10 + j), dx = (r1 - .5) * 18, dl = 2.4 + hsh(seed + 30 + j) * 3.2;
         let x, l, y; if (e < 1) { x = hx; l = lerp(a - .4, a + .7, e); y = lerp(Math.max(1.32, PY), PY, cl01(e * 1.6)); } else { const L = Math.hypot(dx, dl - .7), u = (e - 1) * 1.3 / L; if (u > 1.6) continue; x = hx + dx * u; l = a + .7 + (dl - .7) * Math.min(u, 1) + (u > 1 ? (u - 1) * 3 : 0); y = PY; }
-        putPerson(H, x, y, hs * Math.min(l, LM), Math.atan2(hs * (l - a), x - hx) * 0 - Math.atan2(hs * 1, dx || .01), (seed + j) % 12, e > 1 ? Math.abs(Math.sin(e * 7)) * .035 : 0); }
+        putPerson(H, x, y, hs * Math.min(e > 1 ? Math.max(l, PN) : l, LM), Math.atan2(hs * (l - a), x - hx) * 0 - Math.atan2(hs * 1, dx || .01), (seed + j) % 12, e > 1 ? Math.abs(Math.sin(e * 7)) * .035 : 0); }
       const nQ = Math.ceil(nB * .65), tq = tb0 + nQ * gb, span = Math.max(4, (short ? D - 3 : D - 14) - tq);
-      for (let k = 0; k < nB; k++) { const late = k >= nQ, sg = k % 2 ? 1 : -1, rank = (late ? k - nQ : k) >> 1; let sx = hx + sg * (.8 + hsh(seed + 50 + k) * .2), sl = a + .9 + rank * .62, ts = late ? tq + (k - nQ + hsh(seed + 70 + k)) * span / Math.max(1, nB - nQ) : tb0 + k * gb, e = t - ts; let x, l, y, bob = 0;
-        if (late) { const fx = (hsh(seed + 90 + k) - .5) * 30, fl = a + 2 + hsh(seed + 95 + k) * 3, L0 = Math.hypot(fx, fl - a - .9), tw0 = L0 / 1.3; if (e < -tw0) continue; if (e < 0) { const u = 1 + e / tw0; sx = hx + fx * (1 - u) + sg * .3 * u; sl = lerp(fl, a + .9, u); bob = Math.abs(Math.sin(e * 7)) * .035; } else { sx = hx + sg * .3; sl = a + .9; } }
+      for (let k = 0; k < nB; k++) { const late = k >= nQ, sg = k % 2 ? 1 : -1, q0 = Math.max(a + .9, PN), per = Math.max(1, Math.floor((LM - q0) / .6) + 1), rank = k >> 1, col = Math.floor(rank / per); let sx = hx + sg * (.42 + col * .85), sl = q0 + (rank % per) * .6, ts = late ? tq + (k - nQ + hsh(seed + 70 + k)) * span / Math.max(1, nB - nQ) : tb0 + k * gb, e = t - ts; let x, l, y, bob = 0;
+        if (late) { const fx = (hsh(seed + 90 + k) - .5) * 30, fl = Math.min(LM, q0 + 1.5 + hsh(seed + 95 + k) * 2), qx = sx, ql = sl, L0 = Math.hypot(fx, fl - ql), tw0 = L0 / 1.3; if (e < -tw0) continue; if (e < 0) { const u = 1 + e / tw0; sx = lerp(hx + fx, qx, u); sl = lerp(fl, ql, u); bob = Math.abs(Math.sin(e * 7)) * .035; } }
         if (e < 0) { x = sx; l = sl; y = PY; } else { const L = Math.hypot(sx - hx, sl - a - .45), tw = L / 1.25; if (e < tw) { const u = e / tw; x = lerp(sx, hx, u); l = lerp(sl, a + .45, u); y = PY; bob = Math.abs(Math.sin(e * 7)) * .035; } else { const u = (e - tw) / .9; if (u > 1) continue; x = hx; l = lerp(a + .45, a - .45, u); y = lerp(PY, Math.max(1.32, PY), cl01(u * 1.5)); } }
         putPerson(H, x, y, hs * Math.min(l, LM), hs > 0 ? Math.PI / 2 : -Math.PI / 2, (seed + 40 + k) % 12, bob); } } }
 }
