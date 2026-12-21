@@ -67,6 +67,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <button id="mus" aria-pressed="false" aria-label="鋼琴配樂">♪</button>
   <button id="fit" aria-label="看全日本">全</button>
   <button id="stl" aria-label="車站列表">站</button>
+  <button id="set" aria-label="設定：操作方向、靈敏度、走路速度、聲音、駕駛">設定</button>
 </div>
 
 <style>
@@ -121,12 +122,12 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .h3 .t3{position:absolute;top:10px;left:10px;right:10px;background:var(--card);color:var(--cardink);border-radius:12px;padding:8px 12px;display:flex;align-items:baseline;gap:8px;box-shadow:0 6px 18px #0006;flex-wrap:wrap}
 .h3 .t3 b{font-size:18px}.h3 .t3 small{color:var(--sub);font-size:12px}.h3 .t3 .tm{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
 .h3 .st{position:absolute;top:62px;left:10px;background:#0d1d2cd9;color:#fff;border-radius:999px;padding:5px 12px;font-size:14px;font-weight:800}
-.h3 .wx{position:absolute;top:62px;right:10px;background:#0d1d2cd9;color:#fff;border-radius:999px;padding:5px 12px;font-size:13px}.h3 .wx:empty{display:none}
+.h3 .wx{position:absolute;top:62px;right:10px;background:#0d1d2cd9;color:#fff;border:0;border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;pointer-events:auto}
 .h3 .tb3{position:absolute;top:100px;left:10px;display:flex;align-items:center;gap:4px;background:#0d1d2cd9;border-radius:999px;padding:3px;pointer-events:auto}.h3 .tb3 button{height:34px;min-width:40px;border-radius:999px;background:none;color:#fff;font-weight:800;font-size:13px}.h3 .tb3 button[aria-pressed=true]{background:var(--card);color:var(--red)}.h3 .tb3 .pp{background:var(--card);color:var(--cardink)}.h3 .tb3 .md{color:#fff;font-size:12px;font-weight:700;padding:0 8px 0 4px}
 .h3 .ld{position:absolute;top:146px;left:10px;color:#fff;font-size:13px;text-shadow:0 1px 3px #000}
 .h3 .b3{position:absolute;bottom:34px;left:10px;right:10px;display:flex;gap:8px;pointer-events:auto}
 .h3 .b3 button{flex:1;height:46px;border-radius:12px;background:var(--card);color:var(--cardink);font-weight:800;box-shadow:0 4px 14px #0007}
-.h3 .b3 .cl{background:var(--red);color:#fff}
+.h3 .b3 .cl{background:var(--red);color:#fff}.h3 .b3 .drv.on{background:#1d5bc4;color:#fff}
 .h3 .cars{position:absolute;bottom:88px;left:10px;right:10px;display:flex;gap:6px;align-items:center;pointer-events:auto}
 .h3 .cars button{height:40px;min-width:44px;border-radius:12px;background:var(--card);color:var(--cardink);font-weight:800;box-shadow:0 4px 14px #0007;font-size:15px}
 .h3 .cars .cn{flex:1}
@@ -235,27 +236,30 @@ function drawTrain(g,key,x,y,H){const s=SERIES[key]||SERIES.N700S,L=(s.short?2.5
 function rnd(i){const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x)}
 function skyCols(sun){ // sun altitude degrees
   if(sun>12)return ['#5aa8e6','#cfe8f7'];if(sun>2)return ['#6f9fd6','#f6c99a'];if(sun>-4)return ['#3a3f7a','#f08a5d'];if(sun>-10)return ['#1a1f45','#4b3d6b'];return ['#060b1d','#14203d']}
-function drawScene(g,W,H,o){ // o:{scroll,kind,sun,snow,fuji,tunnel,t}
-  const night=o.sun<-4,[c1,c2]=skyCols(o.sun),sk=g.createLinearGradient(0,0,0,H*.7);sk.addColorStop(0,c1);sk.addColorStop(1,c2);g.fillStyle=sk;g.fillRect(0,0,W,H);
-  if(o.tunnel){g.fillStyle='#16181c';g.fillRect(0,0,W,H);for(let i=0;i<6;i++){const x=((i*W/5-o.scroll*1.6)%W+W)%W;g.fillStyle='#ffd68a';g.globalAlpha=.6;g.fillRect(x,H*.18,22,4);g.globalAlpha=1}return}
+function drawScene(g,W,H,o){ // o:{scroll (metres travelled),pxm (px per metre beside the track),kind,sun,snow,fuji,tunnel,t}
+  const F=o.scroll*(o.pxm||8),pm=o.pxm||8,night=o.sun<-4,[c1,c2]=skyCols(o.sun),sk=g.createLinearGradient(0,0,0,H*.7);sk.addColorStop(0,c1);sk.addColorStop(1,c2);g.fillStyle=sk;g.fillRect(0,0,W,H);
+  if(o.tunnel){g.fillStyle='#16181c';g.fillRect(0,0,W,H);const ls=12*pm;g.fillStyle='#ffd68a';g.globalAlpha=.6;for(let i=Math.floor(F/ls)-1;i<(F+W)/ls+1;i++)g.fillRect(i*ls-F,H*.18,22,4);g.globalAlpha=1;g.fillStyle='#2a2d33';for(let i=Math.floor(F/(2*pm))-1;i<(F+W)/(2*pm)+1;i++)g.fillRect(i*2*pm-F,H*.8,1,H*.2);return}
   if(night){g.fillStyle='#fff';for(let i=0;i<40;i++){g.globalAlpha=.3+.5*rnd(i*3);g.fillRect(rnd(i)*W,rnd(i+9)*H*.45,1.3,1.3)}g.globalAlpha=1}
   else if(o.sun>-4){g.fillStyle=o.sun<6?'#ffd27a':'#fff6d8';g.beginPath();g.arc(W*.8,H*(o.sun<6?.5:.18),10,0,7);g.fill()}
   // far mountains
   const far=night?'#1b2740':o.snow?'#c9d3df':'#7c9bb8',mid=night?'#132036':o.snow?'#e8eef4':'#4f7d5a';
-  if(o.fuji){const fx=W*.62-(o.scroll*.05%W);g.fillStyle=night?'#22304d':'#6d86a6';g.beginPath();g.moveTo(fx-W*.45,H*.62);g.lineTo(fx-W*.06,H*.12);g.lineTo(fx+W*.06,H*.12);g.lineTo(fx+W*.45,H*.62);g.fill();g.fillStyle=night?'#8fa0bd':'#f4f6fa';g.beginPath();g.moveTo(fx-W*.15,H*.30);g.lineTo(fx-W*.06,H*.12);g.lineTo(fx+W*.06,H*.12);g.lineTo(fx+W*.15,H*.30);g.lineTo(fx+W*.08,H*.27);g.lineTo(fx,H*.31);g.lineTo(fx-W*.07,H*.27);g.fill()}
-  const ridge=(sp,amp,base,col,seed)=>{g.fillStyle=col;g.beginPath();g.moveTo(0,H);const off=o.scroll*sp;for(let x=0;x<=W+8;x+=8){const u=(x+off)/90;const i=Math.floor(u),f=u-i,a=rnd(i+seed),b=rnd(i+1+seed),v=a+(b-a)*(f*f*(3-2*f));g.lineTo(x,H*base-v*H*amp)}g.lineTo(W,H);g.fill()};
-  if(o.kind!=='sea'||o.fuji)ridge(.08,.22,.6,far,10);
-  if(o.kind==='mountain')ridge(.25,.25,.66,mid,40);
-  if(o.kind==='sea'){const sea=night?'#0b1a33':'#2f78b6';g.fillStyle=sea;g.fillRect(0,H*.5,W,H*.5);g.strokeStyle=night?'#ffffff22':'#ffffff66';g.lineWidth=1;for(let r=0;r<5;r++){const yy=H*(.55+r*.05),off=(o.scroll*(.1+r*.05))%40;g.beginPath();for(let x=-off;x<W;x+=40){g.moveTo(x,yy);g.lineTo(x+14,yy)}g.stroke()}}
-  if(o.kind==='city'){const off=o.scroll*.35;for(let i=Math.floor(off/26)-1;i<(off+W)/26+1;i++){const bh=H*(.18+rnd(i)*.32),x=i*26-off;g.fillStyle=night?'#1c2335':'#9aa7b6';g.fillRect(x,H*.68-bh,22,bh);if(night){g.fillStyle='#ffd77a';for(let wy=H*.68-bh+5;wy<H*.66;wy+=7)for(let wx=3;wx<20;wx+=6)if(rnd(i*31+wy+wx)>.5)g.fillRect(x+wx,wy,3,3)}}}
+  if(o.fuji){const fx=W*.62-(F*.004%W);g.fillStyle=night?'#22304d':'#6d86a6';g.beginPath();g.moveTo(fx-W*.45,H*.62);g.lineTo(fx-W*.06,H*.12);g.lineTo(fx+W*.06,H*.12);g.lineTo(fx+W*.45,H*.62);g.fill();g.fillStyle=night?'#8fa0bd':'#f4f6fa';g.beginPath();g.moveTo(fx-W*.15,H*.30);g.lineTo(fx-W*.06,H*.12);g.lineTo(fx+W*.06,H*.12);g.lineTo(fx+W*.15,H*.30);g.lineTo(fx+W*.08,H*.27);g.lineTo(fx,H*.31);g.lineTo(fx-W*.07,H*.27);g.fill()}
+  const ridge=(sp,amp,base,col,seed)=>{g.fillStyle=col;g.beginPath();g.moveTo(0,H);const off=F*sp;for(let x=0;x<=W+8;x+=8){const u=(x+off)/90;const i=Math.floor(u),f=u-i,a=rnd(i+seed),b=rnd(i+1+seed),v=a+(b-a)*(f*f*(3-2*f));g.lineTo(x,H*base-v*H*amp)}g.lineTo(W,H);g.fill()};
+  if(o.kind!=='sea'||o.fuji)ridge(.015,.22,.6,far,10);
+  if(o.kind==='mountain')ridge(.05,.25,.66,mid,40);
+  if(o.kind==='sea'){const sea=night?'#0b1a33':'#2f78b6';g.fillStyle=sea;g.fillRect(0,H*.5,W,H*.5);g.strokeStyle=night?'#ffffff22':'#ffffff66';g.lineWidth=1;for(let r=0;r<5;r++){const yy=H*(.55+r*.05),off=(F*(.03+r*.015))%40;g.beginPath();for(let x=-off;x<W;x+=40){g.moveTo(x,yy);g.lineTo(x+14,yy)}g.stroke()}}
+  if(o.kind==='city'){const off=F*.15;for(let i=Math.floor(off/26)-1;i<(off+W)/26+1;i++){const bh=H*(.18+rnd(i)*.32),x=i*26-off;g.fillStyle=night?'#1c2335':'#9aa7b6';g.fillRect(x,H*.68-bh,22,bh);if(night){g.fillStyle='#ffd77a';for(let wy=H*.68-bh+5;wy<H*.66;wy+=7)for(let wx=3;wx<20;wx+=6)if(rnd(i*31+wy+wx)>.5)g.fillRect(x+wx,wy,3,3)}}}
   // ground
   g.fillStyle=o.kind==='sea'?(night?'#1a2a22':'#8b8f6a'):o.snow?'#f2f5f8':night?'#13221a':'#6f9a4f';g.fillRect(0,H*.68,W,H*.32);
-  if(o.kind!=='city'&&o.kind!=='sea'){const off=o.scroll*.6;for(let i=Math.floor(off/34)-1;i<(off+W)/34+1;i++){const x=i*34-off+rnd(i)*12,s=6+rnd(i+5)*7;g.fillStyle=o.snow?'#dfe7ee':night?'#0e1a14':'#3f6e3a';g.beginPath();g.moveTo(x,H*.72);g.lineTo(x+s,H*.72-s*2.2);g.lineTo(x+s*2,H*.72);g.fill()}}
+  if(o.kind!=='city'&&o.kind!=='sea'){const off=F*.3;for(let i=Math.floor(off/34)-1;i<(off+W)/34+1;i++){const x=i*34-off+rnd(i)*12,s=6+rnd(i+5)*7;g.fillStyle=o.snow?'#dfe7ee':night?'#0e1a14':'#3f6e3a';g.beginPath();g.moveTo(x,H*.72);g.lineTo(x+s,H*.72-s*2.2);g.lineTo(x+s*2,H*.72);g.fill()}}
   // viaduct + poles
   g.fillStyle=night?'#2a2f36':'#b9bcc0';g.fillRect(0,H*.85,W,H*.15);g.fillStyle=night?'#3a4048':'#d6d8da';g.fillRect(0,H*.845,W,3);
-  const po=o.scroll*1.1;g.strokeStyle=night?'#4a525c':'#8d939a';g.lineWidth=2;for(let i=Math.floor(po/90);i<(po+W)/90+1;i++){const x=i*90-po;g.beginPath();g.moveTo(x,H*.85);g.lineTo(x,H*.22);g.lineTo(x+16,H*.22);g.stroke()}
+  // viaduct expansion joints every 10 m and sound-wall panel seams every 2 m: these are what make the speed readable
+  g.fillStyle=night?'#1e2227':'#9a9da1';for(let i=Math.floor(F/(10*pm))-1;i<(F+W)/(10*pm)+1;i++)g.fillRect(i*10*pm-F,H*.85,2,H*.15);
+  g.fillStyle=night?'#22262c':'#a9acb0';for(let i=Math.floor(F/(2*pm))-1;i<(F+W)/(2*pm)+1;i++)g.fillRect(i*2*pm-F,H*.845,1,3);
+  const po=F,ps=50*pm;g.strokeStyle=night?'#4a525c':'#8d939a';g.lineWidth=2;for(let i=Math.floor(po/ps);i<(po+W)/ps+1;i++){const x=i*ps-po;g.beginPath();g.moveTo(x,H*.85);g.lineTo(x,H*.22);g.lineTo(x+16,H*.22);g.stroke()}
   g.strokeStyle=night?'#4a525c':'#7d838a';g.lineWidth=1;g.beginPath();g.moveTo(0,H*.25);g.lineTo(W,H*.25);g.stroke();
-  if(o.snow){g.fillStyle='#ffffffcc';for(let i=0;i<50;i++){const x=(rnd(i)*W+o.t*0.02*(20+rnd(i+2)*30)-o.scroll*.4)%W,y=(rnd(i+7)*H+o.t*.03*(30+rnd(i)*20))%H;g.fillRect((x+W)%W,y,2,2)}}}
+  if(o.snow){g.fillStyle='#ffffffcc';for(let i=0;i<50;i++){const x=(rnd(i)*W+o.t*0.02*(20+rnd(i+2)*30)-F*.5)%W,y=(rnd(i+7)*H+o.t*.03*(30+rnd(i)*20))%H;g.fillRect((x+W)%W,y,2,2)}}}
 
 </script>
 <script>
@@ -474,7 +478,7 @@ $('back').onclick=()=>{setFollow(true);if(view.z<FZ*4)view.z=FZ*6};
 $('rnd').onclick=()=>pickRandom();
 const setZen=v=>{zen=v;$('zen').setAttribute('aria-pressed',v);if(v){pickRandom();zenAt=performance.now()}};$('zen').onclick=()=>setZen(!zen);
 let running=[],lastRun=-1e9,lastSim=null;
-function pickRandom(){const c=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&!r.p.svc&&r.tr!==sel);if(!c.length)return;select(c[Math.floor(Math.random()*c.length)].tr);setFollow(true);if(view.z<FZ*4)view.z=FZ*6}
+function pickRandom(){const c=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&!r.p.svc&&!r.tr.rogue&&r.tr!==sel);if(!c.length)return;select(c[Math.floor(Math.random()*c.length)].tr);setFollow(true);if(view.z<FZ*4)view.z=FZ*6}
 let sceneScroll=0,sceneInfo={kind:'rural',sun:30,snow:false,fuji:false,tunnel:false},sceneAt=0;
 function select(tr){sel=tr;board=null;$('board').classList.remove('on');if(!tr.path)build(tr);
   $('iDot').style.background=tr.c;$('iDot').style.boxShadow='0 0 8px '+tr.c;$('iName').textContent=`${tr.kana} ${tr.no}號`;$('iSer').textContent=(SERIES[tr.ser]||SERIES.N700S).label;
@@ -516,7 +520,7 @@ function rotateAt(x,y,da){if(!da)return;if(follow){setRot(view.rot+da);return}co
 const LBL=[];
 function tap(x,y){let lb=null,lbd=1e9;for(const L of LBL){if(x>=L[1]&&x<=L[3]&&y>=L[2]&&y<=L[4]){const d=Math.abs(y-L[6])*3+Math.abs(x-(L[1]+L[3])/2);if(d<lbd){lbd=d;lb=L[0]}}}if(lb){openBoard(lb);return}
   let st=null,sd2=20;for(const n in S){const [sx,sy]=P(...S[n].ll);const d=Math.hypot(sx-x,sy-y);if(d<sd2){sd2=d;st=n}}
-  let best=null,bd=22;for(const r of running){if(hidden.has(r.tr.kana)||r.x==null)continue;const d=Math.hypot(r.x-x,r.y-y);if(d<bd){bd=d;best=r}}
+  let best=null,bd=22;for(const r of running){if(hidden.has(r.tr.kana)||r.x==null||r.tr.rogue)continue;const d=Math.hypot(r.x-x,r.y-y);if(d<bd){bd=d;best=r}}
   if(st&&(!best||sd2<=bd+6)){openBoard(st);return}
   if(best){select(best.tr);return}let bs=null,sd=16;for(const n in S){const [sx,sy]=P(...S[n].ll);const d=Math.hypot(sx-x,sy-y);if(d<sd){sd=d;bs=n}}
   if(bs){openBoard(bs);return}if(!follow&&(sel||board))closeAll()}
@@ -530,8 +534,10 @@ function classify(tr,p){const [la,lo]=p.ll;let dc=1e9;for(const q of COASTPTS){c
   const snowy=winter&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5)||(la>36.6&&lo<139.0));
   return {kind:dcity<10?'city':dc<3?'sea':dc>22?'mountain':'rural',snow:snowy,fuji:lo>138.45&&lo<138.95&&la<35.2&&la>35.0,tunnel,sun:sunAlt(la,lo,sim)}}
 function drawSceneCard(dt,p){const c=$('scene'),w=c.clientWidth,h=c.clientHeight;if(!w)return;if(c.width!==Math.round(w*DPR)){c.width=w*DPR;c.height=h*DPR}
-  const g=c.getContext('2d');g.setTransform(DPR,0,0,DPR,0,0);sceneScroll+=(p?p.kmh:0)*dt*Math.min(rate,10)*.25;
-  drawScene(g,w,h,{scroll:sceneScroll,...sceneInfo,t:performance.now()});const TH=Math.min(34,h*.27),ty=h*.845-TH-10*TH/30,L=(SERIES[sel.ser]||SERIES.N700S).short?2.5*TH*2.1:2.9*TH*2.1;drawTrain(g,sel.ser,Math.min(w*.74,w-40)-L,ty,TH)}
+  const g=c.getContext('2d');g.setTransform(DPR,0,0,DPR,0,0);const TH=Math.min(34,h*.27);
+  // true scale: the car body is ~3.6 m tall, so the viaduct and poles beside it slide past at the real metres per second
+  sceneScroll+=(p?p.kmh:0)/3.6*dt*Math.max(-10,Math.min(rate,10));
+  drawScene(g,w,h,{scroll:sceneScroll,pxm:TH/3.6,...sceneInfo,t:performance.now()});const ty=h*.845-TH-10*TH/30,L=(SERIES[sel.ser]||SERIES.N700S).short?2.5*TH*2.1:2.9*TH*2.1;drawTrain(g,sel.ser,Math.min(w*.74,w-40)-L,ty,TH)}
 // ===== frame
 let lastBoard=0;
 function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
@@ -539,7 +545,7 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   const ds=jstDate(dayOff);loadTT(kindOf(ds));
   if(rotAnim){const u=Math.min(1,(t-rotAnim.t)/400);const e=u*u*(3-2*u);const tgt=rotAnim.from+(rotAnim.to-rotAnim.from)*e;rotateAt(OX,OY,tgt-view.rot);if(u>=1)rotAnim=null}
   $('t').textContent=hm(sim);$('mode').textContent=live&&rate===1?'LIVE':rate===0?'暫停':rate<0?'倒轉 '+(-rate)+'×':rate===1?'指定時間':rate+'× 快轉';
-  if(t-lastRun>=200||lastSim===null||Math.abs(sim-lastSim)>600){lastRun=t;lastSim=sim;running=[];for(const tr of TRAINS){if(stopOf(tr)==='all')continue;const ts=sim-delayOf(tr);let p=posOf(tr,ts);if(!p&&ts<3*3600)p=posOf(tr,ts+86400);if(p)running.push({tr,p})}}
+  if(t-lastRun>=200||lastSim===null||Math.abs(sim-lastSim)>600){lastRun=t;lastSim=sim;running=[];for(const tr of TRAINS){if(stopOf(tr)==='all')continue;const ts=sim-delayOf(tr);let p=window.SKDRV&&SKDRV.pos(tr)||posOf(tr,ts);if(!p&&ts<3*3600)p=posOf(tr,ts+86400);if(window.SKCOL)p=SKCOL.pos(tr,p);if(p)running.push({tr,p})}if(window.SKCOL)running.push(...SKCOL.extra())}
   if(window.__3don){requestAnimationFrame(frame);return}
   let sp=null;if(sel){const r=running.find(r=>r.tr===sel);sp=r?r.p:null}
   if(zen&&(t-zenAt>45000||(sel&&!sp))){zenAt=t;pickRandom()}
@@ -557,6 +563,7 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   cx.globalCompositeOperation='source-over';
   for(const r of running){const {x,y}=r;if(hidden.has(r.tr.kana)||x<-20||y<-20||x>W+20||y>H+20)continue;
     if(r.p.dead){cx.fillStyle='#8d97a6';cx.strokeStyle='#0008';cx.lineWidth=1;cx.beginPath();cx.arc(x,y,2.6*rz,0,7);cx.fill();cx.stroke();continue}cx.fillStyle=r.p.stop?'#ffffff':r.tr.c;cx.strokeStyle=r.p.stop?r.tr.c:'#0008';cx.lineWidth=r.p.stop?2.4:1.2;cx.beginPath();cx.arc(x,y,3.8*rz,0,7);cx.fill();cx.stroke()}
+  if(window.SKCOL)SKCOL.draw2d(cx,P,t,rz);
   const showAll=zr>3.2,selStops=sel?new Set(sel.st.filter(s=>s[2]!=null||s[1]!=null).map(s=>s[0])):null;cx.textBaseline='middle';
   LBL.length=0;for(const n in S){const [x,y]=P(...S[n].ll);if(x<-60||y<-30||x>W+60||y>H+30)continue;const onSel=selStops&&selStops.has(n),maj=onSel||(zr<1.8?TOP.has(n):MAJOR.has(n));
     if(!maj&&!showAll){cx.fillStyle='#ffffffcc';cx.beginPath();cx.arc(x,y,1.6,0,7);cx.fill();continue}
@@ -583,9 +590,10 @@ setInterval(()=>{if(!sel)return;const p=SK.posOf(sel);if(!p)return;if(wxFor!==se
 const MUSIC=[{"f": "music/bach_goldberg_aria.mp3", "t": "巴哈《郭德堡變奏曲》詠嘆調", "a": "石坂公美子 Kimiko Ishizaka", "l": "CC0", "src": "https://archive.org/details/The_Open_Goldberg_Variations-11823", "rain": false}, {"f": "music/bach_goldberg_var13.mp3", "t": "巴哈《郭德堡變奏曲》第 13 變奏", "a": "石坂公美子 Kimiko Ishizaka", "l": "CC0", "src": "https://archive.org/details/The_Open_Goldberg_Variations-11823", "rain": false}, {"f": "music/bach_goldberg_aria_dacapo.mp3", "t": "巴哈《郭德堡變奏曲》詠嘆調（反覆）", "a": "石坂公美子 Kimiko Ishizaka", "l": "CC0", "src": "https://archive.org/details/The_Open_Goldberg_Variations-11823", "rain": false}, {"f": "music/chopin_nocturne_op9_2.mp3", "t": "蕭邦〈夜曲〉作品 9 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op27_2.mp3", "t": "蕭邦〈夜曲〉作品 27 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op32_1.mp3", "t": "蕭邦〈夜曲〉作品 32 之 1", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op55_2.mp3", "t": "蕭邦〈夜曲〉作品 55 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op62_2.mp3", "t": "蕭邦〈夜曲〉作品 62 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_prelude_raindrop.mp3", "t": "蕭邦〈雨滴〉前奏曲 作品 28 之 15", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": true}, {"f": "music/chopin_waltz_op69_1.mp3", "t": "蕭邦〈圓舞曲〉作品 69 之 1", "a": "Luke Faulkner / Musopen", "l": "Public Domain", "src": "https://archive.org/details/MusopenChopinWaltzOp69no1", "rain": false}];let audio=null,mi=-1;
 function playNext(){const rain=selWX&&(selWX.precipitation>0||selWX.rain>0);let i=rain?MUSIC.findIndex(m=>m.rain):-1;if(i<0||i===mi){do{i=Math.floor(Math.random()*MUSIC.length)}while(MUSIC.length>1&&i===mi)}mi=i;const m=MUSIC[i];
   audio.src=m.f;audio.play().then(()=>toast('♪ '+m.t,m.a+'・'+m.l)).catch(()=>{});}
-$('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=.55;audio.onended=playNext}const on=$('mus').getAttribute('aria-pressed')!=='true';$('mus').setAttribute('aria-pressed',on);if(on)playNext();else audio.pause()};
+const musVol=()=>Math.max(0,Math.min(1,((window.SISET||{}).musVol??55)/100));(window.SISET_HOOKS=window.SISET_HOOKS||[]).push(()=>{if(audio)audio.volume=musVol()});
+$('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=musVol();audio.onended=playNext}const on=$('mus').getAttribute('aria-pressed')!=='true';$('mus').setAttribute('aria-pressed',on);if(on)playNext();else audio.pause()};
 let TRACKRAW=null,threeLoading=false;
-window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr);return posOf(tr,ts)||(ts<3*3600?posOf(tr,ts+86400):null)},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:(W)=>{selWX=W},
+window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr),p=posOf(tr,ts)||(ts<3*3600?posOf(tr,ts+86400):null);return window.SKCOL?SKCOL.pos(tr,p):p},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:(W)=>{selWX=W},
   winter:()=>{const m=simMonth();return m===12||m<=3},snowAt:(la,lo)=>{const m=simMonth();return (m===12||m<=3)&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5))},get TRACKRAW(){return TRACKRAW}};
 Object.assign(window.SK,{posAt:(tr,t)=>posOf(tr,t),rate:()=>rate,isLive:()=>live&&rate===1,setRate:r=>{live=false;setRate(r)},goLive:()=>$('now').onclick()});
 function simMonth(){return +jstDate(live?0:dayOff).slice(5,7)}
@@ -641,5 +649,8 @@ document.addEventListener('visibilitychange',()=>document.hidden?stop():start())
 if(!document.hidden)start();
 })();
 </script>
+<script src="settings.js"></script>
+<script src="drive.js"></script>
+<script src="collide.js"></script>
 </body>
 </html>

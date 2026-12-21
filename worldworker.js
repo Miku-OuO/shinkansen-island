@@ -255,7 +255,7 @@ async function buildChunk(m) {
   const res = { id: m.id, key: m.key, z, layers: [], inst: {}, portals: [], signs: [] };
   // rail structures in this chunk
   const CORR = [], GTR = [];
-  const plat = new Geo(), deck = new Geo(), wall = new Geo(), bed = new Geo(), slab = new Geo(), rail = new Geo(), wire = new Geo(), tube = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
+  const plat = new Geo(), deck = new Geo(), wall = new Geo(), bar = new Geo(), bed = new Geo(), slab = new Geo(), rail = new Geo(), wire = new Geo(), tube = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
   const L15 = (near ? BUCKET15 : BUCKET13).get(x + ',' + y); const occ = new Set(), cell = 15, mark = (wx, wz, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) occ.add((Math.floor(wx / cell) + a) + ',' + (Math.floor(wz / cell) + b)); };
   const TRK = []; if (L15) for (const [k2, list2] of L15) { const S2 = SAMP[k2]; for (const q of list2) { const [wx, wz] = TW(S2.la[q], S2.lo[q]); TRK.push([wx, wz, k2]); } }
   const onOtherTrack = (px, pz, k) => { for (const q of TRK) if (q[2] !== k && (q[0] - px) * (q[0] - px) + (q[1] - pz) * (q[1] - pz) < 49) return true; return false; };
@@ -277,7 +277,7 @@ async function buildChunk(m) {
         bed.quad(off(A, wa + hw, .2), off(B, wb + hw, .2), off(B, wb - hw, .2), off(A, wa - hw, .2), sl_ ? [.62, .62, .6] : [.47, .44, .41]);
         for (const rw of [.7175, -.7175]) rail.quad(off(A, wa + rw + .05, .34), off(B, wb + rw + .05, .34), off(B, wb + rw - .05, .34), off(A, wa + rw - .05, .34), [.6, .6, .62]); }
       if (near) { for (const sd of [1, -1]) deck.quad(off(A, DWa * sd, 0), off(B, DWb * sd, 0), off(B, DWb * sd, -2.4), off(A, DWa * sd, -2.4), [.7, .71, .72]);
-        if (!mini && !stIn.has(i) && OA.b === 0 && OB.b === 0) for (const sd of [1, -1]) wall.quad(off(A, 6 * sd, 0), off(B, 6 * sd, 0), off(B, 6 * sd, 1.8), off(A, 6 * sd, 1.8), [.85, .86, .87]);
+        if (!mini && !stIn.has(i) && OA.b === 0 && OB.b === 0) { const uA = (i % 32) * 25 / 8, uB = uA + 25 / 8; for (const sd of [1, -1]) bar.quadU(off(A, 6 * sd, 0), off(B, 6 * sd, 0), off(B, 6 * sd, 1.8), off(A, 6 * sd, 1.8), [.95, .95, .95], [uA, 0, uB, 0, uB, 1, uA, 1]); } // sound barrier, textured in 8 m repeats
         for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], offB = (q, w, y) => q === A ? off(A, wa + w, y) : off(B, wb + w, y); { const w0 = 0, off = offB; if (!SLAB(k, i)) { const vA = (i % 64) * 40, vB = vA + 40; bed.quadU(off(A, w0 + 1.5, .2), off(B, w0 + 1.5, .2), off(B, w0 - 1.5, .2), off(A, w0 - 1.5, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
           for (const sd of [1, -1]) bed.quadU(off(A, w0 + 2.05 * sd, 0), off(B, w0 + 2.05 * sd, 0), off(B, w0 + 1.5 * sd, .2), off(A, w0 + 1.5 * sd, .2), [.9, .88, .86], [.02, vA, .02, vB, .06, vB, .06, vA]); }
           else { const vA = (i % 64) * 5, vB = vA + 5; slab.quadU(off(A, w0 + 1.17, .2), off(B, w0 + 1.17, .2), off(B, w0 - 1.17, .2), off(A, w0 - 1.17, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
@@ -353,7 +353,7 @@ async function buildChunk(m) {
   const di_ = (pos[NG * 3] - pos[0]) / NG, dj_ = (pos[NG * G * 3 + 2] - pos[2]) / NG, meshH = (wx, wz) => { const fi = (wx - pos[0]) / di_, fj = (wz - pos[2]) / dj_; if (!(fi >= 0 && fj >= 0 && fi <= NG && fj <= NG)) return null;
     const i = Math.min(NG - 1, Math.floor(fi)), j = Math.min(NG - 1, Math.floor(fj)), u = fi - i, v = fj - j, H = (a, b) => hs[(j + b) * G + i + a];
     return u + v <= 1 ? H(0, 0) + u * (H(1, 0) - H(0, 0)) + v * (H(0, 1) - H(0, 0)) : H(1, 1) + (1 - u) * (H(0, 1) - H(1, 1)) + (1 - v) * (H(1, 0) - H(1, 1)); };
-  for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bed, 'bed'], [slab, 'slab'], [rail, 'rail'], [tube, 'wall'], [wire, 'wire'], [stg, 'station'], [plat, 'plat']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
+  for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bar, 'bar'], [bed, 'bed'], [slab, 'slab'], [rail, 'rail'], [tube, 'wall'], [wire, 'wire'], [stg, 'station'], [plat, 'plat']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
   res.inst.piers = piers; res.inst.poles = poles; res.inst.cols = cols;
   // OSM buildings and roads (near chunks)
   const ph = await photoP;
