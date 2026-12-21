@@ -67,6 +67,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <button id="mus" aria-pressed="false" aria-label="鋼琴配樂">♪</button>
   <button id="fit" aria-label="看全日本">全</button>
   <button id="stl" aria-label="車站列表">站</button>
+  <button id="set" aria-label="設定：操作方向、靈敏度、走路速度、聲音">設定</button>
 </div>
 
 <style>
@@ -121,7 +122,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .h3 .t3{position:absolute;top:10px;left:10px;right:10px;background:var(--card);color:var(--cardink);border-radius:12px;padding:8px 12px;display:flex;align-items:baseline;gap:8px;box-shadow:0 6px 18px #0006;flex-wrap:wrap}
 .h3 .t3 b{font-size:18px}.h3 .t3 small{color:var(--sub);font-size:12px}.h3 .t3 .tm{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
 .h3 .st{position:absolute;top:62px;left:10px;background:#0d1d2cd9;color:#fff;border-radius:999px;padding:5px 12px;font-size:14px;font-weight:800}
-.h3 .wx{position:absolute;top:62px;right:10px;background:#0d1d2cd9;color:#fff;border-radius:999px;padding:5px 12px;font-size:13px}.h3 .wx:empty{display:none}
+.h3 .wx{position:absolute;top:62px;right:10px;background:#0d1d2cd9;color:#fff;border:0;border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;pointer-events:auto}
 .h3 .tb3{position:absolute;top:100px;left:10px;display:flex;align-items:center;gap:4px;background:#0d1d2cd9;border-radius:999px;padding:3px;pointer-events:auto}.h3 .tb3 button{height:34px;min-width:40px;border-radius:999px;background:none;color:#fff;font-weight:800;font-size:13px}.h3 .tb3 button[aria-pressed=true]{background:var(--card);color:var(--red)}.h3 .tb3 .pp{background:var(--card);color:var(--cardink)}.h3 .tb3 .md{color:#fff;font-size:12px;font-weight:700;padding:0 8px 0 4px}
 .h3 .ld{position:absolute;top:146px;left:10px;color:#fff;font-size:13px;text-shadow:0 1px 3px #000}
 .h3 .b3{position:absolute;bottom:34px;left:10px;right:10px;display:flex;gap:8px;pointer-events:auto}
@@ -581,7 +582,8 @@ setInterval(()=>{if(!sel)return;const p=SK.posOf(sel);if(!p)return;if(wxFor!==se
 const MUSIC=[{"f": "music/bach_goldberg_aria.mp3", "t": "巴哈《郭德堡變奏曲》詠嘆調", "a": "石坂公美子 Kimiko Ishizaka", "l": "CC0", "src": "https://archive.org/details/The_Open_Goldberg_Variations-11823", "rain": false}, {"f": "music/bach_goldberg_var13.mp3", "t": "巴哈《郭德堡變奏曲》第 13 變奏", "a": "石坂公美子 Kimiko Ishizaka", "l": "CC0", "src": "https://archive.org/details/The_Open_Goldberg_Variations-11823", "rain": false}, {"f": "music/bach_goldberg_aria_dacapo.mp3", "t": "巴哈《郭德堡變奏曲》詠嘆調（反覆）", "a": "石坂公美子 Kimiko Ishizaka", "l": "CC0", "src": "https://archive.org/details/The_Open_Goldberg_Variations-11823", "rain": false}, {"f": "music/chopin_nocturne_op9_2.mp3", "t": "蕭邦〈夜曲〉作品 9 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op27_2.mp3", "t": "蕭邦〈夜曲〉作品 27 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op32_1.mp3", "t": "蕭邦〈夜曲〉作品 32 之 1", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op55_2.mp3", "t": "蕭邦〈夜曲〉作品 55 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op62_2.mp3", "t": "蕭邦〈夜曲〉作品 62 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_prelude_raindrop.mp3", "t": "蕭邦〈雨滴〉前奏曲 作品 28 之 15", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": true}, {"f": "music/chopin_waltz_op69_1.mp3", "t": "蕭邦〈圓舞曲〉作品 69 之 1", "a": "Luke Faulkner / Musopen", "l": "Public Domain", "src": "https://archive.org/details/MusopenChopinWaltzOp69no1", "rain": false}];let audio=null,mi=-1;
 function playNext(){const rain=selWX&&(selWX.precipitation>0||selWX.rain>0);let i=rain?MUSIC.findIndex(m=>m.rain):-1;if(i<0||i===mi){do{i=Math.floor(Math.random()*MUSIC.length)}while(MUSIC.length>1&&i===mi)}mi=i;const m=MUSIC[i];
   audio.src=m.f;audio.play().then(()=>toast('♪ '+m.t,m.a+'・'+m.l)).catch(()=>{});}
-$('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=.55;audio.onended=playNext}const on=$('mus').getAttribute('aria-pressed')!=='true';$('mus').setAttribute('aria-pressed',on);if(on)playNext();else audio.pause()};
+const musVol=()=>Math.max(0,Math.min(1,((window.SISET||{}).musVol??55)/100));(window.SISET_HOOKS=window.SISET_HOOKS||[]).push(()=>{if(audio)audio.volume=musVol()});
+$('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=musVol();audio.onended=playNext}const on=$('mus').getAttribute('aria-pressed')!=='true';$('mus').setAttribute('aria-pressed',on);if(on)playNext();else audio.pause()};
 let TRACKRAW=null,threeLoading=false;
 window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr);return posOf(tr,ts)||(ts<3*3600?posOf(tr,ts+86400):null)},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:(W)=>{selWX=W},
   winter:()=>{const m=simMonth();return m===12||m<=3},snowAt:(la,lo)=>{const m=simMonth();return (m===12||m<=3)&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5))},get TRACKRAW(){return TRACKRAW}};
@@ -639,5 +641,6 @@ document.addEventListener('visibilitychange',()=>document.hidden?stop():start())
 if(!document.hidden)start();
 })();
 </script>
+<script src="settings.js"></script>
 </body>
 </html>

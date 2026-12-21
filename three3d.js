@@ -351,10 +351,61 @@ function stream(lat, lon, tr, p) {
   if (nearWater) { const [wx, wz] = toW(lat, lon); nearWater.position.set(wx, -1, wz); }
 }
 const ready = (lat, lon) => { const [a, b] = tileF(lat, lon, 15), [c, d] = tileF(lat, lon, 13), n = CH.get(keyOf(15, Math.floor(a), Math.floor(b))), f = CH.get(keyOf(13, Math.floor(c), Math.floor(d))); return n && n.state === 'ok' && (!f || f.state === 'ok' || f.state === 'err'); };
-let WX = null, wxAt = 0, wxKey = '';
+let WX = null, wxAt = 0, wxKey = ''; const WXT = { inTun: false };
+// weather mode: 'live' follows Open-Meteo at the train; the others let you pick sunshine, rain or snow yourself
+const WXM = ['live', 'sun', 'rain', 'snow'], WXL = { live: '即時天氣', sun: '☀️ 晴天', rain: '🌧️ 下雨', snow: '❄️ 下雪' };
+let wxMode = (() => { try { const m = localStorage.getItem('si_wx'); return WXM.includes(m) ? m : 'live'; } catch (e) { return 'live'; } })();
+const WXFAKE = { sun: { weather_code: 0, cloud_cover: 0, precipitation: 0, rain: 0, snowfall: 0 }, rain: { weather_code: 63, cloud_cover: 95, precipitation: 3, rain: 3, snowfall: 0 }, snow: { weather_code: 73, cloud_cover: 90, precipitation: 1.2, rain: 0, snowfall: 1.5 } };
+const wxNow = () => wxMode === 'live' ? WX : WXFAKE[wxMode];
+function wxLabel() { if (wxMode !== 'live') return WXL[wxMode] + '（手動）▾'; return (WX ? '即時：' + SK.wxText(WX) : '即時天氣讀取中') + ' ▾'; }
+// ---------- falling rain and snow: particles fixed in the world that wrap around a moving box, so the train runs through them instead of dragging them along ----------
+function precipPts(snow, n, box, size) {
+  const P = new Float32Array(n * 3), Rr = new Float32Array(n); for (let i = 0; i < n; i++) { P[i * 3] = Math.random() * box[0]; P[i * 3 + 1] = Math.random() * box[1]; P[i * 3 + 2] = Math.random() * box[2]; Rr[i] = Math.random(); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('rnd', new THREE.BufferAttribute(Rr, 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+    uniforms: { uT: { value: 0 }, uC: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3(...box) }, uSz: { value: size }, uScale: { value: 500 }, uA: { value: .6 }, uCol: { value: new THREE.Color(snow ? 0xffffff : 0xc4d0de) }, uCarInv: { value: new THREE.Matrix4() }, uCarOn: { value: 0 } },
+    vertexShader: `uniform float uT, uSz, uScale, uCarOn; uniform vec3 uC, uB; uniform mat4 uCarInv; attribute float rnd; varying float vS; varying float vF;
+      void main(){
+        vec3 p = position;
+        ${snow ? 'p.y -= uT * (1.1 + rnd * 0.9); p.x += sin(uT * 0.8 + rnd * 40.0) * 1.6 + uT * 0.35; p.z += cos(uT * 0.6 + rnd * 23.0) * 1.6;' : 'p.y -= uT * (24.0 + rnd * 10.0); p.x += uT * 1.2;'}
+        vec3 w = mod(p - uC + 0.5 * uB, uB) - 0.5 * uB + uC;
+        vF = 1.0;
+        if (uCarOn > 0.5) { vec3 c = (uCarInv * vec4(w, 1.0)).xyz; if (abs(c.z) < 2.1 && c.y < 5.0 && c.y > -3.0 && abs(c.x) < 220.0) vF = 0.0; }
+        vec4 mv = modelViewMatrix * vec4(w, 1.0); float d = max(0.1, -mv.z);
+        vF *= smoothstep(1.2, 4.0, d) * (1.0 - smoothstep(0.42, 0.5, max(abs(w.x - uC.x) / uB.x, abs(w.z - uC.z) / uB.z)));
+        vS = clamp(uSz * (0.7 + rnd * 0.6) * uScale / d, 0.0, ${snow ? '22.0' : '46.0'});
+        if (vF <= 0.0) vS = 0.0;
+        gl_PointSize = vS; gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform vec3 uCol; uniform float uA; varying float vS; varying float vF;
+      void main(){
+        vec2 q = gl_PointCoord - 0.5; float a;
+        ${snow ? 'a = 1.0 - smoothstep(0.18, 0.5, length(q));' : 'float hw = max(0.55, vS * 0.022) / max(vS, 1.0); a = (1.0 - smoothstep(hw, hw + 1.2 / max(vS, 1.0), abs(q.x + q.y * 0.06))) * (1.0 - smoothstep(0.3, 0.5, abs(q.y)));'}
+        a *= uA * vF; if (a < 0.01) discard;
+        gl_FragColor = vec4(uCol, a);
+      }` });
+  const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 5; return o;
+}
+// near layer wraps around the camera (drops streak past the lens), far layer around the followed train (rain seen falling on it from the air)
+function makePrecip(snow) { const G = new THREE.Group(); G.near = precipPts(snow, snow ? 6000 : 9000, snow ? [120, 70, 120] : [110, 60, 110], snow ? .22 : 1.1); G.far = precipPts(snow, snow ? 9000 : 12000, snow ? [520, 260, 520] : [520, 260, 520], snow ? 1.8 : 4.2); G.add(G.near, G.far); G.visible = false; return G; }
+const _ci = new THREE.Matrix4(), _sd = new THREE.Vector3();
+function precipFrame(G, on, dt, carH, alpha) { G.visible = on; if (!on) return; const sc = renderer.domElement.height / 2 / Math.tan(camera.fov * R2 / 2), far = camera.position.distanceTo(tgt) > 140;
+  if (carH) { carH.updateMatrixWorld(true); _ci.copy(carH.matrixWorld).invert(); }
+  for (const o of [G.near, G.far]) { const u = o.material.uniforms; u.uT.value = (u.uT.value + dt) % 1500; u.uScale.value = sc; u.uA.value = alpha; u.uCarOn.value = carH ? 1 : 0; if (carH) u.uCarInv.value.copy(_ci); }
+  G.near.material.uniforms.uC.value.copy(camera.position); G.far.visible = far; G.far.material.uniforms.uC.value.set(tgt.x, tgt.y + 60, tgt.z); }
+// the sun in the sky: a bright disc with a wide glow, where the sunlight really comes from
+let SUNSP = null;
+function makeSun() { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.1, 'rgba(255,255,248,1)'); gr.addColorStop(.135, 'rgba(255,246,214,.75)'); gr.addColorStop(.2, 'rgba(255,236,190,.38)'); gr.addColorStop(.45, 'rgba(255,224,170,.12)'); gr.addColorStop(1, 'rgba(255,214,160,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  SUNSP = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending })); SUNSP.renderOrder = 10; SUNSP.visible = false; farScene.add(SUNSP); }
+// direction to the sun (x east, y up, z south), same date and solar time as the map's sun altitude
+function sunDir(lat, lon) { const now = new Date(Date.now() + 9 * 3600e3), N = Math.floor((now - new Date(Date.UTC(now.getUTCFullYear(), 0, 0))) / 864e5), dec = 23.44 * Math.sin((360 / 365 * (284 + N)) * R2) * R2,
+    H = ((SK.simSec() / 3600 + (lon - 135) / 15) - 12) * 15 * R2, la = lat * R2;
+  return _sd.set(-Math.cos(dec) * Math.sin(H), Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H), -(Math.cos(la) * Math.sin(dec) - Math.sin(la) * Math.cos(dec) * Math.cos(H))).normalize(); }
 async function weather(lat, lon) {
   const key = lat.toFixed(1) + ',' + lon.toFixed(1); if (key === wxKey && Date.now() - wxAt < 6e5) return; wxKey = key; wxAt = Date.now();
-  try { const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover`)).json(); WX = d.current; SK.setWX && SK.setWX(WX, lat, lon); } catch (e) { }
+  try { const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover`)).json(); WX = d.current; SK.setWX && SK.setWX(wxNow(), lat, lon); } catch (e) { }
 }
 // ---------- train placement ----------
 function pathMap(tr, kmv, P) { // position on train path (or an empty-run path) -> lat,lon,line,lineKm
@@ -700,7 +751,7 @@ function inBlocked(v, x, z, r) { if (Math.abs(z) > v.WI - r) return true; for (c
 function sitAt(S, k) { const s = S.I.v.seats[k]; S.seat = k; S.p.set(s.x - .12, IFY + 1.17, s.z + (s.win ? (s.z < 0 ? .08 : -.08) : 0)); S.yaw = s.win ? (s.z < 0 ? .85 : -.85) : 0; S.pitch = -.04; }
 function standUp(S) { if (S.seat == null) return; const s = S.I.v.seats[S.seat], v = S.I.v; S.seat = null; S.p.set(s.x + .1, IFY + 1.6, v.zAis); S.yaw = 0; S.pitch = -.05; }
 function updInsideUI() { if (!hud) return; const S = IN_.st, on = camState.mode === 5 && !followSt, sb = hud.querySelector('.sit'), jy = hud.querySelector('.joy'), ht = hud.querySelector('.ih');
-  if (sb) { sb.hidden = !on; sb.textContent = S && S.seat != null ? '起身走動' : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { ht.hidden = !on || performance.now() > IN_.hintT; ht.textContent = IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・空白鍵 坐下／起身'; } }
+  if (sb) { sb.hidden = !on; sb.textContent = S && S.seat != null ? '起身走動' : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { ht.hidden = !on || performance.now() > IN_.hintT; ht.textContent = IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・⚙ 改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・空白鍵 坐下／起身・⚙ 改方向與速度'; } }
 function insideFrame(tr, cs, dt, p) {
   const n = cs.list.length; let S = IN_.st;
   if (S && S.tr === tr && S.cs === cs && !camState.car) { camState.car = carNoOf(tr, n, S.ci); updCarUI(); } // "全編成" means nothing inside a car: stay where you are
@@ -709,9 +760,9 @@ function insideFrame(tr, cs, dt, p) {
     const ws = I.v.seats.map((s, k) => [s, k]).filter(([s]) => s.win && s.z < 0); sitAt(S, (ws[Math.floor(ws.length / 2)] || [0, 0])[1]); camState.car = carNoOf(tr, n, ci); IN_.hintT = performance.now() + 9000; updCarUI(); updInsideUI(); }
   // walking: keys (WASD / arrows, Shift to hurry) and the on-screen stick
   const K = IN_.keys, f = (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0) - IN_.joy[1], st = (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0) + IN_.joy[0];
-  S.yaw += ((K.has('arrowleft') ? 1 : 0) - (K.has('arrowright') ? 1 : 0)) * dt * 1.8;
+  S.yaw += ((K.has('arrowleft') ? 1 : 0) - (K.has('arrowright') ? 1 : 0)) * dt * 1.8 * (SETV().sens || 100) / 100;
   const mv = Math.hypot(f, st); if (mv > .08 && S.seat != null) { standUp(S); updInsideUI(); }
-  if (mv > .08 && S.seat == null) { const sp = (K.has('shift') ? 2.6 : 1.4) * Math.min(1, mv) * Math.min(dt, .1), fx = Math.cos(S.yaw), fz = -Math.sin(S.yaw), rx = Math.sin(S.yaw), rz = Math.cos(S.yaw), dx = (fx * f + rx * st) / mv * sp, dz = (fz * f + rz * st) / mv * sp;
+  if (mv > .08 && S.seat == null) { const sp = (K.has('shift') ? 2.6 : 1.4) * walkK() * Math.min(1, mv) * Math.min(dt, .1), fx = Math.cos(S.yaw), fz = -Math.sin(S.yaw), rx = Math.sin(S.yaw), rz = Math.cos(S.yaw), dx = (fx * f + rx * st) / mv * sp, dz = (fz * f + rz * st) / mv * sp;
     if (!inBlocked(S.I.v, S.p.x + dx, S.p.z, .2)) S.p.x += dx;
     else if (Math.abs(dx) > Math.abs(dz)) { // a door frame in the way: slide sideways toward the nearest opening, like stepping round it
       for (let k = 1; k <= 10; k++) { const sg = [1, -1].find(g => !inBlocked(S.I.v, S.p.x + dx, S.p.z + g * k * .05, .2) && !inBlocked(S.I.v, S.p.x, S.p.z + g * .02, .2)); if (sg) { S.p.z += sg * Math.min(.05 * k, Math.abs(dx)); break; } } }
@@ -853,8 +904,12 @@ function stopScene(cs, r) {
 // ---------- sound: synthesized in the browser (rolling noise, motor, wind, tunnels, passing trains, doors, station) ----------
 const SND = { on: false, ctx: null };
 try { SND.on = localStorage.getItem('si_snd') === '1'; } catch (e) { }
+// each visitor's own settings (settings.js): look direction, look speed, walk speed, sound volume
+const SETV = () => window.SISET || {}, lookX = () => (SETV().invX ? -1 : 1) * (SETV().sens || 100) / 100, lookY = () => (SETV().invY ? -1 : 1) * (SETV().sens || 100) / 100, walkK = () => (SETV().walk || 100) / 100, sfxGain = () => .8 * (SETV().sfxVol ?? 100) / 100;
+function sndToggle(on) { SND.on = on; if (on) { sndInit(); SND.ctx.resume(); } else if (SND.ctx) SND.ctx.suspend(); const b = hud && hud.querySelector('.snd'); if (b) b.textContent = on ? '🔊' : '🔇'; }
+(window.SISET_HOOKS = window.SISET_HOOKS || []).push(() => { let on = SND.on; try { on = localStorage.getItem('si_snd') === '1'; } catch (e) { } if (on !== SND.on) { if (!el || !el.classList.contains('on')) { SND.on = on; const b = hud && hud.querySelector('.snd'); if (b) b.textContent = on ? '🔊' : '🔇'; } else sndToggle(on); } if (SND.out) SND.out.gain.value = sfxGain(); });
 function noiseBuf(ctx, brown) { const n = ctx.sampleRate * 2, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + .02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; } return b; }
-function sndInit() { if (SND.ctx) return; const C = SND.ctx = new (window.AudioContext || window.webkitAudioContext)(), out = C.createGain(); out.gain.value = .8; out.connect(C.destination); SND.out = out;
+function sndInit() { if (SND.ctx) return; const C = SND.ctx = new (window.AudioContext || window.webkitAudioContext)(), out = C.createGain(); out.gain.value = sfxGain(); out.connect(C.destination); SND.out = out;
   const loop = (buf, f, type, q) => { const s = C.createBufferSource(); s.buffer = buf; s.loop = true; const fl = C.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || .7; const g = C.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(out); s.start(); return { fl, g }; };
   const W = noiseBuf(C, false), B = noiseBuf(C, true);
   SND.roll = loop(B, 300, 'lowpass'); SND.wind = loop(W, 1200, 'bandpass', .5); SND.pass = loop(W, 700, 'bandpass', .8); SND.rain = loop(W, 4000, 'highpass'); SND.crowd = loop(B, 600, 'bandpass', 1.2);
@@ -907,14 +962,14 @@ function frame(t) {
   const sa = SK.sunAlt(p.ll[0], p.ll[1]), day = Math.max(0, Math.min(1, (sa + 5) / 14)), night = 1 - day;
   const sky = new THREE.Color().setHSL(.6, .45, .26 + .38 * day); if (sa > -6 && sa < 6) sky.lerp(new THREE.Color(0xf0a070), .35 * (1 - Math.abs(sa) / 6));
   scene.background = sky; scene.fog.color.copy(sky); scene.fog.density = 0.00016 + 0.00006 * night;
-  const az = (SK.simSec() / 3600 - 12) * 15 * R2; sun.position.set(cs.head[0] + Math.sin(az) * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + Math.cos(az) * 400 + 200); sun.target.position.set(...cs.head); sun.intensity = .8 + 1.25 * day; sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
+  const sd = sunDir(p.ll[0], p.ll[1]), sh = Math.hypot(sd.x, sd.z) || 1; sun.position.set(cs.head[0] + sd.x / sh * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + sd.z / sh * 400); sun.target.position.set(...cs.head); sun.intensity = .8 + 1.25 * day; sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
   hemi.intensity = .95; hemi.color.set(day > .3 ? 0xdfefff : 0x9db2d8); hemi.groundColor.set(day > .3 ? 0x3a4a30 : 0x2a3448);
   for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } DETM.envMapIntensity = .25 * (1 - night * .85);
   if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setRGB(night * .9, night * .8, night * .6); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setRGB(night * .9, night * .8, night * .6); });
   // snow
-  const W = WX, code = W ? W.weather_code : -1, snowing = W ? (W.snowfall > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) : SK.snowAt(p.ll[0], p.ll[1]), raining = W && !snowing && (W.rain > 0 || W.precipitation > 0 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);
+  const W = wxNow(), code = W ? W.weather_code : -1, snowing = W ? (W.snowfall > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) : SK.snowAt(p.ll[0], p.ll[1]), raining = W && !snowing && (W.rain > 0 || W.precipitation > 0 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);
   if (W) { const cl = (W.cloud_cover || 0) / 100; scene.background.lerp(new THREE.Color(0x8a9099).multiplyScalar(.35 + .65 * day), cl * .55 + (raining ? .25 : 0)); scene.fog.color.copy(scene.background); if (raining) scene.fog.density *= 1.6; sun.intensity *= 1 - cl * .55; }
-  { const W2 = WX, fogC = W2 && (W2.weather_code === 45 || W2.weather_code === 48), snowReg = SK.winter() && p.ll[0] > 37.6; WXU.uSnow.value += ((snowing ? .6 : snowReg ? .42 : 0) - WXU.uSnow.value) * Math.min(1, dt); WXU.uWet.value += ((raining ? 1 : W2 && W2.precipitation > 0 ? .6 : 0) - WXU.uWet.value) * Math.min(1, dt * .5);
+  { const W2 = W, fogC = W2 && (W2.weather_code === 45 || W2.weather_code === 48), snowReg = wxMode !== 'rain' && SK.winter() && p.ll[0] > 37.6; WXU.uSnow.value += ((snowing ? .6 : snowReg ? .42 : 0) - WXU.uSnow.value) * Math.min(1, dt); WXU.uWet.value += ((raining ? 1 : W2 && W2.precipitation > 0 ? .6 : 0) - WXU.uWet.value) * Math.min(1, dt * .5);
     if (fogC) { scene.fog.density = Math.max(scene.fog.density, .0011); scene.fog.color.lerp(new THREE.Color(0xb7bcc2).multiplyScalar(.4 + .6 * day), .7); scene.background = scene.fog.color.clone(); }
     // night: the lead car's headlights light the track ahead; stations nearby glow with platform lighting
     const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[0].holder : null;
@@ -922,8 +977,6 @@ function frame(t) {
     if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt);
     let sb = null, sd2 = 1e9; for (const n in STN) { } const st = p.stop ? p.stop : null; if (STL.length) { const ps = st && !followSt ? cs.head : followSt ? cs.head : null;
       for (let i = 0; i < STL.length; i++) { const l = STL[i]; if (ps && nt > 0) { l.position.set(ps[0] + Math.cos(cs.heading) * (i ? 90 : -90), ps[1] + 7, ps[2] + Math.sin(cs.heading) * (i ? 90 : -90)); l.intensity = 30 * nt; } else l.intensity = 0; } } }
-  rainSeg.visible = !!raining; if (raining) { const a = rainSeg.geometry.attributes.position, sp = dt * 55; for (let i = 0; i < a.count; i += 2) { let y = a.getY(i) - sp; if (y < -30) y += 260; a.setY(i, y); a.setY(i + 1, y + 2.6); } a.needsUpdate = true; rainSeg.position.copy(camera.position).setY(camera.position.y - 120); rainSeg.material.opacity = Math.min(.55, .2 + (W.precipitation || 1) * .08); }
-  snowPts.visible = !!snowing; if (snowPts.visible) { const a = snowPts.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 6; if (y < -20) y += 220; a.setY(i, y); } a.needsUpdate = true; snowPts.position.set(tgt.x, tgt.y, tgt.z); }
   // camera
   const head = new THREE.Vector3(...cs.head), back = new THREE.Vector3(-Math.cos(cs.heading), 0, -Math.sin(cs.heading));
   let focus = head.clone().addScaledVector(back, camState.mode >= 3 ? -40 : (window.__fo ?? Math.min(cs.len * .25, 120))); focus.y += 3;
@@ -946,7 +999,7 @@ function frame(t) {
     // tunnel lining around the train, darkness inside, daylight back near the portal ahead
     if (!p.dead && (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5)) buildTunnel(tr, p.km, cs.n * CL / 1000);
     const kmE = rear ? cs.tk : cs.hk, R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
-    root.visible = froot.visible = !(R && (ahead > 380 || !open)); if (R) { sun.intensity *= lf; hemi.intensity *= lf; rainSeg.visible = false; snowPts.visible = false; }
+    root.visible = froot.visible = !(R && (ahead > 380 || !open)); WXT.inTun = !!R; if (R) { sun.intensity *= lf; hemi.intensity *= lf; rainSeg.visible = false; snowPts.visible = false; }
     const hh = seatV ? cs.list[0].holder : h, fw = new THREE.Vector3(rear ? -1 : 1, -.04, 0).transformDirection(hh.matrixWorld); TUNMAT.uniforms.hlP.value.set(rear ? -(CL - .5) / 2 : (CL - .5) / 2, 1.1, 0).applyMatrix4(hh.matrixWorld); TUNMAT.uniforms.hlD.value.copy(fw);
     TUNMAT.uniforms.hlC.value.setRGB(rear ? .5 : 1, rear ? .03 : 1, rear ? .02 : .97); TUNMAT.uniforms.uDay.value = .15 + .85 * day;
     const li = (.25 + .75 * day) * lf; CAB.amb.intensity = seatV ? 1.05 + .25 * li : .25 + .8 * li; CAB.key.intensity = seatV ? .35 + .55 * li : .2 + 1.5 * li; // the saloon lights stay on, daylight adds a little
@@ -957,10 +1010,18 @@ function frame(t) {
   else { const cp = new THREE.Vector3(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist);
     const [gl, go] = fromW(cp.x, cp.z), gh = Math.max(0, groundAt(gl, go)) + 6; if (cp.y < gh) cp.y = gh; camera.position.copy(cp); camera.lookAt(tgt); }
   speedFx(cs, p);
+  // rain, snow and the sun, now that the camera is placed (they hide inside tunnels)
+  { const tun = cabOn && WXT.inTun, carH = cabOn && camState.mode === 5 && IN_.st && IN_.st.cs === cs && cs.list[IN_.st.ci] ? cs.list[IN_.st.ci].holder : null, dl = .35 + .65 * day;
+    precipFrame(rainSeg, !!raining && !tun, dt, carH, Math.min(.85, .42 + (W.precipitation || 1) * .1) * dl);
+    precipFrame(snowPts, !!snowing && !tun, dt, carH, .92 * (.45 + .55 * dl));
+    const cl = W ? (W.cloud_cover || 0) / 100 : .3, clear = !raining && !snowing && !(W && (W.weather_code === 45 || W.weather_code === 48)) ? Math.max(0, 1 - cl * 1.15) : 0, sdir = sunDir(p.ll[0], p.ll[1]);
+    if (SUNSP) { const vis = clear * Math.max(0, Math.min(1, (sa + 1.5) / 4)) * (tun ? 0 : 1); SUNSP.visible = vis > .02;
+      if (SUNSP.visible) { SUNSP.position.copy(camera.position).addScaledVector(sdir, 15000); SUNSP.scale.setScalar(15000 * (sa < 10 ? .42 : .34)); SUNSP.material.opacity = vis; SUNSP.material.color.set(sa < 6 ? 0xffc890 : sa < 14 ? 0xffe6c0 : 0xffffff); } }
+    WXT.inTun = false; }
   sun.shadow.camera.updateProjectionMatrix();
   // HUD
   hud.querySelector('.st').textContent = followSt ? `附近列車 ${near.length} 班` : p.dead ? (p.svc === 'park' ? `停放中｜${p.dn}` : `${p.kmh} km/h｜回送｜${p.svc === 'in' ? '往 ' : '從 '}${p.dn}`) : `${p.kmh} km/h｜${p.stop ? '停靠 ' + p.stop : '開往 ' + (p.ni != null ? tr.st[p.ni][0] : '')}${cs.tun ? '｜隧道中' : ''}`;
-  hud.querySelector('.tm').textContent = SK.hm(SK.simSec()); updTB(); sndFrame(followSt ? null : cs, followSt ? null : p, near, raining); hud.querySelector('.wx').textContent = W ? SK.wxText(W) : '';
+  hud.querySelector('.tm').textContent = SK.hm(SK.simSec()); updTB(); sndFrame(followSt ? null : cs, followSt ? null : p, near, raining); hud.querySelector('.wx').textContent = wxLabel();
   draw();
 }
 function onResize() { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
@@ -977,7 +1038,7 @@ function updTB() { if (!SK.rate) return; const r = SK.rate(), tb = hud.querySele
 function setMode(m) { camState.mode = m; [camState.yaw, camState.pitch, camState.dist] = PRE[m]; if (camState.car && m < 3) camState.dist = Math.min(camState.dist, 70); hud.querySelector('.cam').textContent = '視角：' + MODES[m]; if (m === 5) { IN_.st = null; IN_.keys.clear(); } updCarUI(); updInsideUI(); }
 function init() {
   if (!GLOK) throw new Error('WebGL 無法使用');
-  el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><b class="nm"></b><small class="sr"></small><span class="tm"></span></div><div class="st"></div><div class="wx"></div><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">◀◀</button><button class="pp" aria-label="暫停">❚❚</button><button data-r="60" aria-label="快轉">▶▶</button><button class="lv">現在</button><span class="md"></span><button class="snd" aria-label="音效">🔇</button></div>
+  el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><b class="nm"></b><small class="sr"></small><span class="tm"></span></div><div class="st"></div><button class="wx" aria-label="切換天氣"></button><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">◀◀</button><button class="pp" aria-label="暫停">❚❚</button><button data-r="60" aria-label="快轉">▶▶</button><button class="lv">現在</button><span class="md"></span><button class="snd" aria-label="音效">🔇</button><button class="set" aria-label="設定">⚙</button></div>
   <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</div></div>`;
   document.body.appendChild(el); cv3 = el.querySelector('canvas'); hud = el.querySelector('.h3');
   renderer = new THREE.WebGLRenderer({ canvas: cv3, antialias: true }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -988,11 +1049,9 @@ function init() {
   hemi = new THREE.HemisphereLight(0xdfefff, 0x3a4a30, .9); scene.add(hemi); fhemi = hemi.clone(); fsun = new THREE.DirectionalLight(0xffffff, 2); farScene.add(fhemi, fsun, fsun.target);
   sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -260; sc.right = 260; sc.top = 260; sc.bottom = -260; sc.near = 10; sc.far = 1600; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.8; scene.add(sun, sun.target);
   waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshPhongMaterial({ color: 0x2a6497, shininess: 80, specular: 0x6688aa, transparent: true, opacity: .92 })); waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -1; farScene.add(waterMesh); nearWater = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200), waterMesh.material); nearWater.rotation.x = -Math.PI / 2; root.add(nearWater);
-  const rp = new Float32Array(3000 * 6); for (let i = 0; i < 3000; i++) { const x = (Math.random() - .5) * 360, y = Math.random() * 260 - 30, z = (Math.random() - .5) * 360; rp.set([x, y, z, x + .25, y + 2.6, z], i * 6); }
-  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3)); rainSeg = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xc8d6e6, transparent: true, opacity: .4 })); rainSeg.visible = false; scene.add(rainSeg);
-  const sp = new Float32Array(1800 * 3); for (let i = 0; i < 1800; i++) { sp[i * 3] = (Math.random() - .5) * 400; sp[i * 3 + 1] = Math.random() * 220 - 20; sp[i * 3 + 2] = (Math.random() - .5) * 400; }
-  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); snowPts = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, transparent: true, opacity: .85 })); scene.add(snowPts);
-  const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { SND.on = !SND.on; try { localStorage.setItem('si_snd', SND.on ? '1' : '0'); } catch (er) { } if (SND.on) { sndInit(); SND.ctx.resume(); } else if (SND.ctx) SND.ctx.suspend(); b.textContent = SND.on ? '🔊' : '🔇'; return; } if (!b || !SK.setRate) return; const r = SK.rate();
+  rainSeg = makePrecip(false); snowPts = makePrecip(true); scene.add(rainSeg, snowPts); makeSun();
+  hud.querySelector('.wx').onclick = () => { wxMode = WXM[(WXM.indexOf(wxMode) + 1) % WXM.length]; try { localStorage.setItem('si_wx', wxMode); } catch (e) { } hud.querySelector('.wx').textContent = wxLabel(); if (SK.setWX) SK.setWX(wxNow()); };
+  const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { try { localStorage.setItem('si_snd', SND.on ? '0' : '1'); } catch (er) { } sndToggle(!SND.on); return; } if (b && b.classList.contains('set')) { IN_.keys.clear(); IN_.joy = [0, 0]; if (window.openSettings) window.openSettings(); return; } if (!b || !SK.setRate) return; const r = SK.rate();
     if (b.classList.contains('pp')) SK.setRate(r === 0 ? 1 : 0); else if (b.classList.contains('lv')) SK.goLive(); else { const d = +b.dataset.r, seq = d < 0 ? [-60, -300] : [10, 60, 300], i = seq.indexOf(r); SK.setRate(seq[(i + 1) % seq.length]); } updTB(); };
   hud.querySelector('.cl').onclick = close3D; hud.querySelector('.nt').onclick = e => e.currentTarget.classList.toggle('open'); hud.querySelector('.snd').textContent = SND.on ? '🔊' : '🔇'; hud.querySelector('.cp').onclick = () => stepCar(-1); hud.querySelector('.cx').onclick = () => stepCar(1); hud.querySelector('.cn').onclick = () => { camState.car = 0; updCarUI(); }; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % MODES.length); };
   addEventListener('resize', () => el.classList.contains('on') && onResize());
@@ -1006,9 +1065,9 @@ function init() {
   addEventListener('keyup', e => IN_.keys.delete(e.key.toLowerCase())); addEventListener('blur', () => IN_.keys.clear());
   cv3.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !IN_.touch) { IN_.touch = true; updInsideUI(); } tap = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; cv3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist: camState.dist, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; } });
   cv3.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; const q = ptrs.get(e.pointerId), dx = e.clientX - q[0], dy = e.clientY - q[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-    if (ptrs.size === 1 && camState.mode === 5 && !followSt && IN_.st) { IN_.st.yaw += dx * .004; IN_.st.pitch = Math.max(-1.0, Math.min(.9, IN_.st.pitch - dy * .003)); } // inside a car: left/right as before, up/down follows the finger (drag up looks up)
-    else if (ptrs.size === 1 && camState.mode >= 3 && !followSt) { camState.yaw = Math.max(-1.3, Math.min(1.3, camState.yaw + dx * .004)); camState.pitch = Math.max(-.6, Math.min(.5, camState.pitch + dy * .003)); }
-    else if (ptrs.size === 1) { if (followSt && e.shiftKey) panBy(dx, dy); else { camState.yaw += dx * .006; camState.pitch = Math.max(.03, Math.min(1.45, camState.pitch + dy * .004)); } }
+    if (ptrs.size === 1 && camState.mode === 5 && !followSt && IN_.st) { IN_.st.yaw += dx * .004 * lookX(); IN_.st.pitch = Math.max(-1.0, Math.min(.9, IN_.st.pitch - dy * .003 * lookY())); } // inside a car: left/right as before, up/down follows the finger (drag up looks up)
+    else if (ptrs.size === 1 && camState.mode >= 3 && !followSt) { camState.yaw = Math.max(-1.3, Math.min(1.3, camState.yaw + dx * .004 * lookX())); camState.pitch = Math.max(-.6, Math.min(.5, camState.pitch + dy * .003 * lookY())); }
+    else if (ptrs.size === 1) { if (followSt && e.shiftKey) panBy(dx, dy); else { camState.yaw += dx * .006 * lookX(); camState.pitch = Math.max(.03, Math.min(1.45, camState.pitch + dy * .004 * lookY())); } }
     else if (ptrs.size === 2 && pinch) { const [a, b] = [...ptrs.values()], minD = followSt ? 8 : 25; camState.dist = Math.max(minD, Math.min(4000, pinch.dist * pinch.d / Math.hypot(a[0] - b[0], a[1] - b[1])));
       if (followSt) { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang = Math.atan2(b[1] - a[1], b[0] - a[0]); panBy(m[0] - pinch.m[0], m[1] - pinch.m[1]); let da = ang - pinch.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); camState.yaw -= da; pinch.m = m; pinch.ang = ang; } } });
   const up = e => { if (tap && tap.id === e.pointerId && e.type === 'pointerup' && ptrs.size === 1 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && performance.now() - tap.t < 450 && camState.mode === 5 && !followSt) insideTap(e.clientX, e.clientY); tap = null; ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; }; cv3.addEventListener('pointerup', up); cv3.addEventListener('pointercancel', up);
