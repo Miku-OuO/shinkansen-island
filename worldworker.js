@@ -75,8 +75,12 @@ const stReady = fetch('stations3d.json').then(r => r.json()).then(j => { for (co
     const [x0, y1] = mercPx(a0, o0), [x1, y0] = mercPx(a1, o1); for (let x = Math.floor(x0 / 32); x <= Math.floor(x1 / 32); x++) for (let y = Math.floor(y0 / 32); y <= Math.floor(y1 / 32); y++) { const k = x + ',' + y; if (!STP.has(k)) STP.set(k, []); STP.get(k).push(f); } } }).catch(() => { });
 // platforms: the edge facing a stopping track sits 1.8 m from the track centre, 1.25 m above the rail
 function snapPlat(W, f, TW) { const qs = []; for (const k in SM) for (const q of SM[k]) if (q[1] === f.s && TRACK[k] && SAMP[k]) qs.push([k, q]); if (!qs.length) return null;
-  const FR = []; for (const [k, q] of qs) { const S = SAMP[k], T = TRACK[k], n = T.n; for (let i = Math.max(0, q[2] - q[7] - 8); i <= Math.min(n - 1, q[2] + q[7] + 8); i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), [wx, wz] = TW(S.la[i], S.lo[i]), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
-      FR.push([wx, T.z[i] / 10, wz, -dz / L, dx / L, dx / L, dz / L, RAIL[k].mini ? [q[3]] : [q[3], -q[4]]]); } }
+  const FR = []; for (const [k, q] of qs) { const S = SAMP[k], T = TRACK[k], n = T.n;
+    // one level for the whole platform: the track height along the stopping window (a platform top is flat, and corners near a sloping
+    // approach or another line's track must not tilt it away from the train floor)
+    const zs_ = []; for (let i = Math.max(0, q[2] - q[7]); i <= Math.min(n - 1, q[2] + q[7]); i++) zs_.push(T.z[i] / 10); zs_.sort((a, b) => a - b); const lvl = zs_[zs_.length >> 1];
+    for (let i = Math.max(0, q[2] - q[7] - 8); i <= Math.min(n - 1, q[2] + q[7] + 8); i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), [wx, wz] = TW(S.la[i], S.lo[i]), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
+      FR.push([wx, lvl, wz, -dz / L, dx / L, dx / L, dz / L, RAIL[k].mini ? [q[3]] : [q[3], -q[4]]]); } }
   if (!FR.length) return null;
   // the OSM outline has few corners, so a long platform edge cut straight across a curving track and left gaps beside the train:
   // add a corner every 4 m first, so the whole edge follows the track
@@ -90,7 +94,11 @@ function snapPlat(W, f, TW) { const qs = []; for (const k in SM) for (const q of
     const sg = Math.abs(sc - bt) > .3 ? Math.sign(sc - bt) : Math.abs(bd) < .05 ? Math.sign(bt) || 1 : Math.sign(bd), tgt = bt + sg * 1.8, dl = tgt - s; moved++; zs += fb[1]; return [vx + fb[3] * dl, vz + fb[4] * dl]; }); return { out, moved, zs }; };
   // reach edges that stand up to 4.5 m off the track, unless that squeezes a narrow platform (both edges in reach): then keep to 3.2 m
   let r = snap(4.5); if (!r.moved || area(r.out) < .8 * area(D)) r = snap(3.2); const { out, moved, zs } = r;
-  if (!moved) return null; return { W: out, top: zs / moved + 1.59 }; }
+  if (!moved) { // no corner close enough to pull in, but the outline still lies right beside a stopping track: give it the platform level
+    let best = null, bd = 12; for (const [vx, vz] of D) { let fb = null, db = 1e9; for (const F of FR) { const d = Math.hypot(vx - F[0], vz - F[2]); if (d < db) { db = d; fb = F; } } if (!fb || db > 60) continue;
+      const s = (vx - fb[0]) * fb[3] + (vz - fb[2]) * fb[4]; for (const t of fb[7]) if (Math.abs(s - t) < bd) { bd = Math.abs(s - t); best = fb; } }
+    return best ? { W: D, top: best[1] + 1.59 } : null; }
+  return { W: out, top: zs / moved + 1.59 }; }
 const inPoly = (la, lo, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[0] > la) !== (b[0] > la) && lo < (b[1] - a[1]) * (la - a[0]) / (b[0] - a[0]) + a[1]) c = !c; } return c; };
 const hexC = (s, d) => { if (!s) return d; const N = { white: '#eeeeee', grey: '#9a9a9a', gray: '#9a9a9a', silver: '#c0c4c8', black: '#333333', brown: '#8a6a4a', beige: '#d8cdb5', red: '#b84a40', blue: '#5c7aa8', green: '#6c8a64', yellow: '#d8c070', orange: '#c88a50' }; s = N[s.toLowerCase()] || s;
   const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(s); if (!m) return d; let h = m[1]; if (h.length === 3) h = h.split('').map(c => c + c).join(''); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16) / 255); };
@@ -196,7 +204,7 @@ async function buildChunk(m) {
   const res = { id: m.id, key: m.key, z, terrain: { p: pos, n: nor, uv, i: new Uint32Array(idx) }, layers: [], inst: {}, portals: [], signs: [] };
   // rail structures in this chunk
   const CORR = [], GTR = [];
-  const deck = new Geo(), wall = new Geo(), bed = new Geo(), slab = new Geo(), rail = new Geo(), wire = new Geo(), tube = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
+  const plat = new Geo(), deck = new Geo(), wall = new Geo(), bed = new Geo(), slab = new Geo(), rail = new Geo(), wire = new Geo(), tube = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
   const L15 = (near ? BUCKET15 : BUCKET13).get(x + ',' + y); const occ = new Set(), cell = 15, mark = (wx, wz, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) occ.add((Math.floor(wx / cell) + a) + ',' + (Math.floor(wz / cell) + b)); };
   const TRK = []; if (L15) for (const [k2, list2] of L15) { const S2 = SAMP[k2]; for (const q of list2) { const [wx, wz] = TW(S2.la[q], S2.lo[q]); TRK.push([wx, wz, k2]); } }
   const onOtherTrack = (px, pz, k) => { for (const q of TRK) if (q[2] !== k && (q[0] - px) * (q[0] - px) + (q[1] - pz) * (q[1] - pz) < 49) return true; return false; };
@@ -255,11 +263,11 @@ async function buildChunk(m) {
             res.signs.push([s[1], Q[0] + Q[3] * lat_, Q[1] + (mini ? 1 : 1.25), Q[2] + Q[4] * lat_, Q[5], sd, k]); } } }
       if (!osm) (res.inst.station = res.inst.station || []).push(hh > 6 && !mini ? [c[0], g + hh / 2, c[2], c[5], mini ? 30 : 90, hh, mini ? 14 : 30] : [c[0] + c[3] * (mini ? 16 : 30), g + 4.5, c[2] + c[4] * (mini ? 16 : 30), c[5], mini ? 30 : 90, 9, mini ? 14 : 30]); } }
   if (near) { const SF = STF.get(x + ',' + y); if (SF) for (const f of SF) { let W = f.r.map(p => TW(p[0], p[1])); const base = Math.max(0, hLL(f.c[0], f.c[1]));
-      if (f.k === 'p') { const sp = snapPlat(W, f, TW); if (sp) { W = sp.W; const top = sp.top; if (top - base > 3) { extrude(stg, W, top - 1.6, top, [.62, .62, .6], [.74, .74, .72], 0, 1); const ax = axisOf(W), L = ax.l1 - ax.l0, n = Math.max(1, Math.floor(L / 12)); for (let q = 0; q <= n; q++) { const [px, pz] = ax.P(ax.l0 + L * q / n, (ax.w0 + ax.w1) / 2); (res.inst.rcol = res.inst.rcol || []).push([px, base - .5, pz, top - 1.6 - base + .5]); } } else extrude(stg, W, Math.min(base - .5, top - 1.6), top, [.62, .62, .6], [.74, .74, .72], 0, 0); continue; } }
+      if (f.k === 'p') { const sp = snapPlat(W, f, TW); if (sp) { W = sp.W; const top = sp.top; if (top - base > 3) { extrude(plat, W, top - 1.6, top, [.62, .62, .6], [.74, .74, .72], 0, 1); const ax = axisOf(W), L = ax.l1 - ax.l0, n = Math.max(1, Math.floor(L / 12)); for (let q = 0; q <= n; q++) { const [px, pz] = ax.P(ax.l0 + L * q / n, (ax.w0 + ax.w1) / 2); (res.inst.rcol = res.inst.rcol || []).push([px, base - .5, pz, top - 1.6 - base + .5]); } } else extrude(plat, W, Math.min(base - .5, top - 1.6), top, [.62, .62, .6], [.74, .74, .72], 0, 0); continue; } }
       if (f.k === 'p' && f.a && f.y0 > base + 3) { // elevated platform: slab on pillars, not a solid block and not floating
-        extrude(stg, W, f.y1 - 1.6, f.y1, [.62, .62, .6], [.74, .74, .72], 0, 1); const ax = axisOf(W), L = ax.l1 - ax.l0, n = Math.max(1, Math.floor(L / 12));
+        extrude(plat, W, f.y1 - 1.6, f.y1, [.62, .62, .6], [.74, .74, .72], 0, 1); const ax = axisOf(W), L = ax.l1 - ax.l0, n = Math.max(1, Math.floor(L / 12));
         for (let q = 0; q <= n; q++) for (const wv of [ax.w0 + 1.2, ax.w1 - 1.2]) { if (ax.w1 - ax.w0 < 3 && wv !== ax.w0 + 1.2) continue; const [px, pz] = ax.P(ax.l0 + L * q / n, (ax.w1 - ax.w0) < 3 ? (ax.w0 + ax.w1) / 2 : wv); (res.inst.rcol = res.inst.rcol || []).push([px, base - .5, pz, f.y1 - 1.6 - base + .5]); } }
-      else if (f.k === 'p') { const y0 = f.a ? Math.min(f.y0, base - .5) : base + f.y0, y1 = f.a ? f.y1 : base + f.y1; extrude(stg, W, y0, y1, [.62, .62, .6], [.74, .74, .72], 0, 0); }
+      else if (f.k === 'p') { const y0 = f.a ? Math.min(f.y0, base - .5) : base + f.y0, y1 = f.a ? f.y1 : base + f.y1; extrude(plat, W, y0, y1, [.62, .62, .6], [.74, .74, .72], 0, 0); }
       else if (f.k === 'r' && (f.n === '鼓門' || f.n === 'もてなしドーム')) { landmark(stg, f, W, base + 4.6, base + 5.2); }
       else if (f.k === 'r') { const y0 = f.a ? f.y0 : base + f.y0, y1 = f.a ? f.y1 : base + f.y1, cb = f.a ? f.c : base, rc = hexC(f.rc || f.col, [.6, .64, .68]); extrude(stg, W, y0, y1, rc.map(v => v * .85), rc, 0, 1);
         const n = W.length - 1, st = Math.max(1, Math.floor(n / 14)); for (let i = 0; i < n; i += st) (res.inst.rcol = res.inst.rcol || []).push([W[i][0], cb, W[i][1], y0 - cb]); }
@@ -283,7 +291,7 @@ async function buildChunk(m) {
   if (GTR.length) for (let v = 0; v < G * G; v++) { const vx = pos[v * 3], vz = pos[v * 3 + 2]; let best = 1e9;
     for (const q of GTR) { const d = Math.hypot(vx - q[0], vz - q[1]); if (d < q[3] + 22) { const lim = q[2] - .6 - Math.max(0, d - q[3] - 4) * .45; if (lim < best) best = lim; } }
     if (best < pos[v * 3 + 1]) { pos[v * 3 + 1] = best; hs[v] = best; } }
-  for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bed, 'bed'], [slab, 'slab'], [rail, 'rail'], [tube, 'wall'], [wire, 'wire'], [stg, 'station']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
+  for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bed, 'bed'], [slab, 'slab'], [rail, 'rail'], [tube, 'wall'], [wire, 'wire'], [stg, 'station'], [plat, 'plat']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
   res.inst.piers = piers; res.inst.poles = poles; res.inst.cols = cols;
   // OSM buildings and roads (near chunks)
   const ph = await photoP;
