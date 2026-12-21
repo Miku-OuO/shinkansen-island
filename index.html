@@ -67,7 +67,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <button id="mus" aria-pressed="false" aria-label="鋼琴配樂">♪</button>
   <button id="fit" aria-label="看全日本">全</button>
   <button id="stl" aria-label="車站列表">站</button>
-  <button id="set" aria-label="設定：操作方向、靈敏度、走路速度、聲音">設定</button>
+  <button id="set" aria-label="設定：操作方向、靈敏度、走路速度、聲音、駕駛">設定</button>
 </div>
 
 <style>
@@ -127,7 +127,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .h3 .ld{position:absolute;top:146px;left:10px;color:#fff;font-size:13px;text-shadow:0 1px 3px #000}
 .h3 .b3{position:absolute;bottom:34px;left:10px;right:10px;display:flex;gap:8px;pointer-events:auto}
 .h3 .b3 button{flex:1;height:46px;border-radius:12px;background:var(--card);color:var(--cardink);font-weight:800;box-shadow:0 4px 14px #0007}
-.h3 .b3 .cl{background:var(--red);color:#fff}
+.h3 .b3 .cl{background:var(--red);color:#fff}.h3 .b3 .drv.on{background:#1d5bc4;color:#fff}
 .h3 .cars{position:absolute;bottom:88px;left:10px;right:10px;display:flex;gap:6px;align-items:center;pointer-events:auto}
 .h3 .cars button{height:40px;min-width:44px;border-radius:12px;background:var(--card);color:var(--cardink);font-weight:800;box-shadow:0 4px 14px #0007;font-size:15px}
 .h3 .cars .cn{flex:1}
@@ -538,7 +538,7 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   const ds=jstDate(dayOff);loadTT(kindOf(ds));
   if(rotAnim){const u=Math.min(1,(t-rotAnim.t)/400);const e=u*u*(3-2*u);const tgt=rotAnim.from+(rotAnim.to-rotAnim.from)*e;rotateAt(OX,OY,tgt-view.rot);if(u>=1)rotAnim=null}
   $('t').textContent=hm(sim);$('mode').textContent=live&&rate===1?'LIVE':rate===0?'暫停':rate<0?'倒轉 '+(-rate)+'×':rate===1?'指定時間':rate+'× 快轉';
-  if(t-lastRun>=200||lastSim===null||Math.abs(sim-lastSim)>600){lastRun=t;lastSim=sim;running=[];for(const tr of TRAINS){if(stopOf(tr)==='all')continue;const ts=sim-delayOf(tr);let p=posOf(tr,ts);if(!p&&ts<3*3600)p=posOf(tr,ts+86400);if(window.SKCOL)p=SKCOL.pos(tr,p);if(p)running.push({tr,p})}if(window.SKCOL)running.push(...SKCOL.extra())}
+  if(t-lastRun>=200||lastSim===null||Math.abs(sim-lastSim)>600){lastRun=t;lastSim=sim;running=[];for(const tr of TRAINS){if(stopOf(tr)==='all')continue;const ts=sim-delayOf(tr);let p=window.SKDRV&&SKDRV.pos(tr)||posOf(tr,ts);if(!p&&ts<3*3600)p=posOf(tr,ts+86400);if(window.SKCOL)p=SKCOL.pos(tr,p);if(p)running.push({tr,p})}if(window.SKCOL)running.push(...SKCOL.extra())}
   if(window.__3don){requestAnimationFrame(frame);return}
   let sp=null;if(sel){const r=running.find(r=>r.tr===sel);sp=r?r.p:null}
   if(zen&&(t-zenAt>45000||(sel&&!sp))){zenAt=t;pickRandom()}
@@ -643,6 +643,7 @@ if(!document.hidden)start();
 })();
 </script>
 <script src="settings.js"></script>
+<script src="drive.js"></script>
 <script src="collide.js"></script>
 </body>
 </html>

@@ -2,8 +2,8 @@
 // 照時刻表跑的列車本來就不會相撞，所以只檢查「不照時刻表跑」的列車：暴走列車、被駕駛模式或調度員模式接手的列車。
 //
 // 給駕駛模式、調度員模式用的介面（window.SKCOL）：
-//   SKCOL.control(tr, fn)   接手一班車：fn(p) 收到時刻表算出的位置 p，回傳要用的位置（至少 km、kmh、ll）。
-//                           接手後這班車就會被檢查碰撞。回傳一個函式，呼叫它就放手。
+//   被 SKDRV（drive.js：駕駛模式，之後的調度員模式）接手的列車會自動被檢查碰撞，撞了會 halt('collision')。
+//   SKCOL.control(tr, fn)   另一種接手方式：fn(p) 收到時刻表位置 p，回傳要用的位置（至少 km、kmh、ll），回傳放手的函式。
 //   SKCOL.release(tr)       放手，回到時刻表。
 //   SKCOL.on('near', cb)    快相撞：cb({a, b, gap 公尺, ttc 秒, closing km/h})，同一對車每 2 秒最多一次。
 //   SKCOL.on('crash', cb)   撞了：cb({id, a, b, ll, closing, hitA, hitB})，hitA/hitB 是 'front' 或 'back'。
@@ -32,7 +32,8 @@
     const c = p.dead ? p.dk : p.km, L = lenKm(tr), m = lkAt(P, c); if (!m) return null;
     const a = lkAt(P, c + .05), b = lkAt(P, c - .05); let dir = 1; if (a && b && a[0] === b[0] && a[1] !== b[1]) dir = a[1] > b[1] ? 1 : -1;
     const tdir = tr.trkDir || dir; // a runaway train coming head-on sits on the other train's track
-    return { k: m[0], lo: m[1] - L / 2, hi: m[1] + L / 2, c: m[1], dir, trk: m[0] + (tdir > 0 ? '+' : '-'), v: (p.kmh || 0) * dir };
+    const dv = p.drv && window.SKDRV ? SKDRV.get(tr) : null, mv = dv && dv.dir < 0 ? -1 : 1;
+    return { k: m[0], lo: m[1] - L / 2, hi: m[1] + L / 2, c: m[1], dir, trk: m[0] + (tdir > 0 ? '+' : '-'), v: (p.kmh || 0) * dir * mv };
   }
 
   // coupled pairs (E5+E6 and the like) run as one train and must not crash into each other
@@ -79,7 +80,7 @@
     const id = ++seq, aLow = oa.c < ob.c, closing = Math.round(Math.abs(oa.v - ob.v));
     const hitA = (aLow ? oa.dir > 0 : oa.dir < 0) ? 'front' : 'back', hitB = (aLow ? ob.dir < 0 : ob.dir > 0) ? 'front' : 'back';
     const rec = { id, a: A, b: B, t: performance.now(), ll: [(pa.ll[0] + pb.ll[0]) / 2, (pa.ll[1] + pb.ll[1]) / 2], closing: Math.max(closing, 40), hitA, hitB, line: oa.k };
-    crashes.push(rec);
+    crashes.push(rec); for (const t of [A, B]) { const c = window.SKDRV && SKDRV.get(t); if (c && c.halt) try { c.halt('collision'); } catch (e) { } }
     frozen.set(A, Object.assign({}, pa, { kmh: 0, crash: rec })); frozen.set(B, Object.assign({}, pb, { kmh: 0, crash: rec }));
     emit('crash', rec); setTimeout(() => clear(id, true), KEEP);
   }
@@ -90,19 +91,23 @@
   function check() {
     // runaways that reached the end of their run without hitting anything just go away
     for (const R of rogues.slice()) { if (frozen.has(R)) continue; const p = roguePos(R); if (p.kmh === 0 || performance.now() - R.rg.t0 > 90000) dropRogue(R); }
-    const free = [...rogues.filter(r => !frozen.has(r)), ...[...ctl.keys()].filter(t => !frozen.has(t))]; if (!free.length) return;
+    const drv = window.SKDRV ? SKDRV.all() : []; for (const c of drv) if (frozen.has(c.tr)) { c.v = 0; c.a = 0; }
+    const free = [...new Set([...rogues, ...ctl.keys(), ...drv.map(c => c.tr)])].filter(t => !frozen.has(t)); if (!free.length) return;
+    const isFree = t => t.rogue || ctl.has(t) || (window.SKDRV && SKDRV.get(t));
     const all = SK.running(); const done = new Set();
     for (const A of free) { if (frozen.has(A)) continue; const pa = SK.posOf(A), oa = occ(A, pa); if (!oa) continue;
-      const cand = [...free.filter(t => t !== A).map(t => ({ tr: t })), ...all.filter(r => !r.tr.rogue && !ctl.has(r.tr))];
+      const cand = [...free.filter(t => t !== A).map(t => ({ tr: t })), ...all.filter(r => !isFree(r.tr))];
       for (const r of cand) { const B = r.tr; if (B === A || done.has(B) || coupled(A, B)) continue;
         if (r.p && r.p.ll && Math.abs(r.p.ll[0] - pa.ll[0]) + Math.abs(r.p.ll[1] - pa.ll[1]) > .08) continue; // far away (about 8 km)
         const pb = SK.posOf(B), ob = occ(B, pb); if (!ob || ob.trk !== oa.trk) continue;
+        const aimed = (A.rg && A.rg.target === B) || (B.rg && B.rg.target === A); if (!aimed && (pa.stop || pb.stop || pa.wait || pb.wait || pb.dead || pa.dead)) continue;
         if (oa.hi >= ob.lo && ob.hi >= oa.lo) { if (frozen.has(B)) { const c = frozen.get(B).crash; frozen.set(A, Object.assign({}, pa, { kmh: 0, crash: c })); emit('crash', Object.assign({}, c, { pile: A })); } else crash(A, pa, oa, B, pb, ob); done.add(A); done.add(B); break; }
         const aLow = oa.c < ob.c, gap = (aLow ? ob.lo - oa.hi : oa.lo - ob.hi) * 1000, cl = aLow ? oa.v - ob.v : ob.v - oa.v;
         if (cl > 5 && gap < 4000) { const ttc = gap / (cl / 3.6); if (ttc < 20) { const kk = (A.id || A.no) + '|' + (B.id || B.no) + '|' + A.kana; const last = nearAt.get(kk) || 0;
             if (performance.now() - last > 2000) { nearAt.set(kk, performance.now()); emit('near', { a: A, b: B, gap: Math.round(gap), ttc: Math.round(ttc * 10) / 10, closing: Math.round(cl) }); } } } }
       done.add(A); }
   }
+  { const b = SK.posOf, ba = SK.posAt; SK.posOf = tr => frozen.get(tr) || b(tr); if (ba) SK.posAt = (tr, t) => frozen.get(tr) || ba(tr, t); }
   setInterval(check, 50);
   // on the 2D map a crash or a near miss shows as a toast (the 3D view has its own banner)
   hooks.crash.push(c => { if (!window.__3don && window.toast) toast('💥 碰！列車相撞了', line()); });

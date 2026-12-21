@@ -663,22 +663,83 @@ function saloon(key, nose, cls, o = {}) {
     const pc = GR ? wood : pal.part; box(.1, yc - F, z0 + WI, pc, xp, (F + yc) / 2, (-WI + z0) / 2); box(.1, yc - F, WI - z1, pc, xp, (F + yc) / 2, (z1 + WI) / 2); box(.1, yc - dh, dw, pc, xp, (dh + yc) / 2, zAis);
     solid.push([xp - .06, xp + .06, -WI - 1, z0], [xp - .06, xp + .06, z1, WI + 1]); parts.push({ x: xp, z: zAis, w: dw, h: 1.95, s: toward });
     disp.push({ x: xp + toward * .06, y: F + 2.06, z: zAis, s: toward }); };
-  // deck facilities between the saloon partition (x0 or x1) and the doors: rooms on one side of a central passage, washroom alcove on the other
-  const facBlock = (x0, x1, s, kind) => { if (!kind) return; const Lb = x1 - x0, xm = (x0 + x1) / 2, pz = .45, wc = 0xe4e1da, dc = 0x9eaab8, dE = s > 0 ? x1 : x0;
+  const rooms = [], dsol = [];
+  // deck facilities between the saloon partition (x0 or x1) and the doors: rooms you can open and walk into on both sides of a central passage.
+  // Toilet rooms, the multipurpose toilet and the 多目的室 each get a sliding door, their own walls, light and fittings; the washroom alcove gets a curtain.
+  // rooms[]: one entry per door or curtain; dsol[]: the closed door leaves (block only while shut); seats[] also gets the toilets and the 多目的室 couch.
+  const pz = mini ? .4 : .45, wcol = 0xe4e1da, chrome = 0xc9ccd1, ceramic = 0xf6f6f3;
+  const facBlock = (x0, x1, s, kind) => { if (!kind) return; const Lb = x1 - x0, xm = (x0 + x1) / 2, dE = s > 0 ? x1 : x0;
     box(Lb, .04, 2 * WI + .1, 0x6e7177, xm, F - .02, 0); box(Lb, .04, 2 * WI, pal.ceil, xm, yc - .05, 0); lamp(Lb - .3, .02, .25, 0xfffaf0, xm, yc - .08, 0);
-    const rooms = (side, list) => { let cx = x0; for (const [t, fr, dw] of list) { const r0 = cx, r1 = cx + Lb * fr, rm = (r0 + r1) / 2; cx = r1;
-        box(r1 - r0, yc - F, .06, wc, rm, (F + yc) / 2, side * (pz + .03)); box(dw, 1.9, .02, dc, rm, F + .95, side * (pz - .005)); box(.03, .14, .03, 0x8d9096, rm + dw / 2 - .08, F + 1.0, side * (pz - .02));
-        box(.06, yc - F, WI - pz, wc, r1, (F + yc) / 2, side * (WI + pz) / 2); box(.06, yc - F, WI - pz, wc, r0, (F + yc) / 2, side * (WI + pz) / 2);
-        marks.push({ x: rm, y: F + 2.03, z: side * (pz - .02), ry: side > 0 ? Math.PI : 0, t }); } solid.push([x0, x1, side > 0 ? pz : -WI - 1, side > 0 ? WI + 1 : -pz]); };
-    const washroom = (a, b, nb) => { const am = (a + b) / 2, L2 = b - a; box(L2, yc - F, .06, wc, am, (F + yc) / 2, WI + .03); box(L2 - .06, .82, .5, 0xd9d4c8, am, F + .41, WI - .25); box(L2 - .04, .03, .52, 0xbfb8aa, am, F + .835, WI - .25);
-      for (let k = 0; k < nb; k++) { const bx = a + L2 * (k + .5) / nb; box(.38, .05, .32, 0xf4f4f2, bx, F + .86, WI - .25); box(.04, .12, .04, 0xb9bcc0, bx, F + .93, WI - .06); }
-      box(L2 - .14, .62, .012, 0xdde5ea, am, F + 1.38, WI - .005); lamp(L2 - .2, .03, .04, 0xfff6e0, am, F + 1.75, WI - .05);
-      box(.04, 1.6, .02, 0x9a9690, dE === b ? b - .02 : a + .02, F + 1.0, pz + .25); box(.02, 1.5, .35, 0x5f6f86, dE === b ? b - .03 : a + .03, F + 1.0, pz + .2); // curtain half drawn
-      marks.push({ x: am, y: F + 2.03, z: pz + .02, ry: Math.PI, t: '洗面所' }); solid.push([a, b, WI - .52, WI + 1]); };
-    if (kind === 'wc') { rooms(-1, [['洋式トイレ', .5, .6], ['男性用トイレ', .5, .6]]); washroom(x0, x1, 2); }
-    else { rooms(-1, [['多機能トイレ', 1, 1.0]]); const xr = s > 0 ? x0 + Lb * .55 : x1 - Lb * .55; const sv = x0; if (s > 0) { roomsB(x0, xr); washroom(xr, x1, 1); } else { washroom(x0, xr, 1); roomsB(xr, x1); } }
-    function roomsB(a, b) { const am = (a + b) / 2; box(b - a, yc - F, .06, wc, am, (F + yc) / 2, pz + .03); box(.9, 1.9, .02, dc, am, F + .95, pz + .005); box(.06, yc - F, WI - pz, wc, a, (F + yc) / 2, (WI + pz) / 2); box(.06, yc - F, WI - pz, wc, b, (F + yc) / 2, (WI + pz) / 2); box(b - a, yc - F, .06, wc, am, (F + yc) / 2, WI + .03);
-      marks.push({ x: am, y: F + 2.03, z: pz + .02, ry: Math.PI, t: '多目的室' }); solid.push([a, b, pz, WI + 1]); } };
+    // one room: r0..r1 along the car, on side sd (-1 / +1) of the passage, door of width dw centred at dX
+    const room = (t, r0, r1, sd, dw, dX, o2 = {}) => { const dep = WI - pz, zc = sd * (WI + pz) / 2, zw = sd * (pz + .03), d0 = dX - dw / 2, d1 = dX + dw / 2, rm = (r0 + r1) / 2,
+        Z = d => sd * (WI - d), zband = (a, b) => [Math.min(sd * a, sd * b), Math.max(sd * a, sd * b)];
+      if (d0 > r0 + .01) box(d0 - r0, yc - F, .06, wcol, (r0 + d0) / 2, (F + yc) / 2, zw); if (r1 > d1 + .01) box(r1 - d1, yc - F, .06, wcol, (d1 + r1) / 2, (F + yc) / 2, zw);
+      box(dw, yc - F - 1.95, .06, wcol, dX, (F + 1.95 + yc) / 2, zw); for (const e of [d0, d1]) box(.035, 1.95, .09, 0xb7bbc1, e, F + .975, zw); box(dw + .07, .035, .09, 0xb7bbc1, dX, F + 1.96, zw);
+      for (const e of [r0, r1]) box(.06, yc - F, dep, wcol, e, (F + yc) / 2, zc); box(r1 - r0, yc - F, .06, wcol, rm, (F + yc) / 2, sd * (WI + .03)); // side walls, the car's outer wall at the back
+      box(r1 - r0 - .06, .012, dep - .06, o2.floor || 0xbdb7ab, rm, F + .006, zc); lamp(Math.min(.7, r1 - r0 - .3), .02, .3, 0xfffaf0, rm, yc - .07, zc); // non-slip floor, ceiling light
+      const fb = zband(pz, pz + .06); solid.push([r0 - .04, d0, ...fb], [d1, r1 + .04, ...fb]); for (const e of [r0, r1]) solid.push([e - .04, e + .04, ...zband(pz, WI + 1)]);
+      const k = rooms.length; rooms.push({ t, r0, r1, sd, dw, dX, d0, d1, zf: sd * pz, sl: (d0 - r0) >= (r1 - d1) ? -1 : 1, lock: !!o2.lock, auto: !!o2.auto, k }); dsol.push([d0, d1, ...fb, k]);
+      marks.push({ x: dX, y: F + 2.06, z: sd * (pz - .02), ry: sd > 0 ? Math.PI : 0, t });
+      const sign = (t2, x, y, w = .34) => marks.push({ x, y, z: Z(.006), ry: sd > 0 ? Math.PI : 0, t: t2, w }); // label on the back wall
+      return { r0, r1, rm, zc, Z, zband: (a, b) => zband(WI - a, WI - b), sign, k, dep, d0, d1 }; }; // zband here: from the back wall
+    // a toilet against a side wall of the room at x=e, facing along the car (dir = +1 / -1); you can sit on it
+    const toilet = (R, e, dir, sd) => { const x = v => e + dir * v, zc = R.zc;
+      box(.2, .78, .52, ceramic, x(.1), F + .39, zc); box(.03, .12, .3, 0x9fa4ab, x(.205), F + .7, zc); // vacuum unit cover with the flush plate
+      box(.36, .36, .32, ceramic, x(.38), F + .18, zc); box(.46, .06, .4, ceramic, x(.43), F + .39, zc); box(.42, .025, .36, 0xeceae4, x(.44), F + .435, zc); // pedestal, bowl rim, heated seat
+      box(.04, .44, .36, 0xf1efe9, x(.24), F + .64, zc, 0, 0, dir * .16); // lid up against the cover
+      box(.16, .05, .07, 0xdcdde0, x(.3), F + .47, zc - sd * .23); for (let i = 0; i < 3; i++) box(.025, .012, .025, [0x2f6db5, 0xe08a2a, 0x3a3d42][i], x(.25 + i * .04), F + .5, zc - sd * .23); // washlet arm with buttons
+      box(.14, .2, .03, 0xe9eaec, x(.55), F + .88, R.Z(.015)); for (let i = 0; i < 4; i++) box(.025, .025, .01, [0x2f6db5, 0x2f6db5, 0xe08a2a, 0xd8352a][i], x(.51 + (i % 2) * .07), F + .84 + Math.floor(i / 2) * .07, R.Z(.032)); // washlet remote: おしり / ビデ / 止 / 流す
+      box(.16, .12, .13, 0xc4c8cd, x(.72), F + .7, R.Z(.065)); box(.1, .1, .1, 0xfbfbf8, x(.69), F + .68, R.Z(.08)); box(.1, .1, .1, 0xfbfbf8, x(.79), F + .68, R.Z(.08)); // twin paper holder
+      box(.6, .035, .035, chrome, x(.45), F + .74, R.Z(.08)); box(.035, .6, .035, chrome, x(.78), F + 1.05, R.Z(.08)); // L grab bar
+      box(.07, .07, .02, 0xd8352a, x(.62), F + 1.08, R.Z(.012)); R.sign('非常ボタン', x(.62), F + 1.18, .22);
+      solid.push([Math.min(x(0), x(.6)) - .02, Math.max(x(0), x(.6)) + .02, ...R.zband(0, R.dep - .05)]);
+      seats.push({ x: x(.42), z: zc, room: R.k, px: x(.36), pz: zc, yaw: dir > 0 ? 0 : Math.PI, ux: x(.9), uz: R.Z(R.dep - .25), bb: [Math.min(x(.15), x(.66)), Math.max(x(.15), x(.66)), zc - .25, zc + .25, .9] }); };
+    const wc = () => { const r0 = x0, r1 = x0 + Lb / 2, r2 = x1, sd = -1, dw = .62; // 洋式トイレ by the partition end, 男性用トイレ by the vestibule end
+      const aW = s > 0 ? [r0, r1] : [r1, r2], aM = s > 0 ? [r1, r2] : [r0, r1], eW = s > 0 ? aW[0] : aW[1], dW = s > 0 ? 1 : -1;
+      const R = room('洋式トイレ', aW[0], aW[1], sd, dw, s > 0 ? aW[1] - dw / 2 - .07 : aW[0] + dw / 2 + .07); toilet(R, eW, dW, sd);
+      const xb2 = s > 0 ? aW[1] - .16 : aW[0] + .16; box(.18, .3, .14, 0xdcdad4, xb2, F + .15, R.Z(.09)); solid.push([xb2 - .1, xb2 + .1, ...R.zband(0, .18)]); // sanitary bin
+      const M = room('男性用トイレ', aM[0], aM[1], sd, dw, (aM[0] + aM[1]) / 2), um = M.rm;
+      box(.4, .66, .3, ceramic, um, F + .66, M.Z(.15)); box(.34, .06, .26, 0xe6e5e0, um, F + .36, M.Z(.17)); box(.3, .5, .02, 0xdedcd6, um, F + .7, M.Z(.302)); // wall-hung urinal, its lip and the inner face
+      box(.12, .07, .05, 0xc4c8cd, um, F + 1.12, M.Z(.03)); box(.03, .015, .01, 0xd8352a, um, F + 1.12, M.Z(.06)); // flush sensor
+      box(.55, .035, .035, chrome, um, F + 1.3, M.Z(.08)); for (const g of [-1, 1]) box(.035, .7, .035, chrome, um + g * .3, F + 1.0, M.Z(.12)); // grab bars round the urinal
+      box(.4, .02, .14, 0xd9d4c8, um, F + 1.42, M.Z(.07)); box(.6, .004, .4, 0x9ea2a8, um, F + .012, M.Z(.3)); // shelf, drip tray
+      box(.07, .07, .02, 0xd8352a, um + .42, F + 1.08, M.Z(.012)); M.sign('非常ボタン', um + .42, F + 1.18, .22);
+      solid.push([um - .36, um + .36, ...M.zband(0, .36)]); };
+    // washroom alcove: basins, mirror, curtain across the front (tap or F to draw it)
+    const washroom = (a, b, nb) => { const am = (a + b) / 2, L2 = b - a; box(L2, yc - F, .06, wcol, am, (F + yc) / 2, WI + .03); box(L2 - .06, .82, .5, 0xd9d4c8, am, F + .41, WI - .25); box(L2 - .04, .03, .52, 0xbfb8aa, am, F + .835, WI - .25);
+      for (let k2 = 0; k2 < nb; k2++) { const bx = a + L2 * (k2 + .5) / nb; box(.38, .05, .32, 0xf4f4f2, bx, F + .86, WI - .25); box(.04, .12, .04, 0xb9bcc0, bx, F + .93, WI - .06); box(.04, .03, .1, 0xb9bcc0, bx, F + .98, WI - .1); // basin, auto faucet
+        box(.08, .1, .05, 0xf2f2f0, bx + .2, F + 1.0, WI - .03); box(.16, .28, .12, 0xd7d9dc, bx, F + 1.25, WI - .06); } // soap, hand dryer
+      box(L2 - .14, .62, .012, 0xdde5ea, am, F + 1.48, WI - .005); lamp(L2 - .2, .03, .04, 0xfff6e0, am, F + 1.85, WI - .05);
+      box(.06, yc - F, WI - pz, wcol, dE, (F + yc) / 2, (WI + pz) / 2); solid.push([dE - .04, dE + .04, pz, WI + 1]); // wall on the vestibule side
+      box(L2, .02, .02, 0x9a9690, am, F + 1.97, pz + .08); // curtain rail
+      marks.push({ x: am, y: F + 2.06, z: pz + .02, ry: Math.PI, t: '洗面所' }); solid.push([a, b, WI - .52, WI + 1]);
+      rooms.push({ t: '洗面所', curtain: true, a, b, z: pz + .08, end: dE === b ? 1 : -1, k: rooms.length }); };
+    // multipurpose toilet: wheelchair size, automatic door, toilet with fold-up bar, ostomate sink, baby chair, nappy table, basin
+    const mpToilet = (a, b) => { const sd = -1, dw = 1.0, R = room('多機能トイレ', a, b, sd, dw, (a + b) / 2 + (s > 0 ? .25 : -.25), { auto: true, floor: 0xb9b4a8 }), e = s > 0 ? a : b, dir = s > 0 ? 1 : -1, x = v => e + dir * v;
+      toilet(R, e, dir, sd); box(.62, .035, .035, chrome, x(.42), F + .72, R.zc + .3); box(.035, .26, .035, chrome, x(.12), F + .6, R.zc + .3); // fold-up grab bar on the open side
+      box(.42, .1, .34, ceramic, x(.98), F + .74, R.Z(.19)); box(.3, .02, .24, 0xe3e3e0, x(.98), F + .8, R.Z(.19)); box(.05, .6, .05, 0xc4c8cd, x(.98), F + .4, R.Z(.06)); box(.03, .22, .03, chrome, x(1.1), F + 1.0, R.Z(.04)); // ostomate sink with its shower
+      R.sign('オストメイト', x(.98), F + 1.32, .3); solid.push([Math.min(x(.76), x(1.2)), Math.max(x(.76), x(1.2)), ...R.zband(0, .38)]);
+      box(.34, .4, .12, 0xeee8d8, x(1.5), F + 1.02, R.Z(.06)); box(.24, .04, .18, 0xf3d36b, x(1.5), F + .86, R.Z(.12)); R.sign('ベビーチェア', x(1.5), F + 1.32, .3); solid.push([Math.min(x(1.32), x(1.68)), Math.max(x(1.32), x(1.68)), ...R.zband(0, .2)]);
+      const xs = x(b - a - .38); box(.52, .06, .44, 0xe9e6df, xs, F + .76, R.Z(.22)); box(.36, .04, .28, ceramic, xs, F + .79, R.Z(.22)); box(.04, .14, .04, 0xb9bcc0, xs, F + .86, R.Z(.05)); // basin at wheelchair height
+      box(.5, .7, .012, 0xdde5ea, xs, F + 1.35, R.Z(.006), .12); solid.push([xs - .28, xs + .28, ...R.zband(0, .46)]); // tilted mirror
+      const xe = s > 0 ? b - .075 : a + .075, zz = sd * (pz + .38); box(.08, .5, .6, 0xe8e2d4, xe, F + 1.05, zz); box(.02, .3, .4, 0xc9b88f, xe - dir * .045, F + 1.05, zz); // nappy table, folded up on the end wall
+      marks.push({ x: xe - dir * .06, y: F + 1.42, z: zz, ry: -dir * Math.PI / 2, t: 'おむつ交換台', w: .34 }); solid.push([Math.min(xe + dir * .05, xe - dir * .06), Math.max(xe + dir * .05, xe - dir * .06), sd * (pz + .7), -pz]);
+      box(.14, .3, .02, 0x2b5aa6, s > 0 ? R.d0 - .16 : R.d1 + .16, F + 1.05, sd * (pz + .07)); // door panel inside: 開 / 閉 / 鍵
+      for (let i = 0; i < 3; i++) box(.06, .05, .01, [0x6fd38a, 0xf2f2f0, 0xf3b23a][i], s > 0 ? R.d0 - .16 : R.d1 + .16, F + 1.14 - i * .085, sd * (pz + .085));
+      box(.12, .24, .02, 0x2b5aa6, s > 0 ? R.d1 + .14 : R.d0 - .14, F + 1.05, -pz + .005); box(.07, .07, .01, 0x6fd38a, s > 0 ? R.d1 + .14 : R.d0 - .14, F + 1.08, -pz + .016); // 開 button outside
+      box(.07, .07, .02, 0xd8352a, x(.7), F + .45, R.Z(.012)); R.sign('呼出ボタン', x(.7), F + .56, .22); }; // low call button you can reach from the floor
+    // 多目的室: a small lockable room with a couch that folds out into a bed, mirror and a folding seat for a helper; normally locked, the conductor opens it
+    const mpRoom = (a, b) => { const sd = 1, dw = .9, R = room('多目的室', a, b, sd, dw, (a + b) / 2, { lock: true, floor: 0x8f939a }), L2 = b - a - .16, xm2 = (a + b) / 2, dc = .5;
+      box(L2, .34, dc, 0x4f545c, xm2, F + .17, R.Z(dc / 2 + .02)); box(L2 - .04, .1, dc - .02, 0x3f6189, xm2, F + .4, R.Z(dc / 2 + .02)); // couch base and cushion
+      box(L2 - .04, .52, .1, 0x3f6189, xm2, F + .72, R.Z(.1), -sd * .18); for (const e of [a + .1, b - .1]) box(.08, .2, dc, 0x4f545c, e, F + .55, R.Z(dc / 2 + .02)); // backrest (lies flat to make the bed), arms
+      box(.3, .08, .2, 0xe8e4da, a + .32, F + .5, R.Z(.18)); R.sign('ベッドになります', xm2, F + 1.2, .4); // pillow
+      box(.012, .55, .38, 0xdde5ea, a + .035, F + 1.35, R.Z(.62)); box(.05, .05, .05, 0x9a9690, b - .04, F + 1.65, R.Z(.6)); // mirror, coat hook
+      box(.07, .42, .38, 0x4f545c, b - .06, F + .7, R.Z(.78)); // helper seat folded on the wall
+      solid.push([a, b, ...R.zband(0, dc + .06)], [b - .12, b, ...R.zband(.55, 1.0)]);
+      seats.push({ x: xm2, z: R.Z(.28), room: R.k, px: xm2, pz: R.Z(.26), yaw: Math.PI / 2, ux: xm2, uz: R.Z(dc + .3), bb: [a + .1, b - .1, ...R.zband(0, dc), .8] });
+      marks.push({ x: R.d1 + .26, y: F + 1.5, z: pz - .002, ry: Math.PI, t: 'ご利用は乗務員へ', w: .36 }); };
+    if (kind === 'wc') { wc(); washroom(x0, x1, 2); }
+    else { mpToilet(x0, x1); const xr = s > 0 ? x0 + Lb * .55 : x1 - Lb * .55; if (s > 0) { mpRoom(x0, xr); washroom(xr, x1, 1); } else { washroom(x0, xr, 1); mpRoom(xr, x1); } } };
   // vestibule: floor, plain walls with the side door openings, a gangway opening in the end wall
   const doors = doorDefs(key, lead).filter(d => d.side > 0).map(d => { const tail = nose === -1; return { x: tail ? -d.xc : d.xc, w: d.w, sl: tail ? -d.sl : d.sl }; });
   const vest = (x0, x1, endX) => { const xm = (x0 + x1) / 2; box(x1 - x0, .04, 2 * WI + .1, 0x6e7177, xm, F - .02, 0); box(x1 - x0, .04, 2 * WI, pal.ceil, xm, yc - .05, 0);
@@ -700,11 +761,12 @@ function saloon(key, nose, cls, o = {}) {
     solid.push([Math.min(xw, xw + t * 6), Math.max(xw, xw + t * 6), -WI - 1, WI + 1]); disp.push({ x: xw - t * .01, y: F + 2.06, z: zAis, s: -t }); }
   // the saloon ends, sealed between ceiling and racks above the partitions and between floor and seats below: nothing of the world shows through
   const geo = merge(P), lgeo = L.length ? merge(L) : null;
-  const v = { geo, lgeo, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends };
+  const v = { geo, lgeo, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, rooms, dsol, pz };
   IN_.cache.set(ck, v); return v; }
 const BOXG0 = new THREE.BoxGeometry(1, 1, 1);
 const INM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: .03 }), INL = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
-  ING = new THREE.MeshBasicMaterial({ color: 0x9fb6c6, transparent: true, opacity: .1, depthWrite: false }), INGD = new THREE.MeshStandardMaterial({ color: 0xc9d7df, transparent: true, opacity: .22, roughness: .1, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
+  ING = new THREE.MeshBasicMaterial({ color: 0x9fb6c6, transparent: true, opacity: .1, depthWrite: false }), INDR = new THREE.MeshStandardMaterial({ color: 0xc4c9d0, roughness: .55, metalness: .15 }), INDR2 = new THREE.MeshStandardMaterial({ color: 0xa9b4c2, roughness: .55, metalness: .15 }),
+  INCH = new THREE.MeshStandardMaterial({ color: 0xd2d5da, roughness: .3, metalness: .7 }), INCU = new THREE.MeshStandardMaterial({ color: 0x5f6f86, roughness: .95 }), INGD = new THREE.MeshStandardMaterial({ color: 0xc9d7df, transparent: true, opacity: .22, roughness: .1, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
 // the scrolling LED destination board above the saloon doors (orange on black like the real ones)
 function ledBoard(tr) { if (IN_.led && IN_.led.tr === tr) return IN_.led; const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.x = .5;
   IN_.led = { tr, c, g: c.getContext('2d'), t, txt: '' }; return IN_.led; }
@@ -715,7 +777,7 @@ function greenSign() { if (IN_.gs) return IN_.gs; const c = document.createEleme
   g.fillStyle = '#1d2a3a'; g.font = 'bold 34px sans-serif'; g.textBaseline = 'middle'; g.fillText('グリーン車', 104, 54); g.font = '20px sans-serif'; g.fillText('Green Car', 108, 88);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (IN_.gs = t); }
 function facSign(t) { IN_.fs = IN_.fs || {}; if (IN_.fs[t]) return IN_.fs[t]; const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
-  g.fillStyle = /多機能|多目的|車いす/.test(t) ? '#1f5fae' : '#2d3440'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 128, 34);
+  g.fillStyle = /非常|呼出/.test(t) ? '#c8281e' : /多機能|多目的|車いす|乗務員|オストメイト|ベビー|おむつ|ベッド/.test(t) ? '#1f5fae' : '#2d3440'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#fff'; g.font = `bold ${t.length > 7 ? 26 : 30}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 128, 34, 244);
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return (IN_.fs[t] = tx); }
 function vendTex() { if (IN_.vt) return IN_.vt; const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#e9edf1'; g.fillRect(0, 0, 128, 256);
   g.fillStyle = '#1f5fae'; g.fillRect(0, 0, 128, 26); g.fillStyle = '#fff'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('つめた～い', 64, 18);
@@ -738,20 +800,43 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.08, .13), new THREE.MeshBasicMaterial({ map: led.t, toneMapped: false })); m.position.set(d.x, d.y, d.z); m.rotation.y = d.s > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m);
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(.3, .15), new THREE.MeshBasicMaterial({ map: sign, toneMapped: false })); sg.position.set(d.x, d.y, d.z + (d.z > 0 ? -.82 : .82)); sg.rotation.y = m.rotation.y; g.add(sg); }
   for (const q of v.gsign) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.44, .22), new THREE.MeshBasicMaterial({ map: greenSign(), toneMapped: false })); m.position.set(q.x, IFY + 1.55, q.z); m.rotation.y = q.s > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m); }
-  for (const q of v.marks) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.5, .12), new THREE.MeshBasicMaterial({ map: facSign(q.t), toneMapped: false })); m.position.set(q.x, q.y, q.z); m.rotation.y = q.ry; g.add(m); }
+  for (const q of v.marks) { const m = new THREE.Mesh(new THREE.PlaneGeometry(q.w || .5, (q.w || .5) * .24), new THREE.MeshBasicMaterial({ map: facSign(q.t), toneMapped: false })); m.position.set(q.x, q.y, q.z); m.rotation.y = q.ry; g.add(m); }
   for (const q of v.vends) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.56, 1.6), new THREE.MeshBasicMaterial({ map: vendTex(), toneMapped: false })); m.position.set(q.x, q.y, q.z); g.add(m); }
   // inside face of each side door: slides with the real door panel at stops, opening onto the platform
   const sd = []; for (const d of v.doors) for (const s of [-1, 1]) { const m = new THREE.Group(), mt = new THREE.MeshStandardMaterial({ color: 0xc9ccd0, roughness: .6 }), pw = d.w, ph = 1.95;
     for (const [w2, h2, y2, z2] of [[pw, 1.0, .5, 0], [pw, .25, ph - .125, 0], [.12, ph, ph / 2, -1], [.12, ph, ph / 2, 1]]) { const b = new THREE.Mesh(BOXG0, mt); b.scale.set(z2 ? .12 : w2, h2, .04); b.position.set(z2 * (pw / 2 - .06), y2, 0); m.add(b); }
     const gp = new THREE.Mesh(new THREE.PlaneGeometry(pw - .24, .7), ING); gp.position.set(0, 1.35, s * -.022); gp.rotation.y = s > 0 ? Math.PI : 0; m.add(gp); m.position.set(d.x, IFY, s * (v.WI + .1)); g.add(m); sd.push({ m, d, s }); }
-  const I = { g, v, gd, sd, no, nose }; cs.ins[i] = I; return I; }
+  // doors of the toilets and rooms (slide along the wall), the washroom curtain, and the 空き / 使用中 lamp by each door
+  const rd = v.rooms.map(R => { const st = { R, o: 0, open: false, unl: false };
+    if (R.curtain) { const m = new THREE.Mesh(BOXG0, INCU); m.position.set(0, IFY + 1.15, R.z); g.add(m); st.m = m; roomPose(st); return st; }
+    const m = new THREE.Group(), leaf = new THREE.Mesh(BOXG0, R.lock ? INDR2 : INDR); leaf.scale.set(R.dw - .02, 1.93, .035); leaf.position.y = .965; m.add(leaf);
+    const hd = new THREE.Mesh(BOXG0, INCH); hd.scale.set(.03, .32, .05); hd.position.set(-R.sl * (R.dw / 2 - .09), 1.0, 0); m.add(hd);
+    if (R.auto) { const w = new THREE.Mesh(new THREE.PlaneGeometry(.36, .36 * .24), new THREE.MeshBasicMaterial({ map: facSign('♿ 自動ドア'), toneMapped: false })); w.position.set(0, 1.5, -R.sd * .02); w.rotation.y = R.sd > 0 ? Math.PI : 0; m.add(w); }
+    m.position.set(R.dX, IFY, R.zf - R.sd * .025); g.add(m); st.m = m;
+    const lm = new THREE.MeshBasicMaterial({ color: 0x3fbf6a, toneMapped: false }), lp = new THREE.Mesh(BOXG0, lm); lp.scale.set(.1, .05, .02); lp.position.set(R.dX - R.sl * (R.dw / 2 + .13), IFY + 1.8, R.zf - R.sd * .005); g.add(lp); st.lm = lm; return st; });
+  const I = { g, v, gd, sd, no, nose, rd }; cs.ins[i] = I; return I; }
+function roomPose(st) { const R = st.R; if (R.curtain) { const L2 = R.b - R.a - .06, w = .22 + (L2 - .22) * st.o; st.m.scale.set(w, 1.6, .02); st.m.position.x = R.end > 0 ? R.b - .03 - w / 2 : R.a + .03 + w / 2; return; }
+  st.m.position.x = R.dX + st.o * R.sl * (R.dw - .06); }
+const inRoom = (R, x, z) => !R.curtain && x > R.r0 && x < R.r1 && R.sd * z > Math.abs(R.zf) + .03;
+// the door or curtain you are at: the one of the room you are in, else the nearest within reach
+function doorNear(S) { if (!S || S.seat != null || !S.I.rd) return null; let best = null, bd = 1.3;
+  for (const st of S.I.rd) { const R = st.R; if (inRoom(R, S.p.x, S.p.z)) return st; const d = R.curtain ? Math.hypot(Math.max(0, Math.abs(S.p.x - (R.a + R.b) / 2) - (R.b - R.a) / 2 + .2), S.p.z - R.z) : Math.hypot(S.p.x - R.dX, S.p.z - R.zf); if (d < bd) { bd = d; best = st; } }
+  return best; }
+function inMsg(t) { IN_.msg = { t, until: performance.now() + 3500 }; updInsideUI(); }
+function toggleDoor(st) { const S = IN_.st; if (!st || !S) return; const R = st.R;
+  if (!R.curtain && st.open && S.p.x > R.d0 - .18 && S.p.x < R.d1 + .18 && Math.abs(S.p.z - R.zf) < .26) { inMsg('站在門口關不了門，往裡面或外面走一步'); return; }
+  if (!R.curtain && R.lock && !st.unl) { st.unl = true; inMsg('多目的室平常是鎖著的，車掌幫你開鎖了'); }
+  st.open = !st.open; updInsideUI(); }
+function doorLabel(st) { const R = st.R; return R.curtain ? (st.open ? '拉開簾子' : '拉上簾子') : st.open ? '關門' : R.lock && !st.unl ? '請車掌開門' : '開門'; }
+function insideAct() { const st = doorNear(IN_.st); if (st) toggleDoor(st); else toggleSit(); }
 function carNoOf(tr, n, i) { const cs = consists.get(tr), west = cs && /^(tokaido|sanyo|kyushu|nishi)$/.test(cs.line || ''), down = cs ? cs.down !== false : true; return (west ? down : !down) ? i + 1 : n - i; }
 // move with collision: clamp to the walls, push out of seats, partitions and end walls one axis at a time
-function inBlocked(v, x, z, r) { if (Math.abs(z) > v.WI - r) return true; for (const b of v.solid) if (x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) return true; return false; }
-function sitAt(S, k) { const s = S.I.v.seats[k]; S.seat = k; S.p.set(s.x - .12, IFY + 1.17, s.z + (s.win ? (s.z < 0 ? .08 : -.08) : 0)); S.yaw = s.win ? (s.z < 0 ? .85 : -.85) : 0; S.pitch = -.04; }
-function standUp(S) { if (S.seat == null) return; const s = S.I.v.seats[S.seat], v = S.I.v; S.seat = null; S.p.set(s.x + .1, IFY + 1.6, v.zAis); S.yaw = 0; S.pitch = -.05; }
+function inBlocked(v, x, z, r, I) { if (Math.abs(z) > v.WI - r) return true; for (const b of v.solid) if (x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) return true;
+  if (v.dsol) for (const b of v.dsol) if ((!I || !I.rd || I.rd[b[4]].o < .8) && x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) return true; return false; }
+function sitAt(S, k) { const s = S.I.v.seats[k]; S.seat = k; if (s.room != null) { S.p.set(s.px, IFY + 1.17, s.pz); S.yaw = s.yaw; S.pitch = -.1; return; } S.p.set(s.x - .12, IFY + 1.17, s.z + (s.win ? (s.z < 0 ? .08 : -.08) : 0)); S.yaw = s.win ? (s.z < 0 ? .85 : -.85) : 0; S.pitch = -.04; }
+function standUp(S) { if (S.seat == null) return; const s = S.I.v.seats[S.seat], v = S.I.v; S.seat = null; if (s.room != null) { S.p.set(s.ux, IFY + 1.6, s.uz); S.pitch = -.05; return; } S.p.set(s.x + .1, IFY + 1.6, v.zAis); S.yaw = 0; S.pitch = -.05; }
 function updInsideUI() { if (!hud) return; const S = IN_.st, on = camState.mode === 5 && !followSt, sb = hud.querySelector('.sit'), jy = hud.querySelector('.joy'), ht = hud.querySelector('.ih');
-  if (sb) { sb.hidden = !on; sb.textContent = S && S.seat != null ? '起身走動' : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { ht.hidden = !on || performance.now() > IN_.hintT; ht.textContent = IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・⚙ 改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・空白鍵 坐下／起身・⚙ 改方向與速度'; } }
+  const nd = on ? doorNear(S) : null; if (sb) { sb.hidden = !on; sb.textContent = S && S.seat != null ? '起身走動' : nd ? doorLabel(nd) : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { const msg = IN_.msg && performance.now() < IN_.msg.until; ht.hidden = !on || (!msg && performance.now() > IN_.hintT); ht.textContent = msg ? IN_.msg.t : IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・點門開關・⚙ 改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・空白鍵 坐下／起身／開門・⚙ 改方向與速度'; } }
 function insideFrame(tr, cs, dt, p) {
   const n = cs.list.length; let S = IN_.st;
   if (S && S.tr === tr && S.cs === cs && !camState.car) { camState.car = carNoOf(tr, n, S.ci); updCarUI(); } // "全編成" means nothing inside a car: stay where you are
@@ -763,10 +848,14 @@ function insideFrame(tr, cs, dt, p) {
   S.yaw += ((K.has('arrowleft') ? 1 : 0) - (K.has('arrowright') ? 1 : 0)) * dt * 1.8 * (SETV().sens || 100) / 100;
   const mv = Math.hypot(f, st); if (mv > .08 && S.seat != null) { standUp(S); updInsideUI(); }
   if (mv > .08 && S.seat == null) { const sp = (K.has('shift') ? 2.6 : 1.4) * walkK() * Math.min(1, mv) * Math.min(dt, .1), fx = Math.cos(S.yaw), fz = -Math.sin(S.yaw), rx = Math.sin(S.yaw), rz = Math.cos(S.yaw), dx = (fx * f + rx * st) / mv * sp, dz = (fz * f + rz * st) / mv * sp;
-    if (!inBlocked(S.I.v, S.p.x + dx, S.p.z, .2)) S.p.x += dx;
+    const v0 = S.I.v, I0 = S.I, RR = .16, blk = (x, z) => inBlocked(v0, x, z, RR, I0);
+    if (!blk(S.p.x + dx, S.p.z)) S.p.x += dx;
     else if (Math.abs(dx) > Math.abs(dz)) { // a door frame in the way: slide sideways toward the nearest opening, like stepping round it
-      for (let k = 1; k <= 10; k++) { const sg = [1, -1].find(g => !inBlocked(S.I.v, S.p.x + dx, S.p.z + g * k * .05, .2) && !inBlocked(S.I.v, S.p.x, S.p.z + g * .02, .2)); if (sg) { S.p.z += sg * Math.min(.05 * k, Math.abs(dx)); break; } } }
-    if (!inBlocked(S.I.v, S.p.x, S.p.z + dz, .2)) S.p.z += dz; S.ph += sp * 5.5;
+      for (let k = 1; k <= 10; k++) { const sg = [1, -1].find(g => !blk(S.p.x + dx, S.p.z + g * k * .05) && !blk(S.p.x, S.p.z + g * .02)); if (sg) { S.p.z += sg * Math.min(.05 * k, Math.abs(dx)); break; } } }
+    if (!blk(S.p.x, S.p.z + dz)) S.p.z += dz;
+    else if (Math.abs(dz) > Math.abs(dx)) { // walking at a room door a little off centre: slide along the wall into the doorway
+      for (let k = 1; k <= 10; k++) { const sg = [1, -1].find(g => !blk(S.p.x + g * k * .05, S.p.z + dz) && !blk(S.p.x + g * .02, S.p.z)); if (sg) { S.p.x += sg * Math.min(.05 * k, Math.abs(dz)); break; } } }
+    S.ph += sp * 5.5;
     // through the gangway into the next car: carry the position over in that car's own frame (the cars sit at an angle on curves)
     if (Math.abs(S.p.x) > CL / 2) { const j = S.ci + (S.p.x > 0 ? -1 : 1); if (j >= 0 && j < n) { const A = cs.list[S.ci].holder, Bh = cs.list[j].holder; A.updateMatrixWorld(true); Bh.updateMatrixWorld(true);
         const q = S.p.clone().applyMatrix4(A.matrixWorld).applyMatrix4(Bh.matrixWorld.clone().invert()); S.p.x = q.x; S.p.z = q.z; S.ci = j; S.I = saloonInst(cs, j, tr); camState.car = carNoOf(tr, n, j); updCarUI(); } } }
@@ -777,21 +866,31 @@ function insideFrame(tr, cs, dt, p) {
   for (const j of [S.ci - 1, S.ci, S.ci + 1]) { if (j < 0 || j >= n) continue; const I = saloonInst(cs, j, tr), H = cs.list[j].holder; H.updateMatrixWorld(true); I.g.matrixAutoUpdate = false; I.g.matrix.copy(inv).multiply(H.matrixWorld); IN_.G.add(I.g);
     const car = cs.list[j], pl = j === S.ci ? S.p : S.p.clone().applyMatrix4(h.matrixWorld).applyMatrix4(H.matrixWorld.clone().invert());
     for (const D of I.gd) { const near = Math.abs(pl.x - D.pp.x) < 1.7 && Math.abs(pl.z - D.pp.z) < 1.3; D.o += ((near ? 1 : 0) - D.o) * Math.min(1, dt * 5); D.m.position.z = D.pp.z + D.o * (D.pp.w - .05) * (D.pp.z > 0 ? -1 : 1); }
+    for (const st of I.rd || []) { const R = st.R, inside = j === S.ci && inRoom(R, pl.x, pl.z);
+      if (!R.curtain && st.open && j === S.ci && !inside && Math.hypot(pl.x - R.dX, pl.z - R.zf) > 2.6) st.open = false; // doors left open close behind you
+      if (!R.curtain && st.open && j !== S.ci) st.open = false;
+      const to = st.open ? 1 : 0; if (Math.abs(to - st.o) > .001) { st.o += (to - st.o) * Math.min(1, dt * (R.auto ? 2.6 : 4.5)); roomPose(st); }
+      if (st.lm) st.lm.color.setHex(inside && st.o < .2 ? 0xe0412f : 0x3fbf6a); }
     const tail = car.mesh.rotation.y !== 0; for (const sd of I.sd) { const dd = car.doors.find(x => (tail ? -x.d.xc : x.d.xc) === sd.d.x && (tail ? -x.d.side : x.d.side) === sd.s), o = dd ? dd.o || 0 : 0, e2 = cl01((o - .25) / .75); sd.m.position.x = sd.d.x + sd.d.sl * sd.d.w * .98 * e2; } }
   ledText(tr, p); if (IN_.led) IN_.led.t.offset.x = (IN_.led.t.offset.x + dt * .07) % 1;
-  if (performance.now() > IN_.hintT && hud.querySelector('.ih') && !hud.querySelector('.ih').hidden) updInsideUI();
+  if (performance.now() > Math.max(IN_.hintT, IN_.msg ? IN_.msg.until : 0) && hud.querySelector('.ih') && !hud.querySelector('.ih').hidden) { IN_.msg = null; updInsideUI(); }
+  { const nd = doorNear(S), key = nd ? nd.R.k + ':' + doorLabel(nd) : ''; if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
   const ql = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2 + S.yaw).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(S.pitch, 0, 0)));
   cabCam.position.copy(S.p); cabCam.quaternion.copy(ql);
   return { h, eye: S.p.clone().applyMatrix4(h.matrixWorld), tq: h.getWorldQuaternion(new THREE.Quaternion()).multiply(ql) }; }
 // tap on a seat to sit down
 function insideTap(cx, cy) { const S = IN_.st; if (!S || !cabCam) return; const r = cv3.getBoundingClientRect(), nd = new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1), rc = new THREE.Raycaster(); rc.setFromCamera(nd, cabCam);
-  let best = null, bd = 6; S.I.v.seats.forEach((s, k) => { const bx = new THREE.Box3(new THREE.Vector3(s.x - .45, IFY, s.z - .24), new THREE.Vector3(s.x + .32, IFY + 1.3, s.z + .24)), hit = rc.ray.intersectBox(bx, new THREE.Vector3()); if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bd) { bd = d; best = k; } } });
+  let bdd = 3, bst = null; for (const st of S.I.rd || []) { const R = st.R, xc = R.curtain ? null : R.dX + st.o * R.sl * (R.dw - .06),
+      bx = R.curtain ? new THREE.Box3(new THREE.Vector3(R.a, IFY + .3, R.z - .1), new THREE.Vector3(R.b, IFY + 1.95, R.z + .1)) : new THREE.Box3(new THREE.Vector3(xc - R.dw / 2, IFY, R.zf - .12), new THREE.Vector3(xc + R.dw / 2, IFY + 1.95, R.zf + .12)), hit = rc.ray.intersectBox(bx, new THREE.Vector3());
+    if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bdd) { bdd = d; bst = st; } } }
+  let best = null, bd = 6; S.I.v.seats.forEach((s, k) => { const bb = s.bb, bx = bb ? new THREE.Box3(new THREE.Vector3(bb[0], IFY, bb[2]), new THREE.Vector3(bb[1], IFY + bb[4], bb[3])) : new THREE.Box3(new THREE.Vector3(s.x - .45, IFY, s.z - .24), new THREE.Vector3(s.x + .32, IFY + 1.3, s.z + .24)), hit = rc.ray.intersectBox(bx, new THREE.Vector3()); if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bd) { bd = d; best = k; } } });
+  if (bst && (best == null || bdd < bd)) { if (S.seat == null) toggleDoor(bst); return; }
   if (best != null) { sitAt(S, best); updInsideUI(); } }
-function toggleSit() { const S = IN_.st; if (!S) return; if (S.seat != null) standUp(S); else { let best = 0, bd = 1e9; S.I.v.seats.forEach((s, k) => { const d = Math.hypot(s.x - S.p.x, s.z - S.p.z); if (d < bd) { bd = d; best = k; } }); sitAt(S, best); } updInsideUI(); }
+function toggleSit() { const S = IN_.st; if (!S) return; if (S.seat != null) standUp(S); else { const rin = (S.I.rd || []).find(st => inRoom(st.R, S.p.x, S.p.z)), rk = rin ? rin.R.k : null; let best = null, bd = 1e9; S.I.v.seats.forEach((s, k) => { if ((s.room ?? null) !== rk) return; const d = Math.hypot(s.x - S.p.x, s.z - S.p.z); if (d < bd) { bd = d; best = k; } }); if (best != null) sitAt(S, best); } updInsideUI(); }
 const ATCcolor = '#ffb21e';
 function cabScreens(tr, p, acc, line) {
-  const [c0, c1, c2] = CAB.scr, kmh = p ? p.kmh : 0, lim = Math.min(LINEMAX[line] || 260, SERMAX[tr.ser] || 300);
-  let atc = lim; if (acc < -.25 && kmh > 0) atc = ATCSTEP.find(v => v >= kmh + 8) || lim; if (p && p.stop) atc = 0; atc = Math.min(atc, lim);
+  const [c0, c1, c2] = CAB.scr, kmh = p ? p.kmh : 0, lim = Math.min(LINEMAX[line] || 260, SERMAX[tr.ser] || 300), dv = window.SKDRV && SKDRV.get(tr);
+  let atc = lim; if (acc < -.25 && kmh > 0) atc = ATCSTEP.find(v => v >= kmh + 8) || lim; if (p && p.stop) atc = 0; atc = Math.min(atc, lim); if (dv) atc = dv.sig;
   { const { g, c } = c0, W = c.width, H = c.height; g.fillStyle = '#04080f'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#0d1a2c'; g.fillRect(0, 0, W, 38); g.fillStyle = '#9fc1e8'; g.font = 'bold 22px sans-serif'; g.textBaseline = 'middle'; g.fillText('速度・ATC', 12, 20); g.textAlign = 'right'; g.fillText(SK.hm(SK.simSec()), W - 12, 20); g.textAlign = 'left';
     // horizontal bar speedometer 0–330 with ATC limit marker
@@ -810,14 +909,14 @@ function cabScreens(tr, p, acc, line) {
     const bw = Math.min(28, (W - 28) / n - 3); for (let i = 0; i < n; i++) { const x = 14 + i * (bw + 3); g.fillStyle = doors ? '#ff9f2e' : '#2fbf6a'; g.fillRect(x, 120, bw, 30); g.fillStyle = '#04080f'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText(i + 1, x + bw / 2, 136); } g.textAlign = 'left';
     g.fillStyle = '#c9d6e6'; g.font = '19px sans-serif'; g.fillText(doors ? '戸　開' : '戸閉　全車', 14, 172); g.fillText('架線電圧　25.0 kV', 14, 200); g.fillText('パンタ　上昇', 14, 228); c1.t.needsUpdate = true; }
   { const { g, c } = c2, W = c.width, H = c.height; g.fillStyle = '#06101a'; g.fillRect(0, 0, W, H); g.fillStyle = '#0d1a2c'; g.fillRect(0, 0, W, 36); g.fillStyle = '#9fc1e8'; g.font = 'bold 21px sans-serif'; g.textBaseline = 'middle'; g.fillText('運転状況', 12, 19);
-    const bn = acc < -.25 ? Math.max(1, Math.min(7, Math.round(-acc / .38))) : 0, pw = acc > .25;
-    g.font = 'bold 44px sans-serif'; g.fillStyle = bn ? '#ffcf4a' : pw ? '#3ddc84' : '#c9d6e6'; g.fillText(bn ? `B${bn}` : pw ? '力行' : (kmh ? '惰行' : 'B7'), 14, 78);
+    const bn = dv ? (dv.notch < 0 ? Math.min(7, -dv.notch) : 0) : acc < -.25 ? Math.max(1, Math.min(7, Math.round(-acc / .38))) : 0, pw = dv ? dv.notch > 0 : acc > .25;
+    g.font = 'bold 44px sans-serif'; g.fillStyle = bn ? '#ffcf4a' : pw ? '#3ddc84' : '#c9d6e6'; g.fillText(dv ? SKDRV.label(dv.notch) : bn ? `B${bn}` : pw ? '力行' : (kmh ? '惰行' : 'B7'), 14, 78);
     g.font = '18px sans-serif'; g.fillStyle = '#9fc1e8'; g.fillText(bn ? '制動（回生）' : pw ? '加速中' : kmh ? 'ノッチオフ' : '停車保持', 150, 78);
     g.fillStyle = '#c9d6e6'; g.fillText(`加速度　${(acc >= 0 ? '+' : '')}${acc.toFixed(1)} km/h/s`, 14, 118);
     const bar = (lab, v, mx, y, col) => { g.fillStyle = '#c9d6e6'; g.font = '17px sans-serif'; g.fillText(lab, 14, y + 10); g.fillStyle = '#16243a'; g.fillRect(84, y, W - 170, 20); g.fillStyle = col; g.fillRect(84, y, (W - 170) * Math.min(1, v / mx), 20); g.fillStyle = '#fff'; g.fillText(Math.round(v) + ' kPa', W - 80, y + 10); };
     bar('BC', bn ? 60 + bn * 40 : kmh ? 0 : 380, 500, 146, '#ffcf4a'); bar('MR', 870 + 20 * Math.sin(performance.now() / 4000), 1000, 182, '#45a6ff'); c2.t.needsUpdate = true; }
   const on = [atc > 0, !(p && p.stop && kmh === 0), acc < -.25, false, false]; CAB.lampsM.forEach((l, i) => l.m.color.set(on[i] ? l.c : 0x1d1e20));
-  const bn = acc < -.25 ? Math.min(7, Math.round(-acc / .38)) : kmh ? 0 : 7; CAB.brake.rotation.x += ((-.15 - bn * .09) - CAB.brake.rotation.x) * .3; CAB.mascon.rotation.x += ((acc > .25 ? .5 : -.1) - CAB.mascon.rotation.x) * .3;
+  const bn = dv ? (dv.notch < 0 ? Math.min(8, -dv.notch) : 0) : acc < -.25 ? Math.min(7, Math.round(-acc / .38)) : kmh ? 0 : 7; CAB.brake.rotation.x += ((-.15 - bn * .09) - CAB.brake.rotation.x) * .3; CAB.mascon.rotation.x += ((dv ? -.1 + .12 * Math.max(0, dv.notch) : acc > .25 ? .5 : -.1) - CAB.mascon.rotation.x) * .3;
 }
 
 // ---------- doors and passengers at stops (crowd size from each station's daily ridership) ----------
@@ -985,12 +1084,12 @@ function crashSound(vol) { if (!SND.on || !SND.ctx) return; boom(); const C = SN
 function crHud(C) { const x = hud.querySelector('.crx'); if (!x) return; CRX.hudId = C.id; x.querySelector('.l').textContent = SKCOL.line(); x.querySelector('.k').textContent = `相對時速 ${C.closing} km/h`; x.hidden = false; x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); hud.querySelector('.crw').hidden = true; }
 function crWarn(t) { const w = hud.querySelector('.crw'); if (!w) return; w.textContent = t; w.hidden = false; CRX.warnT = performance.now() + 2600; }
 function crInit() { if (!window.SKCOL) return;
-  const css = document.createElement('style'); css.textContent = `.h3 .crb{position:absolute;right:10px;bottom:140px;width:50px;height:50px;border-radius:50%;background:#ff3b1f;color:#fff;font-size:24px;box-shadow:0 4px 14px #0008;pointer-events:auto;border:3px solid #ffd23f}
-.h3 .crm{position:absolute;right:10px;bottom:198px;display:flex;flex-direction:column;gap:6px;pointer-events:auto;background:var(--card);border-radius:14px;padding:8px;box-shadow:0 6px 18px #0008;color:var(--cardink)}
+  const css = document.createElement('style'); css.textContent = `.h3 .crb{position:absolute;right:10px;top:146px;width:50px;height:50px;border-radius:50%;background:#ff3b1f;color:#fff;font-size:24px;box-shadow:0 4px 14px #0008;pointer-events:auto;border:3px solid #ffd23f}
+.h3 .crm{position:absolute;right:10px;top:202px;z-index:6;display:flex;flex-direction:column;gap:6px;pointer-events:auto;background:var(--card);border-radius:14px;padding:8px;box-shadow:0 6px 18px #0008;color:var(--cardink)}
 .h3 .crm b{font-size:13px;padding:0 4px}.h3 .crm button{height:42px;padding:0 14px;border-radius:10px;background:#ffe9b0;color:#5a1800;font-weight:800;font-size:15px;text-align:left}
-.h3 .crw{position:absolute;top:146px;left:50%;transform:translateX(-50%);background:#d11;color:#fff;font-weight:900;font-size:17px;border-radius:12px;padding:8px 16px;box-shadow:0 4px 18px #000a;animation:crw .5s steps(2) infinite;white-space:nowrap}
+.h3 .crw{position:absolute;z-index:5;top:146px;left:50%;transform:translateX(-50%);background:#d11;color:#fff;font-weight:900;font-size:17px;border-radius:12px;padding:8px 16px;box-shadow:0 4px 18px #000a;animation:crw .5s steps(2) infinite;white-space:nowrap}
 @keyframes crw{50%{background:#ffd23f;color:#5a0000}}
-.h3 .crx{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;pointer-events:auto;background:#fff8e6ee;color:#3a0c00;border:4px solid #ff3b1f;border-radius:18px;padding:12px 18px 14px;box-shadow:0 10px 30px #000a;max-width:88%}
+.h3 .crx{position:absolute;z-index:7;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;pointer-events:auto;background:#fff8e6ee;color:#3a0c00;border:4px solid #ff3b1f;border-radius:18px;padding:12px 18px 14px;box-shadow:0 10px 30px #000a;max-width:88%}
 .h3 .crx.pop{animation:crx .5s cubic-bezier(.2,1.8,.4,1)}@keyframes crx{0%{transform:translate(-50%,-50%) scale(.2) rotate(-12deg)}100%{transform:translate(-50%,-50%) scale(1)}}
 .h3 .crx h4{margin:0;font-size:30px;font-weight:900;color:#e0241a;letter-spacing:.04em}.h3 .crx .l{font-size:15px;font-weight:700;margin:4px 0 2px}.h3 .crx .k{font-size:12px;color:#8a5a3a}
 .h3 .crx button{margin-top:10px;height:42px;padding:0 18px;border-radius:12px;background:#1d5bc4;color:#fff;font-weight:800}`; document.head.appendChild(css);
@@ -1076,7 +1175,7 @@ function frame(t) {
     const hh = seatV ? cs.list[0].holder : h, fw = new THREE.Vector3(rear ? -1 : 1, -.04, 0).transformDirection(hh.matrixWorld); TUNMAT.uniforms.hlP.value.set(rear ? -(CL - .5) / 2 : (CL - .5) / 2, 1.1, 0).applyMatrix4(hh.matrixWorld); TUNMAT.uniforms.hlD.value.copy(fw);
     TUNMAT.uniforms.hlC.value.setRGB(rear ? .5 : 1, rear ? .03 : 1, rear ? .02 : .97); TUNMAT.uniforms.uDay.value = .15 + .85 * day;
     const li = (.25 + .75 * day) * lf; CAB.amb.intensity = seatV ? 1.05 + .25 * li : .25 + .8 * li; CAB.key.intensity = seatV ? .35 + .55 * li : .2 + 1.5 * li; // the saloon lights stay on, daylight adds a little
-    CAB.t += dt; if (!seatV && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, a = pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
+    CAB.t += dt; if (!seatV && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, dv = window.SKDRV && SKDRV.get(tr), a = dv ? dv.acc : pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
   else { root.visible = froot.visible = true; CAB && (CAB.qi = null); }
   fv += speedFov(dt, p); if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
   if (cabOn) { }
@@ -1112,7 +1211,7 @@ function setMode(m) { camState.mode = m; [camState.yaw, camState.pitch, camState
 function init() {
   if (!GLOK) throw new Error('WebGL 無法使用');
   el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><b class="nm"></b><small class="sr"></small><span class="tm"></span></div><div class="st"></div><button class="wx" aria-label="切換天氣"></button><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">◀◀</button><button class="pp" aria-label="暫停">❚❚</button><button data-r="60" aria-label="快轉">▶▶</button><button class="lv">現在</button><span class="md"></span><button class="snd" aria-label="音效">🔇</button><button class="set" aria-label="設定">⚙</button></div>
-  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</div></div>`;
+  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="drv" hidden>🎮 駕駛</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</div></div>`;
   document.body.appendChild(el); cv3 = el.querySelector('canvas'); hud = el.querySelector('.h3');
   renderer = new THREE.WebGLRenderer({ canvas: cv3, antialias: true }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -1126,15 +1225,15 @@ function init() {
   hud.querySelector('.wx').onclick = () => { wxMode = WXM[(WXM.indexOf(wxMode) + 1) % WXM.length]; try { localStorage.setItem('si_wx', wxMode); } catch (e) { } hud.querySelector('.wx').textContent = wxLabel(); if (SK.setWX) SK.setWX(wxNow()); };
   const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { try { localStorage.setItem('si_snd', SND.on ? '0' : '1'); } catch (er) { } sndToggle(!SND.on); return; } if (b && b.classList.contains('set')) { IN_.keys.clear(); IN_.joy = [0, 0]; if (window.openSettings) window.openSettings(); return; } if (!b || !SK.setRate) return; const r = SK.rate();
     if (b.classList.contains('pp')) SK.setRate(r === 0 ? 1 : 0); else if (b.classList.contains('lv')) SK.goLive(); else { const d = +b.dataset.r, seq = d < 0 ? [-60, -300] : [10, 60, 300], i = seq.indexOf(r); SK.setRate(seq[(i + 1) % seq.length]); } updTB(); };
-  hud.querySelector('.cl').onclick = close3D; hud.querySelector('.nt').onclick = e => e.currentTarget.classList.toggle('open'); hud.querySelector('.snd').textContent = SND.on ? '🔊' : '🔇'; hud.querySelector('.cp').onclick = () => stepCar(-1); hud.querySelector('.cx').onclick = () => stepCar(1); hud.querySelector('.cn').onclick = () => { camState.car = 0; updCarUI(); }; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % MODES.length); };
+  hud.querySelector('.cl').onclick = close3D; hud.querySelector('.drv').onclick = toggleDrive; hud.querySelector('.nt').onclick = e => e.currentTarget.classList.toggle('open'); hud.querySelector('.snd').textContent = SND.on ? '🔊' : '🔇'; hud.querySelector('.cp').onclick = () => stepCar(-1); hud.querySelector('.cx').onclick = () => stepCar(1); hud.querySelector('.cn').onclick = () => { camState.car = 0; updCarUI(); }; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % MODES.length); };
   addEventListener('resize', () => el.classList.contains('on') && onResize());
   // inside a car: sit/stand button, on-screen stick, keys
-  hud.querySelector('.sit').onclick = toggleSit;
+  hud.querySelector('.sit').onclick = insideAct;
   { const J = hud.querySelector('.joy'), knob = J.querySelector('i'); let jid = null; const jset = e => { const r = J.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } IN_.joy = [x, y]; knob.style.transform = `translate(${x * R * .55}px,${y * R * .55}px)`; };
     J.addEventListener('pointerdown', e => { jid = e.pointerId; J.setPointerCapture(jid); jset(e); e.stopPropagation(); }); J.addEventListener('pointermove', e => { if (e.pointerId === jid) jset(e); });
     const jend = e => { if (e.pointerId !== jid) return; jid = null; IN_.joy = [0, 0]; knob.style.transform = ''; }; J.addEventListener('pointerup', jend); J.addEventListener('pointercancel', jend); }
   const KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
-  addEventListener('keydown', e => { if (!el.classList.contains('on') || camState.mode !== 5 || followSt || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return; const k = e.key.toLowerCase(); if (KEYS.includes(k)) { IN_.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); } else if (k === ' ' || k === 'enter') { toggleSit(); e.preventDefault(); } });
+  addEventListener('keydown', e => { if (!el.classList.contains('on') || camState.mode !== 5 || followSt || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return; const k = e.key.toLowerCase(); if (KEYS.includes(k)) { IN_.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); } else if (k === ' ' || k === 'enter') { insideAct(); e.preventDefault(); } else if (k === 'f') { const st = doorNear(IN_.st); if (st) toggleDoor(st); } });
   addEventListener('keyup', e => IN_.keys.delete(e.key.toLowerCase())); addEventListener('blur', () => IN_.keys.clear());
   cv3.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !IN_.touch) { IN_.touch = true; updInsideUI(); } tap = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; cv3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist: camState.dist, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; } });
   cv3.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; const q = ptrs.get(e.pointerId), dx = e.clientX - q[0], dy = e.clientY - q[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
@@ -1147,12 +1246,20 @@ function init() {
   crInit();
   cv3.addEventListener('wheel', e => { e.preventDefault(); camState.dist = Math.max(followSt ? 8 : 25, Math.min(4000, camState.dist * Math.exp(e.deltaY * .0012))); }, { passive: false });
 }
-function open3D(tr, opt = {}) { camState.car = 0; if (SND.on) { try { sndInit(); SND.ctx.resume(); } catch (e) { } }
+function open3D(tr, opt = {}) { camState.car = 0; { const DR = window.SKDRV; if (DR && DR.player() && DR.player().tr !== tr) DR.release(DR.player().tr); } if (SND.on) { try { sndInit(); SND.ctx.resume(); } catch (e) { } }
   if (!el) init(); window.__3don = true; followTr = tr; prewarmTr = null; clearInterval(prewarmT); tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
   hud.querySelector('.nm').textContent = `${tr.kana} ${tr.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[tr.ser] || SK.SERIES.N700S).label + `・${cars(tr)} 節`;
-  setMode(0); heading = 0; last = performance.now(); anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+  setMode(0); heading = 0; last = performance.now(); anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); drvUI();
 }
-function close3D() { if (SND.ctx) SND.ctx.suspend(); window.__3don = false; anim = null; window.on3DClose && window.on3DClose(); el.classList.remove('on'); cancelAnimationFrame(raf); followTr = null; followSt = null; setMode(0); }
+// ---------- driving mode (drive.js): hand the followed train to the player, who works the lever from the cab ----------
+function drvUI() { const b = hud && hud.querySelector('.drv'); if (!b) return; const D = window.SKDRV, me = D && followTr && D.player() && D.player().tr === followTr;
+  b.hidden = !D || !!followSt || !followTr; b.textContent = me ? '結束駕駛' : '🎮 駕駛'; b.classList.toggle('on', !!me); b.setAttribute('aria-pressed', !!me); }
+function toggleDrive() { const D = window.SKDRV; if (!D || !followTr) return;
+  if (D.player() && D.player().tr === followTr) { D.release(followTr); D.toast('已交還給 JR 的運轉士，列車回到時刻表上的位置'); }
+  else { const c = D.take(followTr, { player: true }); if (c && c.err) D.toast(c.err, 'bad'); else if (camState.mode !== 3) setMode(3); }
+  drvUI(); }
+window.__3d = { cam: () => camState, setMode: m => setMode(m), tone, boom, drvUI };
+function close3D() { const DR = window.SKDRV; if (DR && DR.player()) DR.release(DR.player().tr); if (SND.ctx) SND.ctx.suspend(); window.__3don = false; anim = null; window.on3DClose && window.on3DClose(); el.classList.remove('on'); cancelAnimationFrame(raf); followTr = null; followSt = null; setMode(0); }
 // ---------- station view: orbit around a station ----------
 let followSt = null;
 function stationAt(name) { for (const k in SK.RAIL) { const ln = SK.RAIL[k], s = ln.st.find(x => x[0] === name); if (!s) continue; const vi = s[2], a = ln.xy[Math.max(0, vi - 1)], b = ln.xy[Math.min(ln.xy.length - 1, vi + 1)];
@@ -1167,7 +1274,7 @@ function readyStation(name) { const s = stationAt(name); return new Promise(res 
 function open3DStation(name, opt = {}) { const s = stationAt(name); if (!s) return; if (!el) init(); window.__3don = true; followTr = null; prewarmTr = null; clearInterval(prewarmT); tgtInit = false;
   followSt = { ...s, p: { ll: [s.lat, s.lon], km: 0, kmh: 0, stop: name } }; el.classList.add('on'); onResize();
   hud.querySelector('.nm').textContent = name + ' 站'; hud.querySelector('.sr').textContent = '車站 3D・單指旋轉／雙指縮放、移動、轉向'; setMode(0); camState.px = 0; camState.pz = 0; camState.yaw = 2.2; camState.pitch = .55; camState.dist = 420; heading = 0; last = performance.now();
-  anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000, st: 1 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
+  anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000, st: 1 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); drvUI(); }
 window.prewarmStation = prewarmStation; window.readyStation = readyStation; window.open3DStation = open3DStation;
 window.open3D = open3D; window.has3D = () => GLOK;
 window.__cam = () => camState; window.__TUNMAT = TUNMAT;
