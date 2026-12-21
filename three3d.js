@@ -504,12 +504,12 @@ function buildCab() {
 // Every car gets its saloon (seats facing the direction of travel, luggage racks, windows per row, partition with sliding glass door,
 // LED display, vestibule with the side doors, gangway). It is drawn over the world like the cab; the world is seen only through the windows.
 const IPAL = {
-  N700S: { seat: 0x2b4f8f, g: 0x5a4a3a, head: 0xf3f1ec, wall: 0xeceae4, ceil: 0xf6f5f1, floor: 0x8a8d93, aisle: 0x5f6573, part: 0xd8d2c4, arm: 0x5f636b, frame: 0xb7bbc1 },
-  E5: { seat: 0x4f78a6, g: 0x7a2c30, gran: 0xe2d4ba, head: 0xf2efe8, wall: 0xefe9de, ceil: 0xf4f2ee, floor: 0x7d8189, aisle: 0x4d6074, part: 0xc9b08a, arm: 0x63676e, frame: 0xbfc2c6, wood: 0x6e4a2e },
-  E7: { seat: 0x2d69a8, g: 0x8b6a4a, gran: 0xddcdb0, head: 0xf3efe6, wall: 0xf2ece2, ceil: 0xf6f3ec, floor: 0x86817a, aisle: 0x8a6c3e, part: 0xb89c70, arm: 0x6a6660, frame: 0xc4bfb5, wood: 0x7a5530 },
+  N700S: { seat: 0x2b4f8f, g: 0x5a4a3a, gCarpet: 0x4a3b33, gHead: 0x3b302a, gWood: 0x6e4c32,  head: 0xf3f1ec, wall: 0xeceae4, ceil: 0xf6f5f1, floor: 0x8a8d93, aisle: 0x5f6573, part: 0xd8d2c4, arm: 0x5f636b, frame: 0xb7bbc1 },
+  E5: { seat: 0x4f78a6, g: 0x7a2c30, gCarpet: 0x3f2a2b, gHead: 0xd9ccb5, gWood: 0x6e4a2e,  gran: 0xe2d4ba, head: 0xf2efe8, wall: 0xefe9de, ceil: 0xf4f2ee, floor: 0x7d8189, aisle: 0x4d6074, part: 0xc9b08a, arm: 0x63676e, frame: 0xbfc2c6, wood: 0x6e4a2e },
+  E7: { seat: 0x2d69a8, g: 0x8b6a4a, gCarpet: 0x5a4632, gHead: 0xe0d3bb, gWood: 0x7a5530,  gran: 0xddcdb0, head: 0xf3efe6, wall: 0xf2ece2, ceil: 0xf6f3ec, floor: 0x86817a, aisle: 0x8a6c3e, part: 0xb89c70, arm: 0x6a6660, frame: 0xc4bfb5, wood: 0x7a5530 },
   '800': { seat: 0x96352c, head: 0xefe7d6, wall: 0xf1e8d8, ceil: 0xf5efe3, floor: 0x7a6f62, aisle: 0x5a4636, part: 0xa87b4c, arm: 0x7b5534, frame: 0xb9ad99, back: 0x9b6a3c },
-  mini: { seat: 0x4e6a8a, g: 0x6b2f36, head: 0xf1efe9, wall: 0xece7dd, ceil: 0xf4f2ee, floor: 0x83858a, aisle: 0x5d6470, part: 0xcdbb9c, arm: 0x63676e, frame: 0xbcbfc3 },
-  gen: { seat: 0x3d5a8a, g: 0x6b4a3a, head: 0xf1efe9, wall: 0xebe8e1, ceil: 0xf4f2ee, floor: 0x85878c, aisle: 0x5a6170, part: 0xd2c8b6, arm: 0x63676e, frame: 0xbcbfc3 }
+  mini: { seat: 0x4e6a8a, g: 0x6b2f36, gCarpet: 0x4a2f33, gHead: 0xd9ccb5, gWood: 0x6e4c32,  head: 0xf1efe9, wall: 0xece7dd, ceil: 0xf4f2ee, floor: 0x83858a, aisle: 0x5d6470, part: 0xcdbb9c, arm: 0x63676e, frame: 0xbcbfc3 },
+  gen: { seat: 0x3d5a8a, g: 0x6b4a3a, gCarpet: 0x45403a, gHead: 0x3b302a, gWood: 0x6e4c32,  head: 0xf1efe9, wall: 0xebe8e1, ceil: 0xf4f2ee, floor: 0x85878c, aisle: 0x5a6170, part: 0xd2c8b6, arm: 0x63676e, frame: 0xbcbfc3 }
 };
 const ipal = key => IPAL[{ N700A: 'N700S', N700K: 'N700S', N700KM: 'N700S', H5: 'E5', W7: 'E7', E6: 'mini', E8: 'mini', E3: 'mini' }[key] || key] || IPAL.gen;
 // green cars and Gran Class by car number, as on the real sets
@@ -533,15 +533,19 @@ function saloon(key, nose, cls) {
   // layout along the car: vestibule(s) with the side doors, partitions, the seating between them; the lead/tail end stops at a wall behind the cab
   const lead = nose !== 0, xv = 9.6, xn = h - Ln + 1.6, xa = nose === 1 ? -xv : nose === -1 ? -xn : -xv, xb = nose === 1 ? xn : nose === -1 ? xv : xv;
   // abreast and pitch by class
-  const ab = cls === 'gran' ? [2, 1] : cls === 'g' || mini || key === '800' ? [2, 2] : [3, 2], sw = cls === 'gran' ? .62 : cls === 'g' ? (mini ? .47 : .53) : key === '800' ? .5 : mini ? .43 : .44, pitch = cls === 'gran' ? 1.3 : cls === 'g' ? 1.16 : 1.04;
+  const ab = cls === 'gran' ? [2, 1] : cls === 'g' || mini || key === '800' ? [2, 2] : [3, 2], sw = cls === 'gran' ? .62 : cls === 'g' ? (mini ? .48 : .55) : key === '800' ? .5 : mini ? .43 : .44, pitch = cls === 'gran' ? 1.3 : cls === 'g' ? 1.16 : 1.04;
   const seatC = cls === 'gran' ? pal.gran || pal.g || pal.seat : cls === 'g' ? pal.g || pal.seat : pal.seat, bwA = ab[0] * sw + .05, bwB = ab[1] * sw + .05;
   const zA0 = -WI + .05, zA1 = zA0 + bwA, zB1 = WI - .05, zB0 = zB1 - bwB, zAis = (zA1 + zB0) / 2;
   // floor, aisle carpet, ceiling (flat centre, coves down to the luggage racks), light strip
-  box(xb - xa + .2, .04, 2 * WI + .1, pal.floor, (xa + xb) / 2, F - .02, 0); box(xb - xa, .012, zB0 - zA1 + .04, pal.aisle, (xa + xb) / 2, F + .006, zAis);
+  const GR = cls === 'g', wood = pal.gWood || pal.wood || 0x6e4c32;
+  box(xb - xa + .2, .04, 2 * WI + .1, pal.floor, (xa + xb) / 2, F - .02, 0);
+  if (GR) { box(xb - xa, .014, 2 * WI - .04, pal.gCarpet, (xa + xb) / 2, F + .007, 0); for (const s of [-1, 1]) box(xb - xa, .016, .05, 0x2a2420, (xa + xb) / 2, F + .008, zAis + s * (zB0 - zA1) / 2); } // wall-to-wall carpet, aisle edged
+  else box(xb - xa, .012, zB0 - zA1 + .04, pal.aisle, (xa + xb) / 2, F + .006, zAis);
   const yc = F + 2.25, yr = F + 1.74, zr = WI - .44;
   box(len + .1, .04, 2 * (zr - .12), pal.ceil, 0, yc, 0);
   for (const s of [-1, 1]) { const dz = WI - (zr - .12), dy = yc - (yr + .2), Lc = Math.hypot(dz, dy); box(len + .1, .035, Lc, pal.ceil, 0, (yc + yr + .2) / 2, s * ((zr - .12) + WI) / 2, s * Math.atan2(dy, dz), 0, 0); }
-  if (key.startsWith('N700')) for (const s of [-1, 1]) lamp(xb - xa - .4, .02, .1, 0xfff6e4, (xa + xb) / 2, yc - .03, s * (zr - .2)); // indirect lighting along the ceiling edges
+  if (GR) { for (const s of [-1, 1]) lamp(xb - xa - .4, .02, .08, 0xffefd2, (xa + xb) / 2, yc - .03, s * (zr - .2)); for (let x = xa + .6; x < xb - .3; x += 1.16) lamp(.16, .015, .16, 0xfff4e0, x, yc - .025, 0); }
+  else if (key.startsWith('N700')) for (const s of [-1, 1]) lamp(xb - xa - .4, .02, .1, 0xfff6e4, (xa + xb) / 2, yc - .03, s * (zr - .2)); // indirect lighting along the ceiling edges
   else lamp(xb - xa - .4, .02, .22, 0xfffaf0, (xa + xb) / 2, yc - .03, 0);
   // luggage racks with front lips and lights underneath, both sides
   for (const s of [-1, 1]) { box(xb - xa - .1, .03, WI - zr + .04, pal.frame, (xa + xb) / 2, yr, s * (zr + WI) / 2); box(xb - xa - .1, .09, .025, pal.frame, (xa + xb) / 2, yr - .03, s * zr); lamp(xb - xa - .3, .012, .05, 0xfff0d2, (xa + xb) / 2, yr - .02, s * (zr + .06)); }
@@ -561,20 +565,27 @@ function saloon(key, nose, cls) {
   const seat = (x, zc, w, last) => { const cw = w - .06, rb = .2, up = [-Math.sin(rb), Math.cos(rb)], fr = [Math.cos(rb), Math.sin(rb)], bx = x - .25, by = F + .47, bl = cls === 'gran' ? .86 : .8;
     box(.5, .13, cw, seatC, x + .02, F + .42, zc); box(.06, .1, cw, seatC, x + .27, F + .38, zc);
     box(.14, bl, cw, seatC, bx + up[0] * bl / 2, by + up[1] * bl / 2, zc, 0, 0, rb);
-    const hx = bx + up[0] * (bl - .14) + fr[0] * .075, hy = by + up[1] * (bl - .14) + fr[1] * .075; box(.02, .24, cw * .86, pal.head, hx, hy, zc, 0, 0, rb);
+    const hx = bx + up[0] * (bl - .14) + fr[0] * .075, hy = by + up[1] * (bl - .14) + fr[1] * .075;
+    if (GR) { box(.07, .2, cw * .62, pal.gHead, hx + fr[0] * .02, hy, zc, 0, 0, rb); for (const sg of [-1, 1]) box(.09, .22, .06, seatC, hx + fr[0] * .02, hy, zc + sg * (cw * .31 + .03), 0, sg * .35, rb); // leather pillow between adjustable wings
+      box(.035, .3, cw * .82, seatC, x + .31, F + .25, zc, 0, 0, -.35); // legrest folded under the cushion
+      lamp(.07, .012, .07, 0xfff2d6, x - .12, yr - .025, zc); } // reading lamp in the rack above
+    else box(.02, .24, cw * .86, pal.head, hx, hy, zc, 0, 0, rb);
     const tx = bx + up[0] * .5 - fr[0] * .075, ty = by + up[1] * .5 - fr[1] * .075; box(.018, .3, cw * .72, key === '800' ? pal.back : 0x3a3d42, tx, ty, zc, 0, 0, rb); box(.02, .02, .1, 0x8d9096, tx - .01, ty + .17, zc, 0, 0, rb);
     box(.012, .16, cw * .6, 0x2a2c30, bx + up[0] * .2 - fr[0] * .08, by + up[1] * .2 - fr[1] * .08, zc, 0, 0, rb); // seat pocket
-    if (cls !== 'o') box(.16, .03, cw * .7, 0x3a3c40, x + .45, F + .12, zc, 0, 0, -.3); // footrest
+    if (GR) { box(.22, .025, cw * .7, 0x34363a, x - .55, F + .12, zc, 0, 0, .35); box(.02, .02, cw * .7, 0x8d9096, x - .45, F + .16, zc); } // footrest hinged on the back of this seat, for the row behind
+    else if (cls !== 'o') box(.16, .03, cw * .7, 0x3a3c40, x + .45, F + .12, zc, 0, 0, -.3);
     seats.push({ x, z: zc, win: last }); };
   const block = (x, z0, n) => { const bw = n * sw + .05; box(.42, .34, bw - .1, 0x4a4d53, x - .03, F + .19, z0 + bw / 2);
     for (let i = 0; i < n; i++) seat(x, z0 + .05 / 2 + sw * (i + .5), sw, i === 0 && z0 < 0 || i === n - 1 && z0 > 0);
-    for (let i = 0; i <= n; i++) { const z = z0 + .025 + sw * i; box(.44, .05, i === 0 || i === n ? .06 : .05, pal.arm, x - .03, F + .66, z); box(.32, .2, .04, pal.arm, x - .06, F + .55, z); }
+    for (let i = 0; i <= n; i++) { const z = z0 + .025 + sw * i, mid = i > 0 && i < n;
+      if (GR && mid) { box(.48, .2, .1, pal.arm, x - .04, F + .57, z); box(.46, .03, .11, wood, x - .04, F + .685, z); box(.02, .03, .05, 0x1c1d20, x + .2, F + .6, z); }
+      else { box(.44, .05, i === 0 || i === n ? .06 : .05, GR ? wood : pal.arm, x - .03, F + .66, z); box(.32, .2, .04, pal.arm, x - .06, F + .55, z); } }
     solid.push([x - .47, x + .32, z0, z0 + bw]); };
   for (const x of rows) { block(x, zA0, ab[0]); block(x, zB0, ab[1]); }
   // partitions between saloon and vestibules: wall with an automatic glass door on the aisle, LED display above it
   const parts = [], disp = [];
-  const partition = (xp, toward) => { const dw = .86, z0 = zAis - dw / 2, z1 = zAis + dw / 2, dh = F + 1.95;
-    box(.1, yc - F, z0 + WI, pal.part, xp, (F + yc) / 2, (-WI + z0) / 2); box(.1, yc - F, WI - z1, pal.part, xp, (F + yc) / 2, (z1 + WI) / 2); box(.1, yc - dh, dw, pal.part, xp, (dh + yc) / 2, zAis);
+  const gsign = [], partition = (xp, toward) => { const dw = .86, z0 = zAis - dw / 2, z1 = zAis + dw / 2, dh = F + 1.95; if (GR) gsign.push({ x: xp - toward * .06, z: zAis + (zAis > 0 ? -1 : 1) * .75, s: -toward });
+    const pc = GR ? wood : pal.part; box(.1, yc - F, z0 + WI, pc, xp, (F + yc) / 2, (-WI + z0) / 2); box(.1, yc - F, WI - z1, pc, xp, (F + yc) / 2, (z1 + WI) / 2); box(.1, yc - dh, dw, pc, xp, (dh + yc) / 2, zAis);
     solid.push([xp - .06, xp + .06, -WI - 1, z0], [xp - .06, xp + .06, z1, WI + 1]); parts.push({ x: xp, z: zAis, w: dw, h: 1.95, s: toward });
     disp.push({ x: xp + toward * .06, y: F + 2.06, z: zAis, s: toward }); };
   // vestibule: floor, plain walls with the side door openings, a gangway opening in the end wall
@@ -597,7 +608,7 @@ function saloon(key, nose, cls) {
     solid.push([Math.min(xw, xw + t * 6), Math.max(xw, xw + t * 6), -WI - 1, WI + 1]); disp.push({ x: xw - t * .01, y: F + 2.06, z: zAis, s: -t }); }
   // the saloon ends, sealed between ceiling and racks above the partitions and between floor and seats below: nothing of the world shows through
   const geo = merge(P), lgeo = L.length ? merge(L) : null;
-  const v = { geo, lgeo, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal };
+  const v = { geo, lgeo, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign };
   IN_.cache.set(ck, v); return v; }
 const BOXG0 = new THREE.BoxGeometry(1, 1, 1);
 const INM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: .03 }), INL = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
@@ -607,6 +618,10 @@ function ledBoard(tr) { if (IN_.led && IN_.led.tr === tr) return IN_.led; const 
   IN_.led = { tr, c, g: c.getContext('2d'), t, txt: '' }; return IN_.led; }
 function ledText(tr, p) { const L = ledBoard(tr), last = tr.st[tr.st.length - 1][0], nx = p && p.stop ? `ただいま ${p.stop}` : p && p.ni != null ? `次は ${tr.st[p.ni][0]}` : '', s = `${tr.kana} ${tr.no}号  ${last} 行   ${nx}   ${SK.hm(SK.simSec())}`;
   if (s === L.txt) return; L.txt = s; const { g, c } = L; g.fillStyle = '#050505'; g.fillRect(0, 0, c.width, c.height); g.font = 'bold 40px sans-serif'; g.textBaseline = 'middle'; g.fillStyle = '#ffa21e'; g.fillText(s, 16, 34); L.t.needsUpdate = true; }
+function greenSign() { if (IN_.gs) return IN_.gs; const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = '#1e8a3c'; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { g.beginPath(); g.arc(64 + dx * 17, 64 + dy * 17, 17, 0, Math.PI * 2); g.fill(); } g.fillRect(62, 64, 4, 34);
+  g.fillStyle = '#1d2a3a'; g.font = 'bold 34px sans-serif'; g.textBaseline = 'middle'; g.fillText('グリーン車', 104, 54); g.font = '20px sans-serif'; g.fillText('Green Car', 108, 88);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (IN_.gs = t); }
 function carNoSign(no) { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#1d2a3a'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(no, 64, 34); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 // one car's saloon placed in the scene: shared geometry plus the moving parts (glass doors, side door panels)
 function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs.ins[i];
@@ -619,6 +634,7 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
   for (const d of v.disp) { const b = new THREE.Mesh(BOXG0, new THREE.MeshStandardMaterial({ color: 0x1a1b1e })); b.scale.set(.05, .2, 1.16); b.position.set(d.x - d.s * .03, d.y, d.z); g.add(b);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.08, .13), new THREE.MeshBasicMaterial({ map: led.t, toneMapped: false })); m.position.set(d.x, d.y, d.z); m.rotation.y = d.s > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m);
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(.3, .15), new THREE.MeshBasicMaterial({ map: sign, toneMapped: false })); sg.position.set(d.x, d.y, d.z + (d.z > 0 ? -.82 : .82)); sg.rotation.y = m.rotation.y; g.add(sg); }
+  for (const q of v.gsign) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.44, .22), new THREE.MeshBasicMaterial({ map: greenSign(), toneMapped: false })); m.position.set(q.x, IFY + 1.55, q.z); m.rotation.y = q.s > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m); }
   // inside face of each side door: slides with the real door panel at stops, opening onto the platform
   const sd = []; for (const d of v.doors) for (const s of [-1, 1]) { const m = new THREE.Group(), mt = new THREE.MeshStandardMaterial({ color: 0xc9ccd0, roughness: .6 }), pw = d.w, ph = 1.95;
     for (const [w2, h2, y2, z2] of [[pw, .75, .375, 0], [pw, .55, ph - .275, 0], [.12, ph, ph / 2, -1], [.12, ph, ph / 2, 1]]) { const b = new THREE.Mesh(BOXG0, mt); b.scale.set(z2 ? .12 : w2, h2, .04); b.position.set(z2 * (pw / 2 - .06), y2, 0); m.add(b); }
