@@ -270,7 +270,7 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   for (const k of ['bed', 'bld', 'treeM2']) wxPatch(M[k]); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   c.hs = r.terrain.p; // keep heights for ground queries
   for (const L of r.layers) { if (L.kind === 'roof' || L.kind[0] === 'f' && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : M.fac[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
-    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bld' ? M.bld : M.vc); m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
+    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
   const I = r.inst, add = o => o && g.add(o);
   add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
   add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
@@ -587,48 +587,47 @@ let pn = 0;
 function putPerson(H, x, y, z, face, ci, bob) { if (pn >= PMAX) return; pv.set(x, y + bob, z); pq.setFromAxisAngle(YAX, face); pm.compose(pv, pq, ps).premultiply(H); PB.setMatrixAt(pn, pm); PH.setMatrixAt(pn, pm); PB.setColorAt(pn, CLOTH[ci % CLOTH.length]); pn++; }
 const lerp = (a, b, u) => a + (b - a) * u, cl01 = u => Math.max(0, Math.min(1, u));
 // which side of the train faces a platform: test just outside both sides against the real platform outlines
-function platformSides(cs) { const P = platforms(), hits = [0, 0];
-  if (P && P.length) for (const i of [0, cs.list.length >> 1, cs.list.length - 1]) { const h = cs.list[i].holder; h.updateMatrixWorld(true);
-    for (const [si, s] of [[0, 1], [1, -1]]) { const w = new THREE.Vector3(0, 1, s * 3.3).applyMatrix4(h.matrixWorld), [la, lo] = fromW(w.x, w.z);
-      for (const f of P) if (Math.abs(f.c[0] - la) < .004 && Math.abs(f.c[1] - lo) < .005 && inPolyLL(la, lo, f.r)) { hits[si]++; break; } } }
-  // probe straight down beside the train every 0.25 m: where the platform surface starts (it can stand off the body when the
-  // OSM outline does not hug the track), where it ends (narrow island platforms) and how high it is above the rail
-  const rc = new THREE.Raycaster(); rc.far = 7; const objs = root.children.filter(c => c !== cs.grp && c !== nearWater), down = new THREE.Vector3(0, -1, 0);
-  const out = []; if (hits[0]) out.push(1); if (hits[1]) out.push(-1); if (!out.length) out.push((cs.lat0 || 0) < -.3 ? 1 : -1);
-  cs.pdepth = {}; cs.pnear = {}; const ys = [];
-  for (const s of out) { let dmin = 1e9, nmax = 0;
-    for (const i of [cs.list.length >> 2, (cs.list.length * 3) >> 2]) { const h = cs.list[Math.max(0, Math.min(cs.list.length - 1, i))].holder; let near = 0, last = 0, y0 = null;
-      for (let d = 1.8; d <= 12; d += .3) { const o = new THREE.Vector3(0, 3.2, s * d).applyMatrix4(h.matrixWorld); rc.set(o, down); const hit = rc.intersectObjects(objs, true)[0];
-        const yl = hit ? hit.point.y - h.position.y : null, ok = yl != null && yl > .3 && yl < 2.6 && (y0 == null || Math.abs(yl - y0) < .35);
-        if (ok) { if (!near) { near = d; y0 = yl; ys.push(yl); } last = d; } else if (near) break; }
-      if (near) { dmin = Math.min(dmin, last); nmax = Math.max(nmax, near); } }
-    cs.pdepth[s] = dmin < 1e9 ? Math.max(nmax + .6, dmin - .5) : 0; cs.pnear[s] = nmax ? nmax + .35 : 0; }
-  cs.platY = ys.length ? ys.sort((a, b) => a - b)[ys.length >> 1] : .9; cs.sideT = performance.now();
-  return out; }
+function platformSides(cs) {
+  // look for a platform surface beside every door, on both sides, among the platform meshes only (never another train, a roof or a
+  // wall): a door with no platform under it stays shut and nobody stands there, so no one is ever left standing in the air
+  const objs = []; root.traverse(o => { if (o.isMesh && o.userData.plat) objs.push(o); });
+  const rc = new THREE.Raycaster(); rc.far = 7; const down = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3();
+  const probe = (H, x, s) => { let near = 0, last = 0, y0 = null; // walk out from the body: where the platform starts, where it ends, how high it is
+    for (let d = 1.8; d <= 12; d += .3) { o.set(x, 3.2, s * d).applyMatrix4(H); rc.set(o, down); const hit = rc.intersectObjects(objs, false)[0];
+      const yl = hit ? hit.point.y - o.y + 3.2 : null, ok = yl != null && yl > .3 && yl < 2.6 && (y0 == null || Math.abs(yl - y0) < .35);
+      if (ok) { if (!near) { near = d; y0 = yl; } last = d; } else if (near) break; if (!near && d > 4.5) break; }
+    return near ? { near, last, y: y0 } : null; };
+  cs.pd = []; const out = new Set();
+  for (let ci = 0; ci < cs.list.length; ci++) { const car = cs.list[ci], tail = car.mesh.rotation.y !== 0; car.holder.updateMatrixWorld(true); const H = car.holder.matrixWorld; cs.pd[ci] = [];
+    for (let di = 0; di < car.doors.length; di++) { const d = car.doors[di].d, hs = tail ? -d.side : d.side, hx = tail ? -d.xc : d.xc;
+      // the door itself and 6 m either side of it (where people queue and walk off): all must stand over the platform
+      const c = probe(H, hx, hs); if (!c) { cs.pd[ci][di] = null; continue; } const a = probe(H, hx - 6, hs), b = probe(H, hx + 6, hs);
+      cs.pd[ci][di] = { near: c.near + .35, depth: Math.max(c.near + .6, Math.min(c.last, a ? a.last : c.last, b ? b.last : c.last) - .5), y: c.y, xa: a ? -6 : 0, xb: b ? 6 : 0 }; out.add(hs); } }
+  cs.sideT = performance.now(); cs.pAny = out.size > 0; cs.pMiss = cs.list.some((car, ci) => car.doors.some((dd, di) => !cs.pd[ci][di] && out.has(car.mesh.rotation.y !== 0 ? -dd.d.side : dd.d.side)));
+  return [...out]; }
 function stopScene(cs, r) {
   const p = r.p, stopped = p.stop && p.kmh === 0 && p.sa != null, t = SK.simSec() - (p.sa || 0); let D = (p.sd || 0) - (p.sa || 0); if (D < 0) D += 86400;
-  const key = stopped ? r.tr.no + '|' + r.tr.kana + '|' + p.stop + '|' + p.sa : ''; if (cs.sk !== key) { cs.sk = key; cs.sides = null; }
-  if (stopped && cs.sides && cs.pdepth && !Object.values(cs.pdepth).some(v => v) && performance.now() - (cs.sideT || 0) > 1500) cs.sides = null; // platform chunk may not have streamed in yet: look again
+  const key = stopped ? r.tr.no + '|' + r.tr.kana + '|' + p.stop + '|' + p.sa : ''; if (cs.sk !== key) { cs.sk = key; cs.sides = null; cs.pTry = 0; }
+  if (stopped && cs.sides && (!cs.pAny || (cs.pMiss && cs.pTry < 3)) && performance.now() - (cs.sideT || 0) > 2500) { cs.sides = null; cs.pTry = (cs.pTry || 0) + 1; } // platform chunks may still be streaming in: look again a few times // platform chunk may not have streamed in yet: look again
   if (stopped && !cs.sides && PLAT !== null && (PLAT.length || platforms())) cs.sides = platformSides(cs); if (stopped) platforms();
   if (stopped) cs.grp.updateMatrixWorld(true);
   const sides = cs.sides || [], short = D < 20, oOpen = short ? cl01((t - .5) / 1.5) : cl01((t - 1) / 3), oClose = short ? cl01((D - 1 - t) / 2) : cl01((D - 4 - t) / 4), o = stopped && !(p.first && t < 0) ? Math.min(oOpen, oClose) : 0;
   const pax = PAX[p.stop] ? PAX[p.stop][2] : 20, nDoorsSide = cs.list.reduce((s, c) => s + c.doors.length / 2, 0) || 1, mean = Math.min(9, pax / nDoorsSide), avail = Math.max(6, (short ? D - 4 : D - 12) - 4);
   for (let ci = 0; ci < cs.list.length; ci++) { const car = cs.list[ci], tail = car.mesh.rotation.y !== 0, H = car.holder.matrixWorld;
-    for (let di = 0; di < car.doors.length; di++) { const dd = car.doors[di], d = dd.d, hs = tail ? -d.side : d.side, open = stopped && sides.includes(hs), oo = open ? o : 0;
+    for (let di = 0; di < car.doors.length; di++) { const dd = car.doors[di], d = dd.d, hs = tail ? -d.side : d.side, pdd = cs.pd && cs.pd[ci] ? cs.pd[ci][di] : null, open = stopped && sides.includes(hs) && !!pdd, oo = open ? o : 0;
       if (car.mesh.material !== dd.panel.material) dd.panel.material = car.mesh.material;
       if (oo !== dd.o) { dd.o = oo; const e1 = cl01(oo / .25), e2 = cl01((oo - .25) / .75); dd.panel.position.set(d.xc + d.sl * d.w * .98 * e2, 0, d.side * (d.a + .02 + .055 * e1)); dd.way.visible = oo > 0; }
       if (!open || !PB) continue;
       // passengers for this door: counts vary door to door around the station's mean
-      if (cs.pdepth && cs.pdepth[hs] === 0) continue; // no platform found on this side: nobody stands in the air over the track
-      const LM = (cs.pdepth && cs.pdepth[hs]) || 5.5, PN = (cs.pnear && cs.pnear[hs]) || 0, PY = cs.platY || .9, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
+      const LM = pdd.depth, PN = pdd.near, PY = pdd.y, XA = pdd.xa, XB = pdd.xb, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
       const nA = p.first ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed))), nB = p.last ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed + 1)));
       const ga = Math.min(1.8, avail * .35 / Math.max(1, nA)), tb0 = 4 + nA * ga + 1.2, gb = Math.max(.45, Math.min(1.5, (avail * .5 - nA * ga) / Math.max(1, nB)));
-      for (let j = 0; j < nA; j++) { const e = t - (4 + j * ga); if (e < 0) break; const r1 = hsh(seed + 10 + j), dx = (r1 - .5) * 18, dl = 2.4 + hsh(seed + 30 + j) * 3.2;
+      for (let j = 0; j < nA; j++) { const e = t - (4 + j * ga); if (e < 0) break; const r1 = hsh(seed + 10 + j), dx = Math.max(XA * 1.5, Math.min(XB * 1.5, (r1 - .5) * 18)), dl = 2.4 + hsh(seed + 30 + j) * 3.2;
         let x, l, y; if (e < 1) { x = hx; l = lerp(a - .4, a + .7, e); y = lerp(Math.max(1.32, PY), PY, cl01(e * 1.6)); } else { const L = Math.hypot(dx, dl - .7), u = (e - 1) * 1.3 / L; if (u > 1.6) continue; x = hx + dx * u; l = a + .7 + (dl - .7) * Math.min(u, 1) + (u > 1 ? (u - 1) * 3 : 0); y = PY; }
         putPerson(H, x, y, hs * Math.min(e > 1 ? Math.max(l, PN) : l, LM), Math.atan2(hs * (l - a), x - hx) * 0 - Math.atan2(hs * 1, dx || .01), (seed + j) % 12, e > 1 ? Math.abs(Math.sin(e * 7)) * .035 : 0); }
       const nQ = Math.ceil(nB * .65), tq = tb0 + nQ * gb, span = Math.max(4, (short ? D - 3 : D - 14) - tq);
       for (let k = 0; k < nB; k++) { const late = k >= nQ, sg = k % 2 ? 1 : -1, q0 = Math.max(a + .9, PN), per = Math.max(1, Math.floor((LM - q0) / .6) + 1), rank = k >> 1, col = Math.floor(rank / per); let sx = hx + sg * (.42 + col * .85), sl = q0 + (rank % per) * .6, ts = late ? tq + (k - nQ + hsh(seed + 70 + k)) * span / Math.max(1, nB - nQ) : tb0 + k * gb, e = t - ts; let x, l, y, bob = 0;
-        if (late) { const fx = (hsh(seed + 90 + k) - .5) * 30, fl = Math.min(LM, q0 + 1.5 + hsh(seed + 95 + k) * 2), qx = sx, ql = sl, L0 = Math.hypot(fx, fl - ql), tw0 = L0 / 1.3; if (e < -tw0) continue; if (e < 0) { const u = 1 + e / tw0; sx = lerp(hx + fx, qx, u); sl = lerp(fl, ql, u); bob = Math.abs(Math.sin(e * 7)) * .035; } }
+        if (late) { const fx = Math.max(XA * 2.5, Math.min(XB * 2.5, (hsh(seed + 90 + k) - .5) * 30)), fl = Math.min(LM, q0 + 1.5 + hsh(seed + 95 + k) * 2), qx = sx, ql = sl, L0 = Math.hypot(fx, fl - ql), tw0 = L0 / 1.3; if (e < -tw0) continue; if (e < 0) { const u = 1 + e / tw0; sx = lerp(hx + fx, qx, u); sl = lerp(fl, ql, u); bob = Math.abs(Math.sin(e * 7)) * .035; } }
         if (e < 0) { x = sx; l = sl; y = PY; } else { const L = Math.hypot(sx - hx, sl - a - .45), tw = L / 1.25; if (e < tw) { const u = e / tw; x = lerp(sx, hx, u); l = lerp(sl, a + .45, u); y = PY; bob = Math.abs(Math.sin(e * 7)) * .035; } else { const u = (e - tw) / .9; if (u > 1) continue; x = hx; l = lerp(a + .45, a - .45, u); y = lerp(PY, Math.max(1.32, PY), cl01(u * 1.5)); } }
         putPerson(H, x, y, hs * Math.min(l, LM), hs > 0 ? Math.PI / 2 : -Math.PI / 2, (seed + 40 + k) % 12, bob); } } }
 }
