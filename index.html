@@ -39,6 +39,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .brand{padding:6px 10px 5px;text-align:center}@media(max-width:420px){.brand small{display:none}.brand b{font-size:16px;letter-spacing:.06em}.clock{padding:6px 10px}.clock #t{font-size:22px}}
 .brand b{display:block;font-size:19px;font-weight:800;letter-spacing:.12em;line-height:1.1}
 .brand small{font-size:11px;color:var(--sub)}
+#vc{display:block;font-size:11px;color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums;margin-top:1px}#vc[hidden]{display:none}#vc .dot{width:6px;height:6px;vertical-align:1px;box-shadow:0 0 4px #1fbf5c}@media(max-width:420px){#vc{font-size:10px;line-height:1.25}#vc>span{display:block}#vc .sep{display:none}}
 .clock{padding:6px 12px;display:flex;align-items:center;gap:8px;border:2px solid #d8b04a}
 .clock #t{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
 .dot{width:9px;height:9px;border-radius:50%;background:#1fbf5c;display:inline-block;box-shadow:0 0 6px #1fbf5c}
@@ -53,7 +54,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 </style>
 <canvas id="map" aria-label="新幹線列車地圖"></canvas>
 <div class="top">
-  <div class="brand"><b>新幹線島</b><small>全日本 10 條路線</small></div>
+  <div class="brand"><b>新幹線島</b><small>全日本 10 條路線</small><span id="vc" hidden><span><span id="vcAll">-</span> 人來玩過</span><span class="sep"> · </span><span><i class="dot"></i> <span id="vcOn">-</span> 人在線</span></span></div>
   <div class="clock"><div id="t">--:--</div><div><i class="dot"></i> <span id="mode">LIVE</span><br><em id="dkind">JST</em><br><em id="jrst" style="display:none;font-size:11px;color:#b8452f;font-style:normal"></em></div></div>
 </div>
 <div id="loading">載入時刻表…</div>
@@ -608,6 +609,30 @@ setInterval(()=>{if(!sel||!sel.path){lastTr=null;return}const p=SK.posOf(sel);if
 requestAnimationFrame(frame);
 let lastNx=-1;setInterval(()=>{const el=document.querySelector('#iStops .nx');if(el&&el.dataset.i!=lastNx){lastNx=el.dataset.i;el.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'})}},1500);
 }
+</script>
+<script>
+/* 使用人數：用免費的 Abacus 計數服務（不用帳號、不存任何個人資料，只有數字）。
+   累計人數：每個瀏覽器只算一次。在線人數：每個開著的分頁每 30 秒「心跳」一次同一個計數器，
+   自己前後兩次心跳之間計數器增加多少，就是這 30 秒內有幾個分頁在線。 */
+(()=>{
+const API='https://abacus.jasoncameron.dev',NS='miku-ouo.github.io',K='shinkansen-island.',BEAT=30000;
+const box=document.getElementById('vc'),all=document.getElementById('vcAll'),on=document.getElementById('vcOn');
+const ask=(op,key)=>fetch(API+'/'+op+'/'+NS+'/'+K+key,{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>j.value);
+const fmt=n=>Number(n).toLocaleString('zh-TW');
+const st=(o,k,v)=>{try{if(v===undefined)return o.getItem(k);o.setItem(k,v)}catch(e){}};
+let seen=st(localStorage,'sk_seen');
+ask(seen?'get':'hit','people').then(v=>{if(!seen)st(localStorage,'sk_seen','1');all.textContent=fmt(v);box.hidden=false}).catch(()=>{});
+if(!st(sessionStorage,'sk_visit')){ask('hit','visits').then(v=>{st(sessionStorage,'sk_visit','1');box.title='累計造訪 '+fmt(v)+' 次'}).catch(()=>{})}
+let last=null,timer=0;
+const beat=()=>{const t=Date.now();ask('hit','beat').then(v=>{
+  if(last&&t-last.t>BEAT*0.8&&t-last.t<BEAT*1.5){on.textContent=fmt(Math.max(1,v-last.v))}
+  else if(on.textContent==='-')on.textContent='1';
+  last={t,v}}).catch(()=>{last=null})};
+const start=()=>{if(timer)return;last=null;beat();timer=setInterval(beat,BEAT)};
+const stop=()=>{clearInterval(timer);timer=0;last=null};
+document.addEventListener('visibilitychange',()=>document.hidden?stop():start());
+if(!document.hidden)start();
+})();
 </script>
 </body>
 </html>
