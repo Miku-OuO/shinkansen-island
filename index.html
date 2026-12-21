@@ -471,7 +471,7 @@ $('back').onclick=()=>{setFollow(true);if(view.z<FZ*4)view.z=FZ*6};
 $('rnd').onclick=()=>pickRandom();
 const setZen=v=>{zen=v;$('zen').setAttribute('aria-pressed',v);if(v){pickRandom();zenAt=performance.now()}};$('zen').onclick=()=>setZen(!zen);
 let running=[],lastRun=-1e9,lastSim=null;
-function pickRandom(){const c=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&!r.p.svc&&r.tr!==sel);if(!c.length)return;select(c[Math.floor(Math.random()*c.length)].tr);setFollow(true);if(view.z<FZ*4)view.z=FZ*6}
+function pickRandom(){const c=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&!r.p.svc&&!r.tr.rogue&&r.tr!==sel);if(!c.length)return;select(c[Math.floor(Math.random()*c.length)].tr);setFollow(true);if(view.z<FZ*4)view.z=FZ*6}
 let sceneScroll=0,sceneInfo={kind:'rural',sun:30,snow:false,fuji:false,tunnel:false},sceneAt=0;
 function select(tr){sel=tr;board=null;$('board').classList.remove('on');if(!tr.path)build(tr);
   $('iDot').style.background=tr.c;$('iDot').style.boxShadow='0 0 8px '+tr.c;$('iName').textContent=`${tr.kana} ${tr.no}號`;$('iSer').textContent=(SERIES[tr.ser]||SERIES.N700S).label;
@@ -513,7 +513,7 @@ function rotateAt(x,y,da){if(!da)return;if(follow){setRot(view.rot+da);return}co
 const LBL=[];
 function tap(x,y){let lb=null,lbd=1e9;for(const L of LBL){if(x>=L[1]&&x<=L[3]&&y>=L[2]&&y<=L[4]){const d=Math.abs(y-L[6])*3+Math.abs(x-(L[1]+L[3])/2);if(d<lbd){lbd=d;lb=L[0]}}}if(lb){openBoard(lb);return}
   let st=null,sd2=20;for(const n in S){const [sx,sy]=P(...S[n].ll);const d=Math.hypot(sx-x,sy-y);if(d<sd2){sd2=d;st=n}}
-  let best=null,bd=22;for(const r of running){if(hidden.has(r.tr.kana)||r.x==null)continue;const d=Math.hypot(r.x-x,r.y-y);if(d<bd){bd=d;best=r}}
+  let best=null,bd=22;for(const r of running){if(hidden.has(r.tr.kana)||r.x==null||r.tr.rogue)continue;const d=Math.hypot(r.x-x,r.y-y);if(d<bd){bd=d;best=r}}
   if(st&&(!best||sd2<=bd+6)){openBoard(st);return}
   if(best){select(best.tr);return}let bs=null,sd=16;for(const n in S){const [sx,sy]=P(...S[n].ll);const d=Math.hypot(sx-x,sy-y);if(d<sd){sd=d;bs=n}}
   if(bs){openBoard(bs);return}if(!follow&&(sel||board))closeAll()}
@@ -538,7 +538,7 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   const ds=jstDate(dayOff);loadTT(kindOf(ds));
   if(rotAnim){const u=Math.min(1,(t-rotAnim.t)/400);const e=u*u*(3-2*u);const tgt=rotAnim.from+(rotAnim.to-rotAnim.from)*e;rotateAt(OX,OY,tgt-view.rot);if(u>=1)rotAnim=null}
   $('t').textContent=hm(sim);$('mode').textContent=live&&rate===1?'LIVE':rate===0?'暫停':rate<0?'倒轉 '+(-rate)+'×':rate===1?'指定時間':rate+'× 快轉';
-  if(t-lastRun>=200||lastSim===null||Math.abs(sim-lastSim)>600){lastRun=t;lastSim=sim;running=[];for(const tr of TRAINS){if(stopOf(tr)==='all')continue;const ts=sim-delayOf(tr);let p=posOf(tr,ts);if(!p&&ts<3*3600)p=posOf(tr,ts+86400);if(p)running.push({tr,p})}}
+  if(t-lastRun>=200||lastSim===null||Math.abs(sim-lastSim)>600){lastRun=t;lastSim=sim;running=[];for(const tr of TRAINS){if(stopOf(tr)==='all')continue;const ts=sim-delayOf(tr);let p=posOf(tr,ts);if(!p&&ts<3*3600)p=posOf(tr,ts+86400);if(window.SKCOL)p=SKCOL.pos(tr,p);if(p)running.push({tr,p})}if(window.SKCOL)running.push(...SKCOL.extra())}
   if(window.__3don){requestAnimationFrame(frame);return}
   let sp=null;if(sel){const r=running.find(r=>r.tr===sel);sp=r?r.p:null}
   if(zen&&(t-zenAt>45000||(sel&&!sp))){zenAt=t;pickRandom()}
@@ -556,6 +556,7 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   cx.globalCompositeOperation='source-over';
   for(const r of running){const {x,y}=r;if(hidden.has(r.tr.kana)||x<-20||y<-20||x>W+20||y>H+20)continue;
     if(r.p.dead){cx.fillStyle='#8d97a6';cx.strokeStyle='#0008';cx.lineWidth=1;cx.beginPath();cx.arc(x,y,2.6*rz,0,7);cx.fill();cx.stroke();continue}cx.fillStyle=r.p.stop?'#ffffff':r.tr.c;cx.strokeStyle=r.p.stop?r.tr.c:'#0008';cx.lineWidth=r.p.stop?2.4:1.2;cx.beginPath();cx.arc(x,y,3.8*rz,0,7);cx.fill();cx.stroke()}
+  if(window.SKCOL)SKCOL.draw2d(cx,P,t,rz);
   const showAll=zr>3.2,selStops=sel?new Set(sel.st.filter(s=>s[2]!=null||s[1]!=null).map(s=>s[0])):null;cx.textBaseline='middle';
   LBL.length=0;for(const n in S){const [x,y]=P(...S[n].ll);if(x<-60||y<-30||x>W+60||y>H+30)continue;const onSel=selStops&&selStops.has(n),maj=onSel||(zr<1.8?TOP.has(n):MAJOR.has(n));
     if(!maj&&!showAll){cx.fillStyle='#ffffffcc';cx.beginPath();cx.arc(x,y,1.6,0,7);cx.fill();continue}
@@ -585,7 +586,7 @@ function playNext(){const rain=selWX&&(selWX.precipitation>0||selWX.rain>0);let 
 const musVol=()=>Math.max(0,Math.min(1,((window.SISET||{}).musVol??55)/100));(window.SISET_HOOKS=window.SISET_HOOKS||[]).push(()=>{if(audio)audio.volume=musVol()});
 $('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=musVol();audio.onended=playNext}const on=$('mus').getAttribute('aria-pressed')!=='true';$('mus').setAttribute('aria-pressed',on);if(on)playNext();else audio.pause()};
 let TRACKRAW=null,threeLoading=false;
-window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr);return posOf(tr,ts)||(ts<3*3600?posOf(tr,ts+86400):null)},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:(W)=>{selWX=W},
+window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr),p=posOf(tr,ts)||(ts<3*3600?posOf(tr,ts+86400):null);return window.SKCOL?SKCOL.pos(tr,p):p},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:(W)=>{selWX=W},
   winter:()=>{const m=simMonth();return m===12||m<=3},snowAt:(la,lo)=>{const m=simMonth();return (m===12||m<=3)&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5))},get TRACKRAW(){return TRACKRAW}};
 Object.assign(window.SK,{posAt:(tr,t)=>posOf(tr,t),rate:()=>rate,isLive:()=>live&&rate===1,setRate:r=>{live=false;setRate(r)},goLive:()=>$('now').onclick()});
 function simMonth(){return +jstDate(live?0:dayOff).slice(5,7)}
@@ -642,5 +643,6 @@ if(!document.hidden)start();
 })();
 </script>
 <script src="settings.js"></script>
+<script src="collide.js"></script>
 </body>
 </html>

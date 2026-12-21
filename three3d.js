@@ -422,7 +422,7 @@ function placeConsist(cs, tr, p, offsetKm) {
   for (let i = 0; i < cs.n; i++) { const kmc = head - (i * CL + CL / 2) / 1000, a = pathMap(tr, kmc + .006, P), b = pathMap(tr, kmc - .006, P), m = pathMap(tr, kmc, P);
     const [x, z] = toW(m.la, m.lon), [x1, z1] = toW(a.la, a.lon), [x2, z2] = toW(b.la, b.lon), tz = m.z != null ? { z: m.z, t: 0 } : m.k ? trackZ(m.k, m.lkm) : { z: groundAt(m.la, m.lon) + 1, t: 0 };
     const tza = a.z != null ? a.z : a.k ? trackZ(a.k, a.lkm).z : tz.z, tzb = b.z != null ? b.z : b.k ? trackZ(b.k, b.lkm).z : tz.z;
-    const fwd = a.k && b.k && a.k === b.k ? a.lkm >= b.lkm : true; if (i === 0 && m.k) { cs.line = m.k; cs.down = fwd; } const lat2 = P ? 0 : m.k ? lateral(m.k, m.lkm, !fwd, stopsOf(tr)) : 2.3, hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
+    const fwd = a.k && b.k && a.k === b.k ? a.lkm >= b.lkm : true; if (i === 0 && m.k) { cs.line = m.k; cs.down = fwd; } const lat2 = P ? 0 : m.k ? lateral(m.k, m.lkm, tr.mirror ? fwd : !fwd, stopsOf(tr.latAs || tr)) : 2.3, hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
     cs.list[i].tun = tz.t === 2 && groundAt(m.la, m.lon) > tz.z + 3;
     const h = cs.list[i].holder; h.position.set(x + ox, tz.z + .34, z + oz); h.rotation.set(0, -Math.atan2(z1 - z2, x1 - x2), Math.atan2(tza - tzb, Math.hypot(x1 - x2, z1 - z2)), 'YZX');
     if (i === 0) { cs.lat0 = lat2; cs.hk = head; cs.tk = head - len; inTunnel = tz.t === 2 && groundAt(m.la, m.lon) > tz.z + 3; cs.head = [x + ox, tz.z, z + oz]; cs.heading = Math.atan2(z1 - z2, x1 - x2); } }
@@ -933,6 +933,79 @@ function sndFrame(cs, p, near, raining) { if (!SND.on || !SND.ctx) return; const
   if (p && p.stop && p.sa != null) { const t = SK.simSec() - p.sa, D = (p.sd - p.sa + 86400) % 86400, ph = t < 4 ? 1 : t > D - 8 ? 2 : 0; if (ph && ph !== SST.door) tone(ph === 1 ? [880, 698] : [698, 880, 698], .5, 'sine', .1, .35); SST.door = ph;
     const key = p.stop + p.sd; if (D > 50 && t > D - 32 && t < D - 25 && SST.dep !== key) { SST.dep = key; tone([784, 988, 1175, 1568, 1175, 1318], .45, 'triangle', .07, .3); } } else SST.door = 0;
 }
+// ---------- crashes (collide.js decides who hit whom): cars bounce, flip and jackknife, with a cartoon burst, smoke, a shake and silly sounds ----------
+const CRX = { fx: [], seen: new Set(), shake: 0, warnT: 0, beepT: 0, hudId: 0 };
+function crRnd(seed) { let s = Math.floor(seed) % 2147483647; if (s <= 0) s += 2147483646; return () => (s = s * 16807 % 2147483647) / 2147483647; }
+const G9 = 22; // a little more than real gravity: cartoon cars land snappily
+function crashPlan(cs, C, tr) { const hit = C.a === tr ? C.hitA : C.b === tr ? C.hitB : 'front', R = crRnd(C.id * 7919 + (tr.rogue ? 17 : 3) + cs.n * 31), S = Math.max(.5, Math.min(1.6, C.closing / 300)), cars = [];
+  for (let i = 0; i < cs.n; i++) { const d = hit === 'front' ? i : cs.n - 1 - i, A = Math.pow(.62, d) * S, sg = (d % 2 ? -1 : 1) * (R() < .5 ? -1 : 1);
+    cars.push({ vy: (d === 0 ? 11 : 7) * A + R() * 2 * A, flip: d === 0 && S > .8 ? (R() < .5 ? 1 : -1) : 0, roll: (R() - .5) * 1.4 * A, ry: sg * (.25 + .3 * R()) * Math.min(1, A * 1.4), dz: sg * (1.5 + 2.5 * R()) * A, dx: (hit === 'front' ? -1 : 1) * 7 * A, tl: (R() - .5) * .5 * A }); }
+  return { hit, cars }; }
+function crashPose(cs, tr) { const C = window.SKCOL && SKCOL.crashOf(tr);
+  if (!C) { if (cs.crId) { cs.crId = 0; if (cs.links) cs.links.forEach(l => { l.visible = true; }); } return; }
+  if (cs.crId !== C.id) { cs.crId = C.id; cs.cr = crashPlan(cs, C, tr); if (cs.links) cs.links.forEach(l => { l.visible = false; }); crashFx(C, cs, tr); }
+  const tau = (performance.now() - C.t) / 1000;
+  for (let i = 0; i < cs.n; i++) { const q = cs.cr.cars[i], h = cs.list[i].holder, first = 2 * q.vy / G9; let y = 0, t = tau, v = q.vy;
+    for (let b = 0; b < 4; b++) { const tf = 2 * v / G9; if (t < tf) { y = v * t - G9 * t * t / 2; break; } t -= tf; v *= .4; }
+    const e = sstep(Math.min(1, tau / Math.max(.35, first)));
+    h.translateX(q.dx * e); h.translateZ(q.dz * e); h.position.y += y; h.rotateY(q.ry * e); h.rotateZ(q.flip * Math.PI * 2 * e + q.tl * e); h.rotateX(q.roll * e); } }
+function crTex(k, draw) { CRX[k] = CRX[k] || (() => { const c = document.createElement('canvas'); c.width = c.height = 512; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(); return CRX[k]; }
+const burstTex = () => crTex('bt', g => { g.translate(256, 256);
+  const star = (r1, r2, n, col) => { g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * Math.PI * 2 + .1, r = i % 2 ? r2 * (.85 + (i * 37 % 7) / 40) : r1 * (.92 + (i * 13 % 5) / 40); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fillStyle = col; g.fill(); g.lineWidth = 9; g.strokeStyle = '#3a0c00'; g.stroke(); };
+  star(250, 150, 14, '#ff3b1f'); star(200, 125, 12, '#ffd23f');
+  g.rotate(-.12); g.font = '900 92px "Noto Sans JP","Noto Sans TC",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#3a0c00'; g.strokeText('ドカーン!', 0, 4); g.fillStyle = '#fff'; g.fillText('ドカーン!', 0, 4); });
+const puffTex = () => crTex('pt', g => { const r = g.createRadialGradient(256, 256, 20, 256, 256, 250); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.55, 'rgba(255,255,255,.7)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 512, 512); });
+const starTex = () => crTex('st', g => { g.translate(256, 256); g.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 90 : 230; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fillStyle = '#ffe14a'; g.fill(); g.lineWidth = 16; g.strokeStyle = '#c26a00'; g.stroke(); });
+function crSprite(tex, col, op) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: col, transparent: true, opacity: op, depthWrite: false, fog: false })); scene.add(s); return s; }
+function crashFx(C, cs, tr) { if (CRX.seen.has(C.id + '|' + cs.crId + '|' + (tr.rogue ? 'r' : 't'))) return; const first = !CRX.fx.some(f => f.C.id === C.id); CRX.seen.add(C.id + '|' + cs.crId + '|' + (tr.rogue ? 'r' : 't'));
+  const front = cs.cr.hit === 'front', h = cs.list[front ? 0 : cs.n - 1].holder; h.updateMatrixWorld(true); const w = new THREE.Vector3((front ? 1 : -1) * CL / 2, 2.5, 0).applyMatrix4(h.matrixWorld), ll = fromW(w.x, w.z);
+  if (!first) return; // one burst per crash, made by whichever of the two trains is drawn first
+  const R = crRnd(C.id * 104729), f = { C, ll, y: w.y, t0: performance.now(), burst: crSprite(burstTex(), 0xffffff, 1), parts: [], smokeT: 0 }; f.burst.renderOrder = 30; f.burst.material.depthTest = false;
+  for (let i = 0; i < 16; i++) f.parts.push({ s: crSprite(puffTex(), new THREE.Color().setHSL(.08, .2, .55 + R() * .3), .9), o: [0, 0, 0], v: [(R() - .5) * 26, 4 + R() * 12, (R() - .5) * 26], g: 2, life: 2.5 + R() * 1.5, sz: 8 + R() * 8, grow: 9 });
+  for (let i = 0; i < 26; i++) f.parts.push({ s: crSprite(starTex(), 0xffffff, 1), o: [0, 0, 0], v: [(R() - .5) * 50, 14 + R() * 26, (R() - .5) * 50], g: 30, life: 1.6 + R(), sz: 1.6 + R() * 2.2, grow: 0, spin: (R() - .5) * 12 });
+  CRX.fx.push(f); const d = camera.position.distanceTo(w); CRX.shake = Math.max(CRX.shake, 3.2 * Math.max(0, 1 - d / 1500)); crashSound(Math.max(.25, 1 - d / 2500));
+  if (tr === followTr || C.a === followTr || C.b === followTr) crHud(C); }
+function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? SKCOL.crashes : [];
+  for (let k = CRX.fx.length - 1; k >= 0; k--) { const f = CRX.fx[k], age = (now - f.t0) / 1000, on = live.includes(f.C), [x, z] = toW(f.ll[0], f.ll[1]);
+    const bs = age < .22 ? 4 + age / .22 * 46 : 50 + age * 3, bo = age < 1.5 ? 1 : Math.max(0, 1 - (age - 1.5) / .7); f.burst.visible = bo > 0; f.burst.position.set(x, f.y + 8, z); f.burst.scale.setScalar(bs); f.burst.material.opacity = bo; f.burst.material.rotation = Math.sin(age * 25) * .12 * Math.max(0, 1 - age);
+    if (on) { f.smokeT -= dt; if (f.smokeT <= 0 && f.parts.length < 90) { f.smokeT = .3; const r = Math.random; f.parts.push({ s: crSprite(puffTex(), new THREE.Color().setHSL(0, 0, .18 + r() * .2), .75), o: [(r() - .5) * 8, 0, (r() - .5) * 8], v: [(r() - .5) * 3, 6 + r() * 4, (r() - .5) * 3], g: -.5, life: 4 + r() * 2, sz: 6, grow: 5, born: age }); } }
+    for (let i = f.parts.length - 1; i >= 0; i--) { const q = f.parts[i], a = age - (q.born || 0); if (a > q.life) { scene.remove(q.s); q.s.material.dispose(); f.parts.splice(i, 1); continue; }
+      const px = q.o[0] + q.v[0] * a, py = Math.max(0, q.o[1] + q.v[1] * a - q.g * a * a / 2), pz = q.o[2] + q.v[2] * a; q.s.position.set(x + px, f.y + py, z + pz); q.s.scale.setScalar(q.sz + q.grow * a);
+      q.s.material.opacity = (q.grow ? .85 : 1) * Math.max(0, 1 - a / q.life); if (q.spin) q.s.material.rotation = q.spin * a; }
+    if (!on && age > 3 && !f.parts.length) { scene.remove(f.burst); f.burst.material.dispose(); CRX.fx.splice(k, 1); } }
+  if (CRX.shake > .01) { camera.position.x += (Math.random() - .5) * CRX.shake; camera.position.y += (Math.random() - .5) * CRX.shake; camera.position.z += (Math.random() - .5) * CRX.shake; CRX.shake *= Math.exp(-dt * 3.5); }
+  // banner and warning for the followed train
+  const w = hud.querySelector('.crw'), x = hud.querySelector('.crx'), b = hud.querySelector('.crb');
+  if (w && now > CRX.warnT) w.hidden = true; if (b) b.hidden = !!followSt;
+  if (x && !x.hidden && !(followTr && SKCOL.crashOf(followTr))) x.hidden = true; }
+function crashSound(vol) { if (!SND.on || !SND.ctx) return; boom(); const C = SND.ctx, t0 = C.currentTime + .12, o = C.createOscillator(), g = C.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(1700, t0); o.frequency.exponentialRampToValueAtTime(210, t0 + 1); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.13 * vol, t0 + .05); g.gain.linearRampToValueAtTime(0, t0 + 1.05); o.connect(g).connect(SND.out); o.start(t0); o.stop(t0 + 1.1); // falling slide whistle
+  tone([1320, 990, 1480, 760, 1180], .2, 'square', .045 * vol, .06); // clanging metal
+  setTimeout(() => tone([180, 250], .25, 'triangle', .12 * vol, .12), 950); setTimeout(() => tone([150, 210], .22, 'triangle', .08 * vol, .1), 1550); } // boing, boing
+function crHud(C) { const x = hud.querySelector('.crx'); if (!x) return; CRX.hudId = C.id; x.querySelector('.l').textContent = SKCOL.line(); x.querySelector('.k').textContent = `相對時速 ${C.closing} km/h`; x.hidden = false; x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); hud.querySelector('.crw').hidden = true; }
+function crWarn(t) { const w = hud.querySelector('.crw'); if (!w) return; w.textContent = t; w.hidden = false; CRX.warnT = performance.now() + 2600; }
+function crInit() { if (!window.SKCOL) return;
+  const css = document.createElement('style'); css.textContent = `.h3 .crb{position:absolute;right:10px;bottom:140px;width:50px;height:50px;border-radius:50%;background:#ff3b1f;color:#fff;font-size:24px;box-shadow:0 4px 14px #0008;pointer-events:auto;border:3px solid #ffd23f}
+.h3 .crm{position:absolute;right:10px;bottom:198px;display:flex;flex-direction:column;gap:6px;pointer-events:auto;background:var(--card);border-radius:14px;padding:8px;box-shadow:0 6px 18px #0008;color:var(--cardink)}
+.h3 .crm b{font-size:13px;padding:0 4px}.h3 .crm button{height:42px;padding:0 14px;border-radius:10px;background:#ffe9b0;color:#5a1800;font-weight:800;font-size:15px;text-align:left}
+.h3 .crw{position:absolute;top:146px;left:50%;transform:translateX(-50%);background:#d11;color:#fff;font-weight:900;font-size:17px;border-radius:12px;padding:8px 16px;box-shadow:0 4px 18px #000a;animation:crw .5s steps(2) infinite;white-space:nowrap}
+@keyframes crw{50%{background:#ffd23f;color:#5a0000}}
+.h3 .crx{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;pointer-events:auto;background:#fff8e6ee;color:#3a0c00;border:4px solid #ff3b1f;border-radius:18px;padding:12px 18px 14px;box-shadow:0 10px 30px #000a;max-width:88%}
+.h3 .crx.pop{animation:crx .5s cubic-bezier(.2,1.8,.4,1)}@keyframes crx{0%{transform:translate(-50%,-50%) scale(.2) rotate(-12deg)}100%{transform:translate(-50%,-50%) scale(1)}}
+.h3 .crx h4{margin:0;font-size:30px;font-weight:900;color:#e0241a;letter-spacing:.04em}.h3 .crx .l{font-size:15px;font-weight:700;margin:4px 0 2px}.h3 .crx .k{font-size:12px;color:#8a5a3a}
+.h3 .crx button{margin-top:10px;height:42px;padding:0 18px;border-radius:12px;background:#1d5bc4;color:#fff;font-weight:800}`; document.head.appendChild(css);
+  const add = h => { const d = document.createElement('div'); d.innerHTML = h; const e = d.firstElementChild; hud.appendChild(e); return e; };
+  const b = add('<button class="crb" aria-label="叫暴走列車來撞" title="叫暴走列車來撞">💥</button>'), m = add('<div class="crm" hidden><b>叫一班暴走列車來撞</b><button data-k="head">🚄💥🚄 正面對撞</button><button data-k="rear">🚄🚄💥 從後面追撞</button></div>');
+  add('<div class="crw" hidden></div>'); const x = add('<div class="crx" hidden role="alert"><h4>💥 碰！撞上了！</h4><div class="l"></div><div class="k"></div><button>收拾殘局</button></div>');
+  b.onclick = () => { m.hidden = !m.hidden; };
+  m.onclick = e => { const k = e.target.closest('button'); if (!k) return; m.hidden = true; const r = SKCOL.summon(followTr, k.dataset.k);
+    if (!r.ok) crWarn('😅 ' + r.why); else crWarn(r.kind === 'head' ? '⚠ 前方有暴走列車衝過來了！' : '⚠ 後面有暴走列車追上來了！'); };
+  x.querySelector('button').onclick = () => { SKCOL.clear(CRX.hudId || undefined); x.hidden = true; };
+  SKCOL.on('near', n => { if (!el || !el.classList.contains('on') || !followTr || (n.a !== followTr && n.b !== followTr)) return; const o = n.a === followTr ? n.b : n.a;
+    crWarn(`⚠ ${o.rogue ? '暴走列車' : (o.kana || '列車')}${n.ttc < 6 ? '就要撞上了！' : '快撞上了！'}還有 ${Math.max(0, Math.ceil(n.ttc))} 秒`);
+    if (SND.on && performance.now() - CRX.beepT > 900) { CRX.beepT = performance.now(); tone([960, 720], .14, 'square', .05, .18); } });
+  SKCOL.on('clear', c => { if (c.id === CRX.hudId) { const x2 = hud.querySelector('.crx'); if (x2) x2.hidden = true; if (c.auto) crWarn('🔧 神秘力量把列車修好了，回到時刻表'); } }); }
+
 // ---------- main ----------
 let prewarmTr = null, prewarmT = 0, anim = null, idleRaf = 0;
 function idlePump() { idleRaf = 0; if (followTr) return; pumpUploads(6); if (upQ.length || prewarmTr) idleRaf = requestAnimationFrame(idlePump); }
@@ -953,7 +1026,7 @@ function frame(t) {
     let off = 0; // coupled mini-shinkansen trails / leads its partner
     if (['E6', 'E8', 'E3'].includes(r.tr.ser)) { const mate = near.find(o => o.tr !== r.tr && ['E5', 'H5', 'E2'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate) off = r.tr.st[0][0] === '東京' ? (cars(mate.tr) * CL + 1) / 1000 : 0; }
     if (['E5', 'H5', 'E2'].includes(r.tr.ser)) { const mate = near.find(o => o.tr !== r.tr && ['E6', 'E8', 'E3'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate && mate.tr.st[0][0] !== '東京') off = (cars(mate.tr) * CL + 1) / 1000; }
-    const tun = placeConsist(cs, r.tr, r.p, off); cs.tun = tun; stopScene(cs, r); cs.grp.visible = !(tun && r.tr !== tr);
+    const tun = placeConsist(cs, r.tr, r.p, off); crashPose(cs, r.tr); cs.tun = tun; stopScene(cs, r); cs.grp.visible = !(tun && r.tr !== tr);
     const xr0 = r.tr === tr && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const xr = xr0 && c.tun, want = c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } if (cs.links) cs.links.forEach((l, i) => { const x = xr0 && cs.list[i].tun && cs.list[i + 1].tun; l.material = x ? LINKMX : LINKM; l.renderOrder = x ? 5 : 0; }); }
   for (const [k, cs] of consists) if (!seen.has(k)) { root.remove(cs.grp); consists.delete(k); }
   PB.count = PH.count = pn; PB.instanceMatrix.needsUpdate = PH.instanceMatrix.needsUpdate = true; if (PB.instanceColor) PB.instanceColor.needsUpdate = true;
@@ -1009,7 +1082,7 @@ function frame(t) {
   if (cabOn) { }
   else { const cp = new THREE.Vector3(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist);
     const [gl, go] = fromW(cp.x, cp.z), gh = Math.max(0, groundAt(gl, go)) + 6; if (cp.y < gh) cp.y = gh; camera.position.copy(cp); camera.lookAt(tgt); }
-  speedFx(cs, p);
+  crashFrame(dt); speedFx(cs, p);
   // rain, snow and the sun, now that the camera is placed (they hide inside tunnels)
   { const tun = cabOn && WXT.inTun, carH = cabOn && camState.mode === 5 && IN_.st && IN_.st.cs === cs && cs.list[IN_.st.ci] ? cs.list[IN_.st.ci].holder : null, dl = .35 + .65 * day;
     precipFrame(rainSeg, !!raining && !tun, dt, carH, Math.min(.85, .42 + (W.precipitation || 1) * .1) * dl);
@@ -1071,6 +1144,7 @@ function init() {
     else if (ptrs.size === 2 && pinch) { const [a, b] = [...ptrs.values()], minD = followSt ? 8 : 25; camState.dist = Math.max(minD, Math.min(4000, pinch.dist * pinch.d / Math.hypot(a[0] - b[0], a[1] - b[1])));
       if (followSt) { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang = Math.atan2(b[1] - a[1], b[0] - a[0]); panBy(m[0] - pinch.m[0], m[1] - pinch.m[1]); let da = ang - pinch.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); camState.yaw -= da; pinch.m = m; pinch.ang = ang; } } });
   const up = e => { if (tap && tap.id === e.pointerId && e.type === 'pointerup' && ptrs.size === 1 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && performance.now() - tap.t < 450 && camState.mode === 5 && !followSt) insideTap(e.clientX, e.clientY); tap = null; ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; }; cv3.addEventListener('pointerup', up); cv3.addEventListener('pointercancel', up);
+  crInit();
   cv3.addEventListener('wheel', e => { e.preventDefault(); camState.dist = Math.max(followSt ? 8 : 25, Math.min(4000, camState.dist * Math.exp(e.deltaY * .0012))); }, { passive: false });
 }
 function open3D(tr, opt = {}) { camState.car = 0; if (SND.on) { try { sndInit(); SND.ctx.resume(); } catch (e) { } }

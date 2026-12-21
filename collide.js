@@ -1,0 +1,130 @@
+// 列車碰撞：判定哪些列車撞在一起，撞了就讓兩班車停住，3D 畫面（three3d.js）再播搞笑效果。
+// 照時刻表跑的列車本來就不會相撞，所以只檢查「不照時刻表跑」的列車：暴走列車、被駕駛模式或調度員模式接手的列車。
+//
+// 給駕駛模式、調度員模式用的介面（window.SKCOL）：
+//   SKCOL.control(tr, fn)   接手一班車：fn(p) 收到時刻表算出的位置 p，回傳要用的位置（至少 km、kmh、ll）。
+//                           接手後這班車就會被檢查碰撞。回傳一個函式，呼叫它就放手。
+//   SKCOL.release(tr)       放手，回到時刻表。
+//   SKCOL.on('near', cb)    快相撞：cb({a, b, gap 公尺, ttc 秒, closing km/h})，同一對車每 2 秒最多一次。
+//   SKCOL.on('crash', cb)   撞了：cb({id, a, b, ll, closing, hitA, hitB})，hitA/hitB 是 'front' 或 'back'。
+//   SKCOL.on('clear', cb)   殘局收拾好：cb({id})。
+//   SKCOL.crashOf(tr)       這班車撞了沒（回傳碰撞紀錄或 null）。
+//   SKCOL.occ(tr, p)        這班車占用的軌道：{k 路線, lo, hi 路線公里, dir 行進方向 ±1, trk 軌道代號}。
+//   SKCOL.summon(tr, kind)  叫一班暴走列車來撞 tr：kind 'head' 正面、'rear' 追撞。
+//   SKCOL.clear(id)         收拾殘局（不給 id 就全部）。
+(() => {
+  const SK = window.SK; if (!SK) return;
+  const CL = 25, KEEP = 30000; // car length (m); a wreck stays this long (ms) before it is put back on the timetable
+  const nCars = tr => { const s = tr.ser, n = tr.st.map(x => x[0]); if (s === 'N700S' || s === 'N700A') return n.includes('東京') || n.includes('名古屋') || n.includes('品川') ? 16 : 8; if (s === 'N700K' || s === '500') return 8; if (s === 'N700KM' || s === '800') return 6; if (s === 'E5' || s === 'H5' || s === 'E2') return 10; if (s === 'E6' || s === 'E8' || s === 'E3') return 7; return 12; };
+  const lenKm = tr => nCars(tr) * CL / 1000;
+  const ctl = new Map(), frozen = new Map(), rogues = [], crashes = [], hooks = { near: [], crash: [], clear: [] }, nearAt = new Map();
+  let seq = 0;
+  const emit = (t, o) => { for (const f of hooks[t]) { try { f(o); } catch (e) { console.warn(e); } } };
+  const R2 = Math.PI / 180;
+  const hav = (a, b) => { const x = Math.sin((b[1] - a[1]) * R2 / 2) ** 2 + Math.cos(a[1] * R2) * Math.cos(b[1] * R2) * Math.sin((b[0] - a[0]) * R2 / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+  function idx(P, kmv) { let lo = 0, hi = P.km.length - 1; kmv = Math.max(P.km[0], Math.min(P.km[hi], kmv)); while (lo < hi - 1) { const m = (lo + hi) >> 1; if (P.km[m] <= kmv) lo = m; else hi = m; } return [lo, hi, (kmv - P.km[lo]) / ((P.km[hi] - P.km[lo]) || 1)]; }
+  function llAt(P, kmv) { const [lo, hi, u] = idx(P, kmv), A = P.pts[lo], B = P.pts[hi]; return [A[1] + (B[1] - A[1]) * u, A[0] + (B[0] - A[0]) * u]; }
+  function lkAt(P, kmv) { const [lo, hi, u] = idx(P, kmv), a = P.lk[lo], b = P.lk[hi]; if (a && b && a[0] === b[0]) return [a[0], a[1] + (b[1] - a[1]) * u]; return a || b || null; }
+
+  // track occupancy on a line: which line, the line-km span, which way the train runs and which of the two tracks it is on
+  function occ(tr, p) {
+    if (!p) return null; const P = p.dead ? p.path : tr.path; if (!P || !P.lk) return null;
+    const c = p.dead ? p.dk : p.km, L = lenKm(tr), m = lkAt(P, c); if (!m) return null;
+    const a = lkAt(P, c + .05), b = lkAt(P, c - .05); let dir = 1; if (a && b && a[0] === b[0] && a[1] !== b[1]) dir = a[1] > b[1] ? 1 : -1;
+    const tdir = tr.trkDir || dir; // a runaway train coming head-on sits on the other train's track
+    return { k: m[0], lo: m[1] - L / 2, hi: m[1] + L / 2, c: m[1], dir, trk: m[0] + (tdir > 0 ? '+' : '-'), v: (p.kmh || 0) * dir };
+  }
+
+  // coupled pairs (E5+E6 and the like) run as one train and must not crash into each other
+  const MINI = ['E6', 'E8', 'E3'], BIG = ['E5', 'H5', 'E2'];
+  const coupled = (a, b) => ((MINI.includes(a.ser) && BIG.includes(b.ser)) || (MINI.includes(b.ser) && BIG.includes(a.ser))) && Math.abs(a.t0 - b.t0) < 90;
+
+  // the position every caller sees: a wreck stays put, a train someone drives goes where they drive it
+  function pos(tr, p) {
+    const f = frozen.get(tr); if (f) return f;
+    if (tr.rogue) return roguePos(tr);
+    const c = ctl.get(tr); if (c) { try { const q = c(p); if (q) return q; } catch (e) { console.warn(e); } }
+    return p;
+  }
+
+  // ---------- runaway trains ----------
+  const SERS = ['N700S', 'N700A', '500', '800', 'E5', 'E7', 'E2', 'E6', 'H5', 'N700K'];
+  function reversed(P) { const n = P.km.length, L0 = P.km[0], L1 = P.km[n - 1], r = i => n - 1 - i;
+    const Q = { pts: [], km: [], lk: [], skm: [], ev: [], mv: [] }; for (let i = 0; i < n; i++) { Q.pts.push(P.pts[r(i)]); Q.km.push(L0 + L1 - P.km[r(i)]); Q.lk.push(P.lk[r(i)]); }
+    if (P.z) Q.z = Array.from(P.z).reverse(); Q.skm = (P.skm || []).map(k => L0 + L1 - k).reverse(); return Q; }
+  function roguePos(R) { const g = R.rg, now = performance.now(), P = R.path, end = P.km[P.km.length - 1] - lenKm(R) / 2 - .01;
+    let km = g.km0 + g.v / 3600 * (now - g.t0) / 1000; if (km > end) km = end; return { ll: llAt(P, km), km, kmh: km >= end ? 0 : g.v, stop: null, ni: null, rogue: 1 }; }
+  function summon(tr, kind) {
+    if (!tr) return { ok: false, why: '先選一班列車' };
+    if (frozen.has(tr)) return { ok: false, why: '這班車已經撞爛了' };
+    if (rogues.some(r => r.rg.target === tr)) return { ok: false, why: '暴走列車已經在路上了' };
+    const p = SK.posOf(tr); if (!p || p.dead) return { ok: false, why: '這班車現在不在正線上' };
+    if (!tr.path) SK.build(tr); const P = tr.path, L0 = P.km[0], L1 = P.km[P.km.length - 1], len = lenKm(tr), tv = Math.max(0, p.kmh || 0);
+    const ser = SERS[Math.floor(Math.random() * SERS.length)], R = Object.assign({}, tr, { ser, kana: '暴走列車', no: '???', c: '#ff2a2a', rogue: true, t0: -1e6, t1: -1e6, pre: null, post: null, latAs: tr });
+    const rl = lenKm(R), want = s => Math.max(.7, Math.min(3, s / 3600 * 13)); // about 13 s until impact
+    const tryHead = () => { const v = 270, km = p.km + len / 2 + want(v + tv) + rl / 2; if (km + rl / 2 > L1 - .02) return false;
+      R.path = reversed(P); R.mirror = true; R.trkDir = -1; R.rg = { target: tr, kind: 'head', v, km0: L0 + L1 - km, t0: performance.now() }; return true; };
+    const tryRear = () => { const v = Math.max(tv + 200, 300), km = p.km - len / 2 - want(v - tv) - rl / 2; if (km - rl / 2 < L0 + .02) return false;
+      R.path = P; R.mirror = false; R.rg = { target: tr, kind: 'rear', v, km0: km, t0: performance.now() }; return true; };
+    const ok = kind === 'rear' ? (tryRear() || tryHead()) : (tryHead() || tryRear());
+    if (!ok) return { ok: false, why: '這裡太靠近終點，暴走列車擠不進來' };
+    // a head-on runaway sits on the target's track: give it the target's direction so the check puts them on one track
+    if (R.mirror) { const o = occ(tr, p); R.trkDir = o ? o.dir : 1; }
+    rogues.push(R); return { ok: true, kind: R.rg.kind, tr: R };
+  }
+  function dropRogue(R) { const i = rogues.indexOf(R); if (i >= 0) rogues.splice(i, 1); }
+
+  // ---------- the check ----------
+  function crash(A, pa, oa, B, pb, ob) {
+    const id = ++seq, aLow = oa.c < ob.c, closing = Math.round(Math.abs(oa.v - ob.v));
+    const hitA = (aLow ? oa.dir > 0 : oa.dir < 0) ? 'front' : 'back', hitB = (aLow ? ob.dir < 0 : ob.dir > 0) ? 'front' : 'back';
+    const rec = { id, a: A, b: B, t: performance.now(), ll: [(pa.ll[0] + pb.ll[0]) / 2, (pa.ll[1] + pb.ll[1]) / 2], closing: Math.max(closing, 40), hitA, hitB, line: oa.k };
+    crashes.push(rec);
+    frozen.set(A, Object.assign({}, pa, { kmh: 0, crash: rec })); frozen.set(B, Object.assign({}, pb, { kmh: 0, crash: rec }));
+    emit('crash', rec); setTimeout(() => clear(id, true), KEEP);
+  }
+  function clear(id, auto) {
+    for (let i = crashes.length - 1; i >= 0; i--) { const c = crashes[i]; if (id != null && c.id !== id) continue; crashes.splice(i, 1);
+      for (const t of [c.a, c.b]) { frozen.delete(t); if (t.rogue) dropRogue(t); } emit('clear', { id: c.id, auto: !!auto }); }
+  }
+  function check() {
+    // runaways that reached the end of their run without hitting anything just go away
+    for (const R of rogues.slice()) { if (frozen.has(R)) continue; const p = roguePos(R); if (p.kmh === 0 || performance.now() - R.rg.t0 > 90000) dropRogue(R); }
+    const free = [...rogues.filter(r => !frozen.has(r)), ...[...ctl.keys()].filter(t => !frozen.has(t))]; if (!free.length) return;
+    const all = SK.running(); const done = new Set();
+    for (const A of free) { if (frozen.has(A)) continue; const pa = SK.posOf(A), oa = occ(A, pa); if (!oa) continue;
+      const cand = [...free.filter(t => t !== A).map(t => ({ tr: t })), ...all.filter(r => !r.tr.rogue && !ctl.has(r.tr))];
+      for (const r of cand) { const B = r.tr; if (B === A || done.has(B) || coupled(A, B)) continue;
+        if (r.p && r.p.ll && Math.abs(r.p.ll[0] - pa.ll[0]) + Math.abs(r.p.ll[1] - pa.ll[1]) > .08) continue; // far away (about 8 km)
+        const pb = SK.posOf(B), ob = occ(B, pb); if (!ob || ob.trk !== oa.trk) continue;
+        if (oa.hi >= ob.lo && ob.hi >= oa.lo) { if (frozen.has(B)) { const c = frozen.get(B).crash; frozen.set(A, Object.assign({}, pa, { kmh: 0, crash: c })); emit('crash', Object.assign({}, c, { pile: A })); } else crash(A, pa, oa, B, pb, ob); done.add(A); done.add(B); break; }
+        const aLow = oa.c < ob.c, gap = (aLow ? ob.lo - oa.hi : oa.lo - ob.hi) * 1000, cl = aLow ? oa.v - ob.v : ob.v - oa.v;
+        if (cl > 5 && gap < 4000) { const ttc = gap / (cl / 3.6); if (ttc < 20) { const kk = (A.id || A.no) + '|' + (B.id || B.no) + '|' + A.kana; const last = nearAt.get(kk) || 0;
+            if (performance.now() - last > 2000) { nearAt.set(kk, performance.now()); emit('near', { a: A, b: B, gap: Math.round(gap), ttc: Math.round(ttc * 10) / 10, closing: Math.round(cl) }); } } } }
+      done.add(A); }
+  }
+  setInterval(check, 50);
+  // on the 2D map a crash or a near miss shows as a toast (the 3D view has its own banner)
+  hooks.crash.push(c => { if (!window.__3don && window.toast) toast('💥 碰！列車相撞了', line()); });
+  hooks.clear.push(c => { if (c.auto && !window.__3don && window.toast) toast('🔧 神秘力量把列車修好了', '已經回到時刻表'); });
+
+  // ---------- 2D map: a cartoon burst where trains crashed, a red ring around runaways ----------
+  function draw2d(cx, P, t, rz) {
+    for (const R of rogues) { if (frozen.has(R)) continue; const p = roguePos(R), [x, y] = P(p.ll[0], p.ll[1]); cx.strokeStyle = '#ff2a2a'; cx.lineWidth = 2; cx.globalAlpha = .5 + .5 * Math.sin(t / 90); cx.beginPath(); cx.arc(x, y, (8 + 3 * Math.sin(t / 120)) * (rz || 1), 0, 7); cx.stroke(); cx.globalAlpha = 1; }
+    for (const c of crashes) { const [x, y] = P(c.ll[0], c.ll[1]), age = (performance.now() - c.t) / 1000, s = (age < .4 ? 10 + age * 60 : 34) * Math.min(1.4, rz || 1);
+      cx.save(); cx.translate(x, y); cx.rotate(Math.sin(t / 300) * .15); cx.fillStyle = '#ffd23f'; cx.strokeStyle = '#d11'; cx.lineWidth = 2.5; cx.beginPath();
+      for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, r = i % 2 ? s * .55 : s; cx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } cx.closePath(); cx.fill(); cx.stroke();
+      cx.font = `900 ${Math.round(s * .42)}px "Noto Sans TC",sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#d11'; cx.fillText('碰!', 0, 1); cx.restore(); }
+  }
+
+  // ---------- funny lines ----------
+  const LINES = ['車上的便當全部飛出去了', '乘客：我的富士山照片拍到一半欸', '車掌默默把「本日準點」的牌子收起來', '列車長：這個不在時刻表上', 'JR：本次碰撞純屬虛構', '鐵道迷已經在拍照了', '咖啡推車撞翻，全車免費喝咖啡', '列車表示：我只是想抄個近路', '調度員把茶噴到螢幕上了', '新幹線：我也是第一次這樣'];
+  const line = () => LINES[Math.floor(Math.random() * LINES.length)];
+
+  window.SKCOL = {
+    control(tr, fn) { ctl.set(tr, fn); return () => ctl.delete(tr); }, release(tr) { ctl.delete(tr); },
+    on(t, cb) { (hooks[t] = hooks[t] || []).push(cb); return () => { const a = hooks[t], i = a.indexOf(cb); if (i >= 0) a.splice(i, 1); }; },
+    crashOf: tr => (frozen.get(tr) || {}).crash || null, occ, pos, summon, clear, draw2d, line, lenKm,
+    extra: () => rogues.map(tr => ({ tr, p: pos(tr) })), get crashes() { return crashes; }, get rogues() { return rogues; }, KEEP,
+  };
+})();
