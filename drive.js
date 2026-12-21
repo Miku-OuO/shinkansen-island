@@ -1,0 +1,236 @@
+// 駕駛模式：玩家自己開列車（操作桿加速、煞車，停準月台的停止位置）。
+// 任何一班車都可以交給一個「控制器」：交出去之後，SK.posOf / SK.posAt 改回傳控制器算出來的位置，
+// 地圖、3D、車門、上下車乘客、音效都直接跟著走。之後的「列車碰撞」和「調度員模式」也用同一套：
+//   SKDRV.take(tr, { player })   接手一班車（player:true 會顯示駕駛畫面；調度員可以一次接手好幾班，不顯示）
+//   SKDRV.release(tr)            交還給時刻表
+//   SKDRV.get(tr) / SKDRV.all()  取得控制器（km、v、dir、notch、state…）
+//   ctl.setNotch(n) / ctl.closeDoors() / ctl.setDir(d) / ctl.halt(reason)
+//   SKDRV.on(事件, fn)            'take' 'release' 'arrive' 'depart' 'atc' 'eb' 'miss' 'crash' 'end' 'tick'
+(() => {
+  const SK = window.SK; if (!SK || !SK.posOf) return;
+  const base = SK.posOf, baseAt = SK.posAt;
+  const LINEMAX = { tokaido: 285, sanyo: 300, kyushu: 260, nishi: 260, tohoku: 320, hokkaido: 260, joetsu: 275, hokuriku: 260, yamagata: 130, akita: 130 };
+  const SERMAX = { N700S: 300, N700A: 300, N700K: 300, N700KM: 260, '500': 300, '800': 260, E5: 320, H5: 320, E6: 320, E7: 260, E8: 300, E2: 275, E3: 275 };
+  // starting acceleration (km/h/s) from each series' published figures
+  const ACCP = { N700S: 2.6, N700A: 2.6, N700K: 2.6, N700KM: 2.6, '800': 2.5, '500': 1.6, E5: 1.71, H5: 1.71, E6: 1.6, E7: 1.6, E8: 1.6, E2: 1.6, E3: 1.6 };
+  const BMAX = 2.7, EBA = 4.2, REV = 15; // service brake B7, emergency brake, reverse speed limit (km/h)
+  const EB = -8, NMIN = -8, NMAX = 5;
+  const nLabel = n => n === EB ? 'EB' : n < 0 ? 'B' + -n : n > 0 ? 'P' + n : 'N';
+  const nCars = tr => { const s = tr.ser, n = tr.st.map(x => x[0]); if (s === 'N700S' || s === 'N700A') return n.includes('東京') || n.includes('名古屋') || n.includes('品川') ? 16 : 8; if (s === 'N700K' || s === '500') return 8; if (s === 'N700KM' || s === '800') return 6; if (s === 'E5' || s === 'H5' || s === 'E2') return 10; if (s === 'E6' || s === 'E8' || s === 'E3') return 7; return 12; };
+  const bs = (p, kmv) => { let lo = 0, hi = p.km.length - 1; while (lo < hi - 1) { const m = (lo + hi) >> 1; if (p.km[m] <= kmv) lo = m; else hi = m; } return lo; };
+  const locate = (p, kmv) => { const lo = bs(p, kmv), hi = Math.min(p.km.length - 1, lo + 1), A = p.pts[lo], B = p.pts[hi], u = Math.max(0, Math.min(1, (kmv - p.km[lo]) / ((p.km[hi] - p.km[lo]) || 1))); return [A[1] + (B[1] - A[1]) * u, A[0] + (B[0] - A[0]) * u]; };
+  const lineAt = (p, kmv) => { const i = bs(p, kmv), a = p.lk[i] || p.lk[i + 1]; return a ? a[0] : null; };
+  const wrap = d => { d %= 86400; if (d > 43200) d -= 86400; if (d < -43200) d += 86400; return d; };
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
+  const mmss = s => { s = Math.round(Math.abs(s)); return s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`; };
+  const SET = () => window.SISET || {};
+  const atcOn = () => SET().atc !== false;
+
+  // ---------- funny lines (娛樂向) ----------
+  const T = {
+    god: ['神停車！誤差只有 {cm} 公分，月台上的大叔鼓掌了', '完美！車門剛好對準乘車位置，連鴿子都看呆了', '這精準度…你是不是偷偷當過 JR 運轉士？'],
+    great: ['漂亮！只差 {m} 公尺', '很準！排隊的乘客幾乎不用移動', '停得很穩，車掌點頭表示讚許'],
+    good: ['差 {m} 公尺，還算可以', '停好了，有幾位乘客要多走兩步', '及格！月台上的人只稍微挪了一下'],
+    meh: ['差 {m} 公尺…乘客得小跑步才上得了車', '停是停了，排隊的人整排往旁邊移動', '月台廣播：「請往列車方向移動…」'],
+    over: ['停過頭 {m} 公尺！把方向切到「後退」慢慢退回去（最快 15 km/h）', '衝過頭了 {m} 公尺，乘客隔著窗戶看著自己的乘車位置遠去'],
+    under: ['還差 {m} 公尺才到停止位置，再往前開一點', '太早停了！還差 {m} 公尺，月台尾端的乘客在招手'],
+    middle: ['在路線中間停下來了，乘客：是…到站了嗎？', '這裡沒有車站喔！窗外只有一頭牛在看你'],
+    atc: ['ATC：司機你是在趕投胎嗎？自動煞車！', 'ATC 自動煞車啟動，車掌已經開始寫報告了', '超速了！乘客的咖啡灑了一身', 'ATC 出手了，運轉指令所的電話響了'],
+    eb: ['緊急煞車！全車乘客一起向前鞠躬', '緊急煞車！便當飛出去了', '緊急煞車！行李架上的伴手禮掉下來了'],
+    doors: ['車門還開著！你想讓乘客用跑的跟上嗎？', '先關門再出發啦！'],
+    early: ['提早 {s} 發車，月台上有人一邊追一邊揮手…', '早發 {s}！剛走上手扶梯的乘客傻眼了'],
+    late: ['誤點 {s}，車站廣播開始道歉了', '晚了 {s} 到站，下一班的乘客開始看手錶'],
+    ontime: ['分秒不差，準點到站', '準點！這就是新幹線的驕傲'],
+    miss: ['過站不停！{st} 月台上的乘客：欸？？？', '{st} 站被你跳過了，乘客正在打電話客訴'],
+    buffer: ['碰！撞上車擋了…這下要寫悔過書了', '撞到車擋！列車沒事，你的考績有事'],
+    conductor: ['到發車時間了，車掌幫你把門關好了，出發吧！'],
+    back: ['後面沒有路了！'],
+    ff: ['駕駛中時間固定用 1 倍速（可以暫停）'],
+  };
+
+  // ---------- events ----------
+  const H = {}; const on = (n, f) => { (H[n] = H[n] || []).push(f); }; const emit = (n, d) => { (H[n] || []).forEach(f => { try { f(d); } catch (e) { console.error(e); } }); };
+  const sfx = (k) => { const S = window.__3d; if (!S || !S.tone) return; if (k === 'atc') S.tone([1320, 990], .32, 'sine', .07, .2); else if (k === 'door') S.tone([880, 740, 880, 740], .22, 'triangle', .06, .26); else if (k === 'good') S.tone([660, 880, 1320], .25, 'sine', .07, .14); else if (k === 'bad') S.tone([330, 250], .35, 'square', .04, .3); else if (k === 'boom' && S.boom) S.boom(); else if (k === 'click') S.tone([1800], .04, 'square', .03); };
+
+  // ---------- one controlled train ----------
+  class Ctl {
+    constructor(tr, o) {
+      this.tr = tr; this.player = !!o.player; if (!tr.path) SK.build(tr); const P = this.P = tr.path, p0 = base(tr);
+      this.len = nCars(tr) * 25 / 1000; this.ev = P.ev; // the end stations must always be reachable, even where the line's stub past them is short
+      this.kmin = Math.min(P.km[0] + this.len / 2, this.ev[0].km - .04); this.kmax = Math.max(P.km[P.km.length - 1] - this.len / 2, this.ev[this.ev.length - 1].km + .04);
+      this.done = new Set(); this.v = 0; this.a = 0; this.acc = 0; this.dir = 1; this.notch = 0; this.atcBrk = false; this.atc = 0; this.score = 0; this.log = []; this.pen = []; this.sa = null; this.sd = null; this.cur = -1;
+      const sim = SK.simSec();
+      if (p0.stop) { // standing at a station: carry on from its dwell
+        this.km = p0.km; let j = this.ev.findIndex(e => tr.st[e.i][0] === p0.stop && Math.abs(e.km - p0.km) < .02); if (j < 0) j = 0;
+        this.ev.forEach((e, k) => { if (k < j) this.done.add(k); }); this.cur = j; this.state = 'dwell'; this.sa = p0.sa != null ? p0.sa : sim; this.sched = p0.sd != null ? p0.sd : sim + 30; this.sd = p0.sd != null ? p0.sd : sim + 34; this.first = j === 0;
+      } else { this.km = p0.km; this.v = p0.kmh || 0; this.state = 'run'; this.ev.forEach((e, k) => { if (e.km < this.km - .001) this.done.add(k); }); }
+      this.km = Math.max(this.kmin, Math.min(this.kmax, this.km)); this.sig = this.calcAtc();
+    }
+    next() { for (let j = 0; j < this.ev.length; j++) if (!this.done.has(j) && j !== this.cur) return j; return -1; }
+    calcAtc() {
+      if (this.state !== 'run') return 0; if (this.dir < 0) return REV; const lim = Math.min(LINEMAX[lineAt(this.P, this.km)] || 260, SERMAX[this.tr.ser] || 300);
+      let sig = lim; const j = this.next();
+      // a continuous braking pattern toward the stop, like the digital ATC on today's lines, never under 30 along the platform
+      if (j >= 0) { const d = (this.ev[j].km - this.km) * 1000; if (d < -40) sig = 0; else sig = Math.min(sig, Math.max(30, Math.floor(Math.sqrt(2 * .5 * (Math.max(0, d) + 50)) * 3.6 / 5) * 5)); }
+      const db = (this.kmax - this.km) * 1000; if (db < 2000) sig = Math.min(sig, db < 30 ? 0 : Math.max(30, Math.floor(Math.sqrt(2 * .55 * db) * 3.6 / 10) * 10)); // the buffer stop at the end of the line
+      return sig;
+    }
+    setNotch(n) { n = Math.max(NMIN, Math.min(NMAX, Math.round(n))); if (n === this.notch) return; if (n === EB && this.v > 1) { this.pen.push(['EB', -15]); this.score -= 15; this.say(pick(T.eb), 'bad'); emit('eb', this); } this.notch = n; if (this.player) sfx('click'); }
+    setDir(d) { if (this.v > .1) return false; this.dir = d < 0 ? -1 : 1; this.sig = this.calcAtc(); return true; }
+    closeDoors() { if (this.state !== 'dwell') return; const sim = SK.simSec(); if (wrap(sim - this.sa) < 2) return; const sd = this.sa + Math.max(wrap(sim - this.sa) + 8, 21); if (wrap(sd - this.sd) < 0) { this.sd = sd; this.user = true; } }
+    halt(reason) { this.v = 0; this.a = 0; this.notch = EB; emit('crash', { ctl: this, reason }); }
+    say(t, kind) { if (this.player) toast(t, kind); }
+    arrive(j) { // the train came to rest within reach of a stop
+      const e = this.ev[j], err = (this.km - e.km) * 1000, ae = Math.abs(err), sim = SK.simSec(), late = wrap(sim - e.a);
+      const ap = ae <= .5 ? 100 : ae <= 1 ? 90 : ae <= 3 ? 75 : ae <= 7 ? 55 : ae <= 15 ? 35 : 15, tp = Math.abs(late) <= 15 ? 30 : Math.abs(late) <= 60 ? 20 : Math.abs(late) <= 180 ? 5 : -10;
+      this.score += ap + tp; this.log.push({ st: this.tr.st[e.i][0], err, late, pts: ap + tp });
+      const m = ae.toFixed(1), msg = fmt(pick(ae <= .5 ? T.god : ae <= 3 ? T.great : ae <= 15 ? T.good : T.meh), { cm: Math.round(ae * 100), m }) + '｜' + (late > 60 ? fmt(pick(T.late), { s: mmss(late) }) : late < -60 ? `早到 ${mmss(late)}` : pick(T.ontime));
+      this.say(msg, ae <= 3 ? 'good' : ae <= 15 ? '' : 'bad'); sfx(ae <= 3 ? 'good' : 'door');
+      this.cur = j; this.state = j === this.ev.length - 1 ? 'end' : 'dwell'; this.sa = sim; this.first = false; this.user = false; this.notch = Math.min(this.notch, -3); this.dir = 1;
+      this.sched = e.d; this.sd = this.state === 'end' ? sim + 3600 : this.sa + Math.max(wrap(e.d - this.sa) + 4, 29); emit('arrive', { ctl: this, st: this.log[this.log.length - 1] });
+      if (this.state === 'end') { emit('end', this); if (this.player) setTimeout(() => showSum(this), 1800); }
+    }
+    step(dt) {
+      const sim = SK.simSec(); if (this.state === 'end') { this.v = 0; this.acc = 0; return; }
+      if (this.state === 'dwell') { this.v = 0; this.acc = 0; if (this.notch > 0 && !this.warned) { this.warned = 1; this.say(pick(T.doors), 'bad'); }
+        if (wrap(sim - (this.sd - 4)) >= 0) { // doors are shut: away we go
+          const early = wrap(this.sched - (this.sd - 4)); if (this.user && early > 10) { const pts = -Math.min(30, Math.round(early / 2)); this.score += pts; this.pen.push(['早發', pts]); this.say(fmt(pick(T.early), { s: mmss(early) }), 'bad'); } else if (!this.user && this.player) this.say(pick(T.conductor));
+          this.done.add(this.cur); this.cur = -1; this.state = 'run'; this.warned = 0; emit('depart', this); }
+        return; }
+      // ATC: signal from the next stop's braking pattern and the line's speed limit; over it, the brakes come on by themselves
+      const sig = this.calcAtc(); if (this.player && this.v > 0 && this.v > sig - 6 && !this.near) sfx('atc'); this.near = this.v > sig - 8; this.sig = sig; // chime when closing in on the limit
+      if (atcOn()) { if (!this.atcBrk && this.v > sig + 3) { this.atcBrk = true; const sim = SK.simSec(); if (!(Math.abs(wrap(sim - (this.atcT || -1e9))) < 10)) { this.atcT = sim; this.score -= 10; this.pen.push(['ATC', -10]); this.say(pick(T.atc), 'bad'); } emit('atc', this); } if (this.atcBrk && (this.v <= Math.max(0, sig - 3) || this.v < .1)) this.atcBrk = false; }
+      else if (this.v > sig + 5 && sig > 0) { this.ot = (this.ot || 0) + dt; if (this.ot > 10) { this.ot = 0; this.score -= 5; this.pen.push(['超速', -5]); this.say('超速中！（ATC 自動煞車已在設定裡關掉）', 'bad'); } }
+      const n = this.notch, v = this.v, aP = ACCP[this.tr.ser] || 2;
+      let tgt = n === EB ? -EBA : n < 0 ? -BMAX * -n / 7 : n > 0 ? aP * n / 5 * Math.min(1, 110 / Math.max(v, 1)) : 0; if (this.atcBrk) tgt = Math.min(tgt, -BMAX);
+      this.a += (tgt - this.a) * Math.min(1, dt / (tgt < this.a ? .7 : .5)); // brakes and motors take a moment to build up
+      const res = v > 0 ? .04 + .0000055 * v * v : 0; let acc = this.a - res; if (v <= 0 && acc < 0) acc = 0; const was = v;
+      this.v = Math.max(0, v + acc * dt); if (was > 0 && this.v === 0) this.a = 0; this.acc = this.v > 0 || acc > 0 ? acc : 0;
+      const dk = this.dir * (was + this.v) / 2 / 3600 * dt; this.km += dk;
+      if (this.km >= this.kmax) { this.km = this.kmax; if (this.v > 8) { this.score -= 100; this.pen.push(['車擋', -100]); this.say(pick(T.buffer), 'bad'); sfx('boom'); emit('crash', { ctl: this, reason: 'buffer' }); } this.v = 0; this.a = 0; }
+      if (this.km <= this.kmin) { this.km = this.kmin; if (this.v > 0) this.say(pick(T.back), 'bad'); this.v = 0; this.a = 0; }
+      // missed a stop altogether
+      const j = this.next(); if (j >= 0 && this.dir > 0 && (this.km - this.ev[j].km) * 1000 > 400) { this.done.add(j); this.score -= 50; this.pen.push(['過站', -50]); this.log.push({ st: this.tr.st[this.ev[j].i][0], miss: 1, pts: -50 }); this.say(fmt(pick(T.miss), { st: this.tr.st[this.ev[j].i][0] }), 'bad'); sfx('bad'); emit('miss', this); }
+      // came to rest: at a platform, short of it, past it, or out in the country
+      if (was > 0 && this.v === 0) { const k = this.next(); if (k >= 0) { const err = (this.km - this.ev[k].km) * 1000, ae = Math.abs(err);
+          if (ae <= 30) this.arrive(k); else if (err > 0 && err < 600) this.say(fmt(pick(T.over), { m: ae.toFixed(0) }), 'bad'); else if (err < 0 && ae < 1000) this.say(fmt(pick(T.under), { m: ae.toFixed(0) })); else if (this.dir > 0) this.say(pick(T.middle)); } }
+      emit('tick', this);
+    }
+    pos() {
+      const at = this.state !== 'run', e = at ? this.ev[this.cur] : null, j = this.next(), nx = j >= 0 ? this.ev[j] : null;
+      return { ll: locate(this.P, this.km), km: this.km, kmh: Math.round(this.v), stop: at && e ? this.tr.st[e.i][0] : null, ni: nx ? nx.i : null, arr: nx ? nx.a : null,
+        sa: at ? this.sa : undefined, sd: at ? this.sd : undefined, first: at && this.first ? 1 : 0, last: this.state === 'end' ? 1 : 0, drv: 1 };
+    }
+  }
+
+  // ---------- registry, and the wrapped position lookups ----------
+  const CTL = new Map(); let player = null, raf = 0, lastT = 0;
+  SK.posOf = tr => { const c = CTL.get(tr); return c ? c.pos() : base(tr); };
+  if (baseAt) SK.posAt = (tr, t) => { const c = CTL.get(tr); if (!c) return baseAt(tr, t); const q = c.pos(); q.kmh = Math.max(0, Math.round(c.v + c.acc * (t - SK.simSec()))); return q; };
+  function take(tr, o = {}) {
+    if (CTL.has(tr)) { const c = CTL.get(tr); if (o.player) setPlayer(c); return c; }
+    const p0 = base(tr); if (!p0) return { err: '這班車現在不在路上' }; if (p0.dead) return { err: '這班車正在回送或停放在車輛基地，等它開始載客再來開' };
+    if (p0.stop && (p0.last || p0.svc === 'post')) return { err: '這班車已經到終點了，換一班還在路上的車吧' };
+    const c = new Ctl(tr, o); CTL.set(tr, c); if (o.player) setPlayer(c); emit('take', c); loop(); return c;
+  }
+  function release(tr) { const c = CTL.get(tr); if (!c) return; CTL.delete(tr); if (c === player) { player = null; hud(false); } emit('release', c); }
+  function setPlayer(c) { player = c; c.player = true; mkHud(); hud(true); const R = SK.rate && SK.rate(); if (R && R !== 1 && R !== 0 && SK.setRate) SK.setRate(1); if (!seenHelp()) setTimeout(() => toast(HELP, '', 7000), 600); }
+  function loop() { if (raf) return; lastT = performance.now(); const f = t => { const dt = Math.max(0, Math.min(.1, (t - lastT) / 1000)); lastT = t; const R = SK.rate ? SK.rate() : 1;
+      if (player && R !== 0 && R !== 1 && SK.setRate) { SK.setRate(1); toast(pick(T.ff)); }
+      if (R !== 0) for (const c of CTL.values()) { // fine steps so a hard brake near the platform lands where it should
+        const n = Math.max(1, Math.ceil(dt / .02)); for (let i = 0; i < n; i++) c.step(dt / n); }
+      if (player) { hud(true); updHud(); } raf = CTL.size ? requestAnimationFrame(f) : 0; }; raf = requestAnimationFrame(f); }
+
+  // ---------- player HUD ----------
+  const HELP = '操作：▲▼（鍵盤 ↑↓ 或 W／S）推拉操作桿，P 是加速、B 是煞車；空白鍵緊急煞車，Enter 關門，R 切換前進／後退。讓列車停在月台中央的停止位置，誤差越小分數越高！';
+  const seenHelp = () => { try { if (localStorage.getItem('si_drvhelp')) return true; localStorage.setItem('si_drvhelp', '1'); } catch (e) { } return false; };
+  let D = null;
+  function mkHud() {
+    if (D) return;
+    const css = document.createElement('style');
+    css.textContent = `#drv{position:fixed;inset:0;z-index:24;pointer-events:none;font-variant-numeric:tabular-nums}#drv:not(.on) :is(.dp,.lv,.gg,.door,.sum){display:none!important}
+#drv .dp{position:absolute;top:146px;left:10px;width:196px;background:#0b1626e6;color:#fff;border-radius:14px;padding:8px 10px;box-shadow:0 6px 18px #0007}
+#drv .r1{display:flex;align-items:baseline;gap:6px}#drv .v{font-size:38px;font-weight:900;line-height:1}#drv .r1 small{color:#9fc1e8;font-size:12px}
+#drv .nt{margin-left:auto;font-size:22px;font-weight:900;padding:0 8px;border-radius:8px;background:#243650}#drv .nt.p{background:#1f7a46}#drv .nt.b{background:#9a6a07}#drv .nt.e{background:#b3261e}
+#drv .atc{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:13px;color:#9fc1e8}#drv .atc b{font-size:18px;color:#ffb21e}#drv .atc .z{color:#ff6b5a}#drv .atc i{margin-left:auto;font-style:normal;font-size:11px;padding:1px 6px;border-radius:6px;background:#b3261e;display:none}#drv .atc i.on{display:inline}
+#drv .nx{margin-top:4px;font-size:13px;color:#c9d6e6}#drv .nx b{color:#fff;font-size:15px}#drv .tt{font-size:12px;color:#9fc1e8}#drv .tt .ok{color:#3ddc84}#drv .tt .lt{color:#ff9f6b}
+#drv .sc{font-size:12px;color:#ffe08a;margin-top:2px}
+#drv .lv{position:absolute;right:10px;bottom:136px;width:62px;display:flex;flex-direction:column;gap:4px;align-items:stretch;pointer-events:auto;touch-action:none}
+#drv.l .lv{right:auto;left:10px}#drv.l .dp{left:auto;right:10px}#drv.l .gg{left:82px;right:10px}
+#drv .lv button{height:38px;border-radius:12px;background:var(--card);color:var(--cardink);font-weight:900;font-size:18px;box-shadow:0 3px 10px #0007}
+#drv .lv .eb{background:#b3261e;color:#fff;font-size:14px}#drv .lv .dir{font-size:13px;height:34px}#drv .lv .dir.r{background:#ffb21e}
+#drv .ns{list-style:none;margin:0;padding:3px;background:#0b1626e6;border-radius:12px;display:flex;flex-direction:column;gap:1px}
+#drv .ns li{height:14px;line-height:14px;font-size:11px;font-weight:800;text-align:center;color:#8aa0bb;border-radius:5px;cursor:pointer}
+#drv .ns li.p{color:#7fe0a6}#drv .ns li.b{color:#ffd57a}#drv .ns li.e{color:#ff8a80}#drv .ns li.on{background:#fff;color:#0b1626}
+#drv .gg{position:absolute;left:10px;right:84px;bottom:140px;max-width:420px;margin:0 auto;background:#0b1626e6;color:#fff;border-radius:12px;padding:6px 10px;display:none}#drv .gg.on{display:block}
+#drv .gg .gt{font-size:13px;display:flex}#drv .gg .gt b{margin-left:auto;font-size:16px}
+#drv .gg .bar{position:relative;height:12px;margin-top:5px;border-radius:6px;background:#243650;overflow:hidden}#drv .gg .bar i{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#ffb21e}#drv .gg .bar s{position:absolute;top:1px;bottom:1px;width:22px;margin-left:-11px;border-radius:4px;background:#3ddc84}
+#drv .door{position:absolute;left:50%;bottom:140px;transform:translateX(-50%);height:48px;padding:0 22px;border-radius:999px;background:#1d5bc4;color:#fff;font-weight:900;font-size:16px;box-shadow:0 6px 18px #0008;pointer-events:auto;display:none}#drv .door.on{display:block}#drv .door:disabled{opacity:.55}
+#drv .tst{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);max-width:min(88vw,420px);background:#000c;color:#fff;border-radius:14px;padding:10px 16px;font-size:15px;font-weight:700;text-align:center;opacity:0;transition:opacity .25s}#drv .tst.on{opacity:1}#drv .tst.good{background:#0f5a32ee}#drv .tst.bad{background:#7a1a14ee}
+#drv .sum{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0007;pointer-events:auto;padding:12px}#drv .sum.on{display:flex}
+#drv .sum .bx{width:100%;max-width:380px;max-height:100%;overflow:auto;background:var(--card);color:var(--cardink);border-radius:16px;padding:14px 16px;box-shadow:0 8px 30px #000a}
+#drv .sum h2{margin:0;font-size:18px}#drv .sum .rk{display:flex;align-items:center;gap:12px;margin:8px 0}#drv .sum .rk b{font-size:54px;line-height:1;color:var(--red)}#drv .sum .rk span{font-weight:800}
+#drv .sum table{width:100%;border-collapse:collapse;font-size:13px}#drv .sum td,#drv .sum th{padding:4px 2px;border-top:1px solid #e1d8c2;text-align:right}#drv .sum td:first-child,#drv .sum th:first-child{text-align:left}
+#drv .sum .ft{display:flex;gap:8px;margin-top:12px}#drv .sum .ft button{flex:1;height:42px;border-radius:12px;font-weight:800;background:#e4dcc8;color:#444}#drv .sum .ft .x{background:var(--red);color:#fff}
+@media (max-height:620px){#drv .dp{width:176px;padding:6px 8px}#drv .v{font-size:30px}#drv .lv{bottom:88px}#drv .lv button{height:32px}#drv .ns li{height:11px;line-height:11px;font-size:9.5px}#drv .gg,#drv .door{bottom:88px}}`;
+    document.head.appendChild(css);
+    D = document.createElement('div'); D.id = 'drv';
+    const ns = []; for (let n = NMAX; n >= NMIN; n--) ns.push(`<li data-n="${n}" class="${n > 0 ? 'p' : n === EB ? 'e' : n < 0 ? 'b' : ''}">${nLabel(n)}</li>`);
+    D.innerHTML = `<div class="dp" aria-live="off"><div class="r1"><b class="v">0</b><small>km/h</small><span class="nt">N</span></div>
+<div class="atc">ATC <b class="ac">0</b><i class="ab">自動煞車</i></div><div class="nx"></div><div class="tt"></div><div class="sc"></div></div>
+<div class="lv" role="group" aria-label="操作桿"><button class="up" aria-label="操作桿往加速">▲</button><ol class="ns">${ns.join('')}</ol><button class="dn" aria-label="操作桿往煞車">▼</button><button class="eb" aria-label="緊急煞車">緊急</button><button class="dir" aria-label="切換前進後退">前進</button></div>
+<div class="gg"><div class="gt"><span class="gl">停止位置</span><b class="gd"></b></div><div class="bar"><i></i><s></s></div></div>
+<button class="door">關門發車</button><div class="tst" role="status"></div>
+<div class="sum" role="dialog" aria-modal="true" aria-label="駕駛成績"><div class="bx"></div></div>`;
+    document.body.appendChild(D);
+    const q = s => D.querySelector(s);
+    q('.up').onclick = () => player && player.setNotch(player.notch === EB ? -7 : player.notch + 1);
+    q('.dn').onclick = () => player && player.setNotch(player.notch <= -7 ? EB : player.notch - 1);
+    q('.eb').onclick = () => player && player.setNotch(EB);
+    q('.dir').onclick = () => { if (!player) return; if (!player.setDir(-player.dir)) toast('要先完全停下來才能切換前進／後退', 'bad'); };
+    q('.door').onclick = () => player && player.closeDoors();
+    // tap or slide along the notch ladder
+    const ol = q('.ns'); let drag = false; const at = e => { const li = document.elementFromPoint(e.clientX, e.clientY); if (li && li.dataset && li.dataset.n != null && player) player.setNotch(+li.dataset.n); };
+    ol.addEventListener('pointerdown', e => { drag = true; ol.setPointerCapture(e.pointerId); at(e); e.preventDefault(); }); ol.addEventListener('pointermove', e => { if (drag) at(e); }); ['pointerup', 'pointercancel'].forEach(t => ol.addEventListener(t, () => { drag = false; }));
+    addEventListener('keydown', e => {
+      if (!player || !D.classList.contains('on') || /input|textarea|select/i.test((e.target && e.target.tagName) || '') || document.querySelector('#sett.on')) return;
+      const cam = window.__3d && window.__3d.cam ? window.__3d.cam() : null; if (cam && cam.mode === 5) return; // walking around inside a car uses the same keys
+      const k = e.key.toLowerCase(); let used = true;
+      if (k === 'arrowup' || k === 'w') q('.up').onclick(); else if (k === 'arrowdown' || k === 's') q('.dn').onclick(); else if (k === ' ') q('.eb').onclick(); else if (k === 'enter') q('.door').onclick(); else if (k === 'r') q('.dir').onclick(); else if (k === 'n') player.setNotch(0); else used = false;
+      if (used) { e.preventDefault(); e.stopPropagation(); } }, true);
+    (window.SISET_HOOKS = window.SISET_HOOKS || []).push(() => D.classList.toggle('l', !!SET().drvL)); D.classList.toggle('l', !!SET().drvL);
+  }
+  function hud(on) { if (!D) return; const v3 = document.getElementById('v3d'); D.classList.toggle('on', !!on && !!v3 && v3.classList.contains('on')); }
+  let tT = 0;
+  function toast(t, kind = '', ms) { if (!D) mkHud(); const e = D.querySelector('.tst'); e.textContent = t; e.className = 'tst on ' + (kind || ''); clearTimeout(tT); tT = setTimeout(() => e.classList.remove('on'), ms || Math.max(2600, t.length * 110)); if (kind === 'bad') sfx('bad'); }
+  function updHud() {
+    const c = player; if (!c || !D || !D.classList.contains('on')) return; const q = s => D.querySelector(s), sim = SK.simSec();
+    q('.v').textContent = Math.round(c.v); const nt = q('.nt'); nt.textContent = nLabel(c.notch); nt.className = 'nt ' + (c.notch > 0 ? 'p' : c.notch === EB ? 'e' : c.notch < 0 ? 'b' : '');
+    const ac = q('.ac'); ac.textContent = c.state === 'run' ? (c.sig ? c.sig : '停止') : '—'; ac.classList.toggle('z', c.state === 'run' && (!c.sig || c.v > c.sig - 6)); q('.ab').classList.toggle('on', c.atcBrk);
+    D.querySelectorAll('.ns li').forEach(li => li.classList.toggle('on', +li.dataset.n === c.notch));
+    const dir = q('.dir'); dir.textContent = c.dir > 0 ? '前進' : '後退'; dir.classList.toggle('r', c.dir < 0);
+    const j = c.state === 'run' ? c.next() : c.cur, e = j >= 0 ? c.ev[j] : null, nm = e ? c.tr.st[e.i][0] : '';
+    if (c.state === 'end') { q('.nx').innerHTML = `終點 <b>${nm}</b> 到了`; q('.tt').textContent = ''; }
+    else if (c.state === 'dwell') { const left = wrap(c.sched - sim); q('.nx').innerHTML = `停靠 <b>${nm}</b>`; q('.tt').innerHTML = `發車 ${SK.hm(c.sched)}　${left > 0 ? '還有 ' + mmss(left) : '<span class="ok">可以發車</span>'}`; }
+    else if (e) { const d = (e.km - c.km), dl = wrap(sim - e.a); q('.nx').innerHTML = `下一站 <b>${nm}</b>　${d >= 1 ? d.toFixed(1) + ' km' : Math.round(d * 1000) + ' m'}`; q('.tt').innerHTML = `預定 ${SK.hm(e.a)} 到　<span class="${dl > 60 ? 'lt' : 'ok'}">${dl > 60 ? '晚 ' + mmss(dl) : '準點'}</span>`; }
+    else { q('.nx').textContent = ''; q('.tt').textContent = ''; }
+    q('.sc').textContent = `得分 ${c.score}${c.pen.length ? '（扣分 ' + c.pen.length + ' 次）' : ''}`;
+    // stopping gauge over the last stretch: green block is the train, yellow line the stop marker; ±50 m across
+    const gg = q('.gg'), dm = e && c.state === 'run' ? (e.km - c.km) * 1000 : null;
+    if (dm != null && dm < 800 && dm > -300) { gg.classList.add('on'); const a = Math.abs(dm); q('.gd').textContent = a < .05 ? '剛好！' : (dm > 0 ? '還有 ' : '超過 ') + (a < 10 ? a.toFixed(2) : a.toFixed(0)) + ' m'; q('.gd').style.color = a <= 1 ? '#3ddc84' : a <= 30 ? '#ffe08a' : '#fff'; q('.bar s').style.left = (50 - Math.max(-50, Math.min(50, dm)) ) + '%'; }
+    else gg.classList.remove('on');
+    const door = q('.door'); door.classList.toggle('on', c.state === 'dwell'); door.disabled = c.state !== 'dwell' || !!c.user || wrap(sim - c.sa) < 2; door.textContent = c.user ? '關門中…' : '關門發車';
+  }
+  function showSum(c) {
+    if (!D || c !== player) return; const n = c.log.filter(x => !x.miss).length || 1, avg = c.log.reduce((s, x) => s + (x.miss ? 0 : x.pts), 0) / n + c.pen.reduce((s, x) => s + x[1], 0) / n;
+    const [rk, ti] = avg >= 110 ? ['S', '新幹線之神'] : avg >= 90 ? ['A', '資深運轉士'] : avg >= 65 ? ['B', '合格運轉士'] : avg >= 40 ? ['C', '見習運轉士'] : ['D', '請回駕訓班報到'];
+    const rows = c.log.map(x => x.miss ? `<tr><td>${x.st}</td><td colspan="2">過站不停</td><td>${x.pts}</td></tr>` : `<tr><td>${x.st}</td><td>${Math.abs(x.err).toFixed(1)} m</td><td>${Math.abs(x.late) <= 60 ? '準點' : (x.late > 0 ? '晚 ' : '早 ') + mmss(x.late)}</td><td>${x.pts}</td></tr>`).join('');
+    const pen = c.pen.length ? `<p style="font-size:12px;margin:8px 0 0">扣分：${Object.entries(c.pen.reduce((o, [k, v]) => (o[k] = (o[k] || 0) + v, o), {})).map(([k, v]) => `${k} ${v}`).join('、')}</p>` : '';
+    const bx = D.querySelector('.sum .bx'); bx.innerHTML = `<h2>${c.tr.kana} ${c.tr.no}號 駕駛成績</h2><div class="rk"><b>${rk}</b><span>${ti}<br><small>總分 ${c.score}</small></span></div>
+<table><tr><th>車站</th><th>停車誤差</th><th>時間</th><th>分數</th></tr>${rows}</table>${pen}<div class="ft"><button class="k">留在這裡</button><button class="x">結束駕駛</button></div>`;
+    const sm = D.querySelector('.sum'); sm.classList.add('on'); bx.querySelector('.k').onclick = () => sm.classList.remove('on'); bx.querySelector('.x').onclick = () => { sm.classList.remove('on'); release(c.tr); window.__3d && window.__3d.drvUI && window.__3d.drvUI(); };
+  }
+
+  window.SKDRV = { take, release, get: tr => CTL.get(tr) || null, all: () => [...CTL.values()], player: () => player, pos: tr => { const c = CTL.get(tr); return c ? c.pos() : null; }, on, toast, label: nLabel, EB, NMIN, NMAX };
+})();

@@ -730,8 +730,8 @@ function insideTap(cx, cy) { const S = IN_.st; if (!S || !cabCam) return; const 
 function toggleSit() { const S = IN_.st; if (!S) return; if (S.seat != null) standUp(S); else { let best = 0, bd = 1e9; S.I.v.seats.forEach((s, k) => { const d = Math.hypot(s.x - S.p.x, s.z - S.p.z); if (d < bd) { bd = d; best = k; } }); sitAt(S, best); } updInsideUI(); }
 const ATCcolor = '#ffb21e';
 function cabScreens(tr, p, acc, line) {
-  const [c0, c1, c2] = CAB.scr, kmh = p ? p.kmh : 0, lim = Math.min(LINEMAX[line] || 260, SERMAX[tr.ser] || 300);
-  let atc = lim; if (acc < -.25 && kmh > 0) atc = ATCSTEP.find(v => v >= kmh + 8) || lim; if (p && p.stop) atc = 0; atc = Math.min(atc, lim);
+  const [c0, c1, c2] = CAB.scr, kmh = p ? p.kmh : 0, lim = Math.min(LINEMAX[line] || 260, SERMAX[tr.ser] || 300), dv = window.SKDRV && SKDRV.get(tr);
+  let atc = lim; if (acc < -.25 && kmh > 0) atc = ATCSTEP.find(v => v >= kmh + 8) || lim; if (p && p.stop) atc = 0; atc = Math.min(atc, lim); if (dv) atc = dv.sig;
   { const { g, c } = c0, W = c.width, H = c.height; g.fillStyle = '#04080f'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#0d1a2c'; g.fillRect(0, 0, W, 38); g.fillStyle = '#9fc1e8'; g.font = 'bold 22px sans-serif'; g.textBaseline = 'middle'; g.fillText('速度・ATC', 12, 20); g.textAlign = 'right'; g.fillText(SK.hm(SK.simSec()), W - 12, 20); g.textAlign = 'left';
     // horizontal bar speedometer 0–330 with ATC limit marker
@@ -750,14 +750,14 @@ function cabScreens(tr, p, acc, line) {
     const bw = Math.min(28, (W - 28) / n - 3); for (let i = 0; i < n; i++) { const x = 14 + i * (bw + 3); g.fillStyle = doors ? '#ff9f2e' : '#2fbf6a'; g.fillRect(x, 120, bw, 30); g.fillStyle = '#04080f'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText(i + 1, x + bw / 2, 136); } g.textAlign = 'left';
     g.fillStyle = '#c9d6e6'; g.font = '19px sans-serif'; g.fillText(doors ? '戸　開' : '戸閉　全車', 14, 172); g.fillText('架線電圧　25.0 kV', 14, 200); g.fillText('パンタ　上昇', 14, 228); c1.t.needsUpdate = true; }
   { const { g, c } = c2, W = c.width, H = c.height; g.fillStyle = '#06101a'; g.fillRect(0, 0, W, H); g.fillStyle = '#0d1a2c'; g.fillRect(0, 0, W, 36); g.fillStyle = '#9fc1e8'; g.font = 'bold 21px sans-serif'; g.textBaseline = 'middle'; g.fillText('運転状況', 12, 19);
-    const bn = acc < -.25 ? Math.max(1, Math.min(7, Math.round(-acc / .38))) : 0, pw = acc > .25;
-    g.font = 'bold 44px sans-serif'; g.fillStyle = bn ? '#ffcf4a' : pw ? '#3ddc84' : '#c9d6e6'; g.fillText(bn ? `B${bn}` : pw ? '力行' : (kmh ? '惰行' : 'B7'), 14, 78);
+    const bn = dv ? (dv.notch < 0 ? Math.min(7, -dv.notch) : 0) : acc < -.25 ? Math.max(1, Math.min(7, Math.round(-acc / .38))) : 0, pw = dv ? dv.notch > 0 : acc > .25;
+    g.font = 'bold 44px sans-serif'; g.fillStyle = bn ? '#ffcf4a' : pw ? '#3ddc84' : '#c9d6e6'; g.fillText(dv ? SKDRV.label(dv.notch) : bn ? `B${bn}` : pw ? '力行' : (kmh ? '惰行' : 'B7'), 14, 78);
     g.font = '18px sans-serif'; g.fillStyle = '#9fc1e8'; g.fillText(bn ? '制動（回生）' : pw ? '加速中' : kmh ? 'ノッチオフ' : '停車保持', 150, 78);
     g.fillStyle = '#c9d6e6'; g.fillText(`加速度　${(acc >= 0 ? '+' : '')}${acc.toFixed(1)} km/h/s`, 14, 118);
     const bar = (lab, v, mx, y, col) => { g.fillStyle = '#c9d6e6'; g.font = '17px sans-serif'; g.fillText(lab, 14, y + 10); g.fillStyle = '#16243a'; g.fillRect(84, y, W - 170, 20); g.fillStyle = col; g.fillRect(84, y, (W - 170) * Math.min(1, v / mx), 20); g.fillStyle = '#fff'; g.fillText(Math.round(v) + ' kPa', W - 80, y + 10); };
     bar('BC', bn ? 60 + bn * 40 : kmh ? 0 : 380, 500, 146, '#ffcf4a'); bar('MR', 870 + 20 * Math.sin(performance.now() / 4000), 1000, 182, '#45a6ff'); c2.t.needsUpdate = true; }
   const on = [atc > 0, !(p && p.stop && kmh === 0), acc < -.25, false, false]; CAB.lampsM.forEach((l, i) => l.m.color.set(on[i] ? l.c : 0x1d1e20));
-  const bn = acc < -.25 ? Math.min(7, Math.round(-acc / .38)) : kmh ? 0 : 7; CAB.brake.rotation.x += ((-.15 - bn * .09) - CAB.brake.rotation.x) * .3; CAB.mascon.rotation.x += ((acc > .25 ? .5 : -.1) - CAB.mascon.rotation.x) * .3;
+  const bn = dv ? (dv.notch < 0 ? Math.min(8, -dv.notch) : 0) : acc < -.25 ? Math.min(7, Math.round(-acc / .38)) : kmh ? 0 : 7; CAB.brake.rotation.x += ((-.15 - bn * .09) - CAB.brake.rotation.x) * .3; CAB.mascon.rotation.x += ((dv ? -.1 + .12 * Math.max(0, dv.notch) : acc > .25 ? .5 : -.1) - CAB.mascon.rotation.x) * .3;
 }
 
 // ---------- doors and passengers at stops (crowd size from each station's daily ridership) ----------
@@ -944,7 +944,7 @@ function frame(t) {
     const hh = seatV ? cs.list[0].holder : h, fw = new THREE.Vector3(rear ? -1 : 1, -.04, 0).transformDirection(hh.matrixWorld); TUNMAT.uniforms.hlP.value.set(rear ? -(CL - .5) / 2 : (CL - .5) / 2, 1.1, 0).applyMatrix4(hh.matrixWorld); TUNMAT.uniforms.hlD.value.copy(fw);
     TUNMAT.uniforms.hlC.value.setRGB(rear ? .5 : 1, rear ? .03 : 1, rear ? .02 : .97); TUNMAT.uniforms.uDay.value = .15 + .85 * day;
     const li = (.25 + .75 * day) * lf; CAB.amb.intensity = seatV ? 1.05 + .25 * li : .25 + .8 * li; CAB.key.intensity = seatV ? .35 + .55 * li : .2 + 1.5 * li; // the saloon lights stay on, daylight adds a little
-    CAB.t += dt; if (!seatV && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, a = pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
+    CAB.t += dt; if (!seatV && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, dv = window.SKDRV && SKDRV.get(tr), a = dv ? dv.acc : pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
   else { root.visible = froot.visible = true; CAB && (CAB.qi = null); }
   if (camera.fov !== fv) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
   if (cabOn) { }
@@ -971,7 +971,7 @@ function setMode(m) { camState.mode = m; [camState.yaw, camState.pitch, camState
 function init() {
   if (!GLOK) throw new Error('WebGL 無法使用');
   el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><b class="nm"></b><small class="sr"></small><span class="tm"></span></div><div class="st"></div><div class="wx"></div><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">◀◀</button><button class="pp" aria-label="暫停">❚❚</button><button data-r="60" aria-label="快轉">▶▶</button><button class="lv">現在</button><span class="md"></span><button class="snd" aria-label="音效">🔇</button><button class="set" aria-label="設定">⚙</button></div>
-  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</div></div>`;
+  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="drv" hidden>🎮 駕駛</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</div></div>`;
   document.body.appendChild(el); cv3 = el.querySelector('canvas'); hud = el.querySelector('.h3');
   renderer = new THREE.WebGLRenderer({ canvas: cv3, antialias: true }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -987,7 +987,7 @@ function init() {
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); snowPts = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, transparent: true, opacity: .85 })); scene.add(snowPts);
   const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { try { localStorage.setItem('si_snd', SND.on ? '0' : '1'); } catch (er) { } sndToggle(!SND.on); return; } if (b && b.classList.contains('set')) { IN_.keys.clear(); IN_.joy = [0, 0]; if (window.openSettings) window.openSettings(); return; } if (!b || !SK.setRate) return; const r = SK.rate();
     if (b.classList.contains('pp')) SK.setRate(r === 0 ? 1 : 0); else if (b.classList.contains('lv')) SK.goLive(); else { const d = +b.dataset.r, seq = d < 0 ? [-60, -300] : [10, 60, 300], i = seq.indexOf(r); SK.setRate(seq[(i + 1) % seq.length]); } updTB(); };
-  hud.querySelector('.cl').onclick = close3D; hud.querySelector('.nt').onclick = e => e.currentTarget.classList.toggle('open'); hud.querySelector('.snd').textContent = SND.on ? '🔊' : '🔇'; hud.querySelector('.cp').onclick = () => stepCar(-1); hud.querySelector('.cx').onclick = () => stepCar(1); hud.querySelector('.cn').onclick = () => { camState.car = 0; updCarUI(); }; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % MODES.length); };
+  hud.querySelector('.cl').onclick = close3D; hud.querySelector('.drv').onclick = toggleDrive; hud.querySelector('.nt').onclick = e => e.currentTarget.classList.toggle('open'); hud.querySelector('.snd').textContent = SND.on ? '🔊' : '🔇'; hud.querySelector('.cp').onclick = () => stepCar(-1); hud.querySelector('.cx').onclick = () => stepCar(1); hud.querySelector('.cn').onclick = () => { camState.car = 0; updCarUI(); }; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % MODES.length); };
   addEventListener('resize', () => el.classList.contains('on') && onResize());
   // inside a car: sit/stand button, on-screen stick, keys
   hud.querySelector('.sit').onclick = toggleSit;
@@ -1007,12 +1007,20 @@ function init() {
   const up = e => { if (tap && tap.id === e.pointerId && e.type === 'pointerup' && ptrs.size === 1 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && performance.now() - tap.t < 450 && camState.mode === 5 && !followSt) insideTap(e.clientX, e.clientY); tap = null; ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; }; cv3.addEventListener('pointerup', up); cv3.addEventListener('pointercancel', up);
   cv3.addEventListener('wheel', e => { e.preventDefault(); camState.dist = Math.max(followSt ? 8 : 25, Math.min(4000, camState.dist * Math.exp(e.deltaY * .0012))); }, { passive: false });
 }
-function open3D(tr, opt = {}) { camState.car = 0; if (SND.on) { try { sndInit(); SND.ctx.resume(); } catch (e) { } }
+function open3D(tr, opt = {}) { camState.car = 0; { const DR = window.SKDRV; if (DR && DR.player() && DR.player().tr !== tr) DR.release(DR.player().tr); } if (SND.on) { try { sndInit(); SND.ctx.resume(); } catch (e) { } }
   if (!el) init(); window.__3don = true; followTr = tr; prewarmTr = null; clearInterval(prewarmT); tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
   hud.querySelector('.nm').textContent = `${tr.kana} ${tr.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[tr.ser] || SK.SERIES.N700S).label + `・${cars(tr)} 節`;
-  setMode(0); heading = 0; last = performance.now(); anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+  setMode(0); heading = 0; last = performance.now(); anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); drvUI();
 }
-function close3D() { if (SND.ctx) SND.ctx.suspend(); window.__3don = false; anim = null; window.on3DClose && window.on3DClose(); el.classList.remove('on'); cancelAnimationFrame(raf); followTr = null; followSt = null; setMode(0); }
+// ---------- driving mode (drive.js): hand the followed train to the player, who works the lever from the cab ----------
+function drvUI() { const b = hud && hud.querySelector('.drv'); if (!b) return; const D = window.SKDRV, me = D && followTr && D.player() && D.player().tr === followTr;
+  b.hidden = !D || !!followSt || !followTr; b.textContent = me ? '結束駕駛' : '🎮 駕駛'; b.classList.toggle('on', !!me); b.setAttribute('aria-pressed', !!me); }
+function toggleDrive() { const D = window.SKDRV; if (!D || !followTr) return;
+  if (D.player() && D.player().tr === followTr) { D.release(followTr); D.toast('已交還給 JR 的運轉士，列車回到時刻表上的位置'); }
+  else { const c = D.take(followTr, { player: true }); if (c && c.err) D.toast(c.err, 'bad'); else if (camState.mode !== 3) setMode(3); }
+  drvUI(); }
+window.__3d = { cam: () => camState, setMode: m => setMode(m), tone, boom, drvUI };
+function close3D() { const DR = window.SKDRV; if (DR && DR.player()) DR.release(DR.player().tr); if (SND.ctx) SND.ctx.suspend(); window.__3don = false; anim = null; window.on3DClose && window.on3DClose(); el.classList.remove('on'); cancelAnimationFrame(raf); followTr = null; followSt = null; setMode(0); }
 // ---------- station view: orbit around a station ----------
 let followSt = null;
 function stationAt(name) { for (const k in SK.RAIL) { const ln = SK.RAIL[k], s = ln.st.find(x => x[0] === name); if (!s) continue; const vi = s[2], a = ln.xy[Math.max(0, vi - 1)], b = ln.xy[Math.min(ln.xy.length - 1, vi + 1)];
@@ -1027,7 +1035,7 @@ function readyStation(name) { const s = stationAt(name); return new Promise(res 
 function open3DStation(name, opt = {}) { const s = stationAt(name); if (!s) return; if (!el) init(); window.__3don = true; followTr = null; prewarmTr = null; clearInterval(prewarmT); tgtInit = false;
   followSt = { ...s, p: { ll: [s.lat, s.lon], km: 0, kmh: 0, stop: name } }; el.classList.add('on'); onResize();
   hud.querySelector('.nm').textContent = name + ' 站'; hud.querySelector('.sr').textContent = '車站 3D・單指旋轉／雙指縮放、移動、轉向'; setMode(0); camState.px = 0; camState.pz = 0; camState.yaw = 2.2; camState.pitch = .55; camState.dist = 420; heading = 0; last = performance.now();
-  anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000, st: 1 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
+  anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000, st: 1 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); drvUI(); }
 window.prewarmStation = prewarmStation; window.readyStation = readyStation; window.open3DStation = open3DStation;
 window.open3D = open3D; window.has3D = () => GLOK;
 window.__cam = () => camState; window.__TUNMAT = TUNMAT;

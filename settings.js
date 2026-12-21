@@ -1,10 +1,10 @@
 // 設定選單：每個人自己的操作方向、視角靈敏度、走路速度與聲音，存在自己的瀏覽器（localStorage）
 (() => {
-  const KEY = 'si_set', DEF = { invX: false, invY: false, sens: 100, walk: 100, sfxVol: 100, musVol: 55 };
+  const KEY = 'si_set', DEF = { invX: false, invY: false, sens: 100, walk: 100, sfxVol: 100, musVol: 55, atc: true, drvL: false };
   const S = Object.assign({}, DEF);
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
   for (const k of ['sens', 'walk', 'sfxVol', 'musVol']) { const v = +S[k]; S[k] = isFinite(v) ? v : DEF[k]; }
-  S.invX = !!S.invX; S.invY = !!S.invY;
+  S.invX = !!S.invX; S.invY = !!S.invY; S.atc = S.atc !== false; S.drvL = !!S.drvL;
   // the 3D sound switch already had its own key; keep it so earlier choices still count
   const sndOn = () => { try { return localStorage.getItem('si_snd') === '1'; } catch (e) { return false; } };
   window.SISET = S;
@@ -39,6 +39,7 @@
 <h3>操作方向</h3>${sw('invY', '上下反轉', '拖動畫面看上看下的方向相反')}${sw('invX', '左右反轉', '拖動畫面轉左轉右的方向相反')}
 <h3>視角與走路</h3>${sl('sens', '視角靈敏度', 30, 250, 5, '拖動時畫面轉多快')}${sl('walk', '走路速度', 50, 200, 5, '在車廂內走動的速度')}
 <h3>聲音</h3>${sw('sfx', '3D 音效', '跟車時的行駛聲、車門鈴聲')}${sl('sfxVol', '音效音量', 0, 100, 5)}${sl('musVol', '鋼琴配樂音量', 0, 100, 5)}
+<h3>駕駛模式</h3>${sw('atc', 'ATC 自動煞車', '超速時自動幫你煞車；關掉就要自己小心，可能會過站或撞車擋')}${sw('drvL', '操作桿放左邊', '加速煞車的操作桿改放在畫面左邊')}
 <div class="ft"><button class="rs">恢復預設</button><button class="ok">完成</button></div>
 <p>設定只存在這個瀏覽器，換手機或電腦要再設一次。</p></div>`;
   document.body.appendChild(el);
