@@ -424,9 +424,16 @@ function drawXYZ(tm,zmin,zmax,alpha){const zf=Math.log2(view.z*K*DPR*360/256);le
     cx.setTransform((B[0]-A[0])/256*DPR,(B[1]-A[1])/256*DPR,(C[0]-A[0])/256*DPR,(C[1]-A[1])/256*DPR,A[0]*DPR,A[1]*DPR);cx.drawImage(im,0,0,256.6,256.6)}
   cx.setTransform(DPR,0,0,DPR,0,0);cx.globalAlpha=1}
 let RADAR=null,radarOn=true;function radarRefresh(){fetch('https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json').then(r=>r.json()).then(d=>{const t=d.find(x=>x.elements.includes('hrpns'))||d[0];RADAR={tm:`https://www.jma.go.jp/bosai/jmatile/data/nowc/${t.basetime}/none/${t.validtime}/surf/hrpns/{z}/{x}/{y}.png`,t:t.validtime}}).catch(()=>{})}
-function drawTerrain(day){let lv=0;for(let i=0;i<TER.levels.length;i++){const r=(TER.lon1-TER.lon0)/TER.levels[i].w;lv=i;if(view.z*r*DPR<=1.25)break}
-  drawLevel('d',0);if(lv>0)drawLevel('d',lv);drawXYZ('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',8,17,1);
-  if(day<1){cx.fillStyle=`rgba(3,8,22,${(1-day)*.6})`;cx.fillRect(0,0,W,H);cx.globalCompositeOperation='lighter';cx.globalAlpha=(1-day)*.38;drawLevel('n',0);if(lv>0)drawLevel('n',lv);cx.globalAlpha=1;cx.globalCompositeOperation='source-over'}}
+function terLevel(){let lv=0;for(let i=0;i<TER.levels.length;i++){const r=(TER.lon1-TER.lon0)/TER.levels[i].w;lv=i;if(view.z*r*DPR<=1.25)break}return lv}
+// sea first (water, not a black hole), then the bundled overview tiles inside the coastline, then the aerial photo over everything it covers
+function seaFill(day){const n=1-day;cx.fillStyle=`rgb(${Math.round(30-22*n)},${Math.round(68-50*n)},${Math.round(102-70*n)})`;cx.fillRect(0,0,W,H)}
+function drawTerrain(day){const lv=terLevel();drawLevel('d',0);if(lv>0)drawLevel('d',lv)}
+function drawTerrainTop(day){const lv=terLevel();drawXYZ('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',8,18,1);
+  // night: darken, then city lights from the overview tiles. Those are ~2 km a pixel, so close in they smear into a white glow (and the
+  // tile overlaps add up into bright bands): fade them out as the map zooms in, and blend with screen, which cannot burn out to white
+  if(day<1){cx.fillStyle=`rgba(3,8,22,${(1-day)*.6})`;cx.fillRect(0,0,W,H);const fade=Math.max(0,Math.min(1,1-Math.log2(Math.max(1,view.z/FZ))/4));
+    if(fade>0){cx.save();cx.beginPath();for(const r of COAST){r.forEach(([lo,la],i)=>{const [x,y]=P(la,lo);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.closePath()}cx.clip();cx.globalCompositeOperation='screen';cx.globalAlpha=(1-day)*.38*fade;drawLevel('n',0);if(lv>0)drawLevel('n',lv);cx.restore()}
+    cx.globalAlpha=1;cx.globalCompositeOperation='source-over'}}
 function sunAlt(lat,lon,simSec){const now=new Date(Date.now()+9*3600e3),N=Math.floor((now-new Date(Date.UTC(now.getUTCFullYear(),0,0)))/864e5),dec=23.44*Math.sin((360/365*(284+N))*R2),
   st=simSec/3600+(lon-135)/15,Hh=(st-12)*15;return Math.asin(Math.sin(lat*R2)*Math.sin(dec*R2)+Math.cos(lat*R2)*Math.cos(dec*R2)*Math.cos(Hh*R2))/R2}
 // ===== cached vector layer (rail network + shinkansen)
@@ -504,7 +511,7 @@ cv.addEventListener('wheel',e=>{e.preventDefault();if(e.shiftKey)rotateAt(e.clie
 addEventListener('keydown',e=>{if(e.key==='q')rotateAt(OX,OY,-.08);if(e.key==='e')rotateAt(OX,OY,.08)});
 function anchor(x,y){const [ux,uy]=toU(x-OX,y-OY);return [view.lon+ux/(K*view.z),view.lat-uy/view.z]}
 function place(x,y,ll){const [ux,uy]=toU(x-OX,y-OY);view.lon=ll[0]-ux/(K*view.z);view.lat=ll[1]+uy/view.z}
-function zoomAt(x,y,f){const nz=Math.max(FZ*.7,Math.min(FZ*40,view.z*f));if(follow){view.z=nz;return}const ll=anchor(x,y);view.z=nz;place(x,y,ll)}
+function zoomAt(x,y,f){const nz=Math.max(FZ*.7,Math.min(FZ*3000,view.z*f));if(follow){view.z=nz;return}const ll=anchor(x,y);view.z=nz;place(x,y,ll)}
 function rotateAt(x,y,da){if(!da)return;if(follow){setRot(view.rot+da);return}const ll=anchor(x,y);setRot(view.rot+da);place(x,y,ll)}
 const LBL=[];
 function tap(x,y){let lb=null,lbd=1e9;for(const L of LBL){if(x>=L[1]&&x<=L[3]&&y>=L[2]&&y<=L[4]){const d=Math.abs(y-L[6])*3+Math.abs(x-(L[1]+L[3])/2);if(d<lbd){lbd=d;lb=L[0]}}}if(lb){openBoard(lb);return}
@@ -539,9 +546,9 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   const ci=$('info'),cardTop=ci.classList.contains('on')&&ci.style.visibility!=='hidden'?ci.getBoundingClientRect().top:H-70;
   if(zoomAnim){const u=Math.min(1,(t-zoomAnim.t0)/zoomAnim.dur),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;view.z=Math.exp(Math.log(zoomAnim.z0)+(Math.log(zoomAnim.z1)-Math.log(zoomAnim.z0))*e);vecDirty=true}
   if(follow&&sp){const [x,y]=P(sp.ll[0],sp.ll[1]),ty=(70+cardTop)/2,[ux,uy]=toU((x-OX)*.18,(y-ty)*.18);view.lon+=ux/(K*view.z);view.lat-=uy/view.z}
-  cx.setTransform(DPR,0,0,DPR,0,0);cx.fillStyle='#000';cx.fillRect(0,0,W,H);
-  const sa=sunAlt(view.lat,view.lon,sim),day=Math.max(0,Math.min(1,(sa+5)/10));
-  cx.save();cx.beginPath();for(const r of COAST){r.forEach(([lo,la],i)=>{const [x,y]=P(la,lo);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.closePath()}cx.clip();drawTerrain(day);cx.restore();if(!zoomAnim)blitVec();
+  cx.setTransform(DPR,0,0,DPR,0,0);
+  const sa=sunAlt(view.lat,view.lon,sim),day=Math.max(0,Math.min(1,(sa+5)/10));seaFill(day);
+  cx.save();cx.beginPath();for(const r of COAST){r.forEach(([lo,la],i)=>{const [x,y]=P(la,lo);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.closePath()}cx.clip();drawTerrain(day);cx.restore();drawTerrainTop(day);if(!zoomAnim)blitVec();
   const zr=view.z/FZ;cx.lineCap=cx.lineJoin='round';
   if(sel&&sel.path){cx.strokeStyle=sel.c;cx.lineWidth=5;cx.globalAlpha=.85;cx.beginPath();sel.path.pts.forEach(([lo,la],i)=>{const [x,y]=P(la,lo);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();cx.globalAlpha=1}
   const rz=Math.min(1.9,.8+zr*.1);cx.globalCompositeOperation='lighter';

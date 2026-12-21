@@ -15,6 +15,8 @@ function demTile(x, y) { const k = x + '_' + y; if (!DEM.has(k)) DEM.set(k, (asy
 const DEMS = new Map(); // resolved
 async function ensureDem(px0, py0, px1, py1) { const jobs = []; for (let x = px0 >> 8; x <= px1 >> 8; x++) for (let y = py0 >> 8; y <= py1 >> 8; y++) { const k = x + '_' + y; if (!DEMS.has(k)) jobs.push(demTile(x, y).then(a => DEMS.set(k, a))); } await Promise.all(jobs); }
 const hPix = (X, Y) => { const a = DEMS.get((X >> 8) + '_' + (Y >> 8)); return a ? a[(Y & 255) * 256 + (X & 255)] : 0; };
+const hPixF = (X, Y) => { const x0 = Math.floor(X), y0 = Math.floor(Y), fx = X - x0, fy = Y - y0; if (!fx && !fy) return hPix(x0, y0);
+  return hPix(x0, y0) * (1 - fx) * (1 - fy) + hPix(x0 + 1, y0) * fx * (1 - fy) + hPix(x0, y0 + 1) * (1 - fx) * fy + hPix(x0 + 1, y0 + 1) * fx * fy; };
 const mercPx = (lat, lon) => { const r = lat * R2; return [(lon + 180) / 360 * N12, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * N12]; };
 const pxLL = (X, Y) => [Math.atan(Math.sinh(Math.PI * (1 - 2 * Y / N12))) / R2, X / N12 * 360 - 180];
 function hLL(lat, lon) { const [px, py] = mercPx(lat, lon), x0 = Math.floor(px), y0 = Math.floor(py), fx = px - x0, fy = py - y0;
@@ -184,24 +186,73 @@ function hitsTrack(W, CORR) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for 
     if (inA || inB) return true;
     for (let i = 0; i < W.length - 1; i++) { const a = W[i], b = W[i + 1]; if (segX(a, b, [s[0], s[1]], [s[2], s[3]]) || dSeg(a[0], a[1], s[0], s[1], s[2], s[3]) < r || dSeg(s[0], s[1], a[0], a[1], b[0], b[1]) < r || dSeg(s[2], s[3], a[0], a[1], b[0], b[1]) < r) return true; } }
   return false; }
+// ---------- shaping the ground to the line ----------
+// which track samples run within reach of a z15 chunk (its own bucket and the eight round it), and whether a tunnel mouth is near
+function trackNear(x, y) { const lines = new Map(); let portal = false;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const L = BUCKET15.get((x + a) + ',' + (y + b)); if (!L) continue;
+    for (const [k, list] of L) { const T = TRACK[k]; if (!T) continue; let set = lines.get(k); if (!set) lines.set(k, set = new Set());
+      for (const i of list) { for (let d = -2; d <= 2; d++) if (i + d >= 0 && i + d < T.n) set.add(i + d);
+        if (!a && !b && i + 1 < T.n && (T.t[i] === 2) !== (T.t[i + 1] === 2)) portal = true; } } }
+  if (!lines.size) return null; for (const [k, set] of lines) lines.set(k, [...set].sort((p, q) => p - q)); return { lines, portal }; }
+// cut the ground away in front of every open stretch (cuttings with sloping sides), lay earth over every tunnel and up to the top of
+// each portal's headwall, then walk the drawn triangles and push any that still cover the track or cut through a tunnel tube
+function conform(pos, hs, G, TN, TW) {
+  const NG = G - 1, p0x = pos[0], p0z = pos[2], di = (pos[NG * 3] - p0x) / NG, dj = (pos[NG * G * 3 + 2] - p0z) / NG, cs = Math.min(Math.abs(di), Math.abs(dj));
+  const OPEN = [], TUBE = [];
+  for (const [k, ids] of TN.lines) { const T = TRACK[k], S = SAMP[k], mini = RAIL[k].mini, W = mini ? 2.6 : 6.2, R = mini ? 2.95 : 4.85, crown = mini ? 5.15 : 7.4;
+    const fd = i => { let d = 1e9; for (let q = 0; q <= 40; q++) { if (i - q >= 0 && T.t[i - q] !== 2) { d = Math.min(d, q); break; } } for (let q = 0; q <= 40; q++) { if (i + q < T.n && T.t[i + q] !== 2) { d = Math.min(d, q); break; } } return d * T.step * 1000; };
+    for (const i of ids) { if (i + 1 >= T.n) continue; const [ax, az] = TW(S.la[i], S.lo[i]), [bx, bz] = TW(S.la[i + 1], S.lo[i + 1]), sg = { ax, az, ay: T.z[i] / 10, bx, bz, by: T.z[i + 1] / 10, W, R, crown };
+      if (T.t[i] === 2 && T.t[i + 1] === 2) { sg.fa = fd(i) - 25; sg.fb = fd(i + 1) - 25; sg.faceA = T.t[i - 1] !== 2 && i > 0; sg.faceB = i + 2 < T.n && T.t[i + 2] !== 2; TUBE.push(sg); }
+      else { sg.faceB = T.t[i + 1] === 2; sg.faceA = T.t[i] === 2; OPEN.push(sg); } } }
+  if (!OPEN.length && !TUBE.length) return null;
+  const segPt = (g, px, pz) => { const dx = g.bx - g.ax, dz = g.bz - g.az, L2 = dx * dx + dz * dz || 1, t = ((px - g.ax) * dx + (pz - g.az) * dz) / L2, u = Math.max(0, Math.min(1, t)), qx = g.ax + dx * u, qz = g.az + dz * u;
+    return { t, u, d: Math.hypot(px - qx, pz - qz), y: g.ay + (g.by - g.ay) * u }; };
+  // 1. by distance: earth over tunnels (to the headwall top near a mouth, never in front of it), then cuttings, which win
+  const nat = Float32Array.from(hs), around = (g, r, fn) => { const x0 = Math.min(g.ax, g.bx) - r, x1 = Math.max(g.ax, g.bx) + r, z0 = Math.min(g.az, g.bz) - r, z1 = Math.max(g.az, g.bz) + r;
+    let i0 = Math.floor((x0 - p0x) / di), i1 = Math.ceil((x1 - p0x) / di), j0 = Math.floor((z0 - p0z) / dj), j1 = Math.ceil((z1 - p0z) / dj); if (i0 > i1) [i0, i1] = [i1, i0]; if (j0 > j1) [j0, j1] = [j1, j0];
+    for (let j = Math.max(0, j0); j <= Math.min(NG, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(NG, i1); i++) fn(j * G + i); };
+  for (const g of TUBE) around(g, g.R + 30, v => { const q = segPt(g, pos[v * 3], pos[v * 3 + 2]); if (q.d > g.R + 30) return; if ((g.faceA && q.t < 0) || (g.faceB && q.t > 1)) return; // in front of the mouth
+    const f = Math.max(0, g.fa + (g.fb - g.fa) * q.u); let need = -1e9;
+    if (nat[v] > q.y - 1.5 || f < 40) need = q.y + g.crown + 1 - Math.max(0, q.d - g.R - 2) * .7;
+    if (f < 40) need = Math.max(need, q.y + 11.3 - Math.max(0, q.d - 10) * .7 - Math.max(0, f - 25) * .3);
+    if (need > hs[v]) hs[v] = need; });
+  for (const g of OPEN) around(g, g.W + 60, v => { const q = segPt(g, pos[v * 3], pos[v * 3 + 2]); if (q.d > g.W + 60) return; if ((g.faceB && q.t > 1) || (g.faceA && q.t < 0)) return; /* past the headwall: that is the hill */ const lim = q.y - .6 + Math.max(0, q.d - g.W - 4) * .45; if (lim < hs[v]) hs[v] = lim; });
+  // 2. by triangle: no drawn triangle over the track bed, none through a tube
+  const pin = new Uint8Array(G * G), tri = (px, pz) => { const fi = (px - p0x) / di, fj = (pz - p0z) / dj; if (!(fi >= 0 && fj >= 0 && fi <= NG && fj <= NG)) return null;
+    const i = Math.min(NG - 1, Math.floor(fi)), j = Math.min(NG - 1, Math.floor(fj)), u = fi - i, w = fj - j, a = j * G + i;
+    const V = u + w <= 1 ? [a, a + 1, a + G] : [a + G + 1, a + G, a + 1], h = u + w <= 1 ? hs[a] + u * (hs[a + 1] - hs[a]) + w * (hs[a + G] - hs[a]) : hs[a + G + 1] + (1 - u) * (hs[a + G] - hs[a + G + 1]) + (1 - w) * (hs[a + 1] - hs[a + G + 1]); return { V, h }; };
+  const pts = (g, half, fn) => { const dx = g.bx - g.ax, dz = g.bz - g.az, L = Math.hypot(dx, dz) || 1, rx = -dz / L, rz = dx / L, na = Math.max(2, Math.ceil(L / (cs * .4))), nw = Math.max(2, Math.ceil(2 * half / (cs * .4)));
+    for (let a = 0; a <= na; a++) { const u = a / na, cx = g.ax + dx * u, cz = g.az + dz * u, y = g.ay + (g.by - g.ay) * u; for (let b = 0; b <= nw; b++) { const w = -half + 2 * half * b / nw; fn(cx + rx * w, cz + rz * w, y, u); } } };
+  for (let it = 0; it < 8; it++) { let ch = 0;
+    for (const g of TUBE) pts(g, g.R, (px, pz, y, u) => { const t = tri(px, pz); if (!t || t.h <= y - .3 || t.h >= y + g.crown + .2) return; const f = Math.max(0, g.fa + (g.fb - g.fa) * u);
+      for (const v of t.V) if (!pin[v] && hs[v] < y + g.crown + 1) { hs[v] = y + g.crown + 1; ch++; } });
+    for (const g of OPEN) pts(g, g.W - .1, (px, pz, y) => { const t = tri(px, pz); if (!t || t.h <= y + .3) return; for (const v of t.V) if (hs[v] > y - .6) { hs[v] = y - .6; pin[v] = 1; ch++; } });
+    if (!ch) break; }
+  for (let v = 0; v < G * G; v++) pos[v * 3 + 1] = hs[v];
+  // what is left (a triangle that must stay low for the track in front of a mouth but reaches a few metres past the headwall) is cut
+  // out of the ground when drawn: tube stretches whose volume the terrain shader discards [ax, ay, az, R, bx, by, bz, wall height]
+  const cut = []; let last = null; for (const g of TUBE) { let bad = false; pts(g, g.R, (px, pz, y) => { if (bad) return; const t = tri(px, pz); if (t && t.h > y - .3 && t.h < y + g.crown + .2) bad = true; });
+    if (!bad) { last = null; continue; }
+    // join a run of bad stretches along one straight-ish tube into one, so a whole chunk fits the shader's 24 slots
+    if (last && last.bx === g.ax && last.bz === g.az && last.R === g.R) { const d1x = last.bx - last.ax, d1z = last.bz - last.az, d2x = g.bx - g.ax, d2z = g.bz - g.az, L1 = Math.hypot(d1x, d1z), L2 = Math.hypot(d2x, d2z);
+      if ((d1x * d2x + d1z * d2z) / (L1 * L2 || 1) > .9995 && L1 + L2 < 160) { last.bx = g.bx; last.by = g.by; last.bz = g.bz; continue; } }
+    last = { ...g }; cut.push(last); }
+  if (!cut.length) return null; const out = new Float32Array(Math.min(24, cut.length) * 8); cut.slice(0, 24).forEach((g, q) => out.set([g.ax, g.ay, g.az, g.R, g.bx, g.by, g.bz, g.crown - g.R], q * 8)); return out; }
 // ---------- chunk builder ----------
 async function buildChunk(m) {
   const { z, x, y, o } = m, near = z === 15, KX = m.kx, TW = (lat, lon) => [(lon - o.lon) * KX, -(lat - o.lat) * ky];
-  const span = 2 ** (12 - z) * 256, step = near ? span / 32 : span / 32, X0 = x * span, Y0 = y * span; // z12 pixels
+  const span = 2 ** (12 - z) * 256, X0 = x * span, Y0 = y * span; // z12 pixels
   await ensureDem(Math.floor(X0) - 1, Math.floor(Y0) - 1, Math.ceil(X0 + span) + 1, Math.ceil(Y0 + span) + 1);
   const photoP = photo(z, x, y, true), vtP = near ? vtile(x >> 1, y >> 1) : null;
   if (near) { await stReady; await depReady; }
-  // terrain grid 33x33 at DEM pixels (+ skirt)
-  const G = 33, pos = new Float32Array(G * G * 3 + 4 * G * 3), uv = new Float32Array(G * G * 2 + 4 * G * 2), hs = new Float32Array(G * G);
-  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const X = Math.round(X0 + i * step), Y = Math.round(Y0 + j * step); let h = hPix(X, Y); h = h > -.8 ? Math.max(h, .3) : Math.min(h, -3); const [la, lo] = pxLL(X, Y), [wx, wz] = TW(la, lo), k = j * G + i;
-    pos.set([wx, h, wz], k * 3); uv.set([i / 32, j / 32], k * 2); hs[k] = h; }
+  // terrain grid (+ skirt): 33x33 at DEM pixels, finer where the line runs and finest round a tunnel mouth, so the ground can be
+  // cut away in front of every open stretch and laid over every tunnel instead of hanging over the track or through the tube
+  const TN = near ? trackNear(x, y) : null, G = TN && TN.portal ? 257 : TN ? 65 : 33, NG = G - 1, step = span / NG;
+  const pos = new Float32Array(G * G * 3 + 4 * G * 3), uv = new Float32Array(G * G * 2 + 4 * G * 2), hs = new Float32Array(G * G);
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const X = X0 + i * step, Y = Y0 + j * step; let h = hPixF(X, Y); h = h > -.8 ? Math.max(h, .3) : Math.min(h, -3); const [la, lo] = pxLL(X, Y), [wx, wz] = TW(la, lo), k = j * G + i;
+    pos.set([wx, h, wz], k * 3); uv.set([i / NG, j / NG], k * 2); hs[k] = h; }
   const idx = []; for (let j = 0; j < G - 1; j++) for (let i = 0; i < G - 1; i++) { const a = j * G + i; idx.push(a, a + G, a + 1, a + 1, a + G, a + G + 1); }
-  const skirtD = near ? 12 : 40; let sk = G * G; const edges = [[...Array(G).keys()].map(i => i), [...Array(G).keys()].map(i => (G - 1) * G + i), [...Array(G).keys()].map(j => j * G), [...Array(G).keys()].map(j => j * G + G - 1)];
-  for (const e of edges) { const s0 = sk; for (const v of e) { pos.set([pos[v * 3], pos[v * 3 + 1] - skirtD, pos[v * 3 + 2]], sk * 3); uv.set([uv[v * 2], uv[v * 2 + 1]], sk * 2); sk++; } for (let q = 0; q < G - 1; q++) { const a = e[q], b = e[q + 1], c = s0 + q, d = s0 + q + 1; idx.push(a, c, b, b, c, d, a, b, c, b, d, c); } }
-  const nor = new Float32Array(pos.length); for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const k = j * G + i, l = hs[j * G + Math.max(0, i - 1)], r = hs[j * G + Math.min(G - 1, i + 1)], u = hs[Math.max(0, j - 1) * G + i], d = hs[Math.min(G - 1, j + 1) * G + i];
-    const dx = Math.hypot(pos[(j * G + Math.min(G - 1, i + 1)) * 3] - pos[(j * G + Math.max(0, i - 1)) * 3], 1), dz = Math.hypot(pos[(Math.min(G - 1, j + 1) * G + i) * 3 + 2] - pos[(Math.max(0, j - 1) * G + i) * 3 + 2], 1), nx = -(r - l) / dx, nz = -(d - u) / dz, L = Math.hypot(nx, 1, nz); nor.set([nx / L, 1 / L, nz / L], k * 3); }
-  for (let v = G * G; v < sk; v++) nor.set([0, 1, 0], v * 3);
-  const res = { id: m.id, key: m.key, z, terrain: { p: pos, n: nor, uv, i: new Uint32Array(idx) }, layers: [], inst: {}, portals: [], signs: [] };
+  const res = { id: m.id, key: m.key, z, layers: [], inst: {}, portals: [], signs: [] };
   // rail structures in this chunk
   const CORR = [], GTR = [];
   const plat = new Geo(), deck = new Geo(), wall = new Geo(), bed = new Geo(), slab = new Geo(), rail = new Geo(), wire = new Geo(), tube = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
@@ -288,9 +339,20 @@ async function buildChunk(m) {
   if (DTR.length) for (let v = 0; v < G * G; v++) { const vx = pos[v * 3], vz = pos[v * 3 + 2]; let best = 1e9; // yard tracks: keep the ground just under the ballast
     for (const q of DTR) { const dx = q[2] - q[0], dz = q[3] - q[1], L2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((vx - q[0]) * dx + (vz - q[1]) * dz) / L2)), d = Math.hypot(vx - q[0] - u * dx, vz - q[1] - u * dz); if (d < 9) best = Math.min(best, q[4] - .25); }
     if (best < pos[v * 3 + 1]) { pos[v * 3 + 1] = best; hs[v] = best; } }
-  if (GTR.length) for (let v = 0; v < G * G; v++) { const vx = pos[v * 3], vz = pos[v * 3 + 2]; let best = 1e9;
+  if (!TN && GTR.length) for (let v = 0; v < G * G; v++) { const vx = pos[v * 3], vz = pos[v * 3 + 2]; let best = 1e9;
     for (const q of GTR) { const d = Math.hypot(vx - q[0], vz - q[1]); if (d < q[3] + 22) { const lim = q[2] - .6 - Math.max(0, d - q[3] - 4) * .45; if (lim < best) best = lim; } }
     if (best < pos[v * 3 + 1]) { pos[v * 3 + 1] = best; hs[v] = best; } }
+  if (TN) { const cut = conform(pos, hs, G, TN, TW); if (cut) res.cut = cut; }
+  const skirtD = near ? 12 : 40; let sk = G * G; const edges = [[...Array(G).keys()].map(i => i), [...Array(G).keys()].map(i => (G - 1) * G + i), [...Array(G).keys()].map(j => j * G), [...Array(G).keys()].map(j => j * G + G - 1)];
+  for (const e of edges) { const s0 = sk; for (const v of e) { pos.set([pos[v * 3], pos[v * 3 + 1] - skirtD, pos[v * 3 + 2]], sk * 3); uv.set([uv[v * 2], uv[v * 2 + 1]], sk * 2); sk++; } for (let q = 0; q < G - 1; q++) { const a = e[q], b = e[q + 1], c = s0 + q, d = s0 + q + 1; idx.push(a, c, b, b, c, d, a, b, c, b, d, c); } }
+  const nor = new Float32Array(pos.length); for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const k = j * G + i, l = hs[j * G + Math.max(0, i - 1)], r = hs[j * G + Math.min(G - 1, i + 1)], u = hs[Math.max(0, j - 1) * G + i], d = hs[Math.min(G - 1, j + 1) * G + i];
+    const dx = Math.hypot(pos[(j * G + Math.min(G - 1, i + 1)) * 3] - pos[(j * G + Math.max(0, i - 1)) * 3], 1), dz = Math.hypot(pos[(Math.min(G - 1, j + 1) * G + i) * 3 + 2] - pos[(Math.max(0, j - 1) * G + i) * 3 + 2], 1), nx = -(r - l) / dx, nz = -(d - u) / dz, L = Math.hypot(nx, 1, nz); nor.set([nx / L, 1 / L, nz / L], k * 3); }
+  for (let v = G * G; v < sk; v++) nor.set([0, 1, 0], v * 3);
+  res.terrain = { p: pos, n: nor, uv, i: new Uint32Array(idx), G };
+  // ground height on the finished mesh (the triangles as drawn), for whatever stands on it
+  const di_ = (pos[NG * 3] - pos[0]) / NG, dj_ = (pos[NG * G * 3 + 2] - pos[2]) / NG, meshH = (wx, wz) => { const fi = (wx - pos[0]) / di_, fj = (wz - pos[2]) / dj_; if (!(fi >= 0 && fj >= 0 && fi <= NG && fj <= NG)) return null;
+    const i = Math.min(NG - 1, Math.floor(fi)), j = Math.min(NG - 1, Math.floor(fj)), u = fi - i, v = fj - j, H = (a, b) => hs[(j + b) * G + i + a];
+    return u + v <= 1 ? H(0, 0) + u * (H(1, 0) - H(0, 0)) + v * (H(0, 1) - H(0, 0)) : H(1, 1) + (1 - u) * (H(0, 1) - H(1, 1)) + (1 - v) * (H(1, 0) - H(1, 1)); };
   for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bed, 'bed'], [slab, 'slab'], [rail, 'rail'], [tube, 'wall'], [wire, 'wire'], [stg, 'station'], [plat, 'plat']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
   res.inst.piers = piers; res.inst.poles = poles; res.inst.cols = cols;
   // OSM buildings and roads (near chunks)
@@ -308,7 +370,7 @@ async function buildChunk(m) {
       for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; foot(b); mark(...TW(b.c[0], b.c[1]), 0); // keep forest trees off every building footprint, drawn here or by PLATEAU
         if (isGone(b)) continue; let gb = b, orphan = false; for (let k = 0, u; k < 6 && (u = under(gb)); k++) { if (isGone(u)) { orphan = true; break; } gb = u; }
         if (orphan || gb.mh > 30) continue; // an upper part whose lower part was left out, or that has nothing under it at all
-        const [cx0, cz0] = TW(b.c[0], b.c[1]); const [gx, gy] = mercPx(gb.c[0], gb.c[1]), gl = DEMS.get((gx >> 8) + '_' + (gy >> 8)) ? gb : b, base = hLL(gl.c[0], gl.c[1]) - .5;
+        const [cx0, cz0] = TW(b.c[0], b.c[1]); const [gx, gy] = mercPx(gb.c[0], gb.c[1]), gl = DEMS.get((gx >> 8) + '_' + (gy >> 8)) ? gb : b, base = Math.min(hLL(gl.c[0], gl.c[1]), ...b.ring.map(p => { const [qx, qz] = TW(p[0], p[1]); const h = meshH(qx, qz); return h == null ? 1e9 : h; })) - .5;
         const hh = (Math.abs(cx0 * 7 + cz0 * 13) | 0), sh = .86 + (hh % 17) / 120, y0 = base + b.mh, y1 = base + b.h, W = b.ring.map(p => TW(p[0], p[1])), ht = b.h - b.mh;
         const r3 = (hh >> 3) % 7, t = ht <= 10 ? r3 % 3 : ht <= 28 ? (r3 < 3 ? 3 : r3 < 6 ? 4 : 6) : (r3 < 3 ? 5 : r3 < 5 ? 6 : 7), G = FG[t], [uw, uh] = FU[t], hv = ((hh >> 5) % 9 - 4) * .025, tint = [sh + hv, sh, sh - hv];
         let u = (hh % 7) / 7; const v1 = (y1 - y0) / uh;
@@ -321,17 +383,18 @@ async function buildChunk(m) {
       for (const r of V.Rd) { const P2 = r.pts.map(p => [...TW(p[0], p[1]), p]); for (let i = 0; i < P2.length - 1; i++) { const [ax, az, pa] = P2[i], [bx, bz, pb] = P2[i + 1]; if (!inC((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2)) continue;
           const L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L * r.w / 2, nz = (bx - ax) / L * r.w / 2, n = Math.max(1, Math.ceil(L / 40)), c = .3 + .02 * (10 - r.w);
           for (let s = 0; s < n; s++) { const u0 = s / n, u1 = (s + 1) / n, x0 = ax + (bx - ax) * u0, z0 = az + (bz - az) * u0, x1 = ax + (bx - ax) * u1, z1 = az + (bz - az) * u1, la_0 = pa[0] + (pb[0] - pa[0]) * u0, lo_0 = pa[1] + (pb[1] - pa[1]) * u0, la_1 = pa[0] + (pb[0] - pa[0]) * u1, lo_1 = pa[1] + (pb[1] - pa[1]) * u1;
-            const y0 = Math.max(.3, hLL(la_0, lo_0)) + (r.br ? 1.5 : .45), y1 = Math.max(.3, hLL(la_1, lo_1)) + (r.br ? 1.5 : .45);
+            const g0 = meshH(x0, z0), g1 = meshH(x1, z1), y0 = Math.max(.3, g0 == null ? hLL(la_0, lo_0) : g0) + (r.br ? 1.5 : .45), y1 = Math.max(.3, g1 == null ? hLL(la_1, lo_1) : g1) + (r.br ? 1.5 : .45);
             rg.quad([x0 + nx, y0, z0 + nz], [x1 + nx, y1, z1 + nz], [x1 - nx, y1, z1 - nz], [x0 - nx, y0, z0 - nz], [c, c, c * 1.01]); mark(x0, z0, 0); } } }
       if (bg.i.length) res.layers.push({ kind: 'bld', ...bg.out() }); FG.forEach((g, t) => { if (g.i.length) res.layers.push({ kind: 'f' + t, ...g.out() }); }); if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out() }); if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
     // trees where the aerial photo is forest-green
     const tr = []; let sd = (x * 73856093 ^ y * 19349663) & 0x7fffffff || 1; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd & 0xffffff) / 0xffffff; };
-    for (let n = 0; n < 2200 && tr.length < 420; n++) { const fi = rnd() * 32, fj = rnd() * 32, i0 = Math.floor(fi), j0 = Math.floor(fj), k = j0 * G + i0, wx = pos[k * 3] + (pos[(k + 1) * 3] - pos[k * 3]) * (fi - i0), wz = pos[k * 3 + 2] + (pos[(k + G) * 3 + 2] - pos[k * 3 + 2]) * (fj - j0);
-      if (occ.has(Math.floor(wx / cell) + ',' + Math.floor(wz / cell))) continue; const h = hs[k]; if (h < 1) continue;
-      const kr = Math.min(G - 1, i0 + 1), kd = Math.min(G - 1, j0 + 1), dh = Math.max(Math.abs(hs[j0 * G + kr] - h), Math.abs(hs[kd * G + i0] - h)) / Math.max(1, Math.abs(pos[(j0 * G + kr) * 3] - pos[k * 3]) || step * 30);
+    for (let n = 0; n < 2200 && tr.length < 420; n++) { const fi = rnd() * NG, fj = rnd() * NG, i0 = Math.floor(fi), j0 = Math.floor(fj), k = j0 * G + i0, wx = pos[k * 3] + (pos[(k + 1) * 3] - pos[k * 3]) * (fi - i0), wz = pos[k * 3 + 2] + (pos[(k + G) * 3 + 2] - pos[k * 3 + 2]) * (fj - j0);
+      if (occ.has(Math.floor(wx / cell) + ',' + Math.floor(wz / cell))) continue; const h = meshH(wx, wz); if (h == null || h < 1) continue;
+      // slope from the cell's corners over a fixed ~30 m, so finer grids keep the same forest/field split
+      const sp = Math.max(1, Math.round(NG / 32)), i1 = Math.min(NG, i0 + sp), j1 = Math.min(NG, j0 + sp), h0 = hs[k], dh = Math.max(Math.abs(hs[j0 * G + i1] - h0), Math.abs(hs[j1 * G + i0] - h0)) / Math.max(1, Math.abs(pos[(j0 * G + i1) * 3] - pos[k * 3]) || 30);
       if (dh < .07 && h < 120) continue; // flat ground (fields, towns): no forest trees
       let green = h > 150 && !ph;
-      if (ph) { const u = Math.floor(fi / 32 * ph.S), v = Math.floor(fj / 32 * ph.S), q = (v * ph.S + u) * 4, r = ph.data[q], g = ph.data[q + 1], b = ph.data[q + 2]; green = g > r * 1.04 && g >= b * .95 && r + g + b < 330; }
+      if (ph) { const u = Math.floor(fi / NG * ph.S), v = Math.floor(fj / NG * ph.S), q = (v * ph.S + u) * 4, r = ph.data[q], g = ph.data[q + 1], b = ph.data[q + 2]; green = g > r * 1.04 && g >= b * .95 && r + g + b < 330; }
       if (green) tr.push([wx, h - .6, wz, .7 + rnd() * .7, rnd() * 6, .26 + rnd() * .08, rnd(), h > 350 || rnd() < .45 ? 0 : 1]); }
     res.inst.trees = tr; }
   if (ph) res.photo = ph.bitmap;

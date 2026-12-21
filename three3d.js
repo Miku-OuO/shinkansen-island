@@ -262,13 +262,24 @@ function wxPatch(m) { if (!m || m.userData.wx) return m; m.userData.wx = 1; cons
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow, uWet; varying float vUp;').replace('#include <map_fragment>', '#include <map_fragment>\nfloat lum = dot(diffuseColor.rgb, vec3(.3, .59, .11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .92, .95) * (.82 + .25 * lum), uSnow * smoothstep(.6, .92, vUp) * (.55 + .45 * smoothstep(.15, .6, lum)));\ndiffuseColor.rgb *= 1.0 - uWet * .3 * (1.0 - uSnow);'); };
   m.customProgramCacheKey = () => 'wx' + m.type; m.needsUpdate = true; return m; }
+// the ground is cut away inside a tunnel tube where it could not be shaped round it (the first metres behind a headwall, whose
+// triangle must stay low for the track in front): up to 24 stretches per chunk, [a.xyz, radius] [b.xyz, wall height], chunk frame
+function cutPatch(m, cut) { const n = Math.min(24, cut.length / 8), A = [], B = []; for (let q = 0; q < 24; q++) { const o = q * 8; A.push(q < n ? new THREE.Vector4(cut[o], cut[o + 1], cut[o + 2], cut[o + 3]) : new THREE.Vector4()); B.push(q < n ? new THREE.Vector4(cut[o + 4], cut[o + 5], cut[o + 6], cut[o + 7]) : new THREE.Vector4()); }
+  const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { prev.call(m, s, r); s.uniforms.uCutA = { value: A }; s.uniforms.uCutB = { value: B }; s.uniforms.uCutN = { value: n };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutP = transformed;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uCutA[24], uCutB[24]; uniform int uCutN; varying vec3 vCutP;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      for (int i = 0; i < 24; i++) { if (i >= uCutN) break; vec4 A = uCutA[i], B = uCutB[i]; vec2 ab = B.xz - A.xz; float L2 = max(dot(ab, ab), 1e-4), t0 = dot(vCutP.xz - A.xz, ab) / L2, ex = 4.0 / sqrt(L2);
+        if (t0 < -ex || t0 > 1.0 + ex) continue; float t = clamp(t0, 0.0, 1.0); float w = length(vCutP.xz - A.xz - ab * t), hg = vCutP.y - mix(A.y, B.y, t), R = A.w + .25;
+        if (w < R && hg > -.6 && (hg < B.w || length(vec2(w, hg - B.w)) < R)) discard; }`); };
+  m.customProgramCacheKey = () => 'wxcut' + m.type; m.needsUpdate = true; }
 function mount(r) { // turn a worker result into scene objects (cheap: buffers are ready)
   const c = CH.get(r.key); if (!c) return; shared(); const g = new THREE.Group(), near = r.z === 15, winter = SK.winter();
   const tg = geom(r.terrain); let tx = null;
   if (r.photo) { tx = new THREE.Texture(r.photo); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; tx.generateMipmaps = true; tx.needsUpdate = true; renderer.initTexture(tx); }
   const snow = winter && (c.co.lat > 37.6); const tm = wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: tx ? 0xdcdcdc : 0x6b8a5c }));
   for (const k of ['bed', 'bld', 'treeM2']) wxPatch(M[k]); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
-  c.hs = r.terrain.p; // keep heights for ground queries
+  c.hs = r.terrain.p; c.G = r.terrain.G || 33; // keep heights for ground queries
+  if (r.cut) cutPatch(tm, r.cut);
   for (const L of r.layers) { if (L.kind === 'roof' || L.kind[0] === 'f' && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : M.fac[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
     const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
   const I = r.inst, add = o => o && g.add(o);
@@ -303,8 +314,9 @@ function stationBoard(name, x, y, z, ang, sd, k) {  const g = new THREE.Group(),
 function pumpUploads(budgetMs) { const t0 = performance.now(); let n = 0; while (upQ.length && (n === 0 || performance.now() - t0 < budgetMs)) { const r = upQ.shift(); try { mount(r); } catch (e) { console.error('MOUNT', e); } n++; } }
 // ground height from loaded chunks (near first, then far)
 function groundAt(lat, lon) { for (const z of [15, 13]) { const [fx, fy] = tileF(lat, lon, z), c = CH.get(keyOf(z, Math.floor(fx), Math.floor(fy))); if (!c || !c.hs) continue;
-    const u = (fx - c.x) * 32, v = (fy - c.y) * 32, i = Math.min(31, Math.floor(u)), j = Math.min(31, Math.floor(v)), a = u - i, b = v - j, p = c.hs, h = (q, w) => p[((j + w) * 33 + i + q) * 3 + 1];
-    return h(0, 0) * (1 - a) * (1 - b) + h(1, 0) * a * (1 - b) + h(0, 1) * (1 - a) * b + h(1, 1) * a * b; } return 0; }
+    const G = c.G || 33, N = G - 1, u = (fx - c.x) * N, v = (fy - c.y) * N, i = Math.max(0, Math.min(N - 1, Math.floor(u))), j = Math.max(0, Math.min(N - 1, Math.floor(v))), a = u - i, b = v - j, p = c.hs, h = (q, w) => p[((j + w) * G + i + q) * 3 + 1];
+    // the triangle as drawn (the grid is split along the same diagonal), so whatever stands on the ground meets it exactly
+    return a + b <= 1 ? h(0, 0) + a * (h(1, 0) - h(0, 0)) + b * (h(0, 1) - h(0, 0)) : h(1, 1) + (1 - a) * (h(0, 1) - h(1, 1)) + (1 - b) * (h(1, 0) - h(1, 1)); } return 0; }
 // ---------- PLATEAU textured LOD2 buildings around stations (MLIT open data) ----------
 let PLX = null, GLTFL = null; const PLL = new Map();
 fetch('plateau/index.json').then(r => r.json()).then(j => { PLX = j; }).catch(() => { PLX = {}; });
@@ -433,9 +445,9 @@ function buildTunnel(tr, kc, lenKm) {
         for (const [px, ph] of lin) { P.push(f.x + f.rx * px, f.y + ph, f.z + f.rz * px); C.push(0, 0, 0); A.push(f.s, 50, 0, 1e4); } for (let j = 1; j < lin.length; j++) I.push(base, base + j, base + j + 1); } }
     // lamps every 50 m, alternating walls; contact wire with hangers from the crown
     for (let i = 0; i < n; i++) { const f = F[i]; for (const sd of [-1, 1]) { const ph = ((f.s + (sd > 0 ? 25 : 0)) % 50 + 50) % 50; if (ph < 2.5) lamps.push([f.x + f.rx * sd * (Rr - .08), f.y + 3.2, f.z + f.rz * sd * (Rr - .08), Math.atan2(f.rz, f.rx)]); } }
-    for (const c of tracks) { const wh = mini ? 4.9 : 5.05; const zg = i => { const u = (((i % 40) + 40) % 40) / 20; return u < 1 ? -.15 + .3 * u : .45 - .3 * u; }; // stagger moves smoothly between supports 50 m apart
-      for (let i = 0; i < n - 1; i += 2) { const f = F[i], j = Math.min(n - 1, i + 2), g = F[j]; wires.push(f.x + f.rx * (c + zg(i)), f.y + wh, f.z + f.rz * (c + zg(i)), g.x + g.rx * (c + zg(j)), g.y + wh, g.z + g.rz * (c + zg(j)));
-        if (i % 20 === 0) { const top = hc + Math.sqrt(Math.max(0, Rr * Rr - c * c)) - .05; wires.push(f.x + f.rx * c, f.y + wh, f.z + f.rz * c, f.x + f.rx * c, f.y + top, f.z + f.rz * c); } } }
+    for (const c of tracks) { const wh0 = mini ? 4.9 : 5.05, whF = i => { const d = F[i].pd; return d < 40 ? wh0 + (6.3 - wh0) * (1 - d / 40) : wh0; }; const zg = i => { const u = (((i % 40) + 40) % 40) / 20; return u < 1 ? -.15 + .3 * u : .45 - .3 * u; }; // stagger moves smoothly between supports 50 m apart
+      for (let i = 0; i < n - 1; i += 2) { const f = F[i], j = Math.min(n - 1, i + 2), g = F[j]; wires.push(f.x + f.rx * (c + zg(i)), f.y + whF(i), f.z + f.rz * (c + zg(i)), g.x + g.rx * (c + zg(j)), g.y + whF(j), g.z + g.rz * (c + zg(j)));
+        if (i % 20 === 0) { const top = hc + Math.sqrt(Math.max(0, Rr * Rr - c * c)) - .05; wires.push(f.x + f.rx * c, f.y + whF(i), f.z + f.rz * c, f.x + f.rx * c, f.y + top, f.z + f.rz * c); } } }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aux', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I);
   const mesh = new THREE.Mesh(g, TUNMAT); mesh.frustumCulled = false; grp.add(mesh);
