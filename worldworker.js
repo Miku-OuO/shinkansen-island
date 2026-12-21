@@ -77,9 +77,16 @@ const stReady = fetch('stations3d.json').then(r => r.json()).then(j => { for (co
 function snapPlat(W, f, TW) { const qs = []; for (const k in SM) for (const q of SM[k]) if (q[1] === f.s && TRACK[k] && SAMP[k]) qs.push([k, q]); if (!qs.length) return null;
   const FR = []; for (const [k, q] of qs) { const S = SAMP[k], T = TRACK[k], n = T.n; for (let i = Math.max(0, q[2] - q[7] - 8); i <= Math.min(n - 1, q[2] + q[7] + 8); i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), [wx, wz] = TW(S.la[i], S.lo[i]), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
       FR.push([wx, T.z[i] / 10, wz, -dz / L, dx / L, dx / L, dz / L, RAIL[k].mini ? [q[3]] : [q[3], -q[4]]]); } }
-  if (!FR.length) return null; let moved = 0, zs = 0; const out = W.map(([vx, vz]) => { let fb = null, db = 1e9; for (const F of FR) { const d = Math.hypot(vx - F[0], vz - F[2]); if (d < db) { db = d; fb = F; } } if (!fb || db > 60) return [vx, vz];
-    const s = (vx - fb[0]) * fb[3] + (vz - fb[2]) * fb[4]; let bt = null, bd = 1e9; for (const t of fb[7]) { const d = s - t; if (Math.abs(d) < Math.abs(bd)) { bd = d; bt = t; } } if (Math.abs(bd) > 3.2) return [vx, vz];
-    const sg = Math.abs(bd) < .05 ? Math.sign(bt) || 1 : Math.sign(bd), tgt = bt + sg * 1.8, dl = tgt - s; moved++; zs += fb[1]; return [vx + fb[3] * dl, vz + fb[4] * dl]; });
+  if (!FR.length) return null;
+  // the OSM outline has few corners, so a long platform edge cut straight across a curving track and left gaps beside the train:
+  // add a corner every 4 m first, so the whole edge follows the track
+  const D = []; for (let i = 0; i < W.length - 1; i++) { const a = W[i], b = W[i + 1], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)); for (let j = 0; j < m; j++) D.push([a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m]); } D.push(W[W.length - 1]);
+  const area = R => { let a = 0; for (let i = 0; i < R.length - 1; i++) a += R[i][0] * R[i + 1][1] - R[i + 1][0] * R[i][1]; return Math.abs(a) / 2; };
+  const snap = tol => { let moved = 0, zs = 0; const out = D.map(([vx, vz]) => { let fb = null, db = 1e9; for (const F of FR) { const d = Math.hypot(vx - F[0], vz - F[2]); if (d < db) { db = d; fb = F; } } if (!fb || db > 60) return [vx, vz];
+    const s = (vx - fb[0]) * fb[3] + (vz - fb[2]) * fb[4]; let bt = null, bd = 1e9; for (const t of fb[7]) { const d = s - t; if (Math.abs(d) < Math.abs(bd)) { bd = d; bt = t; } } if (Math.abs(bd) > tol) return [vx, vz];
+    const sg = Math.abs(bd) < .05 ? Math.sign(bt) || 1 : Math.sign(bd), tgt = bt + sg * 1.8, dl = tgt - s; moved++; zs += fb[1]; return [vx + fb[3] * dl, vz + fb[4] * dl]; }); return { out, moved, zs }; };
+  // reach edges that stand up to 4.5 m off the track, unless that squeezes a narrow platform (both edges in reach): then keep to 3.2 m
+  let r = snap(4.5); if (!r.moved || area(r.out) < .8 * area(D)) r = snap(3.2); const { out, moved, zs } = r;
   if (!moved) return null; return { W: out, top: zs / moved + 1.59 }; }
 const inPoly = (la, lo, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[0] > la) !== (b[0] > la) && lo < (b[1] - a[1]) * (la - a[0]) / (b[0] - a[0]) + a[1]) c = !c; } return c; };
 const hexC = (s, d) => { if (!s) return d; const N = { white: '#eeeeee', grey: '#9a9a9a', gray: '#9a9a9a', silver: '#c0c4c8', black: '#333333', brown: '#8a6a4a', beige: '#d8cdb5', red: '#b84a40', blue: '#5c7aa8', green: '#6c8a64', yellow: '#d8c070', orange: '#c88a50' }; s = N[s.toLowerCase()] || s;
