@@ -406,7 +406,9 @@ function buildTunnel(tr, kc, lenKm) {
   if (TUN.grp) { scene.remove(TUN.grp); TUN.grp.traverse(o => o.geometry && o.geometry !== BOXG && o.geometry.dispose()); TUN.grp = null; }
   const endKm = tr.path.km[tr.path.km.length - 1], k0 = Math.max(tr.path.km[0], kc - lenKm - 1.2), k1 = Math.min(endKm, kc + 2.2), st = .0025;
   TUN.k0 = k0; TUN.k1 = k1; TUN.kc = kc; TUN.tr = tr; TUN.org = origin; TUN.runs = [];
-  const S = []; for (let km = k0; km <= k1 + 1e-9; km += st) { const m = pathMap(tr, km); if (!m.k) { S.push(null); continue; } const tz = trackZ(m.k, m.lkm), [x, z] = toW(m.la, m.lon); const gh = tz.t === 2 ? groundAt(m.la, m.lon) : 0; S.push({ km, x, z, y: tz.z, t: tz.t === 2 && (gh === 0 || gh > tz.z + 3) ? 2 : tz.t === 2 ? 0 : tz.t, mini: !!SK.RAIL[m.k].mini }); }
+  const S = []; for (let km = k0; km <= k1 + 1e-9; km += st) { const m = pathMap(tr, km); if (!m.k) { S.push(null); continue; } const tz = trackZ(m.k, m.lkm), [x, z] = toW(m.la, m.lon); S.push({ km, x, z, y: tz.z, t: tz.t, mini: !!SK.RAIL[m.k].mini }); }
+  // line the whole tunnel, portal to portal: the world draws no track inside a tunnel at all, so a stretch left unlined where the
+  // hill above is thin (near the mouths, under valleys) showed the train running into an empty tube or straight into the hillside
   for (let i = 0; i < S.length;) { if (!S[i] || S[i].t !== 2) { i++; continue; } let j = i; while (j + 1 < S.length && S[j + 1] && S[j + 1].t === 2) j++; if (j > i) TUN.runs.push({ a: i, b: j, ka: S[i].km, kb: S[j].km, openA: i > 0, openB: j < S.length - 1 }); i = j + 1; }
   if (!TUN.runs.length) return;
   const P = [], C = [], A = [], I = [], grp = new THREE.Group(), lamps = [], wires = [];
