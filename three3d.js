@@ -195,6 +195,15 @@ function shared() { if (M.ok) return; M.ok = 1;
     for (let k = 0; k < 8; k++) { const y = 12 + k * 31; for (const x of [28, 94]) { g.fillStyle = '#4b4a48'; g.fillRect(x - 9, y, 18, 10); g.fillStyle = '#2f2e2c'; g.fillRect(x - 3, y + 2, 6, 6); } }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     M.slab = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); }
+  { // viaduct sound barrier: 8 m of wall (u) by its 1.8 m height (v); the seams sliding past the window are what show the real speed
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d9d9d4'; g.fillRect(0, 0, 512, 128);
+    for (let i = 0; i < 2600; i++) { const v = 196 + Math.random() * 40 | 0; g.fillStyle = `rgba(${v},${v},${v - 6},.45)`; g.fillRect(Math.random() * 512, Math.random() * 128, 2, 2); }
+    for (let k = 0; k < 9; k++) { const x = Math.random() * 512, w = 6 + Math.random() * 22, gr = g.createLinearGradient(0, 18, 0, 128); gr.addColorStop(0, 'rgba(90,88,80,.22)'); gr.addColorStop(1, 'rgba(90,88,80,0)'); g.fillStyle = gr; g.fillRect(x, 18, w, 110); }
+    g.fillStyle = '#eeeeea'; g.fillRect(0, 0, 512, 14); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 14, 512, 3);
+    for (let k = 0; k < 4; k++) { const x = k * 128; g.fillStyle = 'rgba(40,40,40,.45)'; g.fillRect(x, 0, k ? 3 : 5, 128); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + (k ? 3 : 5), 0, 2, 128); }
+    g.fillStyle = 'rgba(60,60,58,.3)'; for (let k = 0; k < 4; k++) for (const y of [44, 96]) g.fillRect(k * 128 + 60, y, 8, 5);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    M.bar = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide }); }
   const mergeG = parts => { const P = [], N = [], C = [], I = []; for (const [geo, col, m] of parts) { const g = geo.clone().applyMatrix4(m), o = P.length / 3, cc = new THREE.Color(col); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) C.push(cc.r, cc.g, cc.b); for (const v of g.index.array) I.push(v + o); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; };
   const Mx = (x, y, z, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz)), new THREE.Vector3(sx, sy, sz));
@@ -270,7 +279,7 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   for (const k of ['bed', 'bld', 'treeM2']) wxPatch(M[k]); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   c.hs = r.terrain.p; // keep heights for ground queries
   for (const L of r.layers) { if (L.kind === 'roof' || L.kind[0] === 'f' && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : M.fac[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
-    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
+    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bar' ? M.bar : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
   const I = r.inst, add = o => o && g.add(o);
   add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
   add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
@@ -342,10 +351,61 @@ function stream(lat, lon, tr, p) {
   if (nearWater) { const [wx, wz] = toW(lat, lon); nearWater.position.set(wx, -1, wz); }
 }
 const ready = (lat, lon) => { const [a, b] = tileF(lat, lon, 15), [c, d] = tileF(lat, lon, 13), n = CH.get(keyOf(15, Math.floor(a), Math.floor(b))), f = CH.get(keyOf(13, Math.floor(c), Math.floor(d))); return n && n.state === 'ok' && (!f || f.state === 'ok' || f.state === 'err'); };
-let WX = null, wxAt = 0, wxKey = '';
+let WX = null, wxAt = 0, wxKey = ''; const WXT = { inTun: false };
+// weather mode: 'live' follows Open-Meteo at the train; the others let you pick sunshine, rain or snow yourself
+const WXM = ['live', 'sun', 'rain', 'snow'], WXL = { live: '即時天氣', sun: '☀️ 晴天', rain: '🌧️ 下雨', snow: '❄️ 下雪' };
+let wxMode = (() => { try { const m = localStorage.getItem('si_wx'); return WXM.includes(m) ? m : 'live'; } catch (e) { return 'live'; } })();
+const WXFAKE = { sun: { weather_code: 0, cloud_cover: 0, precipitation: 0, rain: 0, snowfall: 0 }, rain: { weather_code: 63, cloud_cover: 95, precipitation: 3, rain: 3, snowfall: 0 }, snow: { weather_code: 73, cloud_cover: 90, precipitation: 1.2, rain: 0, snowfall: 1.5 } };
+const wxNow = () => wxMode === 'live' ? WX : WXFAKE[wxMode];
+function wxLabel() { if (wxMode !== 'live') return WXL[wxMode] + '（手動）▾'; return (WX ? '即時：' + SK.wxText(WX) : '即時天氣讀取中') + ' ▾'; }
+// ---------- falling rain and snow: particles fixed in the world that wrap around a moving box, so the train runs through them instead of dragging them along ----------
+function precipPts(snow, n, box, size) {
+  const P = new Float32Array(n * 3), Rr = new Float32Array(n); for (let i = 0; i < n; i++) { P[i * 3] = Math.random() * box[0]; P[i * 3 + 1] = Math.random() * box[1]; P[i * 3 + 2] = Math.random() * box[2]; Rr[i] = Math.random(); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('rnd', new THREE.BufferAttribute(Rr, 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+    uniforms: { uT: { value: 0 }, uC: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3(...box) }, uSz: { value: size }, uScale: { value: 500 }, uA: { value: .6 }, uCol: { value: new THREE.Color(snow ? 0xffffff : 0xc4d0de) }, uCarInv: { value: new THREE.Matrix4() }, uCarOn: { value: 0 } },
+    vertexShader: `uniform float uT, uSz, uScale, uCarOn; uniform vec3 uC, uB; uniform mat4 uCarInv; attribute float rnd; varying float vS; varying float vF;
+      void main(){
+        vec3 p = position;
+        ${snow ? 'p.y -= uT * (1.1 + rnd * 0.9); p.x += sin(uT * 0.8 + rnd * 40.0) * 1.6 + uT * 0.35; p.z += cos(uT * 0.6 + rnd * 23.0) * 1.6;' : 'p.y -= uT * (24.0 + rnd * 10.0); p.x += uT * 1.2;'}
+        vec3 w = mod(p - uC + 0.5 * uB, uB) - 0.5 * uB + uC;
+        vF = 1.0;
+        if (uCarOn > 0.5) { vec3 c = (uCarInv * vec4(w, 1.0)).xyz; if (abs(c.z) < 2.1 && c.y < 5.0 && c.y > -3.0 && abs(c.x) < 220.0) vF = 0.0; }
+        vec4 mv = modelViewMatrix * vec4(w, 1.0); float d = max(0.1, -mv.z);
+        vF *= smoothstep(1.2, 4.0, d) * (1.0 - smoothstep(0.42, 0.5, max(abs(w.x - uC.x) / uB.x, abs(w.z - uC.z) / uB.z)));
+        vS = clamp(uSz * (0.7 + rnd * 0.6) * uScale / d, 0.0, ${snow ? '22.0' : '46.0'});
+        if (vF <= 0.0) vS = 0.0;
+        gl_PointSize = vS; gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform vec3 uCol; uniform float uA; varying float vS; varying float vF;
+      void main(){
+        vec2 q = gl_PointCoord - 0.5; float a;
+        ${snow ? 'a = 1.0 - smoothstep(0.18, 0.5, length(q));' : 'float hw = max(0.55, vS * 0.022) / max(vS, 1.0); a = (1.0 - smoothstep(hw, hw + 1.2 / max(vS, 1.0), abs(q.x + q.y * 0.06))) * (1.0 - smoothstep(0.3, 0.5, abs(q.y)));'}
+        a *= uA * vF; if (a < 0.01) discard;
+        gl_FragColor = vec4(uCol, a);
+      }` });
+  const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 5; return o;
+}
+// near layer wraps around the camera (drops streak past the lens), far layer around the followed train (rain seen falling on it from the air)
+function makePrecip(snow) { const G = new THREE.Group(); G.near = precipPts(snow, snow ? 6000 : 9000, snow ? [120, 70, 120] : [110, 60, 110], snow ? .22 : 1.1); G.far = precipPts(snow, snow ? 9000 : 12000, snow ? [520, 260, 520] : [520, 260, 520], snow ? 1.8 : 4.2); G.add(G.near, G.far); G.visible = false; return G; }
+const _ci = new THREE.Matrix4(), _sd = new THREE.Vector3();
+function precipFrame(G, on, dt, carH, alpha) { G.visible = on; if (!on) return; const sc = renderer.domElement.height / 2 / Math.tan(camera.fov * R2 / 2), far = camera.position.distanceTo(tgt) > 140;
+  if (carH) { carH.updateMatrixWorld(true); _ci.copy(carH.matrixWorld).invert(); }
+  for (const o of [G.near, G.far]) { const u = o.material.uniforms; u.uT.value = (u.uT.value + dt) % 1500; u.uScale.value = sc; u.uA.value = alpha; u.uCarOn.value = carH ? 1 : 0; if (carH) u.uCarInv.value.copy(_ci); }
+  G.near.material.uniforms.uC.value.copy(camera.position); G.far.visible = far; G.far.material.uniforms.uC.value.set(tgt.x, tgt.y + 60, tgt.z); }
+// the sun in the sky: a bright disc with a wide glow, where the sunlight really comes from
+let SUNSP = null;
+function makeSun() { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.1, 'rgba(255,255,248,1)'); gr.addColorStop(.135, 'rgba(255,246,214,.75)'); gr.addColorStop(.2, 'rgba(255,236,190,.38)'); gr.addColorStop(.45, 'rgba(255,224,170,.12)'); gr.addColorStop(1, 'rgba(255,214,160,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  SUNSP = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending })); SUNSP.renderOrder = 10; SUNSP.visible = false; farScene.add(SUNSP); }
+// direction to the sun (x east, y up, z south), same date and solar time as the map's sun altitude
+function sunDir(lat, lon) { const now = new Date(Date.now() + 9 * 3600e3), N = Math.floor((now - new Date(Date.UTC(now.getUTCFullYear(), 0, 0))) / 864e5), dec = 23.44 * Math.sin((360 / 365 * (284 + N)) * R2) * R2,
+    H = ((SK.simSec() / 3600 + (lon - 135) / 15) - 12) * 15 * R2, la = lat * R2;
+  return _sd.set(-Math.cos(dec) * Math.sin(H), Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H), -(Math.cos(la) * Math.sin(dec) - Math.sin(la) * Math.cos(dec) * Math.cos(H))).normalize(); }
 async function weather(lat, lon) {
   const key = lat.toFixed(1) + ',' + lon.toFixed(1); if (key === wxKey && Date.now() - wxAt < 6e5) return; wxKey = key; wxAt = Date.now();
-  try { const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover`)).json(); WX = d.current; SK.setWX && SK.setWX(WX, lat, lon); } catch (e) { }
+  try { const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover`)).json(); WX = d.current; SK.setWX && SK.setWX(wxNow(), lat, lon); } catch (e) { }
 }
 // ---------- train placement ----------
 function pathMap(tr, kmv, P) { // position on train path (or an empty-run path) -> lat,lon,line,lineKm
@@ -603,22 +663,83 @@ function saloon(key, nose, cls, o = {}) {
     const pc = GR ? wood : pal.part; box(.1, yc - F, z0 + WI, pc, xp, (F + yc) / 2, (-WI + z0) / 2); box(.1, yc - F, WI - z1, pc, xp, (F + yc) / 2, (z1 + WI) / 2); box(.1, yc - dh, dw, pc, xp, (dh + yc) / 2, zAis);
     solid.push([xp - .06, xp + .06, -WI - 1, z0], [xp - .06, xp + .06, z1, WI + 1]); parts.push({ x: xp, z: zAis, w: dw, h: 1.95, s: toward });
     disp.push({ x: xp + toward * .06, y: F + 2.06, z: zAis, s: toward }); };
-  // deck facilities between the saloon partition (x0 or x1) and the doors: rooms on one side of a central passage, washroom alcove on the other
-  const facBlock = (x0, x1, s, kind) => { if (!kind) return; const Lb = x1 - x0, xm = (x0 + x1) / 2, pz = .45, wc = 0xe4e1da, dc = 0x9eaab8, dE = s > 0 ? x1 : x0;
+  const rooms = [], dsol = [];
+  // deck facilities between the saloon partition (x0 or x1) and the doors: rooms you can open and walk into on both sides of a central passage.
+  // Toilet rooms, the multipurpose toilet and the 多目的室 each get a sliding door, their own walls, light and fittings; the washroom alcove gets a curtain.
+  // rooms[]: one entry per door or curtain; dsol[]: the closed door leaves (block only while shut); seats[] also gets the toilets and the 多目的室 couch.
+  const pz = mini ? .4 : .45, wcol = 0xe4e1da, chrome = 0xc9ccd1, ceramic = 0xf6f6f3;
+  const facBlock = (x0, x1, s, kind) => { if (!kind) return; const Lb = x1 - x0, xm = (x0 + x1) / 2, dE = s > 0 ? x1 : x0;
     box(Lb, .04, 2 * WI + .1, 0x6e7177, xm, F - .02, 0); box(Lb, .04, 2 * WI, pal.ceil, xm, yc - .05, 0); lamp(Lb - .3, .02, .25, 0xfffaf0, xm, yc - .08, 0);
-    const rooms = (side, list) => { let cx = x0; for (const [t, fr, dw] of list) { const r0 = cx, r1 = cx + Lb * fr, rm = (r0 + r1) / 2; cx = r1;
-        box(r1 - r0, yc - F, .06, wc, rm, (F + yc) / 2, side * (pz + .03)); box(dw, 1.9, .02, dc, rm, F + .95, side * (pz - .005)); box(.03, .14, .03, 0x8d9096, rm + dw / 2 - .08, F + 1.0, side * (pz - .02));
-        box(.06, yc - F, WI - pz, wc, r1, (F + yc) / 2, side * (WI + pz) / 2); box(.06, yc - F, WI - pz, wc, r0, (F + yc) / 2, side * (WI + pz) / 2);
-        marks.push({ x: rm, y: F + 2.03, z: side * (pz - .02), ry: side > 0 ? Math.PI : 0, t }); } solid.push([x0, x1, side > 0 ? pz : -WI - 1, side > 0 ? WI + 1 : -pz]); };
-    const washroom = (a, b, nb) => { const am = (a + b) / 2, L2 = b - a; box(L2, yc - F, .06, wc, am, (F + yc) / 2, WI + .03); box(L2 - .06, .82, .5, 0xd9d4c8, am, F + .41, WI - .25); box(L2 - .04, .03, .52, 0xbfb8aa, am, F + .835, WI - .25);
-      for (let k = 0; k < nb; k++) { const bx = a + L2 * (k + .5) / nb; box(.38, .05, .32, 0xf4f4f2, bx, F + .86, WI - .25); box(.04, .12, .04, 0xb9bcc0, bx, F + .93, WI - .06); }
-      box(L2 - .14, .62, .012, 0xdde5ea, am, F + 1.38, WI - .005); lamp(L2 - .2, .03, .04, 0xfff6e0, am, F + 1.75, WI - .05);
-      box(.04, 1.6, .02, 0x9a9690, dE === b ? b - .02 : a + .02, F + 1.0, pz + .25); box(.02, 1.5, .35, 0x5f6f86, dE === b ? b - .03 : a + .03, F + 1.0, pz + .2); // curtain half drawn
-      marks.push({ x: am, y: F + 2.03, z: pz + .02, ry: Math.PI, t: '洗面所' }); solid.push([a, b, WI - .52, WI + 1]); };
-    if (kind === 'wc') { rooms(-1, [['洋式トイレ', .5, .6], ['男性用トイレ', .5, .6]]); washroom(x0, x1, 2); }
-    else { rooms(-1, [['多機能トイレ', 1, 1.0]]); const xr = s > 0 ? x0 + Lb * .55 : x1 - Lb * .55; const sv = x0; if (s > 0) { roomsB(x0, xr); washroom(xr, x1, 1); } else { washroom(x0, xr, 1); roomsB(xr, x1); } }
-    function roomsB(a, b) { const am = (a + b) / 2; box(b - a, yc - F, .06, wc, am, (F + yc) / 2, pz + .03); box(.9, 1.9, .02, dc, am, F + .95, pz + .005); box(.06, yc - F, WI - pz, wc, a, (F + yc) / 2, (WI + pz) / 2); box(.06, yc - F, WI - pz, wc, b, (F + yc) / 2, (WI + pz) / 2); box(b - a, yc - F, .06, wc, am, (F + yc) / 2, WI + .03);
-      marks.push({ x: am, y: F + 2.03, z: pz + .02, ry: Math.PI, t: '多目的室' }); solid.push([a, b, pz, WI + 1]); } };
+    // one room: r0..r1 along the car, on side sd (-1 / +1) of the passage, door of width dw centred at dX
+    const room = (t, r0, r1, sd, dw, dX, o2 = {}) => { const dep = WI - pz, zc = sd * (WI + pz) / 2, zw = sd * (pz + .03), d0 = dX - dw / 2, d1 = dX + dw / 2, rm = (r0 + r1) / 2,
+        Z = d => sd * (WI - d), zband = (a, b) => [Math.min(sd * a, sd * b), Math.max(sd * a, sd * b)];
+      if (d0 > r0 + .01) box(d0 - r0, yc - F, .06, wcol, (r0 + d0) / 2, (F + yc) / 2, zw); if (r1 > d1 + .01) box(r1 - d1, yc - F, .06, wcol, (d1 + r1) / 2, (F + yc) / 2, zw);
+      box(dw, yc - F - 1.95, .06, wcol, dX, (F + 1.95 + yc) / 2, zw); for (const e of [d0, d1]) box(.035, 1.95, .09, 0xb7bbc1, e, F + .975, zw); box(dw + .07, .035, .09, 0xb7bbc1, dX, F + 1.96, zw);
+      for (const e of [r0, r1]) box(.06, yc - F, dep, wcol, e, (F + yc) / 2, zc); box(r1 - r0, yc - F, .06, wcol, rm, (F + yc) / 2, sd * (WI + .03)); // side walls, the car's outer wall at the back
+      box(r1 - r0 - .06, .012, dep - .06, o2.floor || 0xbdb7ab, rm, F + .006, zc); lamp(Math.min(.7, r1 - r0 - .3), .02, .3, 0xfffaf0, rm, yc - .07, zc); // non-slip floor, ceiling light
+      const fb = zband(pz, pz + .06); solid.push([r0 - .04, d0, ...fb], [d1, r1 + .04, ...fb]); for (const e of [r0, r1]) solid.push([e - .04, e + .04, ...zband(pz, WI + 1)]);
+      const k = rooms.length; rooms.push({ t, r0, r1, sd, dw, dX, d0, d1, zf: sd * pz, sl: (d0 - r0) >= (r1 - d1) ? -1 : 1, lock: !!o2.lock, auto: !!o2.auto, k }); dsol.push([d0, d1, ...fb, k]);
+      marks.push({ x: dX, y: F + 2.06, z: sd * (pz - .02), ry: sd > 0 ? Math.PI : 0, t });
+      const sign = (t2, x, y, w = .34) => marks.push({ x, y, z: Z(.006), ry: sd > 0 ? Math.PI : 0, t: t2, w }); // label on the back wall
+      return { r0, r1, rm, zc, Z, zband: (a, b) => zband(WI - a, WI - b), sign, k, dep, d0, d1 }; }; // zband here: from the back wall
+    // a toilet against a side wall of the room at x=e, facing along the car (dir = +1 / -1); you can sit on it
+    const toilet = (R, e, dir, sd) => { const x = v => e + dir * v, zc = R.zc;
+      box(.2, .78, .52, ceramic, x(.1), F + .39, zc); box(.03, .12, .3, 0x9fa4ab, x(.205), F + .7, zc); // vacuum unit cover with the flush plate
+      box(.36, .36, .32, ceramic, x(.38), F + .18, zc); box(.46, .06, .4, ceramic, x(.43), F + .39, zc); box(.42, .025, .36, 0xeceae4, x(.44), F + .435, zc); // pedestal, bowl rim, heated seat
+      box(.04, .44, .36, 0xf1efe9, x(.24), F + .64, zc, 0, 0, dir * .16); // lid up against the cover
+      box(.16, .05, .07, 0xdcdde0, x(.3), F + .47, zc - sd * .23); for (let i = 0; i < 3; i++) box(.025, .012, .025, [0x2f6db5, 0xe08a2a, 0x3a3d42][i], x(.25 + i * .04), F + .5, zc - sd * .23); // washlet arm with buttons
+      box(.14, .2, .03, 0xe9eaec, x(.55), F + .88, R.Z(.015)); for (let i = 0; i < 4; i++) box(.025, .025, .01, [0x2f6db5, 0x2f6db5, 0xe08a2a, 0xd8352a][i], x(.51 + (i % 2) * .07), F + .84 + Math.floor(i / 2) * .07, R.Z(.032)); // washlet remote: おしり / ビデ / 止 / 流す
+      box(.16, .12, .13, 0xc4c8cd, x(.72), F + .7, R.Z(.065)); box(.1, .1, .1, 0xfbfbf8, x(.69), F + .68, R.Z(.08)); box(.1, .1, .1, 0xfbfbf8, x(.79), F + .68, R.Z(.08)); // twin paper holder
+      box(.6, .035, .035, chrome, x(.45), F + .74, R.Z(.08)); box(.035, .6, .035, chrome, x(.78), F + 1.05, R.Z(.08)); // L grab bar
+      box(.07, .07, .02, 0xd8352a, x(.62), F + 1.08, R.Z(.012)); R.sign('非常ボタン', x(.62), F + 1.18, .22);
+      solid.push([Math.min(x(0), x(.6)) - .02, Math.max(x(0), x(.6)) + .02, ...R.zband(0, R.dep - .05)]);
+      seats.push({ x: x(.42), z: zc, room: R.k, px: x(.36), pz: zc, yaw: dir > 0 ? 0 : Math.PI, ux: x(.9), uz: R.Z(R.dep - .25), bb: [Math.min(x(.15), x(.66)), Math.max(x(.15), x(.66)), zc - .25, zc + .25, .9] }); };
+    const wc = () => { const r0 = x0, r1 = x0 + Lb / 2, r2 = x1, sd = -1, dw = .62; // 洋式トイレ by the partition end, 男性用トイレ by the vestibule end
+      const aW = s > 0 ? [r0, r1] : [r1, r2], aM = s > 0 ? [r1, r2] : [r0, r1], eW = s > 0 ? aW[0] : aW[1], dW = s > 0 ? 1 : -1;
+      const R = room('洋式トイレ', aW[0], aW[1], sd, dw, s > 0 ? aW[1] - dw / 2 - .07 : aW[0] + dw / 2 + .07); toilet(R, eW, dW, sd);
+      const xb2 = s > 0 ? aW[1] - .16 : aW[0] + .16; box(.18, .3, .14, 0xdcdad4, xb2, F + .15, R.Z(.09)); solid.push([xb2 - .1, xb2 + .1, ...R.zband(0, .18)]); // sanitary bin
+      const M = room('男性用トイレ', aM[0], aM[1], sd, dw, (aM[0] + aM[1]) / 2), um = M.rm;
+      box(.4, .66, .3, ceramic, um, F + .66, M.Z(.15)); box(.34, .06, .26, 0xe6e5e0, um, F + .36, M.Z(.17)); box(.3, .5, .02, 0xdedcd6, um, F + .7, M.Z(.302)); // wall-hung urinal, its lip and the inner face
+      box(.12, .07, .05, 0xc4c8cd, um, F + 1.12, M.Z(.03)); box(.03, .015, .01, 0xd8352a, um, F + 1.12, M.Z(.06)); // flush sensor
+      box(.55, .035, .035, chrome, um, F + 1.3, M.Z(.08)); for (const g of [-1, 1]) box(.035, .7, .035, chrome, um + g * .3, F + 1.0, M.Z(.12)); // grab bars round the urinal
+      box(.4, .02, .14, 0xd9d4c8, um, F + 1.42, M.Z(.07)); box(.6, .004, .4, 0x9ea2a8, um, F + .012, M.Z(.3)); // shelf, drip tray
+      box(.07, .07, .02, 0xd8352a, um + .42, F + 1.08, M.Z(.012)); M.sign('非常ボタン', um + .42, F + 1.18, .22);
+      solid.push([um - .36, um + .36, ...M.zband(0, .36)]); };
+    // washroom alcove: basins, mirror, curtain across the front (tap or F to draw it)
+    const washroom = (a, b, nb) => { const am = (a + b) / 2, L2 = b - a; box(L2, yc - F, .06, wcol, am, (F + yc) / 2, WI + .03); box(L2 - .06, .82, .5, 0xd9d4c8, am, F + .41, WI - .25); box(L2 - .04, .03, .52, 0xbfb8aa, am, F + .835, WI - .25);
+      for (let k2 = 0; k2 < nb; k2++) { const bx = a + L2 * (k2 + .5) / nb; box(.38, .05, .32, 0xf4f4f2, bx, F + .86, WI - .25); box(.04, .12, .04, 0xb9bcc0, bx, F + .93, WI - .06); box(.04, .03, .1, 0xb9bcc0, bx, F + .98, WI - .1); // basin, auto faucet
+        box(.08, .1, .05, 0xf2f2f0, bx + .2, F + 1.0, WI - .03); box(.16, .28, .12, 0xd7d9dc, bx, F + 1.25, WI - .06); } // soap, hand dryer
+      box(L2 - .14, .62, .012, 0xdde5ea, am, F + 1.48, WI - .005); lamp(L2 - .2, .03, .04, 0xfff6e0, am, F + 1.85, WI - .05);
+      box(.06, yc - F, WI - pz, wcol, dE, (F + yc) / 2, (WI + pz) / 2); solid.push([dE - .04, dE + .04, pz, WI + 1]); // wall on the vestibule side
+      box(L2, .02, .02, 0x9a9690, am, F + 1.97, pz + .08); // curtain rail
+      marks.push({ x: am, y: F + 2.06, z: pz + .02, ry: Math.PI, t: '洗面所' }); solid.push([a, b, WI - .52, WI + 1]);
+      rooms.push({ t: '洗面所', curtain: true, a, b, z: pz + .08, end: dE === b ? 1 : -1, k: rooms.length }); };
+    // multipurpose toilet: wheelchair size, automatic door, toilet with fold-up bar, ostomate sink, baby chair, nappy table, basin
+    const mpToilet = (a, b) => { const sd = -1, dw = 1.0, R = room('多機能トイレ', a, b, sd, dw, (a + b) / 2 + (s > 0 ? .25 : -.25), { auto: true, floor: 0xb9b4a8 }), e = s > 0 ? a : b, dir = s > 0 ? 1 : -1, x = v => e + dir * v;
+      toilet(R, e, dir, sd); box(.62, .035, .035, chrome, x(.42), F + .72, R.zc + .3); box(.035, .26, .035, chrome, x(.12), F + .6, R.zc + .3); // fold-up grab bar on the open side
+      box(.42, .1, .34, ceramic, x(.98), F + .74, R.Z(.19)); box(.3, .02, .24, 0xe3e3e0, x(.98), F + .8, R.Z(.19)); box(.05, .6, .05, 0xc4c8cd, x(.98), F + .4, R.Z(.06)); box(.03, .22, .03, chrome, x(1.1), F + 1.0, R.Z(.04)); // ostomate sink with its shower
+      R.sign('オストメイト', x(.98), F + 1.32, .3); solid.push([Math.min(x(.76), x(1.2)), Math.max(x(.76), x(1.2)), ...R.zband(0, .38)]);
+      box(.34, .4, .12, 0xeee8d8, x(1.5), F + 1.02, R.Z(.06)); box(.24, .04, .18, 0xf3d36b, x(1.5), F + .86, R.Z(.12)); R.sign('ベビーチェア', x(1.5), F + 1.32, .3); solid.push([Math.min(x(1.32), x(1.68)), Math.max(x(1.32), x(1.68)), ...R.zband(0, .2)]);
+      const xs = x(b - a - .38); box(.52, .06, .44, 0xe9e6df, xs, F + .76, R.Z(.22)); box(.36, .04, .28, ceramic, xs, F + .79, R.Z(.22)); box(.04, .14, .04, 0xb9bcc0, xs, F + .86, R.Z(.05)); // basin at wheelchair height
+      box(.5, .7, .012, 0xdde5ea, xs, F + 1.35, R.Z(.006), .12); solid.push([xs - .28, xs + .28, ...R.zband(0, .46)]); // tilted mirror
+      const xe = s > 0 ? b - .075 : a + .075, zz = sd * (pz + .38); box(.08, .5, .6, 0xe8e2d4, xe, F + 1.05, zz); box(.02, .3, .4, 0xc9b88f, xe - dir * .045, F + 1.05, zz); // nappy table, folded up on the end wall
+      marks.push({ x: xe - dir * .06, y: F + 1.42, z: zz, ry: -dir * Math.PI / 2, t: 'おむつ交換台', w: .34 }); solid.push([Math.min(xe + dir * .05, xe - dir * .06), Math.max(xe + dir * .05, xe - dir * .06), sd * (pz + .7), -pz]);
+      box(.14, .3, .02, 0x2b5aa6, s > 0 ? R.d0 - .16 : R.d1 + .16, F + 1.05, sd * (pz + .07)); // door panel inside: 開 / 閉 / 鍵
+      for (let i = 0; i < 3; i++) box(.06, .05, .01, [0x6fd38a, 0xf2f2f0, 0xf3b23a][i], s > 0 ? R.d0 - .16 : R.d1 + .16, F + 1.14 - i * .085, sd * (pz + .085));
+      box(.12, .24, .02, 0x2b5aa6, s > 0 ? R.d1 + .14 : R.d0 - .14, F + 1.05, -pz + .005); box(.07, .07, .01, 0x6fd38a, s > 0 ? R.d1 + .14 : R.d0 - .14, F + 1.08, -pz + .016); // 開 button outside
+      box(.07, .07, .02, 0xd8352a, x(.7), F + .45, R.Z(.012)); R.sign('呼出ボタン', x(.7), F + .56, .22); }; // low call button you can reach from the floor
+    // 多目的室: a small lockable room with a couch that folds out into a bed, mirror and a folding seat for a helper; normally locked, the conductor opens it
+    const mpRoom = (a, b) => { const sd = 1, dw = .9, R = room('多目的室', a, b, sd, dw, (a + b) / 2, { lock: true, floor: 0x8f939a }), L2 = b - a - .16, xm2 = (a + b) / 2, dc = .5;
+      box(L2, .34, dc, 0x4f545c, xm2, F + .17, R.Z(dc / 2 + .02)); box(L2 - .04, .1, dc - .02, 0x3f6189, xm2, F + .4, R.Z(dc / 2 + .02)); // couch base and cushion
+      box(L2 - .04, .52, .1, 0x3f6189, xm2, F + .72, R.Z(.1), -sd * .18); for (const e of [a + .1, b - .1]) box(.08, .2, dc, 0x4f545c, e, F + .55, R.Z(dc / 2 + .02)); // backrest (lies flat to make the bed), arms
+      box(.3, .08, .2, 0xe8e4da, a + .32, F + .5, R.Z(.18)); R.sign('ベッドになります', xm2, F + 1.2, .4); // pillow
+      box(.012, .55, .38, 0xdde5ea, a + .035, F + 1.35, R.Z(.62)); box(.05, .05, .05, 0x9a9690, b - .04, F + 1.65, R.Z(.6)); // mirror, coat hook
+      box(.07, .42, .38, 0x4f545c, b - .06, F + .7, R.Z(.78)); // helper seat folded on the wall
+      solid.push([a, b, ...R.zband(0, dc + .06)], [b - .12, b, ...R.zband(.55, 1.0)]);
+      seats.push({ x: xm2, z: R.Z(.28), room: R.k, px: xm2, pz: R.Z(.26), yaw: Math.PI / 2, ux: xm2, uz: R.Z(dc + .3), bb: [a + .1, b - .1, ...R.zband(0, dc), .8] });
+      marks.push({ x: R.d1 + .26, y: F + 1.5, z: pz - .002, ry: Math.PI, t: 'ご利用は乗務員へ', w: .36 }); };
+    if (kind === 'wc') { wc(); washroom(x0, x1, 2); }
+    else { mpToilet(x0, x1); const xr = s > 0 ? x0 + Lb * .55 : x1 - Lb * .55; if (s > 0) { mpRoom(x0, xr); washroom(xr, x1, 1); } else { washroom(x0, xr, 1); mpRoom(xr, x1); } } };
   // vestibule: floor, plain walls with the side door openings, a gangway opening in the end wall
   const doors = doorDefs(key, lead).filter(d => d.side > 0).map(d => { const tail = nose === -1; return { x: tail ? -d.xc : d.xc, w: d.w, sl: tail ? -d.sl : d.sl }; });
   const vest = (x0, x1, endX) => { const xm = (x0 + x1) / 2; box(x1 - x0, .04, 2 * WI + .1, 0x6e7177, xm, F - .02, 0); box(x1 - x0, .04, 2 * WI, pal.ceil, xm, yc - .05, 0);
@@ -640,11 +761,12 @@ function saloon(key, nose, cls, o = {}) {
     solid.push([Math.min(xw, xw + t * 6), Math.max(xw, xw + t * 6), -WI - 1, WI + 1]); disp.push({ x: xw - t * .01, y: F + 2.06, z: zAis, s: -t }); }
   // the saloon ends, sealed between ceiling and racks above the partitions and between floor and seats below: nothing of the world shows through
   const geo = merge(P), lgeo = L.length ? merge(L) : null;
-  const v = { geo, lgeo, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends };
+  const v = { geo, lgeo, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, rooms, dsol, pz };
   IN_.cache.set(ck, v); return v; }
 const BOXG0 = new THREE.BoxGeometry(1, 1, 1);
 const INM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: .03 }), INL = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
-  ING = new THREE.MeshBasicMaterial({ color: 0x9fb6c6, transparent: true, opacity: .1, depthWrite: false }), INGD = new THREE.MeshStandardMaterial({ color: 0xc9d7df, transparent: true, opacity: .22, roughness: .1, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
+  ING = new THREE.MeshBasicMaterial({ color: 0x9fb6c6, transparent: true, opacity: .1, depthWrite: false }), INDR = new THREE.MeshStandardMaterial({ color: 0xc4c9d0, roughness: .55, metalness: .15 }), INDR2 = new THREE.MeshStandardMaterial({ color: 0xa9b4c2, roughness: .55, metalness: .15 }),
+  INCH = new THREE.MeshStandardMaterial({ color: 0xd2d5da, roughness: .3, metalness: .7 }), INCU = new THREE.MeshStandardMaterial({ color: 0x5f6f86, roughness: .95 }), INGD = new THREE.MeshStandardMaterial({ color: 0xc9d7df, transparent: true, opacity: .22, roughness: .1, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
 // the scrolling LED destination board above the saloon doors (orange on black like the real ones)
 function ledBoard(tr) { if (IN_.led && IN_.led.tr === tr) return IN_.led; const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.x = .5;
   IN_.led = { tr, c, g: c.getContext('2d'), t, txt: '' }; return IN_.led; }
@@ -655,7 +777,7 @@ function greenSign() { if (IN_.gs) return IN_.gs; const c = document.createEleme
   g.fillStyle = '#1d2a3a'; g.font = 'bold 34px sans-serif'; g.textBaseline = 'middle'; g.fillText('グリーン車', 104, 54); g.font = '20px sans-serif'; g.fillText('Green Car', 108, 88);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (IN_.gs = t); }
 function facSign(t) { IN_.fs = IN_.fs || {}; if (IN_.fs[t]) return IN_.fs[t]; const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
-  g.fillStyle = /多機能|多目的|車いす/.test(t) ? '#1f5fae' : '#2d3440'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 128, 34);
+  g.fillStyle = /非常|呼出/.test(t) ? '#c8281e' : /多機能|多目的|車いす|乗務員|オストメイト|ベビー|おむつ|ベッド/.test(t) ? '#1f5fae' : '#2d3440'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#fff'; g.font = `bold ${t.length > 7 ? 26 : 30}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 128, 34, 244);
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return (IN_.fs[t] = tx); }
 function vendTex() { if (IN_.vt) return IN_.vt; const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#e9edf1'; g.fillRect(0, 0, 128, 256);
   g.fillStyle = '#1f5fae'; g.fillRect(0, 0, 128, 26); g.fillStyle = '#fff'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('つめた～い', 64, 18);
@@ -678,20 +800,43 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.08, .13), new THREE.MeshBasicMaterial({ map: led.t, toneMapped: false })); m.position.set(d.x, d.y, d.z); m.rotation.y = d.s > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m);
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(.3, .15), new THREE.MeshBasicMaterial({ map: sign, toneMapped: false })); sg.position.set(d.x, d.y, d.z + (d.z > 0 ? -.82 : .82)); sg.rotation.y = m.rotation.y; g.add(sg); }
   for (const q of v.gsign) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.44, .22), new THREE.MeshBasicMaterial({ map: greenSign(), toneMapped: false })); m.position.set(q.x, IFY + 1.55, q.z); m.rotation.y = q.s > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m); }
-  for (const q of v.marks) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.5, .12), new THREE.MeshBasicMaterial({ map: facSign(q.t), toneMapped: false })); m.position.set(q.x, q.y, q.z); m.rotation.y = q.ry; g.add(m); }
+  for (const q of v.marks) { const m = new THREE.Mesh(new THREE.PlaneGeometry(q.w || .5, (q.w || .5) * .24), new THREE.MeshBasicMaterial({ map: facSign(q.t), toneMapped: false })); m.position.set(q.x, q.y, q.z); m.rotation.y = q.ry; g.add(m); }
   for (const q of v.vends) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.56, 1.6), new THREE.MeshBasicMaterial({ map: vendTex(), toneMapped: false })); m.position.set(q.x, q.y, q.z); g.add(m); }
   // inside face of each side door: slides with the real door panel at stops, opening onto the platform
   const sd = []; for (const d of v.doors) for (const s of [-1, 1]) { const m = new THREE.Group(), mt = new THREE.MeshStandardMaterial({ color: 0xc9ccd0, roughness: .6 }), pw = d.w, ph = 1.95;
     for (const [w2, h2, y2, z2] of [[pw, 1.0, .5, 0], [pw, .25, ph - .125, 0], [.12, ph, ph / 2, -1], [.12, ph, ph / 2, 1]]) { const b = new THREE.Mesh(BOXG0, mt); b.scale.set(z2 ? .12 : w2, h2, .04); b.position.set(z2 * (pw / 2 - .06), y2, 0); m.add(b); }
     const gp = new THREE.Mesh(new THREE.PlaneGeometry(pw - .24, .7), ING); gp.position.set(0, 1.35, s * -.022); gp.rotation.y = s > 0 ? Math.PI : 0; m.add(gp); m.position.set(d.x, IFY, s * (v.WI + .1)); g.add(m); sd.push({ m, d, s }); }
-  const I = { g, v, gd, sd, no, nose }; cs.ins[i] = I; return I; }
+  // doors of the toilets and rooms (slide along the wall), the washroom curtain, and the 空き / 使用中 lamp by each door
+  const rd = v.rooms.map(R => { const st = { R, o: 0, open: false, unl: false };
+    if (R.curtain) { const m = new THREE.Mesh(BOXG0, INCU); m.position.set(0, IFY + 1.15, R.z); g.add(m); st.m = m; roomPose(st); return st; }
+    const m = new THREE.Group(), leaf = new THREE.Mesh(BOXG0, R.lock ? INDR2 : INDR); leaf.scale.set(R.dw - .02, 1.93, .035); leaf.position.y = .965; m.add(leaf);
+    const hd = new THREE.Mesh(BOXG0, INCH); hd.scale.set(.03, .32, .05); hd.position.set(-R.sl * (R.dw / 2 - .09), 1.0, 0); m.add(hd);
+    if (R.auto) { const w = new THREE.Mesh(new THREE.PlaneGeometry(.36, .36 * .24), new THREE.MeshBasicMaterial({ map: facSign('♿ 自動ドア'), toneMapped: false })); w.position.set(0, 1.5, -R.sd * .02); w.rotation.y = R.sd > 0 ? Math.PI : 0; m.add(w); }
+    m.position.set(R.dX, IFY, R.zf - R.sd * .025); g.add(m); st.m = m;
+    const lm = new THREE.MeshBasicMaterial({ color: 0x3fbf6a, toneMapped: false }), lp = new THREE.Mesh(BOXG0, lm); lp.scale.set(.1, .05, .02); lp.position.set(R.dX - R.sl * (R.dw / 2 + .13), IFY + 1.8, R.zf - R.sd * .005); g.add(lp); st.lm = lm; return st; });
+  const I = { g, v, gd, sd, no, nose, rd }; cs.ins[i] = I; return I; }
+function roomPose(st) { const R = st.R; if (R.curtain) { const L2 = R.b - R.a - .06, w = .22 + (L2 - .22) * st.o; st.m.scale.set(w, 1.6, .02); st.m.position.x = R.end > 0 ? R.b - .03 - w / 2 : R.a + .03 + w / 2; return; }
+  st.m.position.x = R.dX + st.o * R.sl * (R.dw - .06); }
+const inRoom = (R, x, z) => !R.curtain && x > R.r0 && x < R.r1 && R.sd * z > Math.abs(R.zf) + .03;
+// the door or curtain you are at: the one of the room you are in, else the nearest within reach
+function doorNear(S) { if (!S || S.seat != null || !S.I.rd) return null; let best = null, bd = 1.3;
+  for (const st of S.I.rd) { const R = st.R; if (inRoom(R, S.p.x, S.p.z)) return st; const d = R.curtain ? Math.hypot(Math.max(0, Math.abs(S.p.x - (R.a + R.b) / 2) - (R.b - R.a) / 2 + .2), S.p.z - R.z) : Math.hypot(S.p.x - R.dX, S.p.z - R.zf); if (d < bd) { bd = d; best = st; } }
+  return best; }
+function inMsg(t) { IN_.msg = { t, until: performance.now() + 3500 }; updInsideUI(); }
+function toggleDoor(st) { const S = IN_.st; if (!st || !S) return; const R = st.R;
+  if (!R.curtain && st.open && S.p.x > R.d0 - .18 && S.p.x < R.d1 + .18 && Math.abs(S.p.z - R.zf) < .26) { inMsg('站在門口關不了門，往裡面或外面走一步'); return; }
+  if (!R.curtain && R.lock && !st.unl) { st.unl = true; inMsg('多目的室平常是鎖著的，車掌幫你開鎖了'); }
+  st.open = !st.open; updInsideUI(); }
+function doorLabel(st) { const R = st.R; return R.curtain ? (st.open ? '拉開簾子' : '拉上簾子') : st.open ? '關門' : R.lock && !st.unl ? '請車掌開門' : '開門'; }
+function insideAct() { const st = doorNear(IN_.st); if (st) toggleDoor(st); else toggleSit(); }
 function carNoOf(tr, n, i) { const cs = consists.get(tr), west = cs && /^(tokaido|sanyo|kyushu|nishi)$/.test(cs.line || ''), down = cs ? cs.down !== false : true; return (west ? down : !down) ? i + 1 : n - i; }
 // move with collision: clamp to the walls, push out of seats, partitions and end walls one axis at a time
-function inBlocked(v, x, z, r) { if (Math.abs(z) > v.WI - r) return true; for (const b of v.solid) if (x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) return true; return false; }
-function sitAt(S, k) { const s = S.I.v.seats[k]; S.seat = k; S.p.set(s.x - .12, IFY + 1.17, s.z + (s.win ? (s.z < 0 ? .08 : -.08) : 0)); S.yaw = s.win ? (s.z < 0 ? .85 : -.85) : 0; S.pitch = -.04; }
-function standUp(S) { if (S.seat == null) return; const s = S.I.v.seats[S.seat], v = S.I.v; S.seat = null; S.p.set(s.x + .1, IFY + 1.6, v.zAis); S.yaw = 0; S.pitch = -.05; }
+function inBlocked(v, x, z, r, I) { if (Math.abs(z) > v.WI - r) return true; for (const b of v.solid) if (x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) return true;
+  if (v.dsol) for (const b of v.dsol) if ((!I || !I.rd || I.rd[b[4]].o < .8) && x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) return true; return false; }
+function sitAt(S, k) { const s = S.I.v.seats[k]; S.seat = k; if (s.room != null) { S.p.set(s.px, IFY + 1.17, s.pz); S.yaw = s.yaw; S.pitch = -.1; return; } S.p.set(s.x - .12, IFY + 1.17, s.z + (s.win ? (s.z < 0 ? .08 : -.08) : 0)); S.yaw = s.win ? (s.z < 0 ? .85 : -.85) : 0; S.pitch = -.04; }
+function standUp(S) { if (S.seat == null) return; const s = S.I.v.seats[S.seat], v = S.I.v; S.seat = null; if (s.room != null) { S.p.set(s.ux, IFY + 1.6, s.uz); S.pitch = -.05; return; } S.p.set(s.x + .1, IFY + 1.6, v.zAis); S.yaw = 0; S.pitch = -.05; }
 function updInsideUI() { if (!hud) return; const S = IN_.st, on = camState.mode === 5 && !followSt, sb = hud.querySelector('.sit'), jy = hud.querySelector('.joy'), ht = hud.querySelector('.ih');
-  if (sb) { sb.hidden = !on; sb.textContent = S && S.seat != null ? '起身走動' : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { ht.hidden = !on || performance.now() > IN_.hintT; ht.textContent = IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・⚙ 改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・空白鍵 坐下／起身・⚙ 改方向與速度'; } }
+  const nd = on ? doorNear(S) : null; if (sb) { sb.hidden = !on; sb.textContent = S && S.seat != null ? '起身走動' : nd ? doorLabel(nd) : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { const msg = IN_.msg && performance.now() < IN_.msg.until; ht.hidden = !on || (!msg && performance.now() > IN_.hintT); ht.textContent = msg ? IN_.msg.t : IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・點門開關・⚙ 改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・空白鍵 坐下／起身／開門・⚙ 改方向與速度'; } }
 function insideFrame(tr, cs, dt, p) {
   const n = cs.list.length; let S = IN_.st;
   if (S && S.tr === tr && S.cs === cs && !camState.car) { camState.car = carNoOf(tr, n, S.ci); updCarUI(); } // "全編成" means nothing inside a car: stay where you are
@@ -703,10 +848,14 @@ function insideFrame(tr, cs, dt, p) {
   S.yaw += ((K.has('arrowleft') ? 1 : 0) - (K.has('arrowright') ? 1 : 0)) * dt * 1.8 * (SETV().sens || 100) / 100;
   const mv = Math.hypot(f, st); if (mv > .08 && S.seat != null) { standUp(S); updInsideUI(); }
   if (mv > .08 && S.seat == null) { const sp = (K.has('shift') ? 2.6 : 1.4) * walkK() * Math.min(1, mv) * Math.min(dt, .1), fx = Math.cos(S.yaw), fz = -Math.sin(S.yaw), rx = Math.sin(S.yaw), rz = Math.cos(S.yaw), dx = (fx * f + rx * st) / mv * sp, dz = (fz * f + rz * st) / mv * sp;
-    if (!inBlocked(S.I.v, S.p.x + dx, S.p.z, .2)) S.p.x += dx;
+    const v0 = S.I.v, I0 = S.I, RR = .16, blk = (x, z) => inBlocked(v0, x, z, RR, I0);
+    if (!blk(S.p.x + dx, S.p.z)) S.p.x += dx;
     else if (Math.abs(dx) > Math.abs(dz)) { // a door frame in the way: slide sideways toward the nearest opening, like stepping round it
-      for (let k = 1; k <= 10; k++) { const sg = [1, -1].find(g => !inBlocked(S.I.v, S.p.x + dx, S.p.z + g * k * .05, .2) && !inBlocked(S.I.v, S.p.x, S.p.z + g * .02, .2)); if (sg) { S.p.z += sg * Math.min(.05 * k, Math.abs(dx)); break; } } }
-    if (!inBlocked(S.I.v, S.p.x, S.p.z + dz, .2)) S.p.z += dz; S.ph += sp * 5.5;
+      for (let k = 1; k <= 10; k++) { const sg = [1, -1].find(g => !blk(S.p.x + dx, S.p.z + g * k * .05) && !blk(S.p.x, S.p.z + g * .02)); if (sg) { S.p.z += sg * Math.min(.05 * k, Math.abs(dx)); break; } } }
+    if (!blk(S.p.x, S.p.z + dz)) S.p.z += dz;
+    else if (Math.abs(dz) > Math.abs(dx)) { // walking at a room door a little off centre: slide along the wall into the doorway
+      for (let k = 1; k <= 10; k++) { const sg = [1, -1].find(g => !blk(S.p.x + g * k * .05, S.p.z + dz) && !blk(S.p.x + g * .02, S.p.z)); if (sg) { S.p.x += sg * Math.min(.05 * k, Math.abs(dz)); break; } } }
+    S.ph += sp * 5.5;
     // through the gangway into the next car: carry the position over in that car's own frame (the cars sit at an angle on curves)
     if (Math.abs(S.p.x) > CL / 2) { const j = S.ci + (S.p.x > 0 ? -1 : 1); if (j >= 0 && j < n) { const A = cs.list[S.ci].holder, Bh = cs.list[j].holder; A.updateMatrixWorld(true); Bh.updateMatrixWorld(true);
         const q = S.p.clone().applyMatrix4(A.matrixWorld).applyMatrix4(Bh.matrixWorld.clone().invert()); S.p.x = q.x; S.p.z = q.z; S.ci = j; S.I = saloonInst(cs, j, tr); camState.car = carNoOf(tr, n, j); updCarUI(); } } }
@@ -717,17 +866,27 @@ function insideFrame(tr, cs, dt, p) {
   for (const j of [S.ci - 1, S.ci, S.ci + 1]) { if (j < 0 || j >= n) continue; const I = saloonInst(cs, j, tr), H = cs.list[j].holder; H.updateMatrixWorld(true); I.g.matrixAutoUpdate = false; I.g.matrix.copy(inv).multiply(H.matrixWorld); IN_.G.add(I.g);
     const car = cs.list[j], pl = j === S.ci ? S.p : S.p.clone().applyMatrix4(h.matrixWorld).applyMatrix4(H.matrixWorld.clone().invert());
     for (const D of I.gd) { const near = Math.abs(pl.x - D.pp.x) < 1.7 && Math.abs(pl.z - D.pp.z) < 1.3; D.o += ((near ? 1 : 0) - D.o) * Math.min(1, dt * 5); D.m.position.z = D.pp.z + D.o * (D.pp.w - .05) * (D.pp.z > 0 ? -1 : 1); }
+    for (const st of I.rd || []) { const R = st.R, inside = j === S.ci && inRoom(R, pl.x, pl.z);
+      if (!R.curtain && st.open && j === S.ci && !inside && Math.hypot(pl.x - R.dX, pl.z - R.zf) > 2.6) st.open = false; // doors left open close behind you
+      if (!R.curtain && st.open && j !== S.ci) st.open = false;
+      const to = st.open ? 1 : 0; if (Math.abs(to - st.o) > .001) { st.o += (to - st.o) * Math.min(1, dt * (R.auto ? 2.6 : 4.5)); roomPose(st); }
+      if (st.lm) st.lm.color.setHex(inside && st.o < .2 ? 0xe0412f : 0x3fbf6a); }
     const tail = car.mesh.rotation.y !== 0; for (const sd of I.sd) { const dd = car.doors.find(x => (tail ? -x.d.xc : x.d.xc) === sd.d.x && (tail ? -x.d.side : x.d.side) === sd.s), o = dd ? dd.o || 0 : 0, e2 = cl01((o - .25) / .75); sd.m.position.x = sd.d.x + sd.d.sl * sd.d.w * .98 * e2; } }
   ledText(tr, p); if (IN_.led) IN_.led.t.offset.x = (IN_.led.t.offset.x + dt * .07) % 1;
-  if (performance.now() > IN_.hintT && hud.querySelector('.ih') && !hud.querySelector('.ih').hidden) updInsideUI();
+  if (performance.now() > Math.max(IN_.hintT, IN_.msg ? IN_.msg.until : 0) && hud.querySelector('.ih') && !hud.querySelector('.ih').hidden) { IN_.msg = null; updInsideUI(); }
+  { const nd = doorNear(S), key = nd ? nd.R.k + ':' + doorLabel(nd) : ''; if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
   const ql = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2 + S.yaw).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(S.pitch, 0, 0)));
   cabCam.position.copy(S.p); cabCam.quaternion.copy(ql);
   return { h, eye: S.p.clone().applyMatrix4(h.matrixWorld), tq: h.getWorldQuaternion(new THREE.Quaternion()).multiply(ql) }; }
 // tap on a seat to sit down
 function insideTap(cx, cy) { const S = IN_.st; if (!S || !cabCam) return; const r = cv3.getBoundingClientRect(), nd = new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1), rc = new THREE.Raycaster(); rc.setFromCamera(nd, cabCam);
-  let best = null, bd = 6; S.I.v.seats.forEach((s, k) => { const bx = new THREE.Box3(new THREE.Vector3(s.x - .45, IFY, s.z - .24), new THREE.Vector3(s.x + .32, IFY + 1.3, s.z + .24)), hit = rc.ray.intersectBox(bx, new THREE.Vector3()); if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bd) { bd = d; best = k; } } });
+  let bdd = 3, bst = null; for (const st of S.I.rd || []) { const R = st.R, xc = R.curtain ? null : R.dX + st.o * R.sl * (R.dw - .06),
+      bx = R.curtain ? new THREE.Box3(new THREE.Vector3(R.a, IFY + .3, R.z - .1), new THREE.Vector3(R.b, IFY + 1.95, R.z + .1)) : new THREE.Box3(new THREE.Vector3(xc - R.dw / 2, IFY, R.zf - .12), new THREE.Vector3(xc + R.dw / 2, IFY + 1.95, R.zf + .12)), hit = rc.ray.intersectBox(bx, new THREE.Vector3());
+    if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bdd) { bdd = d; bst = st; } } }
+  let best = null, bd = 6; S.I.v.seats.forEach((s, k) => { const bb = s.bb, bx = bb ? new THREE.Box3(new THREE.Vector3(bb[0], IFY, bb[2]), new THREE.Vector3(bb[1], IFY + bb[4], bb[3])) : new THREE.Box3(new THREE.Vector3(s.x - .45, IFY, s.z - .24), new THREE.Vector3(s.x + .32, IFY + 1.3, s.z + .24)), hit = rc.ray.intersectBox(bx, new THREE.Vector3()); if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bd) { bd = d; best = k; } } });
+  if (bst && (best == null || bdd < bd)) { if (S.seat == null) toggleDoor(bst); return; }
   if (best != null) { sitAt(S, best); updInsideUI(); } }
-function toggleSit() { const S = IN_.st; if (!S) return; if (S.seat != null) standUp(S); else { let best = 0, bd = 1e9; S.I.v.seats.forEach((s, k) => { const d = Math.hypot(s.x - S.p.x, s.z - S.p.z); if (d < bd) { bd = d; best = k; } }); sitAt(S, best); } updInsideUI(); }
+function toggleSit() { const S = IN_.st; if (!S) return; if (S.seat != null) standUp(S); else { const rin = (S.I.rd || []).find(st => inRoom(st.R, S.p.x, S.p.z)), rk = rin ? rin.R.k : null; let best = null, bd = 1e9; S.I.v.seats.forEach((s, k) => { if ((s.room ?? null) !== rk) return; const d = Math.hypot(s.x - S.p.x, s.z - S.p.z); if (d < bd) { bd = d; best = k; } }); if (best != null) sitAt(S, best); } updInsideUI(); }
 const ATCcolor = '#ffb21e';
 function cabScreens(tr, p, acc, line) {
   const [c0, c1, c2] = CAB.scr, kmh = p ? p.kmh : 0, lim = Math.min(LINEMAX[line] || 260, SERMAX[tr.ser] || 300), dv = window.SKDRV && SKDRV.get(tr);
@@ -883,6 +1042,7 @@ window.prewarm3D = prewarm3D; window.ready3D = ready3D;
 let lastStream = -1e9, last = performance.now(), raf = 0, ptrs = new Map(), pinch = null, tap = null;
 function frame(t) {
   raf = requestAnimationFrame(frame); const dt = Math.min(.1, (t - last) / 1000); last = t;
+  MB.cs = null; // set again below once the followed train is placed; until then nothing is blurred
   const tr = followTr; if (!tr && !followSt) return; const p = followSt ? followSt.p : SK.posOf(tr); if (!p) { hud.querySelector('.st').textContent = '這班車現在不在路上'; draw(); return; }
   if (!origin || t - lastStream > 250) { stream(p.ll[0], p.ll[1], tr, p); lastStream = t; } pumpUploads(4); if (!origin) return;
   // trains near
@@ -901,14 +1061,14 @@ function frame(t) {
   const sa = SK.sunAlt(p.ll[0], p.ll[1]), day = Math.max(0, Math.min(1, (sa + 5) / 14)), night = 1 - day;
   const sky = new THREE.Color().setHSL(.6, .45, .26 + .38 * day); if (sa > -6 && sa < 6) sky.lerp(new THREE.Color(0xf0a070), .35 * (1 - Math.abs(sa) / 6));
   scene.background = sky; scene.fog.color.copy(sky); scene.fog.density = 0.00016 + 0.00006 * night;
-  const az = (SK.simSec() / 3600 - 12) * 15 * R2; sun.position.set(cs.head[0] + Math.sin(az) * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + Math.cos(az) * 400 + 200); sun.target.position.set(...cs.head); sun.intensity = .8 + 1.25 * day; sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
+  const sd = sunDir(p.ll[0], p.ll[1]), sh = Math.hypot(sd.x, sd.z) || 1; sun.position.set(cs.head[0] + sd.x / sh * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + sd.z / sh * 400); sun.target.position.set(...cs.head); sun.intensity = .8 + 1.25 * day; sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
   hemi.intensity = .95; hemi.color.set(day > .3 ? 0xdfefff : 0x9db2d8); hemi.groundColor.set(day > .3 ? 0x3a4a30 : 0x2a3448);
   for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } DETM.envMapIntensity = .25 * (1 - night * .85);
   if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setRGB(night * .9, night * .8, night * .6); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setRGB(night * .9, night * .8, night * .6); });
   // snow
-  const W = WX, code = W ? W.weather_code : -1, snowing = W ? (W.snowfall > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) : SK.snowAt(p.ll[0], p.ll[1]), raining = W && !snowing && (W.rain > 0 || W.precipitation > 0 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);
+  const W = wxNow(), code = W ? W.weather_code : -1, snowing = W ? (W.snowfall > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) : SK.snowAt(p.ll[0], p.ll[1]), raining = W && !snowing && (W.rain > 0 || W.precipitation > 0 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);
   if (W) { const cl = (W.cloud_cover || 0) / 100; scene.background.lerp(new THREE.Color(0x8a9099).multiplyScalar(.35 + .65 * day), cl * .55 + (raining ? .25 : 0)); scene.fog.color.copy(scene.background); if (raining) scene.fog.density *= 1.6; sun.intensity *= 1 - cl * .55; }
-  { const W2 = WX, fogC = W2 && (W2.weather_code === 45 || W2.weather_code === 48), snowReg = SK.winter() && p.ll[0] > 37.6; WXU.uSnow.value += ((snowing ? .6 : snowReg ? .42 : 0) - WXU.uSnow.value) * Math.min(1, dt); WXU.uWet.value += ((raining ? 1 : W2 && W2.precipitation > 0 ? .6 : 0) - WXU.uWet.value) * Math.min(1, dt * .5);
+  { const W2 = W, fogC = W2 && (W2.weather_code === 45 || W2.weather_code === 48), snowReg = wxMode !== 'rain' && SK.winter() && p.ll[0] > 37.6; WXU.uSnow.value += ((snowing ? .6 : snowReg ? .42 : 0) - WXU.uSnow.value) * Math.min(1, dt); WXU.uWet.value += ((raining ? 1 : W2 && W2.precipitation > 0 ? .6 : 0) - WXU.uWet.value) * Math.min(1, dt * .5);
     if (fogC) { scene.fog.density = Math.max(scene.fog.density, .0011); scene.fog.color.lerp(new THREE.Color(0xb7bcc2).multiplyScalar(.4 + .6 * day), .7); scene.background = scene.fog.color.clone(); }
     // night: the lead car's headlights light the track ahead; stations nearby glow with platform lighting
     const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[0].holder : null;
@@ -916,8 +1076,6 @@ function frame(t) {
     if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt);
     let sb = null, sd2 = 1e9; for (const n in STN) { } const st = p.stop ? p.stop : null; if (STL.length) { const ps = st && !followSt ? cs.head : followSt ? cs.head : null;
       for (let i = 0; i < STL.length; i++) { const l = STL[i]; if (ps && nt > 0) { l.position.set(ps[0] + Math.cos(cs.heading) * (i ? 90 : -90), ps[1] + 7, ps[2] + Math.sin(cs.heading) * (i ? 90 : -90)); l.intensity = 30 * nt; } else l.intensity = 0; } } }
-  rainSeg.visible = !!raining; if (raining) { const a = rainSeg.geometry.attributes.position, sp = dt * 55; for (let i = 0; i < a.count; i += 2) { let y = a.getY(i) - sp; if (y < -30) y += 260; a.setY(i, y); a.setY(i + 1, y + 2.6); } a.needsUpdate = true; rainSeg.position.copy(camera.position).setY(camera.position.y - 120); rainSeg.material.opacity = Math.min(.55, .2 + (W.precipitation || 1) * .08); }
-  snowPts.visible = !!snowing; if (snowPts.visible) { const a = snowPts.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 6; if (y < -20) y += 220; a.setY(i, y); } a.needsUpdate = true; snowPts.position.set(tgt.x, tgt.y, tgt.z); }
   // camera
   const head = new THREE.Vector3(...cs.head), back = new THREE.Vector3(-Math.cos(cs.heading), 0, -Math.sin(cs.heading));
   let focus = head.clone().addScaledVector(back, camState.mode >= 3 ? -40 : (window.__fo ?? Math.min(cs.len * .25, 120))); focus.y += 3;
@@ -940,20 +1098,29 @@ function frame(t) {
     // tunnel lining around the train, darkness inside, daylight back near the portal ahead
     if (!p.dead && (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5)) buildTunnel(tr, p.km, cs.n * CL / 1000);
     const kmE = rear ? cs.tk : cs.hk, R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
-    root.visible = froot.visible = !(R && (ahead > 380 || !open)); if (R) { sun.intensity *= lf; hemi.intensity *= lf; rainSeg.visible = false; snowPts.visible = false; }
+    root.visible = froot.visible = !(R && (ahead > 380 || !open)); WXT.inTun = !!R; if (R) { sun.intensity *= lf; hemi.intensity *= lf; rainSeg.visible = false; snowPts.visible = false; }
     const hh = seatV ? cs.list[0].holder : h, fw = new THREE.Vector3(rear ? -1 : 1, -.04, 0).transformDirection(hh.matrixWorld); TUNMAT.uniforms.hlP.value.set(rear ? -(CL - .5) / 2 : (CL - .5) / 2, 1.1, 0).applyMatrix4(hh.matrixWorld); TUNMAT.uniforms.hlD.value.copy(fw);
     TUNMAT.uniforms.hlC.value.setRGB(rear ? .5 : 1, rear ? .03 : 1, rear ? .02 : .97); TUNMAT.uniforms.uDay.value = .15 + .85 * day;
     const li = (.25 + .75 * day) * lf; CAB.amb.intensity = seatV ? 1.05 + .25 * li : .25 + .8 * li; CAB.key.intensity = seatV ? .35 + .55 * li : .2 + 1.5 * li; // the saloon lights stay on, daylight adds a little
     CAB.t += dt; if (!seatV && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, dv = window.SKDRV && SKDRV.get(tr), a = dv ? dv.acc : pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
   else { root.visible = froot.visible = true; CAB && (CAB.qi = null); }
-  if (camera.fov !== fv) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
+  fv += speedFov(dt, p); if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
   if (cabOn) { }
   else { const cp = new THREE.Vector3(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist);
     const [gl, go] = fromW(cp.x, cp.z), gh = Math.max(0, groundAt(gl, go)) + 6; if (cp.y < gh) cp.y = gh; camera.position.copy(cp); camera.lookAt(tgt); }
+  speedFx(cs, p);
+  // rain, snow and the sun, now that the camera is placed (they hide inside tunnels)
+  { const tun = cabOn && WXT.inTun, carH = cabOn && camState.mode === 5 && IN_.st && IN_.st.cs === cs && cs.list[IN_.st.ci] ? cs.list[IN_.st.ci].holder : null, dl = .35 + .65 * day;
+    precipFrame(rainSeg, !!raining && !tun, dt, carH, Math.min(.85, .42 + (W.precipitation || 1) * .1) * dl);
+    precipFrame(snowPts, !!snowing && !tun, dt, carH, .92 * (.45 + .55 * dl));
+    const cl = W ? (W.cloud_cover || 0) / 100 : .3, clear = !raining && !snowing && !(W && (W.weather_code === 45 || W.weather_code === 48)) ? Math.max(0, 1 - cl * 1.15) : 0, sdir = sunDir(p.ll[0], p.ll[1]);
+    if (SUNSP) { const vis = clear * Math.max(0, Math.min(1, (sa + 1.5) / 4)) * (tun ? 0 : 1); SUNSP.visible = vis > .02;
+      if (SUNSP.visible) { SUNSP.position.copy(camera.position).addScaledVector(sdir, 15000); SUNSP.scale.setScalar(15000 * (sa < 10 ? .42 : .34)); SUNSP.material.opacity = vis; SUNSP.material.color.set(sa < 6 ? 0xffc890 : sa < 14 ? 0xffe6c0 : 0xffffff); } }
+    WXT.inTun = false; }
   sun.shadow.camera.updateProjectionMatrix();
   // HUD
   hud.querySelector('.st').textContent = followSt ? `附近列車 ${near.length} 班` : p.dead ? (p.svc === 'park' ? `停放中｜${p.dn}` : `${p.kmh} km/h｜回送｜${p.svc === 'in' ? '往 ' : '從 '}${p.dn}`) : `${p.kmh} km/h｜${p.stop ? '停靠 ' + p.stop : '開往 ' + (p.ni != null ? tr.st[p.ni][0] : '')}${cs.tun ? '｜隧道中' : ''}`;
-  hud.querySelector('.tm').textContent = SK.hm(SK.simSec()); updTB(); sndFrame(followSt ? null : cs, followSt ? null : p, near, raining); hud.querySelector('.wx').textContent = W ? SK.wxText(W) : '';
+  hud.querySelector('.tm').textContent = SK.hm(SK.simSec()); updTB(); sndFrame(followSt ? null : cs, followSt ? null : p, near, raining); hud.querySelector('.wx').textContent = wxLabel();
   draw();
 }
 function onResize() { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
@@ -970,7 +1137,7 @@ function updTB() { if (!SK.rate) return; const r = SK.rate(), tb = hud.querySele
 function setMode(m) { camState.mode = m; [camState.yaw, camState.pitch, camState.dist] = PRE[m]; if (camState.car && m < 3) camState.dist = Math.min(camState.dist, 70); hud.querySelector('.cam').textContent = '視角：' + MODES[m]; if (m === 5) { IN_.st = null; IN_.keys.clear(); } updCarUI(); updInsideUI(); }
 function init() {
   if (!GLOK) throw new Error('WebGL 無法使用');
-  el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><b class="nm"></b><small class="sr"></small><span class="tm"></span></div><div class="st"></div><div class="wx"></div><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">◀◀</button><button class="pp" aria-label="暫停">❚❚</button><button data-r="60" aria-label="快轉">▶▶</button><button class="lv">現在</button><span class="md"></span><button class="snd" aria-label="音效">🔇</button><button class="set" aria-label="設定">⚙</button></div>
+  el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><b class="nm"></b><small class="sr"></small><span class="tm"></span></div><div class="st"></div><button class="wx" aria-label="切換天氣"></button><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">◀◀</button><button class="pp" aria-label="暫停">❚❚</button><button data-r="60" aria-label="快轉">▶▶</button><button class="lv">現在</button><span class="md"></span><button class="snd" aria-label="音效">🔇</button><button class="set" aria-label="設定">⚙</button></div>
   <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="drv" hidden>🎮 駕駛</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</div></div>`;
   document.body.appendChild(el); cv3 = el.querySelector('canvas'); hud = el.querySelector('.h3');
   renderer = new THREE.WebGLRenderer({ canvas: cv3, antialias: true }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -981,21 +1148,19 @@ function init() {
   hemi = new THREE.HemisphereLight(0xdfefff, 0x3a4a30, .9); scene.add(hemi); fhemi = hemi.clone(); fsun = new THREE.DirectionalLight(0xffffff, 2); farScene.add(fhemi, fsun, fsun.target);
   sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -260; sc.right = 260; sc.top = 260; sc.bottom = -260; sc.near = 10; sc.far = 1600; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.8; scene.add(sun, sun.target);
   waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshPhongMaterial({ color: 0x2a6497, shininess: 80, specular: 0x6688aa, transparent: true, opacity: .92 })); waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -1; farScene.add(waterMesh); nearWater = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200), waterMesh.material); nearWater.rotation.x = -Math.PI / 2; root.add(nearWater);
-  const rp = new Float32Array(3000 * 6); for (let i = 0; i < 3000; i++) { const x = (Math.random() - .5) * 360, y = Math.random() * 260 - 30, z = (Math.random() - .5) * 360; rp.set([x, y, z, x + .25, y + 2.6, z], i * 6); }
-  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3)); rainSeg = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xc8d6e6, transparent: true, opacity: .4 })); rainSeg.visible = false; scene.add(rainSeg);
-  const sp = new Float32Array(1800 * 3); for (let i = 0; i < 1800; i++) { sp[i * 3] = (Math.random() - .5) * 400; sp[i * 3 + 1] = Math.random() * 220 - 20; sp[i * 3 + 2] = (Math.random() - .5) * 400; }
-  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); snowPts = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, transparent: true, opacity: .85 })); scene.add(snowPts);
+  rainSeg = makePrecip(false); snowPts = makePrecip(true); scene.add(rainSeg, snowPts); makeSun();
+  hud.querySelector('.wx').onclick = () => { wxMode = WXM[(WXM.indexOf(wxMode) + 1) % WXM.length]; try { localStorage.setItem('si_wx', wxMode); } catch (e) { } hud.querySelector('.wx').textContent = wxLabel(); if (SK.setWX) SK.setWX(wxNow()); };
   const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { try { localStorage.setItem('si_snd', SND.on ? '0' : '1'); } catch (er) { } sndToggle(!SND.on); return; } if (b && b.classList.contains('set')) { IN_.keys.clear(); IN_.joy = [0, 0]; if (window.openSettings) window.openSettings(); return; } if (!b || !SK.setRate) return; const r = SK.rate();
     if (b.classList.contains('pp')) SK.setRate(r === 0 ? 1 : 0); else if (b.classList.contains('lv')) SK.goLive(); else { const d = +b.dataset.r, seq = d < 0 ? [-60, -300] : [10, 60, 300], i = seq.indexOf(r); SK.setRate(seq[(i + 1) % seq.length]); } updTB(); };
   hud.querySelector('.cl').onclick = close3D; hud.querySelector('.drv').onclick = toggleDrive; hud.querySelector('.nt').onclick = e => e.currentTarget.classList.toggle('open'); hud.querySelector('.snd').textContent = SND.on ? '🔊' : '🔇'; hud.querySelector('.cp').onclick = () => stepCar(-1); hud.querySelector('.cx').onclick = () => stepCar(1); hud.querySelector('.cn').onclick = () => { camState.car = 0; updCarUI(); }; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % MODES.length); };
   addEventListener('resize', () => el.classList.contains('on') && onResize());
   // inside a car: sit/stand button, on-screen stick, keys
-  hud.querySelector('.sit').onclick = toggleSit;
+  hud.querySelector('.sit').onclick = insideAct;
   { const J = hud.querySelector('.joy'), knob = J.querySelector('i'); let jid = null; const jset = e => { const r = J.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } IN_.joy = [x, y]; knob.style.transform = `translate(${x * R * .55}px,${y * R * .55}px)`; };
     J.addEventListener('pointerdown', e => { jid = e.pointerId; J.setPointerCapture(jid); jset(e); e.stopPropagation(); }); J.addEventListener('pointermove', e => { if (e.pointerId === jid) jset(e); });
     const jend = e => { if (e.pointerId !== jid) return; jid = null; IN_.joy = [0, 0]; knob.style.transform = ''; }; J.addEventListener('pointerup', jend); J.addEventListener('pointercancel', jend); }
   const KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
-  addEventListener('keydown', e => { if (!el.classList.contains('on') || camState.mode !== 5 || followSt || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return; const k = e.key.toLowerCase(); if (KEYS.includes(k)) { IN_.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); } else if (k === ' ' || k === 'enter') { toggleSit(); e.preventDefault(); } });
+  addEventListener('keydown', e => { if (!el.classList.contains('on') || camState.mode !== 5 || followSt || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return; const k = e.key.toLowerCase(); if (KEYS.includes(k)) { IN_.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); } else if (k === ' ' || k === 'enter') { insideAct(); e.preventDefault(); } else if (k === 'f') { const st = doorNear(IN_.st); if (st) toggleDoor(st); } });
   addEventListener('keyup', e => IN_.keys.delete(e.key.toLowerCase())); addEventListener('blur', () => IN_.keys.clear());
   cv3.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !IN_.touch) { IN_.touch = true; updInsideUI(); } tap = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; cv3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist: camState.dist, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; } });
   cv3.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; const q = ptrs.get(e.pointerId), dx = e.clientX - q[0], dy = e.clientY - q[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
@@ -1041,6 +1206,52 @@ window.open3D = open3D; window.has3D = () => GLOK;
 window.__cam = () => camState; window.__TUNMAT = TUNMAT;
 window.__tun = () => ({ runs: TUN.runs.map(r => [r.ka.toFixed(3), r.kb.toFixed(3), r.openA, r.openB]), grp: !!TUN.grp, vis: TUN.grp && TUN.grp.visible, kc: TUN.kc, root: root.visible, cs: (() => { const c = consists.get(followTr); return c ? [c.hk, c.tk] : null })(), n: TUN.grp ? TUN.grp.children[0].geometry.attributes.position.count : 0 });
 window.__chunks = () => [...CH.values()].map(c => c.key + ':' + c.state);
-function draw() { const bg = scene.background; scene.background = null; renderer.setClearColor(bg || 0x9fb8d0); renderer.clear(); fhemi.color.copy(hemi.color); fhemi.groundColor.copy(hemi.groundColor); fhemi.intensity = hemi.intensity; fsun.color.copy(sun.color); fsun.intensity = sun.intensity; fsun.position.copy(sun.position); fsun.target.position.copy(sun.target.position);
-  renderer.render(farScene, camera); renderer.clearDepth(); renderer.render(scene, camera); if (cabOn && cabScene) { renderer.clearDepth(); renderer.render(cabScene, cabCam); } scene.background = bg; }
+function draw() { const bg = scene.background; scene.background = null; renderer.setClearColor(bg || 0x9fb8d0); fhemi.color.copy(hemi.color); fhemi.groundColor.copy(hemi.groundColor); fhemi.intensity = hemi.intensity; fsun.color.copy(sun.color); fsun.intensity = sun.intensity; fsun.position.copy(sun.position); fsun.target.position.copy(sun.target.position);
+  const blur = MB.ok !== false && MB.cs && MB.d.lengthSq() > .01 && mbInit();
+  if (blur) renderer.setRenderTarget(MB.rt); renderer.clear();
+  renderer.render(farScene, camera); renderer.clearDepth(); renderer.render(scene, camera);
+  if (blur) { mbMask(); renderer.setRenderTarget(null); renderer.clear(); mbPass(); }
+  if (cabOn && cabScene) { renderer.clearDepth(); renderer.render(cabScene, cabCam); } scene.background = bg; }
+// ---------- speed feel ----------
+// The world is at true scale and trains run at their real speed, but a screen hides most of the cues the eye uses: there is no
+// peripheral vision and no blur. So: the view widens a little with speed, the cab and the seat ride with a small vibration,
+// and near things smear the way a real camera (1/90 s exposure) shows them, from the depth of every pixel, so a wall a few metres
+// away streaks and the mountains stay sharp, and 60, 140 and 300 km/h each look like themselves.
+const MB = { ok: null, rt: null, d: new THREE.Vector3(), cs: null, sh: 1 / 90, fov: 0, L: 7 }, RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function speedFov(dt, p) { const k = followSt || !p || camState.mode === 0 ? 0 : Math.min(1, Math.abs(p.kmh || 0) / 320), want = (cabOn ? 10 : 7) * Math.pow(k, 1.15);
+  MB.fov += (want - MB.fov) * Math.min(1, dt * 1.2); return MB.fov; }
+function speedFx(cs, p) { const kmh = followSt || !p ? 0 : (p.kmh || 0), r = SK.rate ? SK.rate() : 1;
+  MB.cs = followSt || !cs.grp ? null : cs; MB.d.set(Math.cos(cs.heading || 0), 0, Math.sin(cs.heading || 0)).multiplyScalar(kmh / 3.6 * r * MB.sh);
+  if (!cabOn || RM || !kmh) return; // ride vibration: slow body sway plus fast track buzz, growing with speed; only the world moves, as it does from a seat
+  const a = Math.min(1, kmh / 300), t = performance.now() / 1000, Q = camera.quaternion;
+  const y = a * (.010 * Math.sin(t * 2.1) + .006 * Math.sin(t * 3.7 + 1)) + a * a * (.0035 * Math.sin(t * 17.3) + .0025 * Math.sin(t * 29.1 + 2)), x = a * .008 * Math.sin(t * 1.3 + .5) + a * a * .0025 * Math.sin(t * 23.7);
+  camera.position.y += y; camera.position.add(new THREE.Vector3(1, 0, 0).applyQuaternion(Q).multiplyScalar(x)); camera.rotateZ(a * a * .0012 * Math.sin(t * 11.3)); }
+function mbInit() { if (MB.ok) return mbSize(), true;
+  try { if (!renderer.capabilities.isWebGL2) throw 0; const ex = renderer.extensions, hf = ex.has('EXT_color_buffer_float') || ex.has('EXT_color_buffer_half_float');
+    MB.rt = new THREE.WebGLRenderTarget(4, 4, { type: hf ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: Math.min(4, renderer.capabilities.maxSamples || 0), depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+    MB.mask = new THREE.MeshBasicMaterial({ blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor, depthWrite: false, depthFunc: THREE.LessEqualDepth });
+    MB.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
+      uniforms: { tCol: { value: MB.rt.texture }, tDep: { value: MB.rt.depthTexture }, pInv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, dV: { value: new THREE.Vector3() }, res: { value: new THREE.Vector2() } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: `uniform sampler2D tCol; uniform sampler2D tDep; uniform mat4 pInv; uniform mat4 proj; uniform vec3 dV; uniform vec2 res; varying vec2 vUv;
+        void main() { vec4 c0 = texture2D(tCol, vUv); vec2 vel = vec2(0.); float z = texture2D(tDep, vUv).x;
+          if (c0.a > .5 && z < 1.) { vec4 v = pInv * vec4(vUv * 2. - 1., z * 2. - 1., 1.); v.xyz /= v.w; vec4 q = proj * vec4(v.xyz + dV, 1.);
+            if (q.w > .05) vel = vUv - (q.xy / q.w * .5 + .5); float L = length(vel * res), mx = .07 * res.x; if (L > mx) vel *= mx / L; }
+          vec3 acc = c0.rgb; float w = 1.;
+          if (dot(vel * res, vel * res) > .6) { float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+            for (int i = 0; i < 12; i++) { float t = (float(i) + n) / 12. - .5; vec4 s = texture2D(tCol, vUv + vel * t); if (s.a > .5) { acc += s.rgb; w += 1.; } } }
+          gl_FragColor = vec4(acc / w, 1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), MB.mat); q.frustumCulled = false; MB.scene = new THREE.Scene(); MB.scene.add(q); MB.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    MB.ok = true; mbSize(); return true; } catch (e) { MB.ok = false; return false; } }
+function mbSize() { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); if (MB.rt.width !== v.x || MB.rt.height !== v.y) MB.rt.setSize(v.x, v.y); MB.mat.uniforms.res.value.copy(v); }
+// own train: cleared from the blur (its alpha is zeroed), since it moves with the camera
+function mbMask() { const cs = MB.cs; if (!cs.mbL) { cs.grp.traverse(o => o.layers.enable(MB.L)); cs.mbL = 1; }
+  const lm = camera.layers.mask, au = renderer.shadowMap.autoUpdate; camera.layers.set(MB.L); renderer.shadowMap.autoUpdate = false; scene.overrideMaterial = MB.mask;
+  renderer.render(scene, camera); scene.overrideMaterial = null; camera.layers.mask = lm; renderer.shadowMap.autoUpdate = au; }
+function mbPass() { const U = MB.mat.uniforms; camera.updateMatrixWorld(); U.proj.value.copy(camera.projectionMatrix); U.pInv.value.copy(camera.projectionMatrixInverse);
+  U.dV.value.copy(MB.d).applyMatrix3(new THREE.Matrix3().setFromMatrix4(camera.matrixWorldInverse)); renderer.render(MB.scene, MB.cam);
+  if (MB.ok === true) { MB.ok = 'checked'; const pr = renderer.properties.get(MB.mat).currentProgram, d = pr && pr.diagnostics, e = renderer.getContext().getError(); if (!pr || (d && d.runnable === false) || e) { console.warn('speed blur off', e); MB.ok = false; } } }
 window.__three_ok = true;

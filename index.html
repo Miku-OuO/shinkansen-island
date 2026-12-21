@@ -122,7 +122,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .h3 .t3{position:absolute;top:10px;left:10px;right:10px;background:var(--card);color:var(--cardink);border-radius:12px;padding:8px 12px;display:flex;align-items:baseline;gap:8px;box-shadow:0 6px 18px #0006;flex-wrap:wrap}
 .h3 .t3 b{font-size:18px}.h3 .t3 small{color:var(--sub);font-size:12px}.h3 .t3 .tm{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
 .h3 .st{position:absolute;top:62px;left:10px;background:#0d1d2cd9;color:#fff;border-radius:999px;padding:5px 12px;font-size:14px;font-weight:800}
-.h3 .wx{position:absolute;top:62px;right:10px;background:#0d1d2cd9;color:#fff;border-radius:999px;padding:5px 12px;font-size:13px}.h3 .wx:empty{display:none}
+.h3 .wx{position:absolute;top:62px;right:10px;background:#0d1d2cd9;color:#fff;border:0;border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;pointer-events:auto}
 .h3 .tb3{position:absolute;top:100px;left:10px;display:flex;align-items:center;gap:4px;background:#0d1d2cd9;border-radius:999px;padding:3px;pointer-events:auto}.h3 .tb3 button{height:34px;min-width:40px;border-radius:999px;background:none;color:#fff;font-weight:800;font-size:13px}.h3 .tb3 button[aria-pressed=true]{background:var(--card);color:var(--red)}.h3 .tb3 .pp{background:var(--card);color:var(--cardink)}.h3 .tb3 .md{color:#fff;font-size:12px;font-weight:700;padding:0 8px 0 4px}
 .h3 .ld{position:absolute;top:146px;left:10px;color:#fff;font-size:13px;text-shadow:0 1px 3px #000}
 .h3 .b3{position:absolute;bottom:34px;left:10px;right:10px;display:flex;gap:8px;pointer-events:auto}
@@ -236,27 +236,30 @@ function drawTrain(g,key,x,y,H){const s=SERIES[key]||SERIES.N700S,L=(s.short?2.5
 function rnd(i){const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x)}
 function skyCols(sun){ // sun altitude degrees
   if(sun>12)return ['#5aa8e6','#cfe8f7'];if(sun>2)return ['#6f9fd6','#f6c99a'];if(sun>-4)return ['#3a3f7a','#f08a5d'];if(sun>-10)return ['#1a1f45','#4b3d6b'];return ['#060b1d','#14203d']}
-function drawScene(g,W,H,o){ // o:{scroll,kind,sun,snow,fuji,tunnel,t}
-  const night=o.sun<-4,[c1,c2]=skyCols(o.sun),sk=g.createLinearGradient(0,0,0,H*.7);sk.addColorStop(0,c1);sk.addColorStop(1,c2);g.fillStyle=sk;g.fillRect(0,0,W,H);
-  if(o.tunnel){g.fillStyle='#16181c';g.fillRect(0,0,W,H);for(let i=0;i<6;i++){const x=((i*W/5-o.scroll*1.6)%W+W)%W;g.fillStyle='#ffd68a';g.globalAlpha=.6;g.fillRect(x,H*.18,22,4);g.globalAlpha=1}return}
+function drawScene(g,W,H,o){ // o:{scroll (metres travelled),pxm (px per metre beside the track),kind,sun,snow,fuji,tunnel,t}
+  const F=o.scroll*(o.pxm||8),pm=o.pxm||8,night=o.sun<-4,[c1,c2]=skyCols(o.sun),sk=g.createLinearGradient(0,0,0,H*.7);sk.addColorStop(0,c1);sk.addColorStop(1,c2);g.fillStyle=sk;g.fillRect(0,0,W,H);
+  if(o.tunnel){g.fillStyle='#16181c';g.fillRect(0,0,W,H);const ls=12*pm;g.fillStyle='#ffd68a';g.globalAlpha=.6;for(let i=Math.floor(F/ls)-1;i<(F+W)/ls+1;i++)g.fillRect(i*ls-F,H*.18,22,4);g.globalAlpha=1;g.fillStyle='#2a2d33';for(let i=Math.floor(F/(2*pm))-1;i<(F+W)/(2*pm)+1;i++)g.fillRect(i*2*pm-F,H*.8,1,H*.2);return}
   if(night){g.fillStyle='#fff';for(let i=0;i<40;i++){g.globalAlpha=.3+.5*rnd(i*3);g.fillRect(rnd(i)*W,rnd(i+9)*H*.45,1.3,1.3)}g.globalAlpha=1}
   else if(o.sun>-4){g.fillStyle=o.sun<6?'#ffd27a':'#fff6d8';g.beginPath();g.arc(W*.8,H*(o.sun<6?.5:.18),10,0,7);g.fill()}
   // far mountains
   const far=night?'#1b2740':o.snow?'#c9d3df':'#7c9bb8',mid=night?'#132036':o.snow?'#e8eef4':'#4f7d5a';
-  if(o.fuji){const fx=W*.62-(o.scroll*.05%W);g.fillStyle=night?'#22304d':'#6d86a6';g.beginPath();g.moveTo(fx-W*.45,H*.62);g.lineTo(fx-W*.06,H*.12);g.lineTo(fx+W*.06,H*.12);g.lineTo(fx+W*.45,H*.62);g.fill();g.fillStyle=night?'#8fa0bd':'#f4f6fa';g.beginPath();g.moveTo(fx-W*.15,H*.30);g.lineTo(fx-W*.06,H*.12);g.lineTo(fx+W*.06,H*.12);g.lineTo(fx+W*.15,H*.30);g.lineTo(fx+W*.08,H*.27);g.lineTo(fx,H*.31);g.lineTo(fx-W*.07,H*.27);g.fill()}
-  const ridge=(sp,amp,base,col,seed)=>{g.fillStyle=col;g.beginPath();g.moveTo(0,H);const off=o.scroll*sp;for(let x=0;x<=W+8;x+=8){const u=(x+off)/90;const i=Math.floor(u),f=u-i,a=rnd(i+seed),b=rnd(i+1+seed),v=a+(b-a)*(f*f*(3-2*f));g.lineTo(x,H*base-v*H*amp)}g.lineTo(W,H);g.fill()};
-  if(o.kind!=='sea'||o.fuji)ridge(.08,.22,.6,far,10);
-  if(o.kind==='mountain')ridge(.25,.25,.66,mid,40);
-  if(o.kind==='sea'){const sea=night?'#0b1a33':'#2f78b6';g.fillStyle=sea;g.fillRect(0,H*.5,W,H*.5);g.strokeStyle=night?'#ffffff22':'#ffffff66';g.lineWidth=1;for(let r=0;r<5;r++){const yy=H*(.55+r*.05),off=(o.scroll*(.1+r*.05))%40;g.beginPath();for(let x=-off;x<W;x+=40){g.moveTo(x,yy);g.lineTo(x+14,yy)}g.stroke()}}
-  if(o.kind==='city'){const off=o.scroll*.35;for(let i=Math.floor(off/26)-1;i<(off+W)/26+1;i++){const bh=H*(.18+rnd(i)*.32),x=i*26-off;g.fillStyle=night?'#1c2335':'#9aa7b6';g.fillRect(x,H*.68-bh,22,bh);if(night){g.fillStyle='#ffd77a';for(let wy=H*.68-bh+5;wy<H*.66;wy+=7)for(let wx=3;wx<20;wx+=6)if(rnd(i*31+wy+wx)>.5)g.fillRect(x+wx,wy,3,3)}}}
+  if(o.fuji){const fx=W*.62-(F*.004%W);g.fillStyle=night?'#22304d':'#6d86a6';g.beginPath();g.moveTo(fx-W*.45,H*.62);g.lineTo(fx-W*.06,H*.12);g.lineTo(fx+W*.06,H*.12);g.lineTo(fx+W*.45,H*.62);g.fill();g.fillStyle=night?'#8fa0bd':'#f4f6fa';g.beginPath();g.moveTo(fx-W*.15,H*.30);g.lineTo(fx-W*.06,H*.12);g.lineTo(fx+W*.06,H*.12);g.lineTo(fx+W*.15,H*.30);g.lineTo(fx+W*.08,H*.27);g.lineTo(fx,H*.31);g.lineTo(fx-W*.07,H*.27);g.fill()}
+  const ridge=(sp,amp,base,col,seed)=>{g.fillStyle=col;g.beginPath();g.moveTo(0,H);const off=F*sp;for(let x=0;x<=W+8;x+=8){const u=(x+off)/90;const i=Math.floor(u),f=u-i,a=rnd(i+seed),b=rnd(i+1+seed),v=a+(b-a)*(f*f*(3-2*f));g.lineTo(x,H*base-v*H*amp)}g.lineTo(W,H);g.fill()};
+  if(o.kind!=='sea'||o.fuji)ridge(.015,.22,.6,far,10);
+  if(o.kind==='mountain')ridge(.05,.25,.66,mid,40);
+  if(o.kind==='sea'){const sea=night?'#0b1a33':'#2f78b6';g.fillStyle=sea;g.fillRect(0,H*.5,W,H*.5);g.strokeStyle=night?'#ffffff22':'#ffffff66';g.lineWidth=1;for(let r=0;r<5;r++){const yy=H*(.55+r*.05),off=(F*(.03+r*.015))%40;g.beginPath();for(let x=-off;x<W;x+=40){g.moveTo(x,yy);g.lineTo(x+14,yy)}g.stroke()}}
+  if(o.kind==='city'){const off=F*.15;for(let i=Math.floor(off/26)-1;i<(off+W)/26+1;i++){const bh=H*(.18+rnd(i)*.32),x=i*26-off;g.fillStyle=night?'#1c2335':'#9aa7b6';g.fillRect(x,H*.68-bh,22,bh);if(night){g.fillStyle='#ffd77a';for(let wy=H*.68-bh+5;wy<H*.66;wy+=7)for(let wx=3;wx<20;wx+=6)if(rnd(i*31+wy+wx)>.5)g.fillRect(x+wx,wy,3,3)}}}
   // ground
   g.fillStyle=o.kind==='sea'?(night?'#1a2a22':'#8b8f6a'):o.snow?'#f2f5f8':night?'#13221a':'#6f9a4f';g.fillRect(0,H*.68,W,H*.32);
-  if(o.kind!=='city'&&o.kind!=='sea'){const off=o.scroll*.6;for(let i=Math.floor(off/34)-1;i<(off+W)/34+1;i++){const x=i*34-off+rnd(i)*12,s=6+rnd(i+5)*7;g.fillStyle=o.snow?'#dfe7ee':night?'#0e1a14':'#3f6e3a';g.beginPath();g.moveTo(x,H*.72);g.lineTo(x+s,H*.72-s*2.2);g.lineTo(x+s*2,H*.72);g.fill()}}
+  if(o.kind!=='city'&&o.kind!=='sea'){const off=F*.3;for(let i=Math.floor(off/34)-1;i<(off+W)/34+1;i++){const x=i*34-off+rnd(i)*12,s=6+rnd(i+5)*7;g.fillStyle=o.snow?'#dfe7ee':night?'#0e1a14':'#3f6e3a';g.beginPath();g.moveTo(x,H*.72);g.lineTo(x+s,H*.72-s*2.2);g.lineTo(x+s*2,H*.72);g.fill()}}
   // viaduct + poles
   g.fillStyle=night?'#2a2f36':'#b9bcc0';g.fillRect(0,H*.85,W,H*.15);g.fillStyle=night?'#3a4048':'#d6d8da';g.fillRect(0,H*.845,W,3);
-  const po=o.scroll*1.1;g.strokeStyle=night?'#4a525c':'#8d939a';g.lineWidth=2;for(let i=Math.floor(po/90);i<(po+W)/90+1;i++){const x=i*90-po;g.beginPath();g.moveTo(x,H*.85);g.lineTo(x,H*.22);g.lineTo(x+16,H*.22);g.stroke()}
+  // viaduct expansion joints every 10 m and sound-wall panel seams every 2 m: these are what make the speed readable
+  g.fillStyle=night?'#1e2227':'#9a9da1';for(let i=Math.floor(F/(10*pm))-1;i<(F+W)/(10*pm)+1;i++)g.fillRect(i*10*pm-F,H*.85,2,H*.15);
+  g.fillStyle=night?'#22262c':'#a9acb0';for(let i=Math.floor(F/(2*pm))-1;i<(F+W)/(2*pm)+1;i++)g.fillRect(i*2*pm-F,H*.845,1,3);
+  const po=F,ps=50*pm;g.strokeStyle=night?'#4a525c':'#8d939a';g.lineWidth=2;for(let i=Math.floor(po/ps);i<(po+W)/ps+1;i++){const x=i*ps-po;g.beginPath();g.moveTo(x,H*.85);g.lineTo(x,H*.22);g.lineTo(x+16,H*.22);g.stroke()}
   g.strokeStyle=night?'#4a525c':'#7d838a';g.lineWidth=1;g.beginPath();g.moveTo(0,H*.25);g.lineTo(W,H*.25);g.stroke();
-  if(o.snow){g.fillStyle='#ffffffcc';for(let i=0;i<50;i++){const x=(rnd(i)*W+o.t*0.02*(20+rnd(i+2)*30)-o.scroll*.4)%W,y=(rnd(i+7)*H+o.t*.03*(30+rnd(i)*20))%H;g.fillRect((x+W)%W,y,2,2)}}}
+  if(o.snow){g.fillStyle='#ffffffcc';for(let i=0;i<50;i++){const x=(rnd(i)*W+o.t*0.02*(20+rnd(i+2)*30)-F*.5)%W,y=(rnd(i+7)*H+o.t*.03*(30+rnd(i)*20))%H;g.fillRect((x+W)%W,y,2,2)}}}
 
 </script>
 <script>
@@ -524,8 +527,10 @@ function classify(tr,p){const [la,lo]=p.ll;let dc=1e9;for(const q of COASTPTS){c
   const snowy=winter&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5)||(la>36.6&&lo<139.0));
   return {kind:dcity<10?'city':dc<3?'sea':dc>22?'mountain':'rural',snow:snowy,fuji:lo>138.45&&lo<138.95&&la<35.2&&la>35.0,tunnel,sun:sunAlt(la,lo,sim)}}
 function drawSceneCard(dt,p){const c=$('scene'),w=c.clientWidth,h=c.clientHeight;if(!w)return;if(c.width!==Math.round(w*DPR)){c.width=w*DPR;c.height=h*DPR}
-  const g=c.getContext('2d');g.setTransform(DPR,0,0,DPR,0,0);sceneScroll+=(p?p.kmh:0)*dt*Math.min(rate,10)*.25;
-  drawScene(g,w,h,{scroll:sceneScroll,...sceneInfo,t:performance.now()});const TH=Math.min(34,h*.27),ty=h*.845-TH-10*TH/30,L=(SERIES[sel.ser]||SERIES.N700S).short?2.5*TH*2.1:2.9*TH*2.1;drawTrain(g,sel.ser,Math.min(w*.74,w-40)-L,ty,TH)}
+  const g=c.getContext('2d');g.setTransform(DPR,0,0,DPR,0,0);const TH=Math.min(34,h*.27);
+  // true scale: the car body is ~3.6 m tall, so the viaduct and poles beside it slide past at the real metres per second
+  sceneScroll+=(p?p.kmh:0)/3.6*dt*Math.max(-10,Math.min(rate,10));
+  drawScene(g,w,h,{scroll:sceneScroll,pxm:TH/3.6,...sceneInfo,t:performance.now()});const ty=h*.845-TH-10*TH/30,L=(SERIES[sel.ser]||SERIES.N700S).short?2.5*TH*2.1:2.9*TH*2.1;drawTrain(g,sel.ser,Math.min(w*.74,w-40)-L,ty,TH)}
 // ===== frame
 let lastBoard=0;
 function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
