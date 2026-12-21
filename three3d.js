@@ -349,7 +349,7 @@ async function weather(lat, lon) {
 }
 // ---------- train placement ----------
 function pathMap(tr, kmv, P) { // position on train path (or an empty-run path) -> lat,lon,line,lineKm
-  const p = P || tr.path; let lo = 0, hi = p.km.length - 1; kmv = Math.max(0, Math.min(p.km[hi], kmv)); while (lo < hi - 1) { const m = (lo + hi) >> 1; if (p.km[m] <= kmv) lo = m; else hi = m; }
+  const p = P || tr.path; let lo = 0, hi = p.km.length - 1; kmv = Math.max(p.km[0], Math.min(p.km[hi], kmv)); while (lo < hi - 1) { const m = (lo + hi) >> 1; if (p.km[m] <= kmv) lo = m; else hi = m; }
   const u = (kmv - p.km[lo]) / ((p.km[hi] - p.km[lo]) || 1), A = p.pts[lo], B = p.pts[hi], la = A[1] + (B[1] - A[1]) * u, lon = A[0] + (B[0] - A[0]) * u;
   const ka = p.lk[lo], kb = p.lk[hi]; let k = null, lkm = 0; if (ka && kb && ka[0] === kb[0]) { k = ka[0]; lkm = ka[1] + (kb[1] - ka[1]) * u; } else if (ka) { k = ka[0]; lkm = ka[1]; }
   return { la, lon, k, lkm, z: p.z ? p.z[lo] + (p.z[hi] - p.z[lo]) * u : null };
@@ -358,7 +358,7 @@ const STOPS = new WeakMap();
 function stopsOf(tr) { let f = STOPS.get(tr); if (!f) { const set = new Set(tr.st.filter(x => x[1] != null || x[2] != null).map(x => x[0])); f = n => set.has(n); STOPS.set(tr, f); } return f; }
 function placeConsist(cs, tr, p, offsetKm) {
   let inTunnel = false;
-  const P = p.dead ? p.path : null, PK = (P || tr.path).km, endKm = PK[PK.length - 1], len = cs.n * CL / 1000, head = Math.max(len, Math.min(endKm - .003, (P ? p.dk : p.km) + len / 2)) - (P ? 0 : offsetKm);
+  const P = p.dead ? p.path : null, PK = (P || tr.path).km, endKm = PK[PK.length - 1], len = cs.n * CL / 1000, head = Math.max(PK[0] + len, Math.min(endKm - .003, (P ? p.dk : p.km) + len / 2)) - (P ? 0 : offsetKm); // the path runs on past the first and last stop, so the train stands centred on the platform
   for (let i = 0; i < cs.n; i++) { const kmc = head - (i * CL + CL / 2) / 1000, a = pathMap(tr, kmc + .006, P), b = pathMap(tr, kmc - .006, P), m = pathMap(tr, kmc, P);
     const [x, z] = toW(m.la, m.lon), [x1, z1] = toW(a.la, a.lon), [x2, z2] = toW(b.la, b.lon), tz = m.z != null ? { z: m.z, t: 0 } : m.k ? trackZ(m.k, m.lkm) : { z: groundAt(m.la, m.lon) + 1, t: 0 };
     const tza = a.z != null ? a.z : a.k ? trackZ(a.k, a.lkm).z : tz.z, tzb = b.z != null ? b.z : b.k ? trackZ(b.k, b.lkm).z : tz.z;
@@ -404,7 +404,7 @@ const TUNMAT = new THREE.ShaderMaterial({
 const LAMPM = new THREE.MeshBasicMaterial({ color: 0xfff0d2, fog: true }), WIREM = new THREE.LineBasicMaterial({ color: 0x15171a, fog: true });
 function buildTunnel(tr, kc, lenKm) {
   if (TUN.grp) { scene.remove(TUN.grp); TUN.grp.traverse(o => o.geometry && o.geometry !== BOXG && o.geometry.dispose()); TUN.grp = null; }
-  const endKm = tr.path.km[tr.path.km.length - 1], k0 = Math.max(0, kc - lenKm - 1.2), k1 = Math.min(endKm, kc + 2.2), st = .0025;
+  const endKm = tr.path.km[tr.path.km.length - 1], k0 = Math.max(tr.path.km[0], kc - lenKm - 1.2), k1 = Math.min(endKm, kc + 2.2), st = .0025;
   TUN.k0 = k0; TUN.k1 = k1; TUN.kc = kc; TUN.tr = tr; TUN.org = origin; TUN.runs = [];
   const S = []; for (let km = k0; km <= k1 + 1e-9; km += st) { const m = pathMap(tr, km); if (!m.k) { S.push(null); continue; } const tz = trackZ(m.k, m.lkm), [x, z] = toW(m.la, m.lon); const gh = tz.t === 2 ? groundAt(m.la, m.lon) : 0; S.push({ km, x, z, y: tz.z, t: tz.t === 2 && (gh === 0 || gh > tz.z + 3) ? 2 : tz.t === 2 ? 0 : tz.t, mini: !!SK.RAIL[m.k].mini }); }
   for (let i = 0; i < S.length;) { if (!S[i] || S[i].t !== 2) { i++; continue; } let j = i; while (j + 1 < S.length && S[j + 1] && S[j + 1].t === 2) j++; if (j > i) TUN.runs.push({ a: i, b: j, ka: S[i].km, kb: S[j].km, openA: i > 0, openB: j < S.length - 1 }); i = j + 1; }

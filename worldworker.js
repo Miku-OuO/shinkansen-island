@@ -84,7 +84,10 @@ function snapPlat(W, f, TW) { const qs = []; for (const k in SM) for (const q of
   const area = R => { let a = 0; for (let i = 0; i < R.length - 1; i++) a += R[i][0] * R[i + 1][1] - R[i + 1][0] * R[i][1]; return Math.abs(a) / 2; };
   const snap = tol => { let moved = 0, zs = 0; const out = D.map(([vx, vz]) => { let fb = null, db = 1e9; for (const F of FR) { const d = Math.hypot(vx - F[0], vz - F[2]); if (d < db) { db = d; fb = F; } } if (!fb || db > 60) return [vx, vz];
     const s = (vx - fb[0]) * fb[3] + (vz - fb[2]) * fb[4]; let bt = null, bd = 1e9; for (const t of fb[7]) { const d = s - t; if (Math.abs(d) < Math.abs(bd)) { bd = d; bt = t; } } if (Math.abs(bd) > tol) return [vx, vz];
-    const sg = Math.abs(bd) < .05 ? Math.sign(bt) || 1 : Math.sign(bd), tgt = bt + sg * 1.8, dl = tgt - s; moved++; zs += fb[1]; return [vx + fb[3] * dl, vz + fb[4] * dl]; }); return { out, moved, zs }; };
+    // which side of the track the platform lies on: decided by the platform body around this corner (its corners within 40 m), not by
+    // the corner itself, so an outline that strays across the track is pushed back to its own side instead of being stretched over it
+    let cx = 0, cz = 0, cn = 0; for (const q of D) if ((q[0] - vx) ** 2 + (q[1] - vz) ** 2 < 1600) { cx += q[0]; cz += q[1]; cn++; } const sc = (cx / cn - fb[0]) * fb[3] + (cz / cn - fb[2]) * fb[4];
+    const sg = Math.abs(sc - bt) > .3 ? Math.sign(sc - bt) : Math.abs(bd) < .05 ? Math.sign(bt) || 1 : Math.sign(bd), tgt = bt + sg * 1.8, dl = tgt - s; moved++; zs += fb[1]; return [vx + fb[3] * dl, vz + fb[4] * dl]; }); return { out, moved, zs }; };
   // reach edges that stand up to 4.5 m off the track, unless that squeezes a narrow platform (both edges in reach): then keep to 3.2 m
   let r = snap(4.5); if (!r.moved || area(r.out) < .8 * area(D)) r = snap(3.2); const { out, moved, zs } = r;
   if (!moved) return null; return { W: out, top: zs / moved + 1.59 }; }
