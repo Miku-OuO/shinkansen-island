@@ -81,19 +81,26 @@
     const hitA = (aLow ? oa.dir > 0 : oa.dir < 0) ? 'front' : 'back', hitB = (aLow ? ob.dir < 0 : ob.dir > 0) ? 'front' : 'back';
     const rec = { id, a: A, b: B, t: performance.now(), ll: [(pa.ll[0] + pb.ll[0]) / 2, (pa.ll[1] + pb.ll[1]) / 2], closing: Math.max(closing, 40), hitA, hitB, line: oa.k };
     crashes.push(rec); for (const t of [A, B]) { const c = window.SKDRV && SKDRV.get(t); if (c && c.halt) try { c.halt('collision'); } catch (e) { } }
-    frozen.set(A, Object.assign({}, pa, { kmh: 0, crash: rec })); frozen.set(B, Object.assign({}, pb, { kmh: 0, crash: rec }));
+    frozen.set(A, Object.assign({}, pa, { kmh: 0, crash: rec })); frozen.set(B, Object.assign({}, pb, { kmh: 0, crash: rec })); stopMates(rec, [A, B], 'collision');
     emit('crash', rec); setTimeout(() => clear(id, true), KEEP);
   }
+  // coupled sets (はやぶさ+こまち and the like) are one train: when one half is hit or derails, the other half stops on the spot with it,
+  // instead of running on through the wreck on its own timetable
+  function stopMates(rec, hit, why) { rec.mates = [];
+    for (const t of hit) { if (!t || t.rogue) continue; const p = frozen.get(t); for (const r of SK.running()) { const m = r.tr; if (m === t || frozen.has(m) || !coupled(t, m)) continue;
+        const pm = SK.posOf(m); if (!pm || !pm.ll || Math.abs(pm.ll[0] - p.ll[0]) + Math.abs(pm.ll[1] - p.ll[1]) > .01) continue;
+        const c = window.SKDRV && SKDRV.get(m); if (c && c.halt) try { c.halt(why); } catch (e) { }
+        frozen.set(m, Object.assign({}, pm, { kmh: 0, crash: rec })); rec.mates.push(m); } } }
   // a train going round a curve too fast leaves the rails by itself (curve.js decides when); it shows like a crash with one train
   function derail(A, o) {
     if (frozen.has(A)) return null; const pa = SK.posOf(A); if (!pa || !pa.ll) return null;
     const id = ++seq, rec = { id, a: A, b: null, derail: true, t: performance.now(), ll: pa.ll.slice(), closing: Math.max(40, o.kmh || 0), kmh: o.kmh, lim: o.lim, R: o.R, side: o.out || 1, hitA: 'front', hitB: 'front', line: (occ(A, pa) || {}).k };
     crashes.push(rec); const c = window.SKDRV && SKDRV.get(A); if (c && c.halt) try { c.halt('derail'); } catch (e) { }
-    frozen.set(A, Object.assign({}, pa, { kmh: 0, crash: rec })); emit('crash', rec); setTimeout(() => clear(id, true), KEEP); return rec;
+    frozen.set(A, Object.assign({}, pa, { kmh: 0, crash: rec })); stopMates(rec, [A], 'derail'); emit('crash', rec); setTimeout(() => clear(id, true), KEEP); return rec;
   }
   function clear(id, auto) {
     for (let i = crashes.length - 1; i >= 0; i--) { const c = crashes[i]; if (id != null && c.id !== id) continue; crashes.splice(i, 1);
-      for (const t of [c.a, c.b]) { if (!t) continue; frozen.delete(t); if (t.rogue) dropRogue(t); } emit('clear', { id: c.id, auto: !!auto }); }
+      for (const t of [c.a, c.b, ...(c.mates || [])]) { if (!t) continue; frozen.delete(t); if (t.rogue) dropRogue(t); } emit('clear', { id: c.id, auto: !!auto }); }
   }
   function check() {
     // runaways that reached the end of their run without hitting anything just go away
