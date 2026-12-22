@@ -179,7 +179,7 @@
 #drv .nx{margin-top:4px;font-size:13px;color:#c9d6e6}#drv .nx b{color:#fff;font-size:15px}#drv .tt{font-size:12px;color:#9fc1e8}#drv .tt .ok{color:#3ddc84}#drv .tt .lt{color:#ff9f6b}
 #drv .sc{font-size:12px;color:#ffe08a;margin-top:2px}
 #drv .lv{position:absolute;right:10px;bottom:136px;width:62px;display:flex;flex-direction:column;gap:4px;align-items:stretch;pointer-events:auto;touch-action:none}
-#drv.l .lv{right:auto;left:10px}#drv.l .dp{left:auto;right:10px}#drv.l .gg{left:82px;right:10px}
+#drv.l .lv{right:auto;left:10px}#drv.hl .lv :is(.up,.ns,.dn){display:none}#drv.l .dp{left:auto;right:10px}#drv.l .gg{left:82px;right:10px}
 #drv .lv button{height:38px;border-radius:12px;background:var(--card);color:var(--cardink);font-weight:900;font-size:18px;box-shadow:0 3px 10px #0007}
 #drv .lv .eb{background:#b3261e;color:#fff;font-size:14px}#drv .lv .dir{font-size:13px;height:34px}#drv .lv .dir.r{background:#ffb21e}
 #drv .ns{list-style:none;margin:0;padding:3px;background:#0b1626e6;border-radius:12px;display:flex;flex-direction:column;gap:1px}
