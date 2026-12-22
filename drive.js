@@ -134,7 +134,7 @@
         const n = Math.max(1, Math.ceil(dt / .02)); for (let i = 0; i < n; i++) c.step(dt / n); }
       if (player) { hud(true); updHud(); } raf = CTL.size ? requestAnimationFrame(f) : 0; }; raf = requestAnimationFrame(f); }
 
-  // ---------- player HUD ----------
+  // ---------- player HUD (messages sit low, under the cab's instrument screen, so they never cover the view ahead) ----------
   const HELP = '操作：▲▼（鍵盤 ↑↓ 或 W／S）推拉操作桿，P 是加速、B 是煞車；空白鍵緊急煞車，Enter 關門，R 切換前進／後退。讓列車停在月台中央的停止位置，誤差越小分數越高！';
   const seenHelp = () => { try { if (localStorage.getItem('si_drvhelp')) return true; localStorage.setItem('si_drvhelp', '1'); } catch (e) { } return false; };
   let D = null;
@@ -159,13 +159,13 @@
 #drv .gg .gt{font-size:13px;display:flex}#drv .gg .gt b{margin-left:auto;font-size:16px}
 #drv .gg .bar{position:relative;height:12px;margin-top:5px;border-radius:6px;background:#243650;overflow:hidden}#drv .gg .bar i{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#ffb21e}#drv .gg .bar s{position:absolute;top:1px;bottom:1px;width:22px;margin-left:-11px;border-radius:4px;background:#3ddc84}
 #drv .door{position:absolute;left:50%;bottom:140px;transform:translateX(-50%);height:48px;padding:0 22px;border-radius:999px;background:#1d5bc4;color:#fff;font-weight:900;font-size:16px;box-shadow:0 6px 18px #0008;pointer-events:auto;display:none}#drv .door.on{display:block}#drv .door:disabled{opacity:.55}
-#drv .tst{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);max-width:min(88vw,420px);background:#000c;color:#fff;border-radius:14px;padding:10px 16px;font-size:15px;font-weight:700;text-align:center;opacity:0;transition:opacity .25s}#drv .tst.on{opacity:1}#drv .tst.good{background:#0f5a32ee}#drv .tst.bad{background:#7a1a14ee}
+#drv .tst{position:absolute;left:10px;right:84px;bottom:88px;margin:0 auto;width:fit-content;max-width:440px;box-sizing:border-box;background:#000c;color:#fff;border-radius:12px;padding:6px 12px;font-size:13.5px;line-height:1.4;font-weight:700;text-align:center;opacity:0;transition:opacity .25s}#drv.l .tst{left:84px;right:10px}#drv .tst.on{opacity:1}#drv .tst.good{background:#0f5a32ee}#drv .tst.bad{background:#7a1a14ee}
 #drv .sum{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0007;pointer-events:auto;padding:12px}#drv .sum.on{display:flex}
 #drv .sum .bx{width:100%;max-width:380px;max-height:100%;overflow:auto;background:var(--card);color:var(--cardink);border-radius:16px;padding:14px 16px;box-shadow:0 8px 30px #000a}
 #drv .sum h2{margin:0;font-size:18px}#drv .sum .rk{display:flex;align-items:center;gap:12px;margin:8px 0}#drv .sum .rk b{font-size:54px;line-height:1;color:var(--red)}#drv .sum .rk span{font-weight:800}
 #drv .sum table{width:100%;border-collapse:collapse;font-size:13px}#drv .sum td,#drv .sum th{padding:4px 2px;border-top:1px solid #e1d8c2;text-align:right}#drv .sum td:first-child,#drv .sum th:first-child{text-align:left}
 #drv .sum .ft{display:flex;gap:8px;margin-top:12px}#drv .sum .ft button{flex:1;height:42px;border-radius:12px;font-weight:800;background:#e4dcc8;color:#444}#drv .sum .ft .x{background:var(--red);color:#fff}
-@media (max-height:620px){#drv .dp{width:176px;padding:6px 8px}#drv .v{font-size:30px}#drv .lv{bottom:88px}#drv .lv button{height:32px}#drv .ns li{height:11px;line-height:11px;font-size:9.5px}#drv .gg,#drv .door{bottom:88px}}`;
+@media (max-height:620px){#drv .dp{width:176px;padding:6px 8px}#drv .v{font-size:30px}#drv .lv{bottom:88px}#drv .lv button{height:32px}#drv .ns li{height:11px;line-height:11px;font-size:9.5px}#drv .gg,#drv .door{bottom:136px}}`;
     document.head.appendChild(css);
     D = document.createElement('div'); D.id = 'drv';
     const ns = []; for (let n = NMAX; n >= NMIN; n--) ns.push(`<li data-n="${n}" class="${n > 0 ? 'p' : n === EB ? 'e' : n < 0 ? 'b' : ''}">${nLabel(n)}</li>`);
