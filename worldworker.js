@@ -402,11 +402,12 @@ async function buildChunk(m) {
         continue; } const A = P(i), B = P(i + 1), full = !!(stInfl(k, i) || stInfl(k, i + 1)), OA = offsAt(i, full), OB = offsAt(i + 1, full), DWa = Math.max(DW, ...OA.o.map(v => Math.abs(v) + 2)), DWb = Math.max(DW, ...OB.o.map(v => Math.abs(v) + 2)); if (!near && (i % 2)) { }
       const off = (q, w, y) => [q[0] + q[3] * w, q[1] + y, q[2] + q[4] * w];
       const dc = [.76, .77, .78];
-      deck.quad(off(A, DWa, 0), off(B, DWb, 0), off(B, -DWb, 0), off(A, -DWa, 0), dc);
+      const dvA = (i % 32) * 5, dvB = dvA + 5; // deck texture repeats every 5 m along the line
+      deck.quadU(off(A, DWa, 0), off(B, DWb, 0), off(B, -DWb, 0), off(A, -DWa, 0), dc, [1, dvA, 1, dvB, 0, dvB, 0, dvA]);
       if (!near) for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], sl_ = SLAB(k, i), hw = sl_ ? 1.17 : 1.5; // far chunks: plain track bed and rails so the line never looks empty
         bed.quad(off(A, wa + hw, .2), off(B, wb + hw, .2), off(B, wb - hw, .2), off(A, wa - hw, .2), sl_ ? [.62, .62, .6] : [.47, .44, .41]);
         for (const rw of [.7175, -.7175]) rail.quad(off(A, wa + rw + .05, .34), off(B, wb + rw + .05, .34), off(B, wb + rw - .05, .34), off(A, wa + rw - .05, .34), [.6, .6, .62]); }
-      if (near) { for (const sd of [1, -1]) deck.quad(off(A, DWa * sd, 0), off(B, DWb * sd, 0), off(B, DWb * sd, -2.4), off(A, DWa * sd, -2.4), [.7, .71, .72]);
+      if (near) { for (const sd of [1, -1]) deck.quadU(off(A, DWa * sd, 0), off(B, DWb * sd, 0), off(B, DWb * sd, -2.4), off(A, DWa * sd, -2.4), [.7, .71, .72], [.5, dvA, .5, dvB, .5, dvB, .5, dvA]);
         if (!mini && !stIn.has(i) && OA.b === 0 && OB.b === 0) { const uA = (i % 32) * 25 / 8, uB = uA + 25 / 8; for (const sd of [1, -1]) bar.quadU(off(A, 6 * sd, 0), off(B, 6 * sd, 0), off(B, 6 * sd, 1.8), off(A, 6 * sd, 1.8), [.95, .95, .95], [uA, 0, uB, 0, uB, 1, uA, 1]); } // sound barrier, textured in 8 m repeats
         for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], offB = (q, w, y) => q === A ? off(A, wa + w, y) : off(B, wb + w, y); { const w0 = 0, off = offB; if (!SLAB(k, i)) { const vA = (i % 64) * 40, vB = vA + 40; bed.quadU(off(A, w0 + 1.5, .2), off(B, w0 + 1.5, .2), off(B, w0 - 1.5, .2), off(A, w0 - 1.5, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
           for (const sd of [1, -1]) bed.quadU(off(A, w0 + 2.05 * sd, 0), off(B, w0 + 2.05 * sd, 0), off(B, w0 + 1.5 * sd, .2), off(A, w0 + 1.5 * sd, .2), [.9, .88, .86], [.02, vA, .02, vB, .06, vB, .06, vA]); }
