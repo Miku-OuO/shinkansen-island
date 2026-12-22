@@ -1108,15 +1108,31 @@ function peopleMeshes() { if (PB) return;
 let pn = 0;
 function putPerson(H, x, y, z, face, ci, bob) { if (pn >= PMAX) return; pv.set(x, y + bob, z); pq.setFromAxisAngle(YAX, face); pm.compose(pv, pq, ps).premultiply(H); PB.setMatrixAt(pn, pm); PH.setMatrixAt(pn, pm); PB.setColorAt(pn, CLOTH[ci % CLOTH.length]); pn++; }
 const lerp = (a, b, u) => a + (b - a) * u, cl01 = u => Math.max(0, Math.min(1, u));
+// platform surface straight below a point (the highest within far): the same answer as a ray cast down, but each platform mesh keeps
+// its triangles in 4 m cells, so a probe looks at a handful of triangles instead of every one in the chunk. A station such as Tokyo
+// probes thousands of points along all its stopped trains, and casting rays through whole chunks took the phone a minute or more.
+function platGrid(m) { if (m.userData.pg) return m.userData.pg; const G = m.geometry, P = G.attributes.position.array, I = G.index ? G.index.array : null, n = I ? I.length : P.length / 3, cs = 4, cells = new Map();
+  for (let t = 0; t < n; t += 3) { const a = (I ? I[t] : t) * 3, b = (I ? I[t + 1] : t + 1) * 3, c = (I ? I[t + 2] : t + 2) * 3;
+    if (Math.abs((P[b] - P[a]) * (P[c + 2] - P[a + 2]) - (P[c] - P[a]) * (P[b + 2] - P[a + 2])) < 1e-4) continue; // a wall: no top to stand on
+    const i0 = Math.floor(Math.min(P[a], P[b], P[c]) / cs), i1 = Math.floor(Math.max(P[a], P[b], P[c]) / cs), j0 = Math.floor(Math.min(P[a + 2], P[b + 2], P[c + 2]) / cs), j1 = Math.floor(Math.max(P[a + 2], P[b + 2], P[c + 2]) / cs);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i + ',' + j; let L = cells.get(k); if (!L) cells.set(k, L = []); L.push(a, b, c); } }
+  return m.userData.pg = { cells, cs, P }; }
+function platDown(objs, wx, wy, wz, far) { let best = null;
+  for (const m of objs) { const e = m.matrixWorld.elements; if (e[0] !== 1 || e[10] !== 1) { const r = new THREE.Raycaster(new THREE.Vector3(wx, wy, wz), new THREE.Vector3(0, -1, 0), 0, far).intersectObject(m, false)[0]; if (r && (best == null || r.point.y > best)) best = r.point.y; continue; }
+    const g = platGrid(m), x = wx - e[12], y = wy - e[13], z = wz - e[14], L = g.cells.get(Math.floor(x / g.cs) + ',' + Math.floor(z / g.cs)); if (!L) continue; const P = g.P;
+    for (let q = 0; q < L.length; q += 3) { const a = L[q], b = L[q + 1], c = L[q + 2], x1 = P[b] - P[a], z1 = P[b + 2] - P[a + 2], x2 = P[c] - P[a], z2 = P[c + 2] - P[a + 2], dn = x1 * z2 - x2 * z1, px = x - P[a], pz = z - P[a + 2];
+      const u = (px * z2 - x2 * pz) / dn, v = (x1 * pz - px * z1) / dn; if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+      const h = P[a + 1] + u * (P[b + 1] - P[a + 1]) + v * (P[c + 1] - P[a + 1]); if (h <= y && y - h <= far && (best == null || h + e[13] > best)) best = h + e[13]; } }
+  return best; }
 // which side of the train faces a platform: test just outside both sides against the real platform outlines
 function platformSides(cs) {
   // look for a platform surface beside every door, on both sides, among the platform meshes only (never another train, a roof or a
   // wall): a door with no platform under it stays shut and nobody stands there, so no one is ever left standing in the air
-  const objs = []; root.traverse(o => { if (o.isMesh && o.userData.plat) objs.push(o); });
-  const rc = new THREE.Raycaster(); rc.far = 7; const down = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3();
+  const objs = []; root.traverse(o => { if (o.isMesh && o.userData.plat) objs.push(o); }); for (const m of objs) m.updateMatrixWorld();
+  const o = new THREE.Vector3();
   const probe = (H, x, s) => { let near = 0, last = 0, y0 = null; // walk out from the body: where the platform starts, where it ends, how high it is
-    for (let d = 1.8; d <= 12; d += .3) { o.set(x, 3.2, s * d).applyMatrix4(H); rc.set(o, down); const hit = rc.intersectObjects(objs, false)[0];
-      const yl = hit ? hit.point.y - o.y + 3.2 : null, ok = yl != null && yl > .3 && yl < 2.6 && (y0 == null || Math.abs(yl - y0) < .35);
+    for (let d = 1.8; d <= 12; d += .3) { o.set(x, 3.2, s * d).applyMatrix4(H); const hy = platDown(objs, o.x, o.y, o.z, 7);
+      const yl = hy != null ? hy - o.y + 3.2 : null, ok = yl != null && yl > .3 && yl < 2.6 && (y0 == null || Math.abs(yl - y0) < .35);
       if (ok) { if (!near) { near = d; y0 = yl; } last = d; } else if (near) break; if (!near && d > 4.5) break; }
     return near ? { near, last, y: y0 } : null; };
   cs.pd = []; const out = new Set();
