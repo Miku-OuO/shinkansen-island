@@ -238,6 +238,136 @@ function conform(pos, hs, G, TN, TW) {
       if ((d1x * d2x + d1z * d2z) / (L1 * L2 || 1) > .9995 && L1 + L2 < 160) { last.bx = g.bx; last.by = g.by; last.bz = g.bz; continue; } }
     last = { ...g }; cut.push(last); }
   if (!cut.length) return null; const out = new Float32Array(Math.min(24, cut.length) * 8); cut.slice(0, 24).forEach((g, q) => out.set([g.ax, g.ay, g.az, g.R, g.bx, g.by, g.bz, g.crown - g.R], q * 8)); return out; }
+// ---------- ordinary buildings: Japanese houses, flats, shops, offices, factories, farmhouses ----------
+// A facade texture is one bay wide and one storey high; every wall gets a whole number of bays and every building a whole number of
+// storeys, so each window sits inside its floor and never runs round a corner or into the eaves. Low buildings get pitched roofs:
+// 切妻 gable, 寄棟 hip, 片流れ shed, 入母屋 hip-and-gable on farmhouses, a hip laid round any footprint that is not a rectangle.
+// facades: 0 house siding, 1 house render, 2 front door, 3 apartment balcony, 4 mansion balcony, 5 office / small building,
+// 6 shopfront, 7 glass curtain wall, 8 factory sheeting, 9 farmhouse (boards and plaster). roofs: 0 clay tile, 1 slate, 2 metal
+const c3 = h => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
+const HSH = (h, k) => (Math.imul((h ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0, 0x85ebca6b) >>> 0) % 100003 / 100003;
+const pickL = (L, r) => L[Math.min(L.length - 1, Math.floor(r * L.length))];
+const pickW = (W, r) => { let s = 0; for (const [w, v] of W) { s += w; if (r < s) return v; } return W[W.length - 1][1]; };
+// roof finishes [texture, colours]; the textures are near white, so a colour here is what is seen
+const RFN = { kgrey: [0, ['#5d6267', '#686c71', '#55595e', '#62615e']], kblack: [0, ['#2c2f33', '#33363a', '#282b2f']], kblue: [0, ['#3e4f62', '#47596b']],
+  youga: [0, ['#9b5b3d', '#a76b47', '#8a5038']], slate: [1, ['#3e4145', '#4a4038', '#3c4944', '#46505c', '#595048', '#36383b']],
+  mdark: [2, ['#3a3d41', '#4a4c4f', '#524e48', '#2f3438']], msilver: [2, ['#8b9197', '#9aa0a5']], mcolor: [2, ['#8d3a2e', '#3c5e85', '#3e6d4e', '#6a4935', '#7b2e29', '#2e567d', '#55606b']],
+  mfact: [2, ['#9aa3a8', '#7f95a3', '#8ba08f', '#a9adb0', '#b4b0a6']] };
+// which finishes each region uses (weights); north of the Tsugaru strait coloured metal and almost no tile, Tohoku and the snow
+// country mostly metal too, Hokuriku black glazed tile, the rest grey tile, slate and metal
+const RMIX = { std: [[.3, 'kgrey'], [.31, 'slate'], [.2, 'mdark'], [.07, 'youga'], [.05, 'msilver'], [.07, 'kblue']],
+  hkr: [[.58, 'kblack'], [.15, 'slate'], [.15, 'mdark'], [.12, 'kgrey']], snow: [[.42, 'mcolor'], [.22, 'mdark'], [.14, 'slate'], [.1, 'kgrey'], [.12, 'kblack']],
+  hok: [[.62, 'mcolor'], [.26, 'mdark'], [.12, 'slate']] };
+const FMIX = { std: [[.62, 'kgrey'], [.12, 'kblack'], [.26, 'mcolor']], hkr: [[.85, 'kblack'], [.15, 'kgrey']], snow: [[.62, 'mcolor'], [.38, 'kblack']], hok: [[1, 'mcolor']] };
+const WALL = { house: ['#f3f0ea', '#ece4d4', '#ded7cb', '#cdc8bf', '#c2b198', '#93806b', '#6a6865', '#e6ddcc', '#d8cfbf', '#f7f5f0', '#b9b2a6', '#e9d9c0'],
+  apt: ['#f0ece4', '#e7dece', '#d9d0c1', '#cbbca6', '#c3c8ca', '#e2d6c3'], man: ['#ebe7df', '#dfd8cb', '#cfc1ab', '#c2bcb3', '#e4ded2', '#ad9a86', '#d5d2cc'],
+  com: ['#dcd7ce', '#cbb9a1', '#b8b5ae', '#e2ded6', '#a3a09a', '#c9cdce', '#d8c9b4'], off: ['#cad7e1', '#b9cad6', '#d6dee4', '#acbbc6', '#c4cbcf'],
+  fac: ['#d6d8d5', '#bcc7cd', '#cbd1c8', '#e2dfd7', '#aab8c0', '#c9c2b4'], farm: ['#f2ede2', '#ebe3d2', '#f6f2ea'] };
+// bay width, storey height, ground-floor facade, facade
+const KIND = { house: [3, 2.8, -1, 0], house2: [3, 2.8, -1, 1], apt: [3.4, 2.85, -1, 3], man: [3.3, 3, -1, 4], com: [3.2, 3.4, 6, 5], off: [3, 3.8, -1, 7],
+  shop: [3.2, 3.6, 6, 5], fac: [6, 6, -1, 8], farm: [3.2, 3, -1, 9], shed: [3, 2.3, -1, 0] };
+function regionOf(la, lo) { if (la > 41.3) return 'hok'; if (la > 37.7 || (la > 36.55 && lo > 137.6 && lo < 139.6)) return 'snow';
+  if (la > 35.55 && la < 37.3 && lo > 135.7 && lo < 137.6) return 'hkr'; return 'std'; }
+// how built-up the neighbourhood is (about 450 m square): 2 city centre, 1 town and suburb, 0 countryside
+function densOf(V, la, lo) { if (!V.den) { const D = V.den = new Map(); for (const b of V.B) { const [px, py] = mercPx(b.c[0], b.c[1]), k = Math.floor(px / 5) + ',' + Math.floor(py / 5); let e = D.get(k); if (!e) D.set(k, e = [0, 0]); e[0]++; if (b.h - b.mh > 12) e[1]++; } }
+  const [px, py] = mercPx(la, lo), X = Math.floor(px / 5), Y = Math.floor(py / 5); let n = 0, t = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const e = V.den.get((X + i) + ',' + (Y + j)); if (e) { n += e[0]; t += e[1]; } }
+  return t >= 25 || (t >= 10 && n >= 600) ? 2 : n >= 200 ? 1 : 0; }
+// footprint helpers (world x,z; open rings)
+const areaP = P => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+function simpP(P) { let Q = P.slice(); for (let pass = 0; pass < 3; pass++) { const R = []; for (let i = 0; i < Q.length; i++) { const a = Q[(i + Q.length - 1) % Q.length], b = Q[i], c = Q[(i + 1) % Q.length];
+      const ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1], la = Math.hypot(ux, uz), lb = Math.hypot(vx, vz); if (la < .35) continue; if (la * lb > 0 && Math.abs(ux * vz - uz * vx) / (la * lb) < .06 && ux * vx + uz * vz > 0) continue; R.push(b); }
+    if (R.length < 3 || R.length === Q.length) { if (R.length >= 3) Q = R; break; } Q = R; } return Q; }
+function obbOf(P) { let best = null; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .4) continue; const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+    let s0 = 1e9, s1 = -1e9, t0 = 1e9, t1 = -1e9; for (const p of P) { const s = p[0] * ux + p[1] * uz, t = -p[0] * uz + p[1] * ux; s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+    const ar = (s1 - s0) * (t1 - t0); if (!best || ar < best.ar) best = { ar, ux, uz, s0, s1, t0, t1 }; }
+  if (!best) return null; let { ux, uz, s0, s1, t0, t1 } = best; const cs = (s0 + s1) / 2, ct = (t0 + t1) / 2, cx = cs * ux - ct * uz, cz = cs * uz + ct * ux; let L = s1 - s0, W = t1 - t0;
+  if (W > L) { [L, W] = [W, L]; [ux, uz] = [-uz, ux]; } return { cx, cz, ux, uz, L, W, ar: best.ar }; }
+// inward offset by d (outward for d < 0), mitred; null when the ring would fold over itself
+function insetP(P, d) { const s = Math.sign(areaP(P)) || 1, n = P.length, N = []; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; N.push([-(b[1] - a[1]) / L * s, (b[0] - a[0]) / L * s]); }
+  const Q = []; for (let i = 0; i < n; i++) { const n1 = N[(i + n - 1) % n], n2 = N[i], k = 1 + n1[0] * n2[0] + n1[1] * n2[1]; if (k < .3) return null; Q.push([P[i][0] + (n1[0] + n2[0]) / k * d, P[i][1] + (n1[1] + n2[1]) / k * d]); }
+  for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], c = Q[i], e = Q[(i + 1) % n], ex = b[0] - a[0], ez = b[1] - a[1], fx = e[0] - c[0], fz = e[1] - c[1]; if (ex * fx + ez * fz < .05 * (ex * ex + ez * ez)) return null; }
+  return Q; }
+// a convex polygon, its normal turned toward dir; uv (optional) from a plane basis: u along e1, v across it, 1 unit per sc metres
+function polyF(g, P, col, dir, e1, sc) { let nx = 0, ny = 0, nz = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
+  if (nx * dir[0] + ny * dir[1] + nz * dir[2] > 0) P = P.slice().reverse(); // the fan below faces against Newell's normal of the order given
+  const s = g.p.length / 3; for (const p of P) { g.p.push(p[0], p[1], p[2]); g.c.push(col[0], col[1], col[2]); }
+  if (e1) { const l = Math.hypot(nx, ny, nz) || 1, Nn = [nx / l, ny / l, nz / l]; let e2 = [Nn[1] * e1[2] - Nn[2] * e1[1], Nn[2] * e1[0] - Nn[0] * e1[2], Nn[0] * e1[1] - Nn[1] * e1[0]]; if (e2[1] < 0) e2 = e2.map(v => -v);
+    for (const p of P) g.u.push((p[0] * e1[0] + p[1] * e1[1] + p[2] * e1[2]) / sc, (p[0] * e2[0] + p[1] * e2[1] + p[2] * e2[2]) / sc); }
+  for (let i = 1; i < P.length - 1; i++) g.i.push(s, s + i + 1, s + i); }
+// a wall quad with explicit uv (u along the wall, v up)
+function wallQ(g, A, B, ya, yb, u0, u1, va, vb, col, out) { const s = g.p.length / 3, P = [[A[0], ya, A[1]], [B[0], ya, B[1]], [B[0], yb, B[1]], [A[0], yb, A[1]]], U = [u0, va, u1, va, u1, vb, u0, vb];
+  const ex = B[0] - A[0], ez = B[1] - A[1], flip = ez * out[0] - ex * out[1] < 0; // the quad below faces (ez, -ex)
+  const o = flip ? [0, 3, 2, 1] : [0, 1, 2, 3]; for (const k of o) { g.p.push(...P[k]); g.c.push(...col); if (!g.noUV) g.u.push(U[k * 2], U[k * 2 + 1]); } g.i.push(s, s + 2, s + 1, s, s + 3, s + 2); }
+// style of one building from its size, height, neighbourhood and region; r(k) is a stable random number per building
+function jpStyle(A, ht, low, dens, reg, r) { let kind, roof = 'flat', fin = null, n = 1, pitch = .5, door = false, noWin = false;
+  const rm = RMIX[reg];
+  if (low) {
+    if (A < 24) { kind = 'shed'; roof = 'shed'; fin = pickW([[.4, 'msilver'], [.35, 'mdark'], [.25, 'mcolor']], r(1)); pitch = .18; noWin = true; }
+    else if (A < 165 && !(dens === 0 && A > 105 && r(2) < .55)) { kind = r(3) < .62 ? 'house' : 'house2'; door = true;
+      n = dens === 2 ? (r(4) < .3 ? 3 : 2) : dens === 0 && r(4) < .22 ? 1 : A < 40 && dens === 2 ? 3 : 2;
+      const rr = r(5); fin = pickW(rm, r(6));
+      if (reg === 'hok') { roof = rr < .38 ? 'flat' : rr < .85 ? 'gable' : 'shed'; pitch = .6; }
+      else if (reg === 'snow') { roof = rr < .62 ? 'gable' : rr < .82 ? 'hip' : rr < .92 ? 'shed' : 'irimoya'; pitch = .55; }
+      else if (dens === 2 && n === 3) { roof = rr < .45 ? 'shed' : rr < .75 ? 'flat' : 'gable'; pitch = .3; }
+      else { roof = rr < .44 ? 'gable' : rr < .8 ? 'hip' : rr < .93 ? 'shed' : 'irimoya'; pitch = roof === 'shed' ? .25 : RFN[fin][0] === 0 ? .5 : .42; } }
+    else if (A < 480 && (dens === 0 || (dens === 1 && A < 300 && r(7) < .25))) { kind = 'farm'; n = r(8) < .45 ? 1 : 2; roof = r(9) < .62 ? 'irimoya' : r(9) < .88 ? 'hip' : 'gable'; fin = pickW(FMIX[reg], r(10)); pitch = reg === 'hok' || reg === 'snow' ? .62 : .55; }
+    else if (A < 480) { if (dens === 2 && r(11) < .55) { kind = 'shop'; n = r(12) < .5 ? 2 : 3; }
+      else { kind = 'apt'; n = r(12) < .7 ? 2 : 3; const rr = r(13); roof = reg === 'hok' ? (rr < .6 ? 'flat' : 'gable') : rr < .4 ? 'flat' : rr < .7 ? 'hip' : 'gable'; fin = pickW([[.5, 'slate'], [.3, 'mdark'], [.2, reg === 'hkr' ? 'kblack' : 'kgrey']], r(14)); pitch = .35; } }
+    else if (A < 1600) { if (dens === 2) { kind = 'com'; n = r(15) < .4 ? 2 : 3; }
+      else if (r(16) < .55) { kind = 'fac'; n = 1; roof = 'gable'; fin = pickW([[.8, 'mfact'], [.2, 'msilver']], r(17)); pitch = .12; }
+      else { kind = r(18) < .55 ? 'apt' : 'shop'; n = kind === 'apt' ? 3 : 1; } }
+    else { kind = dens === 2 && r(19) < .7 ? 'com' : 'fac'; n = kind === 'fac' ? 1 : 2; if (kind === 'fac') { roof = 'gable'; fin = pickW([[.8, 'mfact'], [.2, 'msilver']], r(17)); pitch = .1; } } }
+  else if (ht <= 21) kind = dens === 2 ? (r(20) < .55 ? 'com' : 'man') : r(20) < .75 ? 'man' : 'com';
+  else kind = (dens === 2 && r(21) < .6) || A > 3000 ? 'off' : 'man';
+  const [bw, fh, gf, fac] = KIND[kind], wc = c3(pickL(WALL[kind === 'house2' || kind === 'shed' ? 'house' : kind === 'shop' ? 'com' : kind], r(22)));
+  return { kind, bw, fh, gf: kind === 'com' ? (dens === 2 || r(23) < .5 ? 6 : -1) : gf, fac, n, roof, fin, pitch, door, noWin, wc, rc: fin ? c3(pickL(RFN[fin][1], r(24))) : null, rt: fin ? RFN[fin][0] : 0 }; }
+// walls of one building: FG facade geos, BG plain geo (plinth); P open ring, fb floor level, ye eave, y0 footing
+function jpWalls(FG, BG, P, y0, fb, ye, st, h, plinth) { const sa = Math.sign(areaP(P)) || 1, n = Math.max(1, Math.round((ye - fb) / st.fh)), fh = (ye - fb) / n, kv = h % 8;
+  let lw = -1, li = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > lw) { lw = L; li = i; } }
+  if (plinth) { for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], ex = b[0] - a[0], ez = b[1] - a[1]; wallQ(BG, a, b, y0, fb, 0, 0, 0, 0, [.66, .65, .62], [ez * sa, -ex * sa]); } y0 = fb; }
+  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez); if (L < .05) continue;
+    const out = [ez * sa, -ex * sa], nb = st.noWin ? 0 : Math.round(L / st.bw), ku = (h >> 3) % 16 + i * 3, V = y => (y - fb) / fh + kv, col = st.wc;
+    if (!nb) { wallQ(FG[st.fac], a, b, y0, ye, .03, .03 + Math.min(.14, .14 * L / st.bw), V(y0), V(ye), col, out); continue; }
+    const gfTop = Math.min(ye, fb + fh), door = st.door && i === li && n >= 1, shop = st.gf >= 0;
+    if (door || shop) { if (shop) wallQ(FG[st.gf], a, b, y0, gfTop, ku, ku + nb, V(y0), V(gfTop), col, out);
+      else { const d = (h >> 5) % nb, pt = t => [a[0] + ex * t, a[1] + ez * t], A1 = pt(d / nb), B1 = pt((d + 1) / nb);
+        if (d > 0) wallQ(FG[st.fac], a, A1, y0, gfTop, ku, ku + d, V(y0), V(gfTop), col, out);
+        wallQ(FG[2], A1, B1, y0, gfTop, 0, 1, V(y0), V(gfTop), col, out);
+        if (d + 1 < nb) wallQ(FG[st.fac], B1, b, y0, gfTop, ku + d + 1, ku + nb, V(y0), V(gfTop), col, out); }
+      if (ye > gfTop + .01) wallQ(FG[st.fac], a, b, gfTop, ye, ku, ku + nb, V(gfTop), V(ye), col, out); }
+    else wallQ(FG[st.fac], a, b, y0, ye, ku, ku + nb, V(y0), V(ye), col, out); } }
+// pitched roof over the oriented rectangle O (centre, long axis u, length L, width W) whose walls stop at ye; RG roof geos, BG gables
+function jpRoof(RG, BG, O, ye, st, h) { const g = RG[st.rt], p = st.pitch, ov = st.kind === 'farm' ? .8 : st.kind === 'fac' ? .3 : .5, hl = O.L / 2, hw = O.W / 2, X = hl + ov, Z = hw + ov, yl = ye - ov * p,
+    W3 = (x, z, y) => [O.cx + O.ux * x - O.uz * z, y, O.cz + O.uz * x + O.ux * z], U = [O.ux, 0, O.uz], Vv = [-O.uz, 0, O.ux], dirS = s => [Vv[0] * s, 1, Vv[2] * s], dirE = s => [O.ux * s, 1, O.uz * s], rc = st.rc,
+    gc = st.kind === 'farm' ? [.36, .28, .21] : st.wc.map(v => v * .96), yr = yl + Z * p;
+  const ridge = (x0, x1, y) => { if (st.rt !== 0) return; const k = .22, t = .14; for (const s of [-1, 1]) polyF(g, [W3(x0, 0, y + t), W3(x1, 0, y + t), W3(x1, k * s, y - k * p + .02), W3(x0, k * s, y - k * p + .02)], rc.map(v => v * .8), dirS(s), U, 2); };
+  if (st.roof === 'shed') { const yh = ye + O.W * p, yt = yh + ov * p; // low side at -z, high at +z
+    polyF(g, [W3(-X, -Z, yl), W3(X, -Z, yl), W3(X, Z, yt), W3(-X, Z, yt)], rc, [0, 1, 0], U, 2);
+    for (const s of [-1, 1]) polyF(BG, [W3(hl * s, -hw, ye), W3(hl * s, hw, ye), W3(hl * s, hw, yh)], gc, dirE(s));
+    polyF(BG, [W3(-hl, hw, ye), W3(hl, hw, ye), W3(hl, hw, yh), W3(-hl, hw, yh)], gc, dirS(1)); return; }
+  if (st.roof === 'gable') { const GX = X - ov * .3;
+    for (const s of [-1, 1]) polyF(g, [W3(-GX, Z * s, yl), W3(GX, Z * s, yl), W3(GX, 0, yr), W3(-GX, 0, yr)], rc, dirS(s), U, 2);
+    for (const s of [-1, 1]) polyF(BG, [W3(hl * s, -hw, ye), W3(hl * s, hw, ye), W3(hl * s, 0, ye + hw * p)], gc, dirE(s));
+    ridge(-GX, GX, yr); return; }
+  if (st.roof === 'hip' || (st.roof === 'irimoya' && O.L < O.W * 1.15)) { const rx = Math.max(0, hl - hw);
+    for (const s of [-1, 1]) polyF(g, [W3(-X, Z * s, yl), W3(X, Z * s, yl), W3(rx, 0, yr), W3(-rx, 0, yr)].filter((q, i, a) => i < 3 || rx > .01), rc, dirS(s), U, 2);
+    for (const s of [-1, 1]) polyF(g, [W3(X * s, -Z, yl), W3(X * s, Z, yl), W3(rx * s, 0, yr)], rc, dirE(s), Vv, 2);
+    ridge(-rx, rx, yr); return; }
+  // 入母屋: hip up to 55% of the rise, a vertical gable above it, the ridge running between the two gables
+  const f = .55, yk = yl + f * Z * p, zk = Z * (1 - f), xk = X - f * Z;
+  for (const s of [-1, 1]) polyF(g, [W3(-X, Z * s, yl), W3(X, Z * s, yl), W3(xk, zk * s, yk), W3(xk, 0, yr), W3(-xk, 0, yr), W3(-xk, zk * s, yk)], rc, dirS(s), U, 2);
+  for (const s of [-1, 1]) { polyF(g, [W3(X * s, -Z, yl), W3(X * s, Z, yl), W3(xk * s, zk, yk), W3(xk * s, -zk, yk)], rc, dirE(s), Vv, 2);
+    polyF(BG, [W3((xk - .05) * s, -zk, yk), W3((xk - .05) * s, zk, yk), W3((xk - .05) * s, 0, yr)], gc, dirE(s)); }
+  ridge(-xk - .2, xk + .2, yr); }
+// hip roof laid round any footprint (eaves out by the overhang, a flat top where the slopes would cross); false if it cannot be
+function jpHipAny(RG, P, ye, st) { const g = RG[st.rt], p = st.pitch, ov = .45, outer = insetP(P, -ov); if (!outer) return false;
+  let w = Math.abs(areaP(P)) * 2 / P.reduce((s, a, i) => s + Math.hypot(P[(i + 1) % P.length][0] - a[0], P[(i + 1) % P.length][1] - a[1]), 0), d = .45 * w, inner = null;
+  for (let k = 0; k < 3 && !inner; k++, d *= .6) inner = d > .3 ? insetP(P, d) : null; if (!inner) return false; d /= .6;
+  const yl = ye - ov * p, yt = ye + d * p, sa = Math.sign(areaP(P)) || 1;
+  for (let i = 0; i < P.length; i++) { const j = (i + 1) % P.length, ex = P[j][0] - P[i][0], ez = P[j][1] - P[i][1], L = Math.hypot(ex, ez) || 1;
+    polyF(g, [[outer[i][0], yl, outer[i][1]], [outer[j][0], yl, outer[j][1]], [inner[j][0], yt, inner[j][1]], [inner[i][0], yt, inner[i][1]]], st.rc, [ez * sa, 1, -ex * sa], [ex / L, 0, ez / L], 2); }
+  const tri = earcut(inner), s0 = g.p.length / 3; for (const q of inner) { g.p.push(q[0], yt, q[1]); g.c.push(...st.rc); g.u.push(q[0] / 2, q[1] / 2); }
+  for (let i = 0; i < tri.length; i += 3) g.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]); return true; }
 // ---------- chunk builder ----------
 async function buildChunk(m) {
   const { z, x, y, o } = m, near = z === 15, KX = m.kx, TW = (lat, lon) => [(lon - o.lon) * KX, -(lat - o.lat) * ky];
@@ -358,7 +488,8 @@ async function buildChunk(m) {
   // OSM buildings and roads (near chunks)
   const ph = await photoP;
   if (near) { const V = await vtP; if (V) { const [la0, lo0] = tileLL(x, y, 15), [la1, lo1] = tileLL(x + 1, y + 1, 15), inC = (la, lo) => la <= la0 && la > la1 && lo >= lo0 && lo < lo1;
-      const bg = new Geo(), rg = new Geo(), FG = [...Array(8)].map(() => new Geo()), roof = new Geo(), FU = [[7, 3], [7, 3], [7, 3], [6, 3], [6, 3], [4, 4], [4, 4], [4, 4]];
+      const bg = new Geo(), rg = new Geo(), FG = [...Array(10)].map(() => new Geo()), RG = [...Array(3)].map(() => new Geo()), roof = new Geo(); bg.noUV = true;
+      const [cla, clo] = tileLL(x + .5, y + .5, 15), reg = regionOf(cla, clo), WP = (wx, wz) => mercPx(o.lat - wz / ky, o.lon + wx / KX);
       const SP = STP.get(x + ',' + y) || [];
       // buildings left out here (our own station buildings, PLATEAU areas, the track corridor, water): a building:part that stood on one
       // of them must go too, or it hangs in the air; parts also take the ground height of the building they stand on, not their own centroid
@@ -367,25 +498,32 @@ async function buildChunk(m) {
       const foot = b => { const W = b.ring.map(p => TW(p[0], p[1])); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of W) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
         for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) for (let j = Math.floor(z0 / cell); j <= Math.floor(z1 / cell); j++) { const px = (i + .5) * cell, pz = (j + .5) * cell; let c = false;
           for (let a = 0, q = W.length - 1; a < W.length; q = a++) if ((W[a][1] > pz) !== (W[q][1] > pz) && px < (W[q][0] - W[a][0]) * (pz - W[a][1]) / (W[q][1] - W[a][1]) + W[a][0]) c = !c; if (c) occ.add(i + ',' + j); } };
+      const TOPS = new Set(); for (const b of V.B) if (b.mh > .5 && inC(b.c[0], b.c[1])) { const u = under(b); if (u) TOPS.add(u); }
       for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; foot(b); mark(...TW(b.c[0], b.c[1]), 0); // keep forest trees off every building footprint, drawn here or by PLATEAU
         if (isGone(b)) continue; let gb = b, orphan = false; for (let k = 0, u; k < 6 && (u = under(gb)); k++) { if (isGone(u)) { orphan = true; break; } gb = u; }
         if (orphan || gb.mh > 30) continue; // an upper part whose lower part was left out, or that has nothing under it at all
         const [cx0, cz0] = TW(b.c[0], b.c[1]); const [gx, gy] = mercPx(gb.c[0], gb.c[1]), gl = DEMS.get((gx >> 8) + '_' + (gy >> 8)) ? gb : b, base = Math.min(hLL(gl.c[0], gl.c[1]), ...b.ring.map(p => { const [qx, qz] = TW(p[0], p[1]); const h = meshH(qx, qz); return h == null ? 1e9 : h; })) - .5;
-        const hh = (Math.abs(cx0 * 7 + cz0 * 13) | 0), sh = .86 + (hh % 17) / 120, y0 = base + b.mh, y1 = base + b.h, W = b.ring.map(p => TW(p[0], p[1])), ht = b.h - b.mh;
-        const r3 = (hh >> 3) % 7, t = ht <= 10 ? r3 % 3 : ht <= 28 ? (r3 < 3 ? 3 : r3 < 6 ? 4 : 6) : (r3 < 3 ? 5 : r3 < 5 ? 6 : 7), G = FG[t], [uw, uh] = FU[t], hv = ((hh >> 5) % 9 - 4) * .025, tint = [sh + hv, sh, sh - hv];
-        let u = (hh % 7) / 7; const v1 = (y1 - y0) / uh;
-        for (let i = 0; i < W.length - 1; i++) { const a = W[i], q = W[i + 1], L = Math.hypot(q[0] - a[0], q[1] - a[1]), u1 = u + Math.max(L > 1.5 ? 1 : 0, Math.round(L / uw));
-          G.quadU([a[0], y0, a[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [a[0], y1, a[1]], tint, [u, 0, u1, 0, u1, v1, u, v1]); u = u1; }
-        const pts = W.slice(0, -1), tri = earcut(pts), s0 = roof.p.length / 3;
-        for (let k = 0; k < pts.length; k++) { const p = pts[k], [mx, my] = mercPx(b.ring[k][0], b.ring[k][1]); roof.p.push(p[0], y1 + .05, p[1]); roof.c.push(1, 1, 1); roof.u.push((mx - X0) / span, (my - Y0) / span); }
-        for (let i = 0; i < tri.length; i += 3) roof.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]);
+        const hh = (Math.abs(cx0 * 7 + cz0 * 13) | 0), Wr = b.ring.map(p => TW(p[0], p[1])), P0 = simpP(Wr.slice(0, -1)); if (P0.length < 3) continue;
+        const A = Math.abs(areaP(P0)), ht = b.h - b.mh, low = b.mh < .5 && ht <= 8.5 && !TOPS.has(b), st = jpStyle(A, ht, low, densOf(V, b.c[0], b.c[1]), reg, k => HSH(hh, k));
+        let gmax = -1e9, gmin = 1e9; for (const p of P0) { const g0 = meshH(p[0], p[1]), q = g0 == null ? base + .5 : g0; gmax = Math.max(gmax, q); gmin = Math.min(gmin, q); }
+        // on a slope the ground floor stands on a concrete footing; on flat ground the wall runs into the ground (the strip seen below
+        // the floor line is the plain top of the facade tile)
+        const y0 = base + b.mh, home = st.kind === 'house' || st.kind === 'house2' || st.kind === 'farm', pl = b.mh < .5 && gmax - gmin > .45, fb = b.mh > .5 ? y0 : pl ? Math.min(gmax, gmin + 3) + (home ? .45 : .12) : gmax + .1;
+        let ye = low ? fb + st.n * st.fh + (home ? .2 : 0) : Math.max(base + b.h, fb + 2.4), done = false;
+        if (st.roof !== 'flat') { const O = obbOf(P0);
+          if (O && A / O.ar > .86 && O.W > 2.4 && O.W < (st.kind === 'fac' ? 70 : 26)) { const hl = O.L / 2, hw = O.W / 2, R = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([a, c]) => [O.cx + O.ux * a - O.uz * c, O.cz + O.uz * a + O.ux * c]);
+            jpWalls(FG, bg, R, y0, fb, ye, st, hh, pl); jpRoof(RG, bg, O, ye, st, hh); done = true; }
+          else if (st.kind !== 'fac' && jpHipAny(RG, P0, ye, { ...st, pitch: Math.min(st.pitch, .45) })) { jpWalls(FG, bg, P0, y0, fb, ye, st, hh, pl); done = true; } }
+        if (!done) { jpWalls(FG, bg, P0, y0, fb, ye, st, hh, pl); const tri = earcut(P0), s0 = roof.p.length / 3;
+          for (const p of P0) { const [mx, my] = WP(p[0], p[1]); roof.p.push(p[0], ye + .05, p[1]); roof.c.push(1, 1, 1); roof.u.push((mx - X0) / span, (my - Y0) / span); }
+          for (let i = 0; i < tri.length; i += 3) roof.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]); }
         mark(cx0, cz0, 0); }
       for (const r of V.Rd) { const P2 = r.pts.map(p => [...TW(p[0], p[1]), p]); for (let i = 0; i < P2.length - 1; i++) { const [ax, az, pa] = P2[i], [bx, bz, pb] = P2[i + 1]; if (!inC((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2)) continue;
           const L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L * r.w / 2, nz = (bx - ax) / L * r.w / 2, n = Math.max(1, Math.ceil(L / 40)), c = .3 + .02 * (10 - r.w);
           for (let s = 0; s < n; s++) { const u0 = s / n, u1 = (s + 1) / n, x0 = ax + (bx - ax) * u0, z0 = az + (bz - az) * u0, x1 = ax + (bx - ax) * u1, z1 = az + (bz - az) * u1, la_0 = pa[0] + (pb[0] - pa[0]) * u0, lo_0 = pa[1] + (pb[1] - pa[1]) * u0, la_1 = pa[0] + (pb[0] - pa[0]) * u1, lo_1 = pa[1] + (pb[1] - pa[1]) * u1;
             const g0 = meshH(x0, z0), g1 = meshH(x1, z1), y0 = Math.max(.3, g0 == null ? hLL(la_0, lo_0) : g0) + (r.br ? 1.5 : .45), y1 = Math.max(.3, g1 == null ? hLL(la_1, lo_1) : g1) + (r.br ? 1.5 : .45);
             rg.quad([x0 + nx, y0, z0 + nz], [x1 + nx, y1, z1 + nz], [x1 - nx, y1, z1 - nz], [x0 - nx, y0, z0 - nz], [c, c, c * 1.01]); mark(x0, z0, 0); } } }
-      if (bg.i.length) res.layers.push({ kind: 'bld', ...bg.out() }); FG.forEach((g, t) => { if (g.i.length) res.layers.push({ kind: 'f' + t, ...g.out() }); }); if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out() }); if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
+      if (bg.i.length) res.layers.push({ kind: 'bld', ...bg.out() }); FG.forEach((g, t) => { if (g.i.length) res.layers.push({ kind: 'f' + t, ...g.out() }); }); RG.forEach((g, t) => { if (g.i.length) res.layers.push({ kind: 'r' + t, ...g.out() }); }); if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out() }); if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
     // trees where the aerial photo is forest-green
     const tr = []; let sd = (x * 73856093 ^ y * 19349663) & 0x7fffffff || 1; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd & 0xffffff) / 0xffffff; };
     for (let n = 0; n < 2200 && tr.length < 420; n++) { const fi = rnd() * NG, fj = rnd() * NG, i0 = Math.floor(fi), j0 = Math.floor(fj), k = j0 * G + i0, wx = pos[k * 3] + (pos[(k + 1) * 3] - pos[k * 3]) * (fi - i0), wz = pos[k * 3 + 2] + (pos[(k + G) * 3 + 2] - pos[k * 3 + 2]) * (fj - j0);

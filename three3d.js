@@ -176,7 +176,8 @@ const M = {}; // shared materials / geometries
 function shared() { if (M.ok) return; M.ok = 1;
   M.vc = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   M.bld = new THREE.MeshLambertMaterial({ vertexColors: true });
-  M.fac = [0, 1, 2, 3, 4, 5, 6, 7].map(t => new THREE.MeshLambertMaterial({ map: facadeTex(t), emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true }));
+  M.fac = [...Array(10).keys()].map(t => facPatch(new THREE.MeshLambertMaterial({ map: facadeTex(t), emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true })));
+  M.rf = [0, 1, 2].map(t => wxPatch(new THREE.MeshLambertMaterial({ map: roofTex(t), vertexColors: true, side: THREE.DoubleSide })));
   M.road = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   M.bed = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   M.deck = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -230,24 +231,67 @@ function shared() { if (M.ok) return; M.ok = 1;
     M.hoodG = new THREE.BufferGeometry(); M.hoodG.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); M.hoodG.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); M.hoodG.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
     M.hoodM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     const dark = new THREE.Shape(); horse(dark, 5.8, 4.2, 5.8); M.holeG = new THREE.ShapeGeometry(dark, 12); M.holeG.rotateY(-Math.PI / 2); M.holeG.translate(3, 0, 0); M.holeM = new THREE.MeshBasicMaterial({ color: 0x07080a, side: THREE.DoubleSide }); } }
-function facadeTex(t, lit) { const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); let sd = 7 + t * 31 + (lit ? 5 : 0); const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
-  const base = ['#e8dfcf', '#f1f0ec', '#b99a7c', '#ecebe6', '#a98a70', '#90a6b8', '#c4c2bc', '#4f5c68'][t]; g.fillStyle = lit ? '#000' : base; g.fillRect(0, 0, S, S);
-  const noise = (a) => { for (let i = 0; i < 1200; i++) { g.fillStyle = `rgba(0,0,0,${R() * a})`; g.fillRect(R() * S, R() * S, 2, 2); } };
-  const win = (x, y, w, h, frame = '#4a5560') => { if (lit) { if (R() < .45) { g.fillStyle = R() < .5 ? '#ffd9a0' : '#fff1cf'; g.fillRect(x, y, w, h); } return; }
-    g.fillStyle = frame; g.fillRect(x - 3, y - 3, w + 6, h + 6); const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#9aaebf'); gr.addColorStop(1, '#34404c'); g.fillStyle = gr; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x, y, w * .3, h);
-    if (R() < .4) { g.fillStyle = 'rgba(235,230,220,.85)'; g.fillRect(x, y, w * (.3 + R() * .4), h); } };
-  if (!lit) noise(t < 5 ? .06 : .03);
-  if (t === 0) { win(40, 70, 90, 110); win(170, 90, 50, 70); if (!lit) { g.fillStyle = '#6b5a4a'; g.fillRect(0, 0, S, 10); } }
-  if (t === 1) { if (!lit) { g.fillStyle = 'rgba(0,0,0,.08)'; for (let y = 0; y < S; y += 14) g.fillRect(0, y, S, 2); } win(30, 80, 70, 100, '#e0e0e0'); win(150, 80, 70, 100, '#e0e0e0'); }
-  if (t === 2) { if (!lit) { g.fillStyle = 'rgba(0,0,0,.1)'; for (let y = 0; y < S; y += 8) g.fillRect(0, y, S, 1); for (let y = 0; y < S; y += 16) for (let x = (y / 16 % 2) * 12; x < S; x += 24) g.fillRect(x, y, 1, 8); } win(60, 70, 130, 110, '#3a3430'); }
-  if (t === 3) { win(20, 40, 150, 150); win(190, 60, 46, 110); if (!lit) { g.fillStyle = '#d8d4cb'; g.fillRect(0, 180, S, 50); g.fillStyle = 'rgba(0,0,0,.25)'; for (let x = 0; x < S; x += 16) g.fillRect(x, 182, 3, 46); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 228, S, 4); } }
-  if (t === 4) { if (!lit) { g.fillStyle = 'rgba(255,255,255,.08)'; for (let y = 0; y < S; y += 6) g.fillRect(0, y, S, 1); } win(26, 50, 92, 120, '#6a5446'); win(140, 50, 92, 120, '#6a5446'); if (!lit) { g.fillStyle = '#7d6555'; g.fillRect(0, 196, S, 12); } }
-  if (t === 5) { if (!lit) { const gr = g.createLinearGradient(0, 0, S, S); gr.addColorStop(0, '#b8c9d6'); gr.addColorStop(.5, '#8ca1b2'); gr.addColorStop(1, '#a9bccb'); g.fillStyle = gr; g.fillRect(0, 0, S, S); g.fillStyle = '#9aa3ab'; g.fillRect(0, 0, S, 22); for (let x = 0; x < S; x += 64) g.fillRect(x, 0, 5, S); }
-    else for (let x = 0; x < S; x += 64) if (R() < .55) { g.fillStyle = '#fff3d6'; g.fillRect(x + 8, 30, 52, S - 30); } }
-  if (t === 6) { for (let x = 0; x < S; x += 128) win(x + 22, 60, 84, 130, '#8d8b86'); if (!lit) { g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(0, 0, S, 8); } }
-  if (t === 7) { if (!lit) { g.fillStyle = '#29333d'; g.fillRect(0, 40, S, 170); g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(0, 40, S, 30); g.fillStyle = '#5d6872'; for (let x = 0; x < S; x += 85) g.fillRect(x, 40, 3, 170); }
-    else for (let x = 0; x < S; x += 85) if (R() < .5) { g.fillStyle = '#ffe8c0'; g.fillRect(x + 4, 42, 78, 166); } }
+// facade tiles: one bay (u 0..1) by one storey (v 0..1); canvas row 0 is the ceiling, row 256 the floor. The strip u < .17 is plain
+// wall in every tile (walls too short for a window use it). Walls are near white: the building's colour comes from its vertex colour.
+function facadeTex(t, lit) { const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); let sd = 11 + t * 37; const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  const F = (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x, y, w, h); }, W = (col, x, y, w, h) => { if (!lit) F(col, x, y, w, h); }, L = (col, x, y, w, h) => { if (lit) F(col, x, y, w, h); };
+  const noise = (a, n = 1400) => { if (lit) return; for (let i = 0; i < n; i++) { g.fillStyle = `rgba(0,0,0,${R() * a})`; g.fillRect(R() * S, R() * S, 2, 2); } };
+  const glass = (x, y, w, h, warm = '#ffd8a0') => { if (lit) { F(warm, x, y, w, h); return; } const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#aebfcc'); gr.addColorStop(.55, '#55636f'); gr.addColorStop(1, '#3a444d'); F(gr, x, y, w, h); F('rgba(255,255,255,.14)', x, y, w * .28, h); };
+  const curtain = (x, y, w, h) => W('rgba(236,232,222,.8)', x, y, w, h);
+  F(lit ? '#000' : '#fbfaf7', 0, 0, S, S);
+  if (t === 0) { // house, horizontal siding, sliding window (引き違い窓) under its shutter box
+    if (!lit) for (let y = 0; y < S; y += 14) { F('rgba(0,0,0,.07)', 0, y, S, 2); F('rgba(255,255,255,.5)', 0, y + 2, S, 1); } noise(.04);
+    W('#b9bec3', 54, 56, 148, 14); W('#9ea4aa', 54, 68, 148, 2); W('#c9cdd1', 54, 70, 148, 110); glass(60, 76, 66, 98); glass(130, 76, 66, 98); W('#c9cdd1', 124, 72, 8, 106); curtain(60, 76, 30, 98); W('#9aa1a7', 50, 180, 156, 4); }
+  if (t === 1) { // house, rendered wall, two tall casement windows
+    noise(.07, 2600); for (const x of [64, 140]) { W('#4c4038', x - 5, 66, 62, 120); glass(x, 71, 52, 110); } curtain(140, 71, 24, 110); W('#8a8178', 58, 186, 140, 4); }
+  if (t === 2) { // front door (玄関) with its little canopy and porch light, on siding
+    if (!lit) for (let y = 0; y < S; y += 14) { F('rgba(0,0,0,.07)', 0, y, S, 2); F('rgba(255,255,255,.5)', 0, y + 2, S, 1); } noise(.04);
+    W('#5d6064', 66, 50, 124, 10); W('#4a4d50', 70, 60, 116, 3); W('#3d3a37', 84, 66, 88, 190); W('#7b5a3e', 90, 72, 76, 184); if (!lit) for (let x = 96; x < 166; x += 10) F('rgba(0,0,0,.12)', x, 76, 2, 176);
+    glass(150, 82, 8, 150, '#ffcf8a'); W('#c9a96a', 150, 160, 4, 10); W('#ece7d8', 182, 92, 12, 18); L('#fff0c8', 180, 88, 16, 26); }
+  if (t === 3) { // apartment (アパート): sliding glass door to a balcony, metal railing, outdoor unit of the air conditioner
+    noise(.04); W('#e9e8e4', 0, 0, S, 14); W('rgba(0,0,0,.15)', 0, 14, S, 3); W('#babfc3', 40, 34, 176, 222); glass(46, 40, 80, 216); glass(130, 40, 80, 216); curtain(46, 40, 34, 120);
+    W('#6f767c', 30, 154, 196, 7); if (!lit) for (let x = 34; x < 226; x += 9) F('#80878d', x, 161, 3, 95); W('#e4e5e3', 176, 214, 38, 34); W('#9aa0a4', 182, 222, 26, 18); }
+  if (t === 4) { // mansion (マンション): slab edge, deep balcony with frosted panel, sliding doors behind
+    noise(.03); W('#efeeea', 0, 0, S, 26); W('rgba(0,0,0,.22)', 0, 26, S, 6); W('#8e959b', 0, 32, 6, 224); glass(26, 40, 98, 112); glass(132, 40, 98, 112); W('#a9b0b6', 124, 40, 8, 112); curtain(132, 40, 40, 112);
+    W('#d7dde0', 0, 150, S, 106); W('rgba(0,0,0,.08)', 0, 150, S, 4); W('#7d848a', 0, 146, S, 5); }
+  if (t === 5) { // small office / mixed-use building: tiled wall, aluminium window with a transom
+    if (!lit) { for (let y = 0; y < S; y += 9) F('rgba(0,0,0,.05)', 0, y, S, 1); for (let y = 0; y < S; y += 18) for (let x = (y / 18 % 2) * 12; x < S; x += 24) F('rgba(0,0,0,.05)', x, y, 1, 9); } noise(.04);
+    W('#aeb4b9', 44, 52, 168, 150); glass(50, 58, 156, 36, '#fff4dc'); glass(50, 98, 76, 98, '#fff4dc'); glass(130, 98, 76, 98, '#fff4dc'); W('#aeb4b9', 50, 94, 156, 4); W('#80868b', 40, 202, 176, 5); }
+  if (t === 6) { // shopfront: sign band, awning edge, glazed front with goods inside
+    W('#f3f2ee', 0, 6, S, 50); for (let i = 0; i < 4; i++) W(['#c8423a', '#2f5d9c', '#2b7a4b', '#d58a1e'][(i + t) % 4], 22 + i * 56, 18, 36 + R() * 10, 26); L('#fff6dc', 0, 6, S, 50);
+    W('#8a8f94', 0, 56, S, 12); W('#5c6166', 0, 68, S, 6); W('#6f7479', 14, 74, 228, 182); glass(20, 80, 104, 176, '#fff1cf'); glass(132, 80, 104, 176, '#fff1cf');
+    if (!lit) { for (const y of [130, 180, 226]) F('rgba(240,226,200,.35)', 24, y, 208, 5); F('rgba(0,0,0,.25)', 20, 236, 216, 20); } }
+  if (t === 7) { // glass curtain wall: spandrel band, two panes per bay
+    W('#3e4852', 0, 0, S, 36); W('#56616b', 0, 32, S, 4); if (!lit) { const gr = g.createLinearGradient(0, 36, S, S); gr.addColorStop(0, '#9fb6c8'); gr.addColorStop(.5, '#6e8597'); gr.addColorStop(1, '#8fa6b8'); F(gr, 0, 36, S, 220); F('rgba(255,255,255,.12)', 0, 36, 60, 220); }
+    else { F('#ffe9c4', 6, 40, 118, 216); F('#fff3dc', 132, 40, 118, 216); } W('#4d5862', 0, 36, 6, 220); W('#4d5862', 125, 36, 6, 220); }
+  if (t === 8) { // factory / warehouse: corrugated sheeting, a strip of small windows high up
+    if (!lit) for (let x = 0; x < S; x += 10) { F('rgba(0,0,0,.1)', x, 0, 3, S); F('rgba(255,255,255,.35)', x + 5, 0, 2, S); } noise(.03);
+    W('#8d9398', 34, 26, 188, 38); for (let x = 38; x < 218; x += 30) glass(x, 30, 26, 30, '#f6e6c2'); W('rgba(0,0,0,.12)', 0, 248, S, 8); }
+  if (t === 9) { // farmhouse: clapboard (下見板) below, plaster above, wooden glazed doors with a lattice
+    noise(.05, 2000); W('#5a4535', 0, 150, S, 106); if (!lit) for (let y = 156; y < S; y += 12) { F('rgba(0,0,0,.3)', 0, y, S, 2); F('rgba(255,255,255,.08)', 0, y + 2, S, 1); }
+    W('#4a3a2c', 46, 62, 164, 112); glass(52, 68, 152, 100, '#ffe2a8'); if (!lit) { F('rgba(240,236,224,.55)', 52, 68, 152, 100); for (let x = 52; x <= 204; x += 38) F('#4a3a2c', x - 2, 68, 4, 100); for (let y = 68; y <= 168; y += 25) F('#4a3a2c', 52, y - 1, 152, 3); }
+    else for (let x = 52; x <= 204; x += 38) F('#000', x - 2, 68, 4, 100); W('#4a3a2c', 0, 146, S, 6); }
   const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = 8; if (!lit) tx.colorSpace = THREE.SRGBColorSpace; return tx; }
+// roof tiles, 1 unit = 2 m of roof: u along the eaves, v up the slope (canvas row 0 is the ridge side)
+function roofTex(t) { const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); let sd = 5 + t * 13; const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, S, S);
+  if (t === 0) { // clay tile (桟瓦): rolls down the slope every 32 px, a shadow at each course
+    for (let x = 0; x < S; x += 32) { const gr = g.createLinearGradient(x, 0, x + 32, 0); gr.addColorStop(0, '#9a9a9a'); gr.addColorStop(.35, '#f2f2f2'); gr.addColorStop(.75, '#d8d8d8'); gr.addColorStop(1, '#8c8c8c'); g.fillStyle = gr; g.fillRect(x, 0, 32, S); }
+    for (let y = 0; y < S; y += 32) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, y + 28, S, 4); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, y, S, 3); } }
+  if (t === 1) { // slate shingles (化粧スレート): courses of 21 px, staggered joints
+    for (let r = 0, y = 0; y < S; r++, y += 21.33) { for (let x = (r % 2) * 24 - 48; x < S; x += 48) { const v = 205 + R() * 40 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x + 1, y, 46, 21); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, y, 2, 21); }
+      g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(0, y + 18, S, 3); } }
+  if (t === 2) { // standing-seam metal: a seam every 32 px
+    for (let x = 0; x < S; x += 32) { g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(x, 0, 3, S); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 3, 0, 3, S); }
+    for (let i = 0; i < 600; i++) { g.fillStyle = `rgba(0,0,0,${R() * .04})`; g.fillRect(R() * S, R() * S, 3, 3); } }
+  const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = 8; tx.colorSpace = THREE.SRGBColorSpace; return tx; }
+// at night only some windows are lit: each whole bay (the integer part of the uv) draws its own lot
+function facPatch(m) { const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { if (prev) prev.call(m, s, r);
+    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#ifdef USE_EMISSIVEMAP
+      vec4 emissiveColor = texture2D( emissiveMap, vEmissiveMapUv ); vec2 bay = floor( vEmissiveMapUv + 1e-3 );
+      totalEmissiveRadiance *= emissiveColor.rgb * step( .5, fract( sin( dot( bay, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) );
+      #endif`); };
+  m.customProgramCacheKey = () => 'fac'; m.needsUpdate = true; return m; }
 function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
@@ -289,7 +333,7 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   for (const k of ['bed', 'bld', 'treeM2']) wxPatch(M[k]); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   c.hs = r.terrain.p; c.G = r.terrain.G || 33; // keep heights for ground queries
   if (r.cut) cutPatch(tm, r.cut);
-  for (const L of r.layers) { if (L.kind === 'roof' || L.kind[0] === 'f' && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : M.fac[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
+  for (const L of r.layers) { if (L.kind === 'roof' || (L.kind[0] === 'f' || L.kind[0] === 'r') && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : (L.kind[0] === 'r' ? M.rf : M.fac)[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
     const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bar' ? M.bar : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
   const I = r.inst, add = o => o && g.add(o);
   add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
@@ -336,8 +380,8 @@ async function loadPL(n, s) { const e = { s }; PLL.set(n, e);
     for (const f of s.files) { const g = await L.loadAsync('plateau/' + encodeURIComponent(f)); smp = smp.concat(g.scene.userData.samples || []);
       g.scene.traverse(o => { if (o.isMesh && !o.material.map) { // untextured PLATEAU: wrap walls with the generic facade texture
         shared(); let ge = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; ge.computeVertexNormals(); const P = ge.attributes.position, N = ge.attributes.normal, uv = new Float32Array(P.count * 2);
-        for (let i = 0; i < P.count; i++) { const nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); if (Math.abs(ny) < .5) { const L = Math.hypot(nx, nz) || 1; uv[i * 2] = (P.getX(i) * -nz / L + P.getZ(i) * nx / L) / 6; uv[i * 2 + 1] = P.getY(i) / 3; } else { uv[i * 2] = .02; uv[i * 2 + 1] = .5; } }
-        ge.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (ge !== o.geometry) o.geometry.dispose(); o.geometry = ge; o.material.dispose(); o.material = new THREE.MeshLambertMaterial({ map: M.fac[3].map, emissiveMap: M.fac[3].emissiveMap, emissive: 0 }); o.userData.fac = 1; o.castShadow = true; o.receiveShadow = true; return; }
+        for (let i = 0; i < P.count; i++) { const nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); if (Math.abs(ny) < .5) { const L = Math.hypot(nx, nz) || 1; uv[i * 2] = (P.getX(i) * -nz / L + P.getZ(i) * nx / L) / 3.2; uv[i * 2 + 1] = P.getY(i) / 3.6; } else { uv[i * 2] = .02; uv[i * 2 + 1] = .5; } }
+        ge.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (ge !== o.geometry) o.geometry.dispose(); o.geometry = ge; o.material.dispose(); o.material = facPatch(new THREE.MeshLambertMaterial({ map: M.fac[5].map, emissiveMap: M.fac[5].emissiveMap, emissive: 0 })); o.userData.fac = 1; o.castShadow = true; o.receiveShadow = true; return; }
       if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.castShadow = true; o.receiveShadow = true; const m = o.material; o.material = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.map ? 0xffffff : 0xd6d4ce }); if (m.map) { m.map.anisotropy = 4; m.map.colorSpace = THREE.SRGBColorSpace; } m.dispose(); } }); grp.add(g.scene); }
     if (!PLL.has(n)) return; e.grp = grp; e.smp = smp; root.add(grp); placePL(); } catch (err) { console.warn('PLATEAU', n, err); } }
 function placePL() { for (const [n, e] of PLL) { if (!e.grp) continue; const s = e.s, [x, z] = toW(s.lat, s.lon), kx0 = 111320 * Math.cos(s.lat * R2), d = [];
