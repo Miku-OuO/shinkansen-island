@@ -678,6 +678,15 @@ function carFac(key, n, no) { const odd = no % 2 === 1, f = { hi: null, lo: null
   else if (key === 'E8') { if (no === 2) f.lo = 'mp'; if (no === 4 || no === 5) f.lo = 'wc'; if (no === 6) f.hi = 'wc'; }
   else if (odd) f.hi = 'wc'; // 500 V sets: toilets in the odd cars
   return f; }
+// round toilet parts, shared by every car: one-piece elongated bowl (outside, rim and inside from one turned profile), seat ring,
+// lid, washlet housing, rounded cover top, wall-hung urinal (a deep turned dish tilted to face the room)
+let TGEO = null;
+function toiletGeo() { if (TGEO) return TGEO; const V = (r, y) => new THREE.Vector2(r, y);
+  const bowl = new THREE.LatheGeometry([V(.13, 0), V(.14, .03), V(.115, .13), V(.13, .24), V(.175, .32), V(.2, .37), V(.205, .395), V(.19, .41), V(.165, .405), V(.15, .385), V(.12, .33), V(.08, .28), V(.045, .25), V(.001, .245)], 26); bowl.scale(1.28, 1, 1);
+  const seat = new THREE.TorusGeometry(.16, .022, 8, 30); seat.rotateX(Math.PI / 2); seat.scale(1.28, .55, 1);
+  const lid = new THREE.CylinderGeometry(.175, .175, .022, 30); lid.scale(1.3, 1, 1);
+  const uri = new THREE.LatheGeometry([V(.001, 0), V(.08, .005), V(.15, .05), V(.18, .15), V(.185, .25), V(.17, .285), V(.155, .275), V(.14, .2), V(.1, .1), V(.05, .06), V(.001, .05)], 24); uri.scale(1, 1, 1.7); uri.rotateX(70 * Math.PI / 180);
+  return (TGEO = { bowl, seat, lid, uri, hinge: new THREE.CapsuleGeometry(.055, .3, 4, 10), cap: new THREE.CylinderGeometry(.1, .1, .5, 12, 1, false, Math.PI / 2, Math.PI) }); }
 const IFY = 1.35; // saloon floor height in the car frame (the side doors start here)
 const IN_ = { G: null, cache: new Map(), st: null, keys: new Set(), joy: [0, 0], hintT: 0 };
 // one saloon variant: geometry plus what the walking needs (solid boxes, seats, door positions)
@@ -768,23 +777,22 @@ function saloon(key, nose, cls, o = {}) {
     // a toilet against a side wall of the room at x=e, facing along the car (dir = +1 / -1): open bowl with rim and seat rings, washlet with a nozzle,
     // wall remote (おしり / ビデ / 止 / 流す), flush plate, paper, grab bars, call button; the remote buttons, the flush plate and the call button can be pressed
     const toilet = (R, e, dir, sd) => { const x = v => e + dir * v, zc = R.zc, bk = bowls.length;
-      box(.2, .78, .52, ceramic, x(.1), F + .39, zc); box(.03, .14, .26, 0xb3b8bf, x(.205), F + .72, zc); box(.032, .05, .1, 0x7d838b, x(.207), F + .72, zc); // vacuum unit cover, flush plate and its button
-      box(.36, .34, .32, ceramic, x(.42), F + .17, zc); box(.3, .02, .24, 0xe9ecee, x(.45), F + .345, zc); // pedestal, inside of the bowl
-      const ring = (y, h, lx, lz, ox, oz, col) => { box(lx, h, (lz - oz) / 2, col, x(.45), y, zc - (lz + oz) / 4); box(lx, h, (lz - oz) / 2, col, x(.45), y, zc + (lz + oz) / 4);
-        box((lx - ox) / 2, h, oz, col, x(.45 - (lx + ox) / 4), y, zc); box((lx - ox) / 2, h, oz, col, x(.45 + (lx + ox) / 4), y, zc); };
-      ring(F + .385, .07, .46, .4, .3, .24, ceramic); ring(F + .435, .025, .44, .38, .3, .23, 0xeceae4); // bowl rim, heated seat (open in the middle)
-      box(.04, .44, .36, 0xf1efe9, x(.24), F + .64, zc, 0, 0, dir * .16); // lid up against the cover
-      box(.16, .05, .07, 0xdcdde0, x(.3), F + .47, zc - sd * .23); // washlet side unit
+      const TG = toiletGeo(), ry = dir > 0 ? 0 : Math.PI, part = (g2, col, px, py, pzz, rx = 0, ry2 = 0, rz = 0) => P.push([g2, col, MX(px, py, pzz, rx, ry2, rz)]);
+      box(.2, .62, .5, ceramic, x(.1), F + .31, zc); part(TG.cap, ceramic, x(.1), F + .62, zc, Math.PI / 2); // vacuum unit cover against the wall, rounded top
+      box(.03, .14, .26, 0xb3b8bf, x(.205), F + .5, zc); box(.032, .05, .1, 0x7d838b, x(.207), F + .5, zc); // flush plate and its button
+      part(TG.bowl, ceramic, x(.45), F, zc, 0, ry); // one-piece elongated bowl: pedestal, rim and the inside, all round
+      part(TG.seat, 0xf1efea, x(.46), F + .425, zc, 0, ry); part(TG.hinge, 0xe6e4df, x(.22), F + .45, zc, Math.PI / 2); // heated seat ring, washlet unit across the back
+      box(.18, .05, .06, 0xdcdde0, x(.3), F + .47, zc - sd * .24); // washlet side arm
       const rz = R.Z(.02), rx = x(.6); box(.16, .22, .03, 0xe9eaec, rx, F + .88, rz); // wall remote
       const btn = (t, bx, by, w, col) => { box(w, .028, .012, col, bx, by, R.Z(.037)); fx.push({ k: R.k, b: bk, t, x: bx, y: by, z: R.Z(.04), r: .045 }); };
       btn('stop', rx, F + .95, .07, 0xe08a2a); btn('oshiri', x(.565), F + .89, .04, 0x2f6db5); btn('bidet', x(.635), F + .89, .04, 0xd76a9c); btn('flush', rx, F + .815, .07, 0x6f7a86);
-      fx.push({ k: R.k, b: bk, t: 'flush', x: x(.207), y: F + .72, z: zc, r: .08 });
+      fx.push({ k: R.k, b: bk, t: 'flush', x: x(.207), y: F + .5, z: zc, r: .08 }); fx.push({ k: R.k, b: bk, t: 'lid', x: x(.36), y: F + .55, z: zc, r: .16 });
       box(.16, .12, .13, 0xc4c8cd, x(.82), F + .7, R.Z(.065)); box(.1, .1, .1, 0xfbfbf8, x(.79), F + .68, R.Z(.08)); box(.1, .1, .1, 0xfbfbf8, x(.89), F + .68, R.Z(.08)); // twin paper holder
       box(.6, .035, .035, chrome, x(.45), F + .74, R.Z(.08)); box(.035, .6, .035, chrome, x(.92), F + 1.05, R.Z(.08)); // L grab bar
       box(.09, .09, .02, 0xd8352a, x(.75), F + 1.1, R.Z(.012)); R.sign('非常ボタン', x(.75), F + 1.21, .22); fx.push({ k: R.k, t: 'sos', x: x(.75), y: F + 1.1, z: R.Z(.02), r: .07 });
-      solid.push([Math.min(x(0), x(.62)) - .02, Math.max(x(0), x(.62)) + .02, ...R.zband(0, R.dep - .05)]);
-      bowls.push({ k: R.k, x: x(.45), z: zc, dir, y: F + .36 });
-      seats.push({ x: x(.42), z: zc, room: R.k, px: x(.4), pz: zc, yaw: dir > 0 ? 0 : Math.PI, ux: x(.95), uz: R.Z(R.dep - .3), bb: [Math.min(x(.15), x(.66)), Math.max(x(.15), x(.66)), zc - .25, zc + .25, .9] }); };
+      solid.push([Math.min(x(0), x(.7)) - .02, Math.max(x(0), x(.7)) + .02, ...R.zband(0, R.dep - .05)]);
+      bowls.push({ k: R.k, x: x(.45), z: zc, dir, y: F + .3, hx: x(.22), hy: F + .46 });
+      seats.push({ x: x(.42), z: zc, room: R.k, px: x(.4), pz: zc, yaw: dir > 0 ? 0 : Math.PI, ux: x(.98), uz: R.Z(R.dep - .3), bb: [Math.min(x(.15), x(.66)), Math.max(x(.15), x(.66)), zc - .25, zc + .25, .9] }); };
     // one western toilet room (shared, or women only) with the toilet at the far end from its door
     const wRoom = (t, a, b, toEnd, o2 = {}) => { const dw = .62, sd = -1, R = room(t, a, b, sd, dw, toEnd > 0 ? b - dw / 2 - .07 : a + dw / 2 + .07, o2), e = toEnd > 0 ? a : b, dir = toEnd > 0 ? 1 : -1;
       toilet(R, e, dir, sd); const xb2 = toEnd > 0 ? b - .16 : a + .16; box(.18, .3, .14, 0xdcdad4, xb2, F + .15, R.Z(.09)); solid.push([xb2 - .1, xb2 + .1, ...R.zband(0, .18)]); // sanitary bin
@@ -793,7 +801,7 @@ function saloon(key, nose, cls, o = {}) {
       return R; };
     // men's room: wall-hung urinal with its sensor (flushes when you step away, or tap it), grab bars, call button
     const mRoom = (a, b, sd) => { const dw = .62, M = room('男性用トイレ', a, b, sd, dw, (a + b) / 2), um = M.rm;
-      box(.4, .66, .3, ceramic, um, F + .66, M.Z(.15)); box(.34, .06, .26, 0xe6e5e0, um, F + .36, M.Z(.17)); box(.3, .5, .02, 0xdedcd6, um, F + .7, M.Z(.302)); // wall-hung urinal, its lip and the inner face
+      P.push([toiletGeo().uri, ceramic, MX(um, F + .68, sd * (WI - .03), 0, sd > 0 ? Math.PI : 0, 0)]); // wall-hung urinal, round, its basin facing the room
       box(.12, .07, .05, 0xc4c8cd, um, F + 1.12, M.Z(.03)); box(.03, .015, .01, 0xd8352a, um, F + 1.12, M.Z(.06)); fx.push({ k: M.k, u: urinals.length, t: 'uflush', x: um, y: F + 1.12, z: M.Z(.05), r: .07 }); // flush sensor
       box(.55, .035, .035, chrome, um, F + 1.3, M.Z(.08)); for (const g of [-1, 1]) box(.035, .7, .035, chrome, um + g * .3, F + 1.0, M.Z(.12)); // grab bars round the urinal
       box(.4, .02, .14, 0xd9d4c8, um, F + 1.42, M.Z(.07)); box(.6, .004, .4, 0x9ea2a8, um, F + .012, M.Z(.3)); // shelf, drip tray
@@ -918,17 +926,18 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
   const bw = v.bowls.map(b => { const wm = new THREE.Mesh(M.disc, M.water); wm.rotation.x = -Math.PI / 2; wm.position.set(b.x, b.y, b.z); g.add(wm);
     const nz = new THREE.Mesh(BOXG0, INCH); nz.scale.set(.001, .014, .022); nz.position.set(b.x - b.dir * .13, b.y + .03, b.z); nz.visible = false; g.add(nz);
     const pts = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(WCN * 3), 3)), M.drop); pts.frustumCulled = false; pts.visible = false; g.add(pts);
-    return { b, wm, nz, pts, ft: -1, jet: null, jt: 0, snd: null }; });
-  const ur = v.urinals.map(u => { const m = new THREE.Mesh(BOXG0, M.film); m.scale.set(.27, .46, .004); m.position.set(u.x, u.y, u.z - u.sd * .011); m.visible = false; g.add(m); return { u, m, ft: -1, nearT: 0 }; });
+    const lg = new THREE.Group(), lid = new THREE.Mesh(toiletGeo().lid, M.lid); lid.position.set(.23, -.012, 0); lg.add(lid); lg.position.set(b.hx, b.hy, b.z); lg.rotation.set(0, b.dir > 0 ? 0 : Math.PI, Math.PI / 2 + .12); g.add(lg);
+    return { b, wm, nz, pts, ft: -1, jet: null, jt: 0, snd: null, lg, lidUp: true, la: 1 }; });
+  const ur = v.urinals.map(u => { const m = new THREE.Mesh(BOXG0, M.film); m.scale.set(.24, .38, .004); m.position.set(u.x, u.y - .04, u.z + u.sd * .17); /* water running down the back of the basin */ m.visible = false; g.add(m); return { u, m, ft: -1, nearT: 0 }; });
   const tp = v.taps.map(t => { const m = new THREE.Mesh(M.stream, M.water); m.position.set(t.x, t.y - .05, t.z); m.visible = false; g.add(m); return { t, m, snd: null }; });
   const I = { g, v, gd, sd, no, nose, rd, bw, ur, tp }; cs.ins[i] = I; return I; }
 // ---------- toilets you can use: flush, washlet spray, urinal sensor, auto faucets, call button, door lock ----------
 const WCN = 70; let WCM = null;
 function wcMats() { if (WCM) return WCM; const c = document.createElement('canvas'); c.width = c.height = 64; const g2 = c.getContext('2d'); g2.fillStyle = '#a7d3ea'; g2.fillRect(0, 0, 64, 64);
   g2.strokeStyle = 'rgba(255,255,255,.75)'; g2.lineWidth = 3; for (let k = 0; k < 4; k++) { g2.beginPath(); for (let a = 0; a < 5.5; a += .2) { const r = 4 + a * 4.5; g2.lineTo(32 + r * Math.cos(a + k * Math.PI / 2), 32 + r * Math.sin(a + k * Math.PI / 2)); } g2.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const disc = new THREE.CircleGeometry(.12, 20); disc.scale(1.15, .95, 1);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const disc = new THREE.CircleGeometry(.12, 20); disc.scale(1.02, .8, 1);
   return (WCM = { disc, stream: new THREE.CylinderGeometry(.007, .009, .1, 6), water: new THREE.MeshBasicMaterial({ map: t, color: 0xdff3ff, transparent: true, opacity: .9, depthWrite: false }),
-    drop: new THREE.PointsMaterial({ color: 0xcfeeff, size: .016, transparent: true, opacity: .9, depthWrite: false }), film: new THREE.MeshBasicMaterial({ color: 0xbfe4f5, transparent: true, opacity: 0, depthWrite: false }) }); }
+    lid: new THREE.MeshStandardMaterial({ color: 0xf4f2ed, roughness: .35, metalness: .02 }), drop: new THREE.PointsMaterial({ color: 0xcfeeff, size: .016, transparent: true, opacity: .9, depthWrite: false }), film: new THREE.MeshBasicMaterial({ color: 0xbfe4f5, transparent: true, opacity: 0, depthWrite: false }) }); }
 let WCB = null;
 function wcSound(kind) { if (!SND.on || !SND.ctx || !SND.out) return null; const C = SND.ctx, t = C.currentTime, src = C.createBufferSource(), f = C.createBiquadFilter(), g2 = C.createGain();
   src.buffer = WCB || (WCB = noiseBuf(C, false)); src.loop = true; g2.gain.value = 0; src.connect(f).connect(g2).connect(SND.out);
@@ -943,6 +952,7 @@ function wcAct(a, f) { const S = IN_.st; if (!S || !S.I.bw) return; const rin = 
   if (a === 'sos') { if (rin.sos) { rin.sos = 0; inMsg('非常通報已取消'); } else { rin.sos = now; rin.sosStep = 0; wcSound('beep'); inMsg('已按下非常通報按鈕，正在呼叫乘務員'); } return; }
   const u = S.I.ur.find(q => q.u.k === k); if (u && (a === 'flush' || a === 'uflush')) { u.ft = now; wcSound('uflush'); return; }
   const B = S.I.bw.find(q => q.b.k === k); if (!B) return;
+  if (a === 'lid') { B.lidUp = !B.lidUp; return; }
   if (a === 'flush') { if (B.jet) wcJet(B, null); B.ft = now; wcSound('flush'); return; }
   if (a === 'stop') { if (B.jet) { wcJet(B, null); inMsg('已停止'); } return; }
   if (a === 'oshiri' || a === 'bidet') { wcJet(B, B.jet === a ? null : a); if (B.jet) inMsg(a === 'oshiri' ? 'おしり洗淨中（按「止」停止）' : 'ビデ洗淨中（按「止」停止）'); } }
@@ -950,7 +960,7 @@ function wcJet(B, kind) { B.jet = kind; B.jt = performance.now(); B.pts.visible 
 function toggleLock() { const S = IN_.st, rin = curRoom(S); if (!rin || rin.R.curtain || rin.open || rin.o > .05) return; rin.locked = !rin.locked; inMsg(rin.locked ? '已上鎖，門外顯示「使用中」' : '已開鎖'); updInsideUI(); }
 // per frame, the car you are in: water in the bowls, the spray, urinal film, faucets, call buttons
 function wcFrame(I, S, dt) { const now = performance.now(), tS = now / 1000;
-  for (const B of I.bw || []) { const b = B.b;
+  for (const B of I.bw || []) { const b = B.b; const lt = B.lidUp ? 1 : 0; if (Math.abs(lt - B.la) > .001) { B.la += (lt - B.la) * Math.min(1, dt * 6); B.lg.rotation.z = B.la * (Math.PI / 2 + .12); }
     if (B.ft >= 0) { const e = (now - B.ft) / 2600; if (e >= 1) { B.ft = -1; B.wm.scale.set(1, 1, 1); B.wm.position.y = b.y; } else { B.wm.rotation.z += dt * (e < .35 ? 16 : 6); const sc = e < .3 ? 1 - e / .3 * .75 : .25 + (e - .3) / .7 * .75; B.wm.scale.set(sc, sc, 1); B.wm.position.y = b.y - (1 - sc) * .04; } }
     if (B.jet) { if (now - B.jt > 30000) wcJet(B, null); else { const bid = B.jet === 'bidet', ext = Math.min(1, (now - B.jt) / 600), nx = b.x - b.dir * (.13 - (bid ? .1 : .07) * ext);
         B.nz.scale.x = .02 + .12 * ext; B.nz.position.x = b.x - b.dir * (.19 - .06 * ext - (bid ? .03 : 0) * ext);
@@ -1426,7 +1436,7 @@ function init() {
   addEventListener('resize', () => el.classList.contains('on') && onResize());
   // inside a car: sit/stand button, on-screen stick, keys
   hud.querySelector('.sit').onclick = insideAct; hud.querySelector('.lk').onclick = toggleLock; hud.querySelectorAll('.wcp button').forEach(b => { b.onclick = () => wcAct(b.dataset.a); });
-  if (!document.getElementById('wcp-css')) { const st = document.createElement('style'); st.id = 'wcp-css'; st.textContent = '.h3 .lk{position:absolute;top:146px;right:10px;height:38px;padding:0 14px;border-radius:999px;background:var(--card);color:var(--cardink);font-weight:800;box-shadow:0 4px 14px #0007;pointer-events:auto}.h3 .wcp{position:absolute;top:192px;right:10px;display:flex;flex-direction:column;gap:6px;pointer-events:auto}.h3 .wcp button{min-width:64px;height:34px;padding:0 10px;border-radius:10px;background:#eef0f2;color:#1d2a3a;font-weight:800;box-shadow:0 3px 10px #0006}.h3 .wcp [data-a=stop]{background:#f0a23a}.h3 .wcp [data-a=oshiri]{background:#cfe0f5}.h3 .wcp [data-a=bidet]{background:#f6d3e2}.h3 .wcp [data-a=sos]{background:#d8352a;color:#fff}'; document.head.appendChild(st); }
+  if (!document.getElementById('wcp-css')) { const st = document.createElement('style'); st.id = 'wcp-css'; st.textContent = '.h3 .lk{position:absolute;top:206px;right:10px;height:38px;padding:0 14px;border-radius:999px;background:var(--card);color:var(--cardink);font-weight:800;box-shadow:0 4px 14px #0007;pointer-events:auto}.h3 .wcp{position:absolute;top:252px;right:10px;display:flex;flex-direction:column;gap:6px;pointer-events:auto}.h3 .wcp button{min-width:64px;height:34px;padding:0 10px;border-radius:10px;background:#eef0f2;color:#1d2a3a;font-weight:800;box-shadow:0 3px 10px #0006}.h3 .wcp [data-a=stop]{background:#f0a23a}.h3 .wcp [data-a=oshiri]{background:#cfe0f5}.h3 .wcp [data-a=bidet]{background:#f6d3e2}.h3 .wcp [data-a=sos]{background:#d8352a;color:#fff}'; document.head.appendChild(st); }
   { const J = hud.querySelector('.joy'), knob = J.querySelector('i'); let jid = null; const jset = e => { const r = J.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } IN_.joy = [x, y]; knob.style.transform = `translate(${x * R * .55}px,${y * R * .55}px)`; };
     J.addEventListener('pointerdown', e => { jid = e.pointerId; J.setPointerCapture(jid); jset(e); e.stopPropagation(); }); J.addEventListener('pointermove', e => { if (e.pointerId === jid) jset(e); });
     const jend = e => { if (e.pointerId !== jid) return; jid = null; IN_.joy = [0, 0]; knob.style.transform = ''; }; J.addEventListener('pointerup', jend); J.addEventListener('pointercancel', jend); }
