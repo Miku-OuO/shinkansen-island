@@ -33,7 +33,7 @@
     '載入時刻表…': ['時刻表を読み込み中…', 'Loading timetable…'],
     '隨機一班列車': ['ランダムに列車を選ぶ', 'Random train'],
     '觀看': ['追跡', 'Follow'],
-    '放空': ['まったり', 'Chill'],
+    '放空': ['眺める', 'Chill'],
     '地圖方向：按一下切換北方朝上或日本直立': ['地図の向き：タップで北が上／日本を縦向きに切り替え', 'Map orientation: tap to switch between north-up and upright Japan'],
     '鋼琴配樂': ['ピアノBGM', 'Piano music'],
     '看全日本': ['日本全体を表示', 'Show all of Japan'],
