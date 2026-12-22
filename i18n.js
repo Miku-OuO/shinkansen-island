@@ -147,7 +147,16 @@
     '拉開簾子': ['カーテンを開ける', 'Open curtain'], '拉上簾子': ['カーテンを閉める', 'Close curtain'], '關門': ['ドアを閉める', 'Close door'],
     '請車掌開門': ['車掌に開けてもらう', 'Ask the conductor to open'], '開門': ['ドアを開ける', 'Open door'],
     '左下搖桿走動・拖曳轉頭・點座位坐下・點門開關・⚙ 改方向與速度': ['左下のスティックで移動・ドラッグで見回す・座席をタップで着席・ドアをタップで開閉・⚙ で向きと速さを変更', 'Stick at lower left to walk · drag to look · tap a seat to sit · tap a door to open/close · ⚙ for direction and speed'],
-    'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・空白鍵 坐下／起身／開門・⚙ 改方向與速度': ['WASD／矢印キーで移動・Shift で早歩き・ドラッグで見回す・座席をクリックで着席・F でドア開閉・スペースで 座る／立つ／ドア・⚙ で向きと速さを変更', 'WASD / arrow keys to walk · Shift to hurry · drag to look · click a seat to sit · F opens doors · Space to sit / stand / open · ⚙ for direction and speed'],
+    'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・⚙ 改方向與速度': ['WASD／矢印キーで移動・Shift で早歩き・ドラッグで見回す・座席をクリックで着席・F でドア開閉・L で鍵・スペースで 座る／立つ／ドア・⚙ で向きと速さを変更', 'WASD / arrow keys to walk · Shift to hurry · drag to look · click a seat to sit · F opens doors · L locks · Space to sit / stand / open · ⚙ for direction and speed'],
+    // 廁所：上鎖、沖水、免治、非常按鈕
+    '開鎖開門': ['鍵を開けて出る', 'Unlock and open'], '使用中': ['使用中', 'Occupied'], '上鎖': ['鍵をかける', 'Lock'], '開鎖': ['鍵を開ける', 'Unlock'],
+    '沖水': ['流す', 'Flush'], '非常按鈕': ['非常ボタン', 'Emergency call'], 'おしり': ['おしり', 'Rear wash'], 'ビデ': ['ビデ', 'Bidet'], '止': ['止', 'Stop'],
+    '使用中（裡面有人上鎖）': ['使用中です（中から鍵がかかっています）', 'Occupied (locked from inside)'],
+    '已上鎖，門外顯示「使用中」': ['鍵をかけました。外に「使用中」と表示されます', 'Locked. The sign outside shows "Occupied"'], '已開鎖': ['鍵を開けました', 'Unlocked'], '已停止': ['止めました', 'Stopped'],
+    'おしり洗淨中（按「止」停止）': ['おしり洗浄中（「止」で停止）', 'Rear wash on (press Stop to stop)'], 'ビデ洗淨中（按「止」停止）': ['ビデ洗浄中（「止」で停止）', 'Bidet on (press Stop to stop)'],
+    '已按下非常通報按鈕，正在呼叫乘務員': ['非常通報ボタンを押しました。乗務員を呼び出しています', 'Emergency button pressed. Calling the crew'],
+    '乘務員：「どうされましたか？」（非常通話中，再按一次按鈕結束）': ['乗務員：「どうされましたか？」（非常通話中。もう一度押すと終了）', 'Crew: "What\'s the matter?" (emergency call, press the button again to end)'],
+    '非常通報已取消': ['非常通報を取り消しました', 'Emergency call cancelled'], '非常通話已結束': ['非常通話を終了しました', 'Emergency call ended'],
     // 碰撞、出軌
     '列車出軌': ['列車が脱線', 'Derailment'], '列車相撞': ['列車衝突', 'Collision'],
     '叫暴走列車來撞': ['暴走列車を呼んで衝突させる', 'Send a runaway train'], '叫一班暴走列車來撞': ['暴走列車を呼ぶ', 'Send a runaway train'],

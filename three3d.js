@@ -665,15 +665,15 @@ function carClass(key, n, no) {
   if (key === 'E6' || key === 'E8' || key === 'E3') return no === 1 ? 'g' : 'o';
   return 'o';
 }
-// deck facilities by car number, from the operators' own car guides and train-guide sites (see README): 'wc' toilets + washroom, 'mp' multipurpose toilet + 多目的室 (+ wheelchair space);
+// deck facilities by car number, from the operators' own car guides and train-guide sites (see README): 'wc' toilets + washroom, 'wcw' the same with a women-only toilet, 'mp' multipurpose toilet + 多目的室 (+ wheelchair space);
 // hi / lo = at the end toward the next higher / lower car number. Vending machines only on the Kyushu/Sanyo N700 8-car sets (cars 3 and 7).
 function carFac(key, n, no) { const odd = no % 2 === 1, f = { hi: null, lo: null };
-  if ((key === 'N700S' || key === 'N700A') && n === 16) { if (odd) f.hi = no === 11 ? 'mp' : 'wc'; }
+  if ((key === 'N700S' || key === 'N700A') && n === 16) { if (odd) f.hi = no === 11 ? 'mp' : 'wcw'; }
   else if (key === 'N700K' || key === 'N700S' || key === 'N700A') { if (odd) f.hi = no === 7 ? 'mp' : 'wc'; f.vend = no === 3 || no === 7; f.ab2 = no >= 4; f.seat = no === 6 ? 0x1e2a4a : no >= 4 ? 0xc0952c : 0x8b2e2a; if (no <= 3) f.alt = 0x22365e; }
   else if (key === 'N700KM') { if (no === 3) f.hi = 'mp'; if (no === 4) f.lo = 'wc'; }
   else if (key === '800') { if (no === 1) f.hi = 'wc'; if (no === 5) f.hi = 'mp'; f.seat = [0x8a3b2c, 0x3f5d3a, 0x6b3f6b, 0x2f4f7a, 0x8a6a2c, 0x7a2f3a][(no - 1) % 6]; }
-  else if (key === 'E5' || key === 'H5' || key === 'E2') { if (odd) f.hi = no === (key === 'E2' ? 9 : 5) ? 'mp' : 'wc'; }
-  else if (key === 'E7' || key === 'W7') { if (odd) f.hi = no === 7 ? 'mp' : 'wc'; if (no === 12) f.lo = 'wc'; }
+  else if (key === 'E5' || key === 'H5' || key === 'E2') { if (odd) f.hi = no === (key === 'E2' ? 9 : 5) ? 'mp' : key !== 'E2' && no <= 7 ? 'wcw' : 'wc'; }
+  else if (key === 'E7' || key === 'W7') { if (odd) f.hi = no === 7 ? 'mp' : no <= 9 ? 'wcw' : 'wc'; if (no === 12) f.lo = 'wcw'; }
   else if (key === 'E6' || key === 'E3') { if (no === 2) f.lo = 'mp'; if (no === 3 || no === 4 || no === 6) f.hi = 'wc'; }
   else if (key === 'E8') { if (no === 2) f.lo = 'mp'; if (no === 4 || no === 5) f.lo = 'wc'; if (no === 6) f.hi = 'wc'; }
   else if (odd) f.hi = 'wc'; // 500 V sets: toilets in the odd cars
@@ -687,7 +687,7 @@ function saloon(key, nose, cls, o = {}) {
   const P = [], L = [], GL = [], B = BOXG0, solid = [], seats = [], box = (w, hh, d, col, x, y, z, rx = 0, ry = 0, rz = 0) => P.push([B, col, MX(x, y, z, rx, ry, rz, w, hh, d)]);
   const lamp = (w, hh, d, col, x, y, z) => L.push([B, col, MX(x, y, z, 0, 0, 0, w, hh, d)]);
   // layout along the car: vestibule(s) with the side doors, partitions, the seating between them; the lead/tail end stops at a wall behind the cab
-  const BL = { wc: 2.3, mp: 2.7 }, lead = nose !== 0, xv = 9.6, xn = h - Ln + 1.6, xvP = xv - (o.pE ? BL[o.pE] : 0), xvN = xv - (o.nE ? BL[o.nE] : 0);
+  const BL = { wc: 2.8, wcw: 2.8, mp: 2.7 }, lead = nose !== 0, xv = 9.6, xn = h - Ln + 1.6, xvP = xv - (o.pE ? BL[o.pE] : 0), xvN = xv - (o.nE ? BL[o.nE] : 0);
   const xa = nose === -1 ? -xn : -xvN, xb = nose === 1 ? xn : xvP; // toilets, washrooms and the multipurpose room sit in the deck, between the saloon and the doors
   // abreast and pitch by class
   const ab = cls === 'gran' ? [2, 1] : cls === 'g' || mini || key === '800' || o.ab2 ? [2, 2] : [3, 2], sw = cls === 'gran' ? .62 : cls === 'g' ? (mini ? .48 : .55) : key === '800' || o.ab2 ? .5 : mini ? .43 : .44, pitch = cls === 'gran' ? 1.3 : cls === 'g' ? 1.16 : 1.04;
@@ -746,7 +746,7 @@ function saloon(key, nose, cls, o = {}) {
     const pc = GR ? wood : pal.part; box(.1, yc - F, z0 + WI, pc, xp, (F + yc) / 2, (-WI + z0) / 2); box(.1, yc - F, WI - z1, pc, xp, (F + yc) / 2, (z1 + WI) / 2); box(.1, yc - dh, dw, pc, xp, (dh + yc) / 2, zAis);
     solid.push([xp - .06, xp + .06, -WI - 1, z0], [xp - .06, xp + .06, z1, WI + 1]); parts.push({ x: xp, z: zAis, w: dw, h: 1.95, s: toward });
     disp.push({ x: xp + toward * .06, y: F + 2.06, z: zAis, s: toward }); };
-  const rooms = [], dsol = [];
+  const rooms = [], dsol = [], fx = [], bowls = [], urinals = [], taps = [];
   // deck facilities between the saloon partition (x0 or x1) and the doors: rooms you can open and walk into on both sides of a central passage.
   // Toilet rooms, the multipurpose toilet and the 多目的室 each get a sliding door, their own walls, light and fittings; the washroom alcove gets a curtain.
   // rooms[]: one entry per door or curtain; dsol[]: the closed door leaves (block only while shut); seats[] also gets the toilets and the 多目的室 couch.
@@ -765,44 +765,61 @@ function saloon(key, nose, cls, o = {}) {
       marks.push({ x: dX, y: F + 2.06, z: sd * (pz - .02), ry: sd > 0 ? Math.PI : 0, t });
       const sign = (t2, x, y, w = .34) => marks.push({ x, y, z: Z(.006), ry: sd > 0 ? Math.PI : 0, t: t2, w }); // label on the back wall
       return { r0, r1, rm, zc, Z, zband: (a, b) => zband(WI - a, WI - b), sign, k, dep, d0, d1 }; }; // zband here: from the back wall
-    // a toilet against a side wall of the room at x=e, facing along the car (dir = +1 / -1); you can sit on it
-    const toilet = (R, e, dir, sd) => { const x = v => e + dir * v, zc = R.zc;
-      box(.2, .78, .52, ceramic, x(.1), F + .39, zc); box(.03, .12, .3, 0x9fa4ab, x(.205), F + .7, zc); // vacuum unit cover with the flush plate
-      box(.36, .36, .32, ceramic, x(.38), F + .18, zc); box(.46, .06, .4, ceramic, x(.43), F + .39, zc); box(.42, .025, .36, 0xeceae4, x(.44), F + .435, zc); // pedestal, bowl rim, heated seat
+    // a toilet against a side wall of the room at x=e, facing along the car (dir = +1 / -1): open bowl with rim and seat rings, washlet with a nozzle,
+    // wall remote (おしり / ビデ / 止 / 流す), flush plate, paper, grab bars, call button; the remote buttons, the flush plate and the call button can be pressed
+    const toilet = (R, e, dir, sd) => { const x = v => e + dir * v, zc = R.zc, bk = bowls.length;
+      box(.2, .78, .52, ceramic, x(.1), F + .39, zc); box(.03, .14, .26, 0xb3b8bf, x(.205), F + .72, zc); box(.032, .05, .1, 0x7d838b, x(.207), F + .72, zc); // vacuum unit cover, flush plate and its button
+      box(.36, .34, .32, ceramic, x(.42), F + .17, zc); box(.3, .02, .24, 0xe9ecee, x(.45), F + .345, zc); // pedestal, inside of the bowl
+      const ring = (y, h, lx, lz, ox, oz, col) => { box(lx, h, (lz - oz) / 2, col, x(.45), y, zc - (lz + oz) / 4); box(lx, h, (lz - oz) / 2, col, x(.45), y, zc + (lz + oz) / 4);
+        box((lx - ox) / 2, h, oz, col, x(.45 - (lx + ox) / 4), y, zc); box((lx - ox) / 2, h, oz, col, x(.45 + (lx + ox) / 4), y, zc); };
+      ring(F + .385, .07, .46, .4, .3, .24, ceramic); ring(F + .435, .025, .44, .38, .3, .23, 0xeceae4); // bowl rim, heated seat (open in the middle)
       box(.04, .44, .36, 0xf1efe9, x(.24), F + .64, zc, 0, 0, dir * .16); // lid up against the cover
-      box(.16, .05, .07, 0xdcdde0, x(.3), F + .47, zc - sd * .23); for (let i = 0; i < 3; i++) box(.025, .012, .025, [0x2f6db5, 0xe08a2a, 0x3a3d42][i], x(.25 + i * .04), F + .5, zc - sd * .23); // washlet arm with buttons
-      box(.14, .2, .03, 0xe9eaec, x(.55), F + .88, R.Z(.015)); for (let i = 0; i < 4; i++) box(.025, .025, .01, [0x2f6db5, 0x2f6db5, 0xe08a2a, 0xd8352a][i], x(.51 + (i % 2) * .07), F + .84 + Math.floor(i / 2) * .07, R.Z(.032)); // washlet remote: おしり / ビデ / 止 / 流す
-      box(.16, .12, .13, 0xc4c8cd, x(.72), F + .7, R.Z(.065)); box(.1, .1, .1, 0xfbfbf8, x(.69), F + .68, R.Z(.08)); box(.1, .1, .1, 0xfbfbf8, x(.79), F + .68, R.Z(.08)); // twin paper holder
-      box(.6, .035, .035, chrome, x(.45), F + .74, R.Z(.08)); box(.035, .6, .035, chrome, x(.78), F + 1.05, R.Z(.08)); // L grab bar
-      box(.07, .07, .02, 0xd8352a, x(.62), F + 1.08, R.Z(.012)); R.sign('非常ボタン', x(.62), F + 1.18, .22);
-      solid.push([Math.min(x(0), x(.6)) - .02, Math.max(x(0), x(.6)) + .02, ...R.zband(0, R.dep - .05)]);
-      seats.push({ x: x(.42), z: zc, room: R.k, px: x(.36), pz: zc, yaw: dir > 0 ? 0 : Math.PI, ux: x(.9), uz: R.Z(R.dep - .25), bb: [Math.min(x(.15), x(.66)), Math.max(x(.15), x(.66)), zc - .25, zc + .25, .9] }); };
-    const wc = () => { const r0 = x0, r1 = x0 + Lb / 2, r2 = x1, sd = -1, dw = .62; // 洋式トイレ by the partition end, 男性用トイレ by the vestibule end
-      const aW = s > 0 ? [r0, r1] : [r1, r2], aM = s > 0 ? [r1, r2] : [r0, r1], eW = s > 0 ? aW[0] : aW[1], dW = s > 0 ? 1 : -1;
-      const R = room('洋式トイレ', aW[0], aW[1], sd, dw, s > 0 ? aW[1] - dw / 2 - .07 : aW[0] + dw / 2 + .07); toilet(R, eW, dW, sd);
-      const xb2 = s > 0 ? aW[1] - .16 : aW[0] + .16; box(.18, .3, .14, 0xdcdad4, xb2, F + .15, R.Z(.09)); solid.push([xb2 - .1, xb2 + .1, ...R.zband(0, .18)]); // sanitary bin
-      const M = room('男性用トイレ', aM[0], aM[1], sd, dw, (aM[0] + aM[1]) / 2), um = M.rm;
+      box(.16, .05, .07, 0xdcdde0, x(.3), F + .47, zc - sd * .23); // washlet side unit
+      const rz = R.Z(.02), rx = x(.6); box(.16, .22, .03, 0xe9eaec, rx, F + .88, rz); // wall remote
+      const btn = (t, bx, by, w, col) => { box(w, .028, .012, col, bx, by, R.Z(.037)); fx.push({ k: R.k, b: bk, t, x: bx, y: by, z: R.Z(.04), r: .045 }); };
+      btn('stop', rx, F + .95, .07, 0xe08a2a); btn('oshiri', x(.565), F + .89, .04, 0x2f6db5); btn('bidet', x(.635), F + .89, .04, 0xd76a9c); btn('flush', rx, F + .815, .07, 0x6f7a86);
+      fx.push({ k: R.k, b: bk, t: 'flush', x: x(.207), y: F + .72, z: zc, r: .08 });
+      box(.16, .12, .13, 0xc4c8cd, x(.82), F + .7, R.Z(.065)); box(.1, .1, .1, 0xfbfbf8, x(.79), F + .68, R.Z(.08)); box(.1, .1, .1, 0xfbfbf8, x(.89), F + .68, R.Z(.08)); // twin paper holder
+      box(.6, .035, .035, chrome, x(.45), F + .74, R.Z(.08)); box(.035, .6, .035, chrome, x(.92), F + 1.05, R.Z(.08)); // L grab bar
+      box(.09, .09, .02, 0xd8352a, x(.75), F + 1.1, R.Z(.012)); R.sign('非常ボタン', x(.75), F + 1.21, .22); fx.push({ k: R.k, t: 'sos', x: x(.75), y: F + 1.1, z: R.Z(.02), r: .07 });
+      solid.push([Math.min(x(0), x(.62)) - .02, Math.max(x(0), x(.62)) + .02, ...R.zband(0, R.dep - .05)]);
+      bowls.push({ k: R.k, x: x(.45), z: zc, dir, y: F + .36 });
+      seats.push({ x: x(.42), z: zc, room: R.k, px: x(.4), pz: zc, yaw: dir > 0 ? 0 : Math.PI, ux: x(.95), uz: R.Z(R.dep - .3), bb: [Math.min(x(.15), x(.66)), Math.max(x(.15), x(.66)), zc - .25, zc + .25, .9] }); };
+    // one western toilet room (shared, or women only) with the toilet at the far end from its door
+    const wRoom = (t, a, b, toEnd, o2 = {}) => { const dw = .62, sd = -1, R = room(t, a, b, sd, dw, toEnd > 0 ? b - dw / 2 - .07 : a + dw / 2 + .07, o2), e = toEnd > 0 ? a : b, dir = toEnd > 0 ? 1 : -1;
+      toilet(R, e, dir, sd); const xb2 = toEnd > 0 ? b - .16 : a + .16; box(.18, .3, .14, 0xdcdad4, xb2, F + .15, R.Z(.09)); solid.push([xb2 - .1, xb2 + .1, ...R.zband(0, .18)]); // sanitary bin
+      if (o2.women) { const xc = toEnd > 0 ? b - .5 : a + .5; box(.34, .4, .12, 0xf2e6e8, xc, F + 1.05, R.Z(.06)); box(.24, .04, .18, 0xe8a1b6, xc, F + .89, R.Z(.12)); R.sign('ベビーチェア', xc, F + 1.37, .3); solid.push([xc - .2, xc + .2, ...R.zband(0, .2)]); // baby chair
+        box(.32, .44, .012, 0xdde5ea, toEnd > 0 ? a + .98 : b - .98, F + 1.5, R.Z(.006)); box(.3, .02, .1, 0xd9d4c8, toEnd > 0 ? a + .98 : b - .98, F + 1.22, R.Z(.05)); } // small mirror and shelf
+      return R; };
+    // men's room: wall-hung urinal with its sensor (flushes when you step away, or tap it), grab bars, call button
+    const mRoom = (a, b, sd) => { const dw = .62, M = room('男性用トイレ', a, b, sd, dw, (a + b) / 2), um = M.rm;
       box(.4, .66, .3, ceramic, um, F + .66, M.Z(.15)); box(.34, .06, .26, 0xe6e5e0, um, F + .36, M.Z(.17)); box(.3, .5, .02, 0xdedcd6, um, F + .7, M.Z(.302)); // wall-hung urinal, its lip and the inner face
-      box(.12, .07, .05, 0xc4c8cd, um, F + 1.12, M.Z(.03)); box(.03, .015, .01, 0xd8352a, um, F + 1.12, M.Z(.06)); // flush sensor
+      box(.12, .07, .05, 0xc4c8cd, um, F + 1.12, M.Z(.03)); box(.03, .015, .01, 0xd8352a, um, F + 1.12, M.Z(.06)); fx.push({ k: M.k, u: urinals.length, t: 'uflush', x: um, y: F + 1.12, z: M.Z(.05), r: .07 }); // flush sensor
       box(.55, .035, .035, chrome, um, F + 1.3, M.Z(.08)); for (const g of [-1, 1]) box(.035, .7, .035, chrome, um + g * .3, F + 1.0, M.Z(.12)); // grab bars round the urinal
       box(.4, .02, .14, 0xd9d4c8, um, F + 1.42, M.Z(.07)); box(.6, .004, .4, 0x9ea2a8, um, F + .012, M.Z(.3)); // shelf, drip tray
-      box(.07, .07, .02, 0xd8352a, um + .42, F + 1.08, M.Z(.012)); M.sign('非常ボタン', um + .42, F + 1.18, .22);
-      solid.push([um - .36, um + .36, ...M.zband(0, .36)]); };
+      box(.09, .09, .02, 0xd8352a, um + .42, F + 1.1, M.Z(.012)); M.sign('非常ボタン', um + .42, F + 1.21, .22); fx.push({ k: M.k, t: 'sos', x: um + .42, y: F + 1.1, z: M.Z(.02), r: .07 });
+      urinals.push({ k: M.k, x: um, z: M.Z(.305), sd, y: F + .7 }); solid.push([um - .36, um + .36, ...M.zband(0, .36)]); };
+    // toilets on the passage side opposite the washroom: shared western toilet by the partition end, men's room by the doors (and on the Tokaido 16-car
+    // sets, E5 and E7 a women-only toilet too: western toilets on one side, the men's room beside the washroom on the other)
+    const wc = (women) => { const sd = -1, half = Lb / 2, pE = s > 0 ? x0 : x1, toward = s > 0 ? 1 : -1; // pE: partition end
+      const A = s > 0 ? [x0, x0 + half] : [x1 - half, x1], B = s > 0 ? [x0 + half, x1] : [x0, x1 - half];
+      wRoom('洋式トイレ', A[0], A[1], toward); if (women) { wRoom('女性専用トイレ', B[0], B[1], toward, { women: true }); const mL = 1.2, mA = s > 0 ? [x1 - mL, x1] : [x0, x0 + mL]; mRoom(mA[0], mA[1], 1); washroom(s > 0 ? x0 : x0 + mL, s > 0 ? x1 - mL : x1, 2, false); }
+      else { mRoom(B[0], B[1], sd); washroom(x0, x1, 2, true); } void pE; };
     // washroom alcove: basins, mirror, curtain across the front (tap or F to draw it)
-    const washroom = (a, b, nb) => { const am = (a + b) / 2, L2 = b - a; box(L2, yc - F, .06, wcol, am, (F + yc) / 2, WI + .03); box(L2 - .06, .82, .5, 0xd9d4c8, am, F + .41, WI - .25); box(L2 - .04, .03, .52, 0xbfb8aa, am, F + .835, WI - .25);
-      for (let k2 = 0; k2 < nb; k2++) { const bx = a + L2 * (k2 + .5) / nb; box(.38, .05, .32, 0xf4f4f2, bx, F + .86, WI - .25); box(.04, .12, .04, 0xb9bcc0, bx, F + .93, WI - .06); box(.04, .03, .1, 0xb9bcc0, bx, F + .98, WI - .1); // basin, auto faucet
+    const washroom = (a, b, nb, endWall = true) => { const am = (a + b) / 2, L2 = b - a, wE = Math.abs(dE - a) < Math.abs(dE - b) ? a : b; box(L2, yc - F, .06, wcol, am, (F + yc) / 2, WI + .03); box(L2 - .06, .82, .5, 0xd9d4c8, am, F + .41, WI - .25); box(L2 - .04, .03, .52, 0xbfb8aa, am, F + .835, WI - .25);
+      for (let k2 = 0; k2 < nb; k2++) { const bx = a + L2 * (k2 + .5) / nb; box(.38, .05, .32, 0xf4f4f2, bx, F + .86, WI - .25); box(.04, .12, .04, 0xb9bcc0, bx, F + .93, WI - .06); box(.04, .03, .1, 0xb9bcc0, bx, F + .98, WI - .1); taps.push({ x: bx, z: WI - .14, y: F + .97 }); // basin, auto faucet (runs while you stand at it)
         box(.08, .1, .05, 0xf2f2f0, bx + .2, F + 1.0, WI - .03); box(.16, .28, .12, 0xd7d9dc, bx, F + 1.25, WI - .06); } // soap, hand dryer
       box(L2 - .14, .62, .012, 0xdde5ea, am, F + 1.48, WI - .005); lamp(L2 - .2, .03, .04, 0xfff6e0, am, F + 1.85, WI - .05);
-      box(.06, yc - F, WI - pz, wcol, dE, (F + yc) / 2, (WI + pz) / 2); solid.push([dE - .04, dE + .04, pz, WI + 1]); // wall on the vestibule side
+      if (endWall) { box(.06, yc - F, WI - pz, wcol, dE, (F + yc) / 2, (WI + pz) / 2); solid.push([dE - .04, dE + .04, pz, WI + 1]); } // wall on the vestibule side
       box(L2, .02, .02, 0x9a9690, am, F + 1.97, pz + .08); // curtain rail
       marks.push({ x: am, y: F + 2.06, z: pz + .02, ry: Math.PI, t: '洗面所' }); solid.push([a, b, WI - .52, WI + 1]);
-      rooms.push({ t: '洗面所', curtain: true, a, b, z: pz + .08, end: dE === b ? 1 : -1, k: rooms.length }); };
+      rooms.push({ t: '洗面所', curtain: true, a, b, z: pz + .08, end: wE === b ? 1 : -1, k: rooms.length }); };
     // multipurpose toilet: wheelchair size, automatic door, toilet with fold-up bar, ostomate sink, baby chair, nappy table, basin
     const mpToilet = (a, b) => { const sd = -1, dw = 1.0, R = room('多機能トイレ', a, b, sd, dw, (a + b) / 2 + (s > 0 ? .25 : -.25), { auto: true, floor: 0xb9b4a8 }), e = s > 0 ? a : b, dir = s > 0 ? 1 : -1, x = v => e + dir * v;
       toilet(R, e, dir, sd); box(.62, .035, .035, chrome, x(.42), F + .72, R.zc + .3); box(.035, .26, .035, chrome, x(.12), F + .6, R.zc + .3); // fold-up grab bar on the open side
-      box(.42, .1, .34, ceramic, x(.98), F + .74, R.Z(.19)); box(.3, .02, .24, 0xe3e3e0, x(.98), F + .8, R.Z(.19)); box(.05, .6, .05, 0xc4c8cd, x(.98), F + .4, R.Z(.06)); box(.03, .22, .03, chrome, x(1.1), F + 1.0, R.Z(.04)); // ostomate sink with its shower
-      R.sign('オストメイト', x(.98), F + 1.32, .3); solid.push([Math.min(x(.76), x(1.2)), Math.max(x(.76), x(1.2)), ...R.zband(0, .38)]);
-      box(.34, .4, .12, 0xeee8d8, x(1.5), F + 1.02, R.Z(.06)); box(.24, .04, .18, 0xf3d36b, x(1.5), F + .86, R.Z(.12)); R.sign('ベビーチェア', x(1.5), F + 1.32, .3); solid.push([Math.min(x(1.32), x(1.68)), Math.max(x(1.32), x(1.68)), ...R.zband(0, .2)]);
+      box(.42, .1, .34, ceramic, x(1.2), F + .74, R.Z(.19)); box(.3, .02, .24, 0xe3e3e0, x(1.2), F + .8, R.Z(.19)); box(.05, .6, .05, 0xc4c8cd, x(1.2), F + .4, R.Z(.06)); box(.03, .22, .03, chrome, x(1.32), F + 1.0, R.Z(.04)); // ostomate sink with its shower
+      R.sign('オストメイト', x(1.2), F + 1.32, .3); solid.push([Math.min(x(.98), x(1.42)), Math.max(x(.98), x(1.42)), ...R.zband(0, .38)]);
+      box(.34, .4, .12, 0xeee8d8, x(1.72), F + 1.02, R.Z(.06)); box(.24, .04, .18, 0xf3d36b, x(1.72), F + .86, R.Z(.12)); R.sign('ベビーチェア', x(1.72), F + 1.32, .3); solid.push([Math.min(x(1.54), x(1.9)), Math.max(x(1.54), x(1.9)), ...R.zband(0, .2)]);
       const xs = x(b - a - .38); box(.52, .06, .44, 0xe9e6df, xs, F + .76, R.Z(.22)); box(.36, .04, .28, ceramic, xs, F + .79, R.Z(.22)); box(.04, .14, .04, 0xb9bcc0, xs, F + .86, R.Z(.05)); // basin at wheelchair height
       box(.5, .7, .012, 0xdde5ea, xs, F + 1.35, R.Z(.006), .12); solid.push([xs - .28, xs + .28, ...R.zband(0, .46)]); // tilted mirror
       const xe = s > 0 ? b - .075 : a + .075, zz = sd * (pz + .38); box(.08, .5, .6, 0xe8e2d4, xe, F + 1.05, zz); box(.02, .3, .4, 0xc9b88f, xe - dir * .045, F + 1.05, zz); // nappy table, folded up on the end wall
@@ -810,7 +827,7 @@ function saloon(key, nose, cls, o = {}) {
       box(.14, .3, .02, 0x2b5aa6, s > 0 ? R.d0 - .16 : R.d1 + .16, F + 1.05, sd * (pz + .07)); // door panel inside: 開 / 閉 / 鍵
       for (let i = 0; i < 3; i++) box(.06, .05, .01, [0x6fd38a, 0xf2f2f0, 0xf3b23a][i], s > 0 ? R.d0 - .16 : R.d1 + .16, F + 1.14 - i * .085, sd * (pz + .085));
       box(.12, .24, .02, 0x2b5aa6, s > 0 ? R.d1 + .14 : R.d0 - .14, F + 1.05, -pz + .005); box(.07, .07, .01, 0x6fd38a, s > 0 ? R.d1 + .14 : R.d0 - .14, F + 1.08, -pz + .016); // 開 button outside
-      box(.07, .07, .02, 0xd8352a, x(.7), F + .45, R.Z(.012)); R.sign('呼出ボタン', x(.7), F + .56, .22); }; // low call button you can reach from the floor
+      box(.09, .09, .02, 0xd8352a, x(.7), F + .45, R.Z(.012)); R.sign('呼出ボタン', x(.7), F + .57, .22); fx.push({ k: R.k, t: 'sos', x: x(.7), y: F + .45, z: R.Z(.02), r: .07 }); }; // low call button you can reach from the floor
     // 多目的室: a small lockable room with a couch that folds out into a bed, mirror and a folding seat for a helper; normally locked, the conductor opens it
     const mpRoom = (a, b) => { const sd = 1, dw = .9, R = room('多目的室', a, b, sd, dw, (a + b) / 2, { lock: true, floor: 0x8f939a }), L2 = b - a - .16, xm2 = (a + b) / 2, dc = .5;
       box(L2, .34, dc, 0x4f545c, xm2, F + .17, R.Z(dc / 2 + .02)); box(L2 - .04, .1, dc - .02, 0x3f6189, xm2, F + .4, R.Z(dc / 2 + .02)); // couch base and cushion
@@ -821,7 +838,7 @@ function saloon(key, nose, cls, o = {}) {
       solid.push([a, b, ...R.zband(0, dc + .06)], [b - .12, b, ...R.zband(.55, 1.0)]);
       seats.push({ x: xm2, z: R.Z(.28), room: R.k, px: xm2, pz: R.Z(.26), yaw: Math.PI / 2, ux: xm2, uz: R.Z(dc + .3), bb: [a + .1, b - .1, ...R.zband(0, dc), .8] });
       marks.push({ x: R.d1 + .26, y: F + 1.5, z: pz - .002, ry: Math.PI, t: 'ご利用は乗務員へ', w: .36 }); };
-    if (kind === 'wc') { wc(); washroom(x0, x1, 2); }
+    if (kind === 'wc' || kind === 'wcw') wc(kind === 'wcw');
     else { mpToilet(x0, x1); const xr = s > 0 ? x0 + Lb * .55 : x1 - Lb * .55; if (s > 0) { mpRoom(x0, xr); washroom(xr, x1, 1); } else { washroom(x0, xr, 1); mpRoom(xr, x1); } } };
   // vestibule: floor, plain walls with the side door openings, a gangway opening in the end wall
   const doors = doorDefs(key, lead).filter(d => d.side > 0).map(d => { const tail = nose === -1; return { x: tail ? -d.xc : d.xc, w: d.w, sl: tail ? -d.sl : d.sl }; });
@@ -844,7 +861,7 @@ function saloon(key, nose, cls, o = {}) {
     solid.push([Math.min(xw, xw + t * 6), Math.max(xw, xw + t * 6), -WI - 1, WI + 1]); disp.push({ x: xw - t * .01, y: F + 2.06, z: zAis, s: -t }); }
   // the saloon ends, sealed between ceiling and racks above the partitions and between floor and seats below: nothing of the world shows through
   const geo = merge(P), lgeo = L.length ? merge(L) : null;
-  const v = { geo, lgeo, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, rooms, dsol, pz };
+  const v = { geo, lgeo, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, rooms, dsol, pz, fx, bowls, urinals, taps };
   IN_.cache.set(ck, v); return v; }
 const BOXG0 = new THREE.BoxGeometry(1, 1, 1);
 const INM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: .03 }), INL = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
@@ -860,7 +877,7 @@ function greenSign() { if (IN_.gs) return IN_.gs; const c = document.createEleme
   g.fillStyle = '#1d2a3a'; g.font = 'bold 34px sans-serif'; g.textBaseline = 'middle'; g.fillText('グリーン車', 104, 54); g.font = '20px sans-serif'; g.fillText('Green Car', 108, 88);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (IN_.gs = t); }
 function facSign(t) { IN_.fs = IN_.fs || {}; if (IN_.fs[t]) return IN_.fs[t]; const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
-  g.fillStyle = /非常|呼出/.test(t) ? '#c8281e' : /多機能|多目的|車いす|乗務員|オストメイト|ベビー|おむつ|ベッド/.test(t) ? '#1f5fae' : '#2d3440'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#fff'; g.font = `bold ${t.length > 7 ? 26 : 30}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 128, 34, 244);
+  g.fillStyle = /非常|呼出/.test(t) ? '#c8281e' : /女性/.test(t) ? '#c4426c' : /多機能|多目的|車いす|乗務員|オストメイト|ベビー|おむつ|ベッド/.test(t) ? '#1f5fae' : '#2d3440'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#fff'; g.font = `bold ${t.length > 7 ? 26 : 30}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 128, 34, 244);
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return (IN_.fs[t] = tx); }
 function vendTex() { if (IN_.vt) return IN_.vt; const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#e9edf1'; g.fillRect(0, 0, 128, 256);
   g.fillStyle = '#1f5fae'; g.fillRect(0, 0, 128, 26); g.fillStyle = '#fff'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('つめた～い', 64, 18);
@@ -897,7 +914,54 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
     if (R.auto) { const w = new THREE.Mesh(new THREE.PlaneGeometry(.36, .36 * .24), new THREE.MeshBasicMaterial({ map: facSign('♿ 自動ドア'), toneMapped: false })); w.position.set(0, 1.5, -R.sd * .02); w.rotation.y = R.sd > 0 ? Math.PI : 0; m.add(w); }
     m.position.set(R.dX, IFY, R.zf - R.sd * .025); g.add(m); st.m = m;
     const lm = new THREE.MeshBasicMaterial({ color: 0x3fbf6a, toneMapped: false }), lp = new THREE.Mesh(BOXG0, lm); lp.scale.set(.1, .05, .02); lp.position.set(R.dX - R.sl * (R.dw / 2 + .13), IFY + 1.8, R.zf - R.sd * .005); g.add(lp); st.lm = lm; return st; });
-  const I = { g, v, gd, sd, no, nose, rd }; cs.ins[i] = I; return I; }
+  const M = wcMats();
+  const bw = v.bowls.map(b => { const wm = new THREE.Mesh(M.disc, M.water); wm.rotation.x = -Math.PI / 2; wm.position.set(b.x, b.y, b.z); g.add(wm);
+    const nz = new THREE.Mesh(BOXG0, INCH); nz.scale.set(.001, .014, .022); nz.position.set(b.x - b.dir * .13, b.y + .03, b.z); nz.visible = false; g.add(nz);
+    const pts = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(WCN * 3), 3)), M.drop); pts.frustumCulled = false; pts.visible = false; g.add(pts);
+    return { b, wm, nz, pts, ft: -1, jet: null, jt: 0, snd: null }; });
+  const ur = v.urinals.map(u => { const m = new THREE.Mesh(BOXG0, M.film); m.scale.set(.27, .46, .004); m.position.set(u.x, u.y, u.z - u.sd * .011); m.visible = false; g.add(m); return { u, m, ft: -1, nearT: 0 }; });
+  const tp = v.taps.map(t => { const m = new THREE.Mesh(M.stream, M.water); m.position.set(t.x, t.y - .05, t.z); m.visible = false; g.add(m); return { t, m, snd: null }; });
+  const I = { g, v, gd, sd, no, nose, rd, bw, ur, tp }; cs.ins[i] = I; return I; }
+// ---------- toilets you can use: flush, washlet spray, urinal sensor, auto faucets, call button, door lock ----------
+const WCN = 70; let WCM = null;
+function wcMats() { if (WCM) return WCM; const c = document.createElement('canvas'); c.width = c.height = 64; const g2 = c.getContext('2d'); g2.fillStyle = '#a7d3ea'; g2.fillRect(0, 0, 64, 64);
+  g2.strokeStyle = 'rgba(255,255,255,.75)'; g2.lineWidth = 3; for (let k = 0; k < 4; k++) { g2.beginPath(); for (let a = 0; a < 5.5; a += .2) { const r = 4 + a * 4.5; g2.lineTo(32 + r * Math.cos(a + k * Math.PI / 2), 32 + r * Math.sin(a + k * Math.PI / 2)); } g2.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const disc = new THREE.CircleGeometry(.12, 20); disc.scale(1.15, .95, 1);
+  return (WCM = { disc, stream: new THREE.CylinderGeometry(.007, .009, .1, 6), water: new THREE.MeshBasicMaterial({ map: t, color: 0xdff3ff, transparent: true, opacity: .9, depthWrite: false }),
+    drop: new THREE.PointsMaterial({ color: 0xcfeeff, size: .016, transparent: true, opacity: .9, depthWrite: false }), film: new THREE.MeshBasicMaterial({ color: 0xbfe4f5, transparent: true, opacity: 0, depthWrite: false }) }); }
+let WCB = null;
+function wcSound(kind) { if (!SND.on || !SND.ctx || !SND.out) return null; const C = SND.ctx, t = C.currentTime, src = C.createBufferSource(), f = C.createBiquadFilter(), g2 = C.createGain();
+  src.buffer = WCB || (WCB = noiseBuf(C, false)); src.loop = true; g2.gain.value = 0; src.connect(f).connect(g2).connect(SND.out);
+  if (kind === 'flush') { f.type = 'bandpass'; f.Q.value = .6; f.frequency.setValueAtTime(600, t); f.frequency.linearRampToValueAtTime(1500, t + .3); g2.gain.linearRampToValueAtTime(.9, t + .06); g2.gain.setTargetAtTime(.22, t + .55, .15); g2.gain.setTargetAtTime(0, t + 2, .3); src.start(t); src.stop(t + 3.4); return null; }
+  if (kind === 'uflush') { f.type = 'lowpass'; f.frequency.value = 2000; g2.gain.setTargetAtTime(.28, t, .1); g2.gain.setTargetAtTime(0, t + 2.6, .3); src.start(t); src.stop(t + 4); return null; }
+  if (kind === 'beep') { src.disconnect(); for (let k = 0; k < 3; k++) { const o = C.createOscillator(), og = C.createGain(); o.frequency.value = k % 2 ? 660 : 880; og.gain.setValueAtTime(0, t + k * .35); og.gain.linearRampToValueAtTime(.25, t + k * .35 + .02); og.gain.linearRampToValueAtTime(0, t + k * .35 + .3); o.connect(og).connect(SND.out); o.start(t + k * .35); o.stop(t + k * .35 + .32); } return null; }
+  f.type = 'highpass'; f.frequency.value = kind === 'jet' ? 2600 : 1700; g2.gain.setTargetAtTime(kind === 'jet' ? .16 : .1, t, .08); src.start(t);
+  return { stop: () => { const n = C.currentTime; g2.gain.setTargetAtTime(0, n, .06); src.stop(n + .4); } }; }
+const curRoom = S => S && S.I.rd ? S.I.rd.find(st => inRoom(st.R, S.p.x, S.p.z)) : null;
+// what a press does: a remote button, the flush plate, the urinal sensor or a call button (from a tap in 3D or the panel on screen)
+function wcAct(a, f) { const S = IN_.st; if (!S || !S.I.bw) return; const rin = f ? S.I.rd[f.k] : curRoom(S); if (!rin) return; const k = rin.R.k, now = performance.now();
+  if (a === 'sos') { if (rin.sos) { rin.sos = 0; inMsg('非常通報已取消'); } else { rin.sos = now; rin.sosStep = 0; wcSound('beep'); inMsg('已按下非常通報按鈕，正在呼叫乘務員'); } return; }
+  const u = S.I.ur.find(q => q.u.k === k); if (u && (a === 'flush' || a === 'uflush')) { u.ft = now; wcSound('uflush'); return; }
+  const B = S.I.bw.find(q => q.b.k === k); if (!B) return;
+  if (a === 'flush') { if (B.jet) wcJet(B, null); B.ft = now; wcSound('flush'); return; }
+  if (a === 'stop') { if (B.jet) { wcJet(B, null); inMsg('已停止'); } return; }
+  if (a === 'oshiri' || a === 'bidet') { wcJet(B, B.jet === a ? null : a); if (B.jet) inMsg(a === 'oshiri' ? 'おしり洗淨中（按「止」停止）' : 'ビデ洗淨中（按「止」停止）'); } }
+function wcJet(B, kind) { B.jet = kind; B.jt = performance.now(); B.pts.visible = B.nz.visible = !!kind; if (kind && !B.snd) B.snd = wcSound('jet'); if (!kind && B.snd) { B.snd.stop(); B.snd = null; } }
+function toggleLock() { const S = IN_.st, rin = curRoom(S); if (!rin || rin.R.curtain || rin.open || rin.o > .05) return; rin.locked = !rin.locked; inMsg(rin.locked ? '已上鎖，門外顯示「使用中」' : '已開鎖'); updInsideUI(); }
+// per frame, the car you are in: water in the bowls, the spray, urinal film, faucets, call buttons
+function wcFrame(I, S, dt) { const now = performance.now(), tS = now / 1000;
+  for (const B of I.bw || []) { const b = B.b;
+    if (B.ft >= 0) { const e = (now - B.ft) / 2600; if (e >= 1) { B.ft = -1; B.wm.scale.set(1, 1, 1); B.wm.position.y = b.y; } else { B.wm.rotation.z += dt * (e < .35 ? 16 : 6); const sc = e < .3 ? 1 - e / .3 * .75 : .25 + (e - .3) / .7 * .75; B.wm.scale.set(sc, sc, 1); B.wm.position.y = b.y - (1 - sc) * .04; } }
+    if (B.jet) { if (now - B.jt > 30000) wcJet(B, null); else { const bid = B.jet === 'bidet', ext = Math.min(1, (now - B.jt) / 600), nx = b.x - b.dir * (.13 - (bid ? .1 : .07) * ext);
+        B.nz.scale.x = .02 + .12 * ext; B.nz.position.x = b.x - b.dir * (.19 - .06 * ext - (bid ? .03 : 0) * ext);
+        const P = B.pts.geometry.attributes.position, A = P.array, T = .4, vy = 1.9 * ext, vx = b.dir * (bid ? .22 : -.12);
+        for (let k = 0; k < WCN; k++) { const tt = ((tS / T + k / WCN) % 1) * T, j = hsh(k * 3.7) - .5; A[k * 3] = nx + vx * tt + j * .01; A[k * 3 + 1] = b.y + .04 + vy * tt - 4.9 * tt * tt; A[k * 3 + 2] = b.z + j * .02 * tt * 6; }
+        P.needsUpdate = true; } } }
+  for (const U of I.ur || []) { const u = U.u, d = Math.hypot(S.p.x - u.x, S.p.z - u.z);
+    if (d < .8 && S.seat == null) U.nearT += dt; else { if (U.nearT > 1.5) { U.ft = now; wcSound('uflush'); } U.nearT = 0; } // the sensor flushes once you step away
+    if (U.ft >= 0) { const e = (now - U.ft) / 3200; U.m.visible = e < 1; U.m.material.opacity = e < 1 ? .55 * Math.sin(Math.PI * Math.min(1, e * 1.3)) : 0; if (e >= 1) U.ft = -1; } }
+  for (const Tp of I.tp || []) { const t = Tp.t, on = S.seat == null && Math.abs(S.p.x - t.x) < .32 && Math.abs(S.p.z - t.z) < .7; if (on !== Tp.m.visible) { Tp.m.visible = on; if (on) Tp.snd = wcSound('tap'); else if (Tp.snd) { Tp.snd.stop(); Tp.snd = null; } } }
+  for (const st of I.rd || []) if (st.sos) { const e = now - st.sos; if (st.sosStep === 0 && e > 3500) { st.sosStep = 1; inMsg('乘務員：「どうされましたか？」（非常通話中，再按一次按鈕結束）'); } if (e > 20000) { st.sos = 0; inMsg('非常通話已結束'); } } }
 function roomPose(st) { const R = st.R; if (R.curtain) { const L2 = R.b - R.a - .06, w = .22 + (L2 - .22) * st.o; st.m.scale.set(w, 1.6, .02); st.m.position.x = R.end > 0 ? R.b - .03 - w / 2 : R.a + .03 + w / 2; return; }
   st.m.position.x = R.dX + st.o * R.sl * (R.dw - .06); }
 const inRoom = (R, x, z) => !R.curtain && x > R.r0 && x < R.r1 && R.sd * z > Math.abs(R.zf) + .03;
@@ -908,9 +972,10 @@ function doorNear(S) { if (!S || S.seat != null || !S.I.rd) return null; let bes
 function inMsg(t) { IN_.msg = { t, until: performance.now() + 3500 }; updInsideUI(); }
 function toggleDoor(st) { const S = IN_.st; if (!st || !S) return; const R = st.R;
   if (!R.curtain && st.open && S.p.x > R.d0 - .18 && S.p.x < R.d1 + .18 && Math.abs(S.p.z - R.zf) < .26) { inMsg('站在門口關不了門，往裡面或外面走一步'); return; }
+  if (!R.curtain && st.locked) { if (!inRoom(R, S.p.x, S.p.z)) { inMsg('使用中（裡面有人上鎖）'); return; } st.locked = false; }
   if (!R.curtain && R.lock && !st.unl) { st.unl = true; inMsg('多目的室平常是鎖著的，車掌幫你開鎖了'); }
   st.open = !st.open; updInsideUI(); }
-function doorLabel(st) { const R = st.R; return R.curtain ? (st.open ? '拉開簾子' : '拉上簾子') : st.open ? '關門' : R.lock && !st.unl ? '請車掌開門' : '開門'; }
+function doorLabel(st) { const R = st.R; return R.curtain ? (st.open ? '拉開簾子' : '拉上簾子') : st.open ? '關門' : st.locked ? (inRoom(R, IN_.st.p.x, IN_.st.p.z) ? '開鎖開門' : '使用中') : R.lock && !st.unl ? '請車掌開門' : '開門'; }
 function insideAct() { const st = doorNear(IN_.st); if (st) toggleDoor(st); else toggleSit(); }
 function carNoOf(tr, n, i) { const cs = consists.get(tr), west = cs && /^(tokaido|sanyo|kyushu|nishi)$/.test(cs.line || ''), down = cs ? cs.down !== false : true; return (west ? down : !down) ? i + 1 : n - i; }
 // move with collision: clamp to the walls, push out of seats, partitions and end walls one axis at a time
@@ -919,7 +984,10 @@ function inBlocked(v, x, z, r, I) { if (Math.abs(z) > v.WI - r) return true; for
 function sitAt(S, k) { const s = S.I.v.seats[k]; S.seat = k; if (s.room != null) { S.p.set(s.px, IFY + 1.17, s.pz); S.yaw = s.yaw; S.pitch = -.1; return; } S.p.set(s.x - .12, IFY + 1.17, s.z + (s.win ? (s.z < 0 ? .08 : -.08) : 0)); S.yaw = s.win ? (s.z < 0 ? .85 : -.85) : 0; S.pitch = -.04; }
 function standUp(S) { if (S.seat == null) return; const s = S.I.v.seats[S.seat], v = S.I.v; S.seat = null; if (s.room != null) { S.p.set(s.ux, IFY + 1.6, s.uz); S.pitch = -.05; return; } S.p.set(s.x + .1, IFY + 1.6, v.zAis); S.yaw = 0; S.pitch = -.05; }
 function updInsideUI() { if (!hud) return; const S = IN_.st, on = camState.mode === 5 && !followSt, sb = hud.querySelector('.sit'), jy = hud.querySelector('.joy'), ht = hud.querySelector('.ih');
-  const nd = on ? doorNear(S) : null; if (sb) { sb.hidden = !on; sb.textContent = S && S.seat != null ? '起身走動' : nd ? doorLabel(nd) : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { const msg = IN_.msg && performance.now() < IN_.msg.until; ht.hidden = !on || (!msg && performance.now() > IN_.hintT); ht.textContent = msg ? IN_.msg.t : IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・點門開關・⚙ 改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・空白鍵 坐下／起身／開門・⚙ 改方向與速度'; } }
+  const rin = on && S && S.I ? curRoom(S) : null, lk = hud.querySelector('.lk'), wp = hud.querySelector('.wcp');
+  if (lk) { lk.hidden = !(rin && !rin.R.curtain && !rin.open && rin.o < .05); lk.textContent = rin && rin.locked ? '開鎖' : '上鎖'; }
+  if (wp) { const hasB = rin && S.I.bw && S.I.bw.some(q => q.b.k === rin.R.k), hasU = rin && S.I.ur && S.I.ur.some(q => q.u.k === rin.R.k); wp.hidden = !(hasB || hasU); for (const b of wp.querySelectorAll('button')) b.hidden = !hasB && !/flush|sos/.test(b.dataset.a); }
+  const nd = on ? doorNear(S) : null; if (sb) { sb.hidden = !on; sb.textContent = S && S.seat != null ? '起身走動' : nd ? doorLabel(nd) : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { const msg = IN_.msg && performance.now() < IN_.msg.until; ht.hidden = !on || (!msg && performance.now() > IN_.hintT); ht.textContent = msg ? IN_.msg.t : IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・點門開關・⚙ 改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・⚙ 改方向與速度'; } }
 function insideFrame(tr, cs, dt, p) {
   const n = cs.list.length; let S = IN_.st;
   if (S && S.tr === tr && S.cs === cs && !camState.car) { camState.car = carNoOf(tr, n, S.ci); updCarUI(); } // "全編成" means nothing inside a car: stay where you are
@@ -953,16 +1021,20 @@ function insideFrame(tr, cs, dt, p) {
       if (!R.curtain && st.open && j === S.ci && !inside && Math.hypot(pl.x - R.dX, pl.z - R.zf) > 2.6) st.open = false; // doors left open close behind you
       if (!R.curtain && st.open && j !== S.ci) st.open = false;
       const to = st.open ? 1 : 0; if (Math.abs(to - st.o) > .001) { st.o += (to - st.o) * Math.min(1, dt * (R.auto ? 2.6 : 4.5)); roomPose(st); }
-      if (st.lm) st.lm.color.setHex(inside && st.o < .2 ? 0xe0412f : 0x3fbf6a); }
+      if (st.locked && !inside) st.locked = false; // nobody left inside: the lock is free again
+      if (st.lm) st.lm.color.setHex(st.sos && Math.floor(performance.now() / 400) % 2 ? 0xf3b23a : st.locked || st.sos ? 0xe0412f : 0x3fbf6a); }
+    if (j === S.ci) wcFrame(I, S, dt);
     const tail = car.mesh.rotation.y !== 0; for (const sd of I.sd) { const dd = car.doors.find(x => (tail ? -x.d.xc : x.d.xc) === sd.d.x && (tail ? -x.d.side : x.d.side) === sd.s), o = dd ? dd.o || 0 : 0, e2 = cl01((o - .25) / .75); sd.m.position.x = sd.d.x + sd.d.sl * sd.d.w * .98 * e2; } }
   ledText(tr, p); if (IN_.led) IN_.led.t.offset.x = (IN_.led.t.offset.x + dt * .07) % 1;
   if (performance.now() > Math.max(IN_.hintT, IN_.msg ? IN_.msg.until : 0) && hud.querySelector('.ih') && !hud.querySelector('.ih').hidden) { IN_.msg = null; updInsideUI(); }
-  { const nd = doorNear(S), key = nd ? nd.R.k + ':' + doorLabel(nd) : ''; if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
+  { const nd = doorNear(S), rin = curRoom(S), key = (nd ? nd.R.k + ':' + doorLabel(nd) : '') + '|' + (rin ? rin.R.k + ':' + rin.open + ':' + (rin.o < .05) + ':' + !!rin.locked : '') + (S.seat != null); if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
   const ql = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2 + S.yaw).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(S.pitch, 0, 0)));
   cabCam.position.copy(S.p); cabCam.quaternion.copy(ql);
   return { h, eye: S.p.clone().applyMatrix4(h.matrixWorld), tq: h.getWorldQuaternion(new THREE.Quaternion()).multiply(ql) }; }
 // tap on a seat to sit down
 function insideTap(cx, cy) { const S = IN_.st; if (!S || !cabCam) return; const r = cv3.getBoundingClientRect(), nd = new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1), rc = new THREE.Raycaster(); rc.setFromCamera(nd, cabCam);
+  let fbd = 2.5, fbest = null; for (const f of S.I.v.fx || []) { const hit = rc.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(f.x, f.y, f.z), f.r), new THREE.Vector3()); if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < fbd) { fbd = d; fbest = f; } } }
+  if (fbest) { wcAct(fbest.t === 'uflush' ? 'flush' : fbest.t, fbest); return; }
   let bdd = 3, bst = null; for (const st of S.I.rd || []) { const R = st.R, xc = R.curtain ? null : R.dX + st.o * R.sl * (R.dw - .06),
       bx = R.curtain ? new THREE.Box3(new THREE.Vector3(R.a, IFY + .3, R.z - .1), new THREE.Vector3(R.b, IFY + 1.95, R.z + .1)) : new THREE.Box3(new THREE.Vector3(xc - R.dw / 2, IFY, R.zf - .12), new THREE.Vector3(xc + R.dw / 2, IFY + 1.95, R.zf + .12)), hit = rc.ray.intersectBox(bx, new THREE.Vector3());
     if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bdd) { bdd = d; bst = st; } } }
@@ -1320,7 +1392,7 @@ function setMode(m) { camState.mode = m; [camState.yaw, camState.pitch, camState
 function init() {
   if (!GLOK) throw new Error('WebGL 無法使用');
   el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><b class="nm"></b><small class="sr"></small><span class="tm"></span></div><div class="st"></div><button class="wx" aria-label="切換天氣"></button><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">◀◀</button><button class="pp" aria-label="暫停">❚❚</button><button data-r="60" aria-label="快轉">▶▶</button><button class="lv">現在</button><span class="md"></span><button class="snd" aria-label="音效">🔇</button><button class="set" aria-label="設定">⚙</button></div>
-  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="drv" hidden>🎮 駕駛</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</div></div>`;
+  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><button class="lk" hidden>上鎖</button><div class="wcp" hidden><button data-a="oshiri">おしり</button><button data-a="bidet">ビデ</button><button data-a="stop">止</button><button data-a="flush">沖水</button><button data-a="sos">非常按鈕</button></div><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="drv" hidden>🎮 駕駛</button><button class="cl">回到地圖</button></div><div class="nt">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</div></div>`;
   document.body.appendChild(el); cv3 = el.querySelector('canvas'); hud = el.querySelector('.h3');
   renderer = new THREE.WebGLRenderer({ canvas: cv3, antialias: true }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -1337,12 +1409,13 @@ function init() {
   hud.querySelector('.cl').onclick = close3D; hud.querySelector('.drv').onclick = toggleDrive; hud.querySelector('.nt').onclick = e => e.currentTarget.classList.toggle('open'); hud.querySelector('.snd').textContent = SND.on ? '🔊' : '🔇'; hud.querySelector('.cp').onclick = () => stepCar(-1); hud.querySelector('.cx').onclick = () => stepCar(1); hud.querySelector('.cn').onclick = () => { camState.car = 0; updCarUI(); }; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % MODES.length); };
   addEventListener('resize', () => el.classList.contains('on') && onResize());
   // inside a car: sit/stand button, on-screen stick, keys
-  hud.querySelector('.sit').onclick = insideAct;
+  hud.querySelector('.sit').onclick = insideAct; hud.querySelector('.lk').onclick = toggleLock; hud.querySelectorAll('.wcp button').forEach(b => { b.onclick = () => wcAct(b.dataset.a); });
+  if (!document.getElementById('wcp-css')) { const st = document.createElement('style'); st.id = 'wcp-css'; st.textContent = '.h3 .lk{position:absolute;top:146px;right:10px;height:38px;padding:0 14px;border-radius:999px;background:var(--card);color:var(--cardink);font-weight:800;box-shadow:0 4px 14px #0007;pointer-events:auto}.h3 .wcp{position:absolute;top:192px;right:10px;display:flex;flex-direction:column;gap:6px;pointer-events:auto}.h3 .wcp button{min-width:64px;height:34px;padding:0 10px;border-radius:10px;background:#eef0f2;color:#1d2a3a;font-weight:800;box-shadow:0 3px 10px #0006}.h3 .wcp [data-a=stop]{background:#f0a23a}.h3 .wcp [data-a=oshiri]{background:#cfe0f5}.h3 .wcp [data-a=bidet]{background:#f6d3e2}.h3 .wcp [data-a=sos]{background:#d8352a;color:#fff}'; document.head.appendChild(st); }
   { const J = hud.querySelector('.joy'), knob = J.querySelector('i'); let jid = null; const jset = e => { const r = J.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } IN_.joy = [x, y]; knob.style.transform = `translate(${x * R * .55}px,${y * R * .55}px)`; };
     J.addEventListener('pointerdown', e => { jid = e.pointerId; J.setPointerCapture(jid); jset(e); e.stopPropagation(); }); J.addEventListener('pointermove', e => { if (e.pointerId === jid) jset(e); });
     const jend = e => { if (e.pointerId !== jid) return; jid = null; IN_.joy = [0, 0]; knob.style.transform = ''; }; J.addEventListener('pointerup', jend); J.addEventListener('pointercancel', jend); }
   const KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
-  addEventListener('keydown', e => { if (!el.classList.contains('on') || camState.mode !== 5 || followSt || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return; const k = e.key.toLowerCase(); if (KEYS.includes(k)) { IN_.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); } else if (k === ' ' || k === 'enter') { insideAct(); e.preventDefault(); } else if (k === 'f') { const st = doorNear(IN_.st); if (st) toggleDoor(st); } });
+  addEventListener('keydown', e => { if (!el.classList.contains('on') || camState.mode !== 5 || followSt || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return; const k = e.key.toLowerCase(); if (KEYS.includes(k)) { IN_.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); } else if (k === ' ' || k === 'enter') { insideAct(); e.preventDefault(); } else if (k === 'f') { const st = doorNear(IN_.st); if (st) toggleDoor(st); } else if (k === 'l') toggleLock(); });
   addEventListener('keyup', e => IN_.keys.delete(e.key.toLowerCase())); addEventListener('blur', () => IN_.keys.clear());
   cv3.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !IN_.touch) { IN_.touch = true; updInsideUI(); } tap = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; cv3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist: camState.dist, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; } });
   cv3.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; const q = ptrs.get(e.pointerId), dx = e.clientX - q[0], dy = e.clientY - q[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
