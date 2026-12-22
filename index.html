@@ -635,18 +635,23 @@ let lastNx=-1;setInterval(()=>{const el=document.querySelector('#iStops .nx');if
 (()=>{
 const API='https://abacus.jasoncameron.dev',NS='miku-ouo.github.io',K='shinkansen-island.',BEAT=30000;
 const box=document.getElementById('vc'),all=document.getElementById('vcAll'),on=document.getElementById('vcOn');
-const ask=(op,key)=>fetch(API+'/'+op+'/'+NS+'/'+K+key,{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>j.value);
+const ask=(op,key)=>fetch(API+'/'+op+'/'+NS+'/'+K+key+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>j.value);
 const fmt=n=>Number(n).toLocaleString('zh-TW');
 const st=(o,k,v)=>{try{if(v===undefined)return o.getItem(k);o.setItem(k,v)}catch(e){}};
-let seen=st(localStorage,'sk_seen');
-ask(seen?'get':'hit','people').then(v=>{if(!seen)st(localStorage,'sk_seen','1');all.textContent=fmt(v);box.hidden=false}).catch(()=>{});
+/* 累計人數只會變多：開著的分頁每 5 分鐘、切回分頁時重新讀一次，並且絕不顯示比這台裝置看過的更小的數字
+   （之前只在打開網頁時讀一次，舊分頁會一直停在當時的數字）。 */
+let seen=st(localStorage,'sk_seen'),peopleAt=0;
+const showPeople=v=>{v=Math.max(v,+st(localStorage,'sk_max')||0);st(localStorage,'sk_max',String(v));all.textContent=fmt(v);box.hidden=false};
+const people=()=>{peopleAt=Date.now();ask(seen?'get':'hit','people').then(v=>{if(!seen){seen='1';st(localStorage,'sk_seen','1')}showPeople(v)}).catch(()=>{})};
+people();
 if(!st(sessionStorage,'sk_visit')){ask('hit','visits').then(v=>{st(sessionStorage,'sk_visit','1');box.title='累計造訪 '+fmt(v)+' 次'}).catch(()=>{})}
 let last=null,timer=0;
 const beat=()=>{const t=Date.now();ask('hit','beat').then(v=>{
   if(last&&t-last.t>BEAT*0.8&&t-last.t<BEAT*1.5){on.textContent=fmt(Math.max(1,v-last.v))}
   else if(on.textContent==='-')on.textContent='1';
-  last={t,v}}).catch(()=>{last=null})};
-const start=()=>{if(timer)return;last=null;beat();timer=setInterval(beat,BEAT)};
+  last={t,v}}).catch(()=>{last=null});
+  if(t-peopleAt>=BEAT*10-1000)people()};
+const start=()=>{if(timer)return;last=null;if(Date.now()-peopleAt>BEAT)people();beat();timer=setInterval(beat,BEAT)};
 const stop=()=>{clearInterval(timer);timer=0;last=null};
 document.addEventListener('visibilitychange',()=>document.hidden?stop():start());
 if(!document.hidden)start();
