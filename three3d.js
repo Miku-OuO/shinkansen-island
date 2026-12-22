@@ -527,24 +527,37 @@ function placeConsist(cs, tr, p, offsetKm) {
 // ---------- tunnel interior: a lined tube built around the followed train while riding in the cab ----------
 const TUN = { grp: null, k0: 0, k1: 0, tr: null, org: null, runs: [] };
 const TUNMAT = new THREE.ShaderMaterial({
-  uniforms: { hlP: { value: new THREE.Vector3() }, hlD: { value: new THREE.Vector3(1, 0, 0) }, hlC: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 }, uFog: { value: .0042 } },
+  uniforms: { hlP: { value: new THREE.Vector3() }, hlD: { value: new THREE.Vector3(1, 0, 0) }, hlC: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 }, uFog: { value: .0042 }, uTC: { value: 2.3 }, uRr: { value: 4.85 } },
   vertexColors: true, side: THREE.DoubleSide,
   vertexShader: `attribute vec4 aux; varying vec3 vC; varying vec4 vA; varying vec3 vW;
     void main(){ vC = color; vA = aux; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragmentShader: `uniform vec3 hlP, hlD, hlC; uniform float uDay, uFog; varying vec3 vC; varying vec4 vA; varying vec3 vW;
+  fragmentShader: `uniform vec3 hlP, hlD, hlC; uniform float uDay, uFog, uTC, uRr; varying vec3 vC; varying vec4 vA; varying vec3 vW;
     float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y); }
     void main(){
       float s = vA.x, h = vA.y, x = vA.z, pd = vA.w;
+      // fine detail fades with distance, so the 0.6 m and 1 m patterns below shimmer neither far ahead nor in the motion blur
+      float hf = 1.0 - smoothstep(18.0, 55.0, length(vW - cameraPosition));
       vec3 alb = vC * (0.78 + 0.22 * ns(vec2(s * 0.4, h * 1.7 + x * 0.9)) + 0.12 * ns(vec2(s * 3.1, h * 6.0)));
-      if (h > 0.55) { float j = abs(fract(s / 10.5) - 0.5) * 10.5; alb *= mix(0.3, 1.0, smoothstep(0.03, 0.12, j)); }
-      if (h > 0.55 && h < 1.6) alb *= 0.8 + 0.2 * ns(vec2(s * 0.8, 3.0)); // damp band above the walkway
+      if (h > 0.44) { // concrete lining cast in 10.5 m spans: each span its own shade, a dark ring joint between spans and a pale formwork lip beside it
+        float sp = floor(s / 10.5), j = (0.5 - abs(fract(s / 10.5) - 0.5)) * 10.5;
+        alb *= 0.84 + 0.3 * hs(vec2(sp, 3.7));
+        alb *= mix(0.22, 1.0, smoothstep(0.05, 0.16, j)) * (1.0 + 0.18 * (smoothstep(0.16, 0.22, j) - smoothstep(0.32, 0.5, j)));
+        if (h > 0.55 && h < 1.6) alb *= 0.8 + 0.2 * ns(vec2(s * 0.8, 3.0)); } // damp band above the walkway
+      if (abs(h - 0.45) < 0.012 && abs(x) < uRr - 0.02) { float d = 0.5 - abs(fract(s) - 0.5); alb *= mix(1.0, 0.45, (1.0 - smoothstep(0.02, 0.05, d)) * hf); } // cable trough lids, 1 m each
+      if (h > -0.31 && h < 0.17 && abs(x) < uTC + 1.3) { // slab track: 4.93 m slabs with a gap every 5 m, rail fastenings every 0.625 m
+        float cx = x - (uTC > 0.5 ? sign(x) * uTC : 0.0), ax = abs(cx);
+        if (ax < 1.25) { float g = abs(fract(s / 5.0 + 0.5) - 0.5) * 5.0; alb *= mix(1.0, mix(0.35, 1.0, smoothstep(0.035, 0.07, g)), hf * step(h, -0.04));
+          float r = abs(ax - 0.7175), fq = abs(fract(s / 0.625) - 0.5) * 0.625;
+          if (h < -0.04 && r < 0.17 && fq < 0.1) alb = mix(alb, vec3(0.16, 0.16, 0.17) + 0.12 * step(r, 0.05), hf * 0.9);
+          if (h > 0.14) alb = mix(alb, vec3(0.62, 0.6, 0.58), 0.7); } } // polished rail heads
       // lamps sit every 50 m on each wall, the right wall's half a period after the left's (same phase as the lamp boxes);
       // each wall lights its own side, and the soft spill onto the crown blends across the centre instead of switching at x = 0
       float pL = mod(s - 1.25 + 25.0, 50.0) - 25.0, pR = mod(s + 23.75 + 25.0, 50.0) - 25.0, wR = smoothstep(-3.0, 3.0, x), vh = exp(-pow(h - 3.2, 2.0) / 2.2);
       float lamp = (exp(-pL * pL / 9.0) * (1.0 - smoothstep(-2.8, -2.0, x)) + exp(-pR * pR / 9.0) * smoothstep(2.0, 2.8, x)) * vh * 1.6
-                 + (exp(-pL * pL / 40.0) * (1.0 - wR) + exp(-pR * pR / 40.0) * wR) * 0.12;
-      vec3 L = vec3(0.022, 0.024, 0.028) + vec3(1.0, 0.9, 0.74) * lamp;
+                 + (exp(-pL * pL / 40.0) * (1.0 - wR) + exp(-pR * pR / 40.0) * wR) * 0.12
+                 + (exp(-pL * pL / 260.0) * (1.0 - smoothstep(-3.0, 1.0, x)) + exp(-pR * pR / 260.0) * smoothstep(-1.0, 3.0, x)) * 0.16;
+      vec3 L = vec3(0.03, 0.032, 0.036) + vec3(1.0, 0.9, 0.74) * lamp;
       vec3 d = vW - hlP; float a = dot(d, hlD), r = length(d), c = a / max(r, 0.001);
       L += hlC * smoothstep(0.9, 0.985, c) * clamp(110.0 / (a * a + 140.0), 0.0, 0.9) * step(0.0, a) * (0.25 + 0.75 * (1.0 - smoothstep(0.2, 3.5, h)));
       L += vec3(0.9, 0.95, 1.0) * uDay * exp(-pd / 24.0);
@@ -568,6 +581,7 @@ function buildTunnel(tr, kc, lenKm) {
   const P = [], C = [], A = [], I = [], grp = new THREE.Group(), lamps = [], wires = [];
   for (const R of TUN.runs) {
     const mini = S[R.a].mini, Rr = mini ? 2.95 : 4.85, hc = mini ? 2.2 : 2.55, n = R.b - R.a + 1, tracks = mini ? [0] : [-2.3, 2.3];
+    TUNMAT.uniforms.uTC.value = mini ? 0 : 2.3; TUNMAT.uniforms.uRr.value = Rr;
     // sample frames (position, right vector, distance along, distance to the nearest portal)
     const F = []; for (let i = R.a; i <= R.b; i++) { const a = S[Math.max(R.a, i - 1)], b = S[Math.min(R.b, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, s = (S[i].km - R.ka) * 1000;
       F.push({ x: S[i].x, y: S[i].y, z: S[i].z, rx: -dz / l, rz: dx / l, s: S[i].km * 1000, pd: Math.min(R.openA ? s : 1e4, R.openB ? (R.kb - S[i].km) * 1000 : 1e4) }); }
@@ -1395,7 +1409,7 @@ function frame(t) {
     const li = (.25 + .75 * day) * lf; CAB.amb.intensity = seatV ? 1.05 + .25 * li : .25 + .8 * li; CAB.key.intensity = seatV ? .35 + .55 * li : .2 + 1.5 * li; // the saloon lights stay on, daylight adds a little
     CAB.t += dt; if (!seatV && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, dv = window.SKDRV && SKDRV.get(tr), a = dv ? dv.acc : pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
   else { root.visible = froot.visible = true; CAB && (CAB.qi = null); }
-  fv += speedFov(dt, p); if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
+  fv += speedFov(dt, p, fv); if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
   if (cabOn) { }
   else { const cp = new THREE.Vector3(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist);
     const [gl, go] = fromW(cp.x, cp.z), gh = Math.max(0, groundAt(gl, go)) + 6; if (cp.y < gh) cp.y = gh; camera.position.copy(cp); camera.lookAt(tgt); }
@@ -1511,12 +1525,18 @@ function draw() { const bg = scene.background; scene.background = null; renderer
 // peripheral vision and no blur. So: the view widens a little with speed, the cab and the seat ride with a small vibration,
 // and near things smear the way a real camera (1/90 s exposure) shows them, from the depth of every pixel, so a wall a few metres
 // away streaks and the mountains stay sharp, and 60, 140 and 300 km/h each look like themselves.
-const CABV = { zP: .42, zL: .3, pP: -.17, pL: -.15, fP: 82, fzP: 14, fL: 60, fzL: 6, bP: 0, bL: 6 }; // cab view at full zoom: head forward (m); look pitch; field of view and how much zoom narrows it; speed widening. P phone (portrait), L wide
+const CABV = { zP: .42, zL: .3, pP: -.17, pL: -.15, fP: 82, fzP: 14, fL: 60, fzL: 6, vF: 80, bL: 6 }; // cab view at full zoom: head forward (m); look pitch; field of view and how much zoom narrows it; speed widening. P phone (portrait), L wide
 // cab zoom 0..100 (設定 › 駕駛室視野, pinch or wheel in the cab): 0 sits back with the whole desk in view, 100 has the head at the glass
 const cabZoom = () => { const S = window.SISET, v = S ? +S.cabZ : NaN; return (isFinite(v) ? Math.max(0, Math.min(100, v)) : 40) / 100; };
 function setCabZoom(v) { const S = window.SISET; if (!S) return; S.cabZ = Math.round(Math.max(0, Math.min(100, v))); try { const o = JSON.parse(localStorage.getItem('si_set') || '{}'); o.cabZ = S.cabZ; localStorage.setItem('si_set', JSON.stringify(o)); } catch (e) { } }
 const MB = { ok: null, rt: null, d: new THREE.Vector3(), cs: null, sh: 1 / 90, fov: 0, L: 7 }, RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-function speedFov(dt, p) { const k = followSt || !p || camState.mode === 0 ? 0 : Math.min(1, Math.abs(p.kmh || 0) / 320), want = (cabOn ? (camState.mode === 5 ? 8 : camera.aspect < 1 ? CABV.bP : CABV.bL) : 11) * Math.pow(k, 1.1); // in the cab a wider view only shrinks the world inside the windscreen
+function speedFov(dt, p, base) { const kmh = followSt || !p || camState.mode === 0 ? 0 : Math.abs(p.kmh || 0), k = Math.min(1, kmh / 320);
+  // from the driver's seat on a portrait screen the view opens out towards about 80 degrees as the train passes 60 and nears 221 km/h,
+  // whatever the 駕駛室視野 setting, so walls, lamps and the track stream past the edges of the windscreen. A landscape screen already
+  // sees about 90 degrees across, and widening it more only shrinks the windscreen, so it opens by a few degrees. Seats and outside
+  // views keep their small widening
+  let c = Math.max(0, Math.min(1, (kmh - 60) / 161)); c = c * c * (3 - 2 * c);
+  const want = cabOn && camState.mode !== 5 ? (camera.aspect < 1 ? Math.max(0, CABV.vF - (base || 0)) : CABV.bL) * c : (cabOn ? 8 : 11) * Math.pow(k, 1.1);
   MB.fov += (want - MB.fov) * Math.min(1, dt * 1.2); return MB.fov; }
 function speedFx(cs, p) { const kmh = followSt || !p ? 0 : (p.kmh || 0), r = SK.rate ? SK.rate() : 1;
   MB.cs = followSt || !cs.grp ? null : cs; MB.d.set(Math.cos(cs.heading || 0), 0, Math.sin(cs.heading || 0)).multiplyScalar(kmh / 3.6 * r * MB.sh);
