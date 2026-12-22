@@ -1,4 +1,4 @@
-// 列車碰撞：判定哪些列車撞在一起，撞了就讓兩班車停住，3D 畫面（three3d.js）再播搞笑效果。
+// 列車碰撞：判定哪些列車撞在一起，撞了就讓兩班車停住，3D 畫面（three3d.js）再播碰撞效果。
 // 照時刻表跑的列車本來就不會相撞，所以只檢查「不照時刻表跑」的列車：暴走列車、被駕駛模式或調度員模式接手的列車。
 //
 // 給駕駛模式、調度員模式用的介面（window.SKCOL）：
@@ -11,7 +11,7 @@
 //   SKCOL.crashOf(tr)       這班車撞了沒（回傳碰撞紀錄或 null）。
 //   SKCOL.occ(tr, p)        這班車占用的軌道：{k 路線, lo, hi 路線公里, dir 行進方向 ±1, trk 軌道代號}。
 //   SKCOL.summon(tr, kind)  叫一班暴走列車來撞 tr：kind 'head' 正面、'rear' 追撞。
-//   SKCOL.clear(id)         收拾殘局（不給 id 就全部）。
+//   SKCOL.clear(id)         清除碰撞（不給 id 就全部）。
 (() => {
   const SK = window.SK; if (!SK) return;
   const CL = 25, KEEP = 30000; // car length (m); a wreck stays this long (ms) before it is put back on the timetable
@@ -57,7 +57,7 @@
     let km = g.km0 + g.v / 3600 * (now - g.t0) / 1000; if (km > end) km = end; return { ll: llAt(P, km), km, kmh: km >= end ? 0 : g.v, stop: null, ni: null, rogue: 1 }; }
   function summon(tr, kind) {
     if (!tr) return { ok: false, why: '先選一班列車' };
-    if (frozen.has(tr)) return { ok: false, why: '這班車已經撞爛了' };
+    if (frozen.has(tr)) return { ok: false, why: '這班車已經發生碰撞' };
     if (rogues.some(r => r.rg.target === tr)) return { ok: false, why: '暴走列車已經在路上了' };
     const p = SK.posOf(tr); if (!p || p.dead) return { ok: false, why: '這班車現在不在正線上' };
     if (!tr.path) SK.build(tr); const P = tr.path, L0 = P.km[0], L1 = P.km[P.km.length - 1], len = lenKm(tr), tv = Math.max(0, p.kmh || 0);
@@ -68,7 +68,7 @@
     const tryRear = () => { const v = Math.max(tv + 200, 300), km = p.km - len / 2 - want(v - tv) - rl / 2; if (km - rl / 2 < L0 + .02) return false;
       R.path = P; R.mirror = false; R.rg = { target: tr, kind: 'rear', v, km0: km, t0: performance.now() }; return true; };
     const ok = kind === 'rear' ? (tryRear() || tryHead()) : (tryHead() || tryRear());
-    if (!ok) return { ok: false, why: '這裡太靠近終點，暴走列車擠不進來' };
+    if (!ok) return { ok: false, why: '這裡太靠近終點，沒有空間讓暴走列車開進來' };
     // a head-on runaway sits on the target's track: give it the target's direction so the check puts them on one track
     if (R.mirror) { const o = occ(tr, p); R.trkDir = o ? o.dir : 1; }
     rogues.push(R); return { ok: true, kind: R.rg.kind, tr: R };
@@ -110,8 +110,8 @@
   { const b = SK.posOf, ba = SK.posAt; SK.posOf = tr => frozen.get(tr) || b(tr); if (ba) SK.posAt = (tr, t) => frozen.get(tr) || ba(tr, t); }
   setInterval(check, 50);
   // on the 2D map a crash or a near miss shows as a toast (the 3D view has its own banner)
-  hooks.crash.push(c => { if (!window.__3don && window.toast) toast('💥 碰！列車相撞了', line()); });
-  hooks.clear.push(c => { if (c.auto && !window.__3don && window.toast) toast('🔧 神秘力量把列車修好了', '已經回到時刻表'); });
+  hooks.crash.push(c => { if (!window.__3don && window.toast) toast('列車相撞了', '約 30 秒後回到時刻表'); });
+  hooks.clear.push(c => { if (c.auto && !window.__3don && window.toast) toast('列車已回到時刻表'); });
 
   // ---------- 2D map: a cartoon burst where trains crashed, a red ring around runaways ----------
   function draw2d(cx, P, t, rz) {
@@ -122,9 +122,7 @@
       cx.font = `900 ${Math.round(s * .42)}px "Noto Sans TC",sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#d11'; cx.fillText('碰!', 0, 1); cx.restore(); }
   }
 
-  // ---------- funny lines ----------
-  const LINES = ['車上的便當全部飛出去了', '乘客：我的富士山照片拍到一半欸', '車掌默默把「本日準點」的牌子收起來', '列車長：這個不在時刻表上', 'JR：本次碰撞純屬虛構', '鐵道迷已經在拍照了', '咖啡推車撞翻，全車免費喝咖啡', '列車表示：我只是想抄個近路', '調度員把茶噴到螢幕上了', '新幹線：我也是第一次這樣'];
-  const line = () => LINES[Math.floor(Math.random() * LINES.length)];
+  const line = () => ''; // kept for callers; the crash banner shows no extra line
 
   window.SKCOL = {
     control(tr, fn) { ctl.set(tr, fn); return () => ctl.delete(tr); }, release(tr) { ctl.delete(tr); },

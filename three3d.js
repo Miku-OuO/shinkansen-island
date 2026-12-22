@@ -1093,7 +1093,7 @@ function crashSound(vol) { if (!SND.on || !SND.ctx) return; boom(); const C = SN
   o.type = 'sine'; o.frequency.setValueAtTime(1700, t0); o.frequency.exponentialRampToValueAtTime(210, t0 + 1); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.13 * vol, t0 + .05); g.gain.linearRampToValueAtTime(0, t0 + 1.05); o.connect(g).connect(SND.out); o.start(t0); o.stop(t0 + 1.1); // falling slide whistle
   tone([1320, 990, 1480, 760, 1180], .2, 'square', .045 * vol, .06); // clanging metal
   setTimeout(() => tone([180, 250], .25, 'triangle', .12 * vol, .12), 950); setTimeout(() => tone([150, 210], .22, 'triangle', .08 * vol, .1), 1550); } // boing, boing
-function crHud(C) { const x = hud.querySelector('.crx'); if (!x) return; CRX.hudId = C.id; x.querySelector('.l').textContent = SKCOL.line(); x.querySelector('.k').textContent = `相對時速 ${C.closing} km/h`; x.hidden = false; x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); hud.querySelector('.crw').hidden = true; }
+function crHud(C) { const x = hud.querySelector('.crx'); if (!x) return; CRX.hudId = C.id; x.querySelector('.l').textContent = ''; x.querySelector('.k').textContent = `相對時速 ${C.closing} km/h`; x.hidden = false; x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); hud.querySelector('.crw').hidden = true; }
 function crWarn(t) { const w = hud.querySelector('.crw'); if (!w) return; w.textContent = t; w.hidden = false; CRX.warnT = performance.now() + 2600; }
 function crInit() { if (!window.SKCOL) return;
   const css = document.createElement('style'); css.textContent = `.h3 .crb{position:absolute;right:10px;top:146px;width:50px;height:50px;border-radius:50%;background:#ff3b1f;color:#fff;font-size:24px;box-shadow:0 4px 14px #0008;pointer-events:auto;border:3px solid #ffd23f}
@@ -1104,18 +1104,18 @@ function crInit() { if (!window.SKCOL) return;
 .h3 .crx{position:absolute;z-index:7;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;pointer-events:auto;background:#fff8e6ee;color:#3a0c00;border:4px solid #ff3b1f;border-radius:18px;padding:12px 18px 14px;box-shadow:0 10px 30px #000a;max-width:88%}
 .h3 .crx.pop{animation:crx .5s cubic-bezier(.2,1.8,.4,1)}@keyframes crx{0%{transform:translate(-50%,-50%) scale(.2) rotate(-12deg)}100%{transform:translate(-50%,-50%) scale(1)}}
 .h3 .crx h4{margin:0;font-size:30px;font-weight:900;color:#e0241a;letter-spacing:.04em}.h3 .crx .l{font-size:15px;font-weight:700;margin:4px 0 2px}.h3 .crx .k{font-size:12px;color:#8a5a3a}
-.h3 .crx button{margin-top:10px;height:42px;padding:0 18px;border-radius:12px;background:#1d5bc4;color:#fff;font-weight:800}`; document.head.appendChild(css);
+.h3 .crx .l:empty{display:none}.h3 .crx button{margin-top:10px;height:42px;padding:0 18px;border-radius:12px;background:#1d5bc4;color:#fff;font-weight:800}`; document.head.appendChild(css);
   const add = h => { const d = document.createElement('div'); d.innerHTML = h; const e = d.firstElementChild; hud.appendChild(e); return e; };
   const b = add('<button class="crb" aria-label="叫暴走列車來撞" title="叫暴走列車來撞">💥</button>'), m = add('<div class="crm" hidden><b>叫一班暴走列車來撞</b><button data-k="head">🚄💥🚄 正面對撞</button><button data-k="rear">🚄🚄💥 從後面追撞</button></div>');
-  add('<div class="crw" hidden></div>'); const x = add('<div class="crx" hidden role="alert"><h4>💥 碰！撞上了！</h4><div class="l"></div><div class="k"></div><button>收拾殘局</button></div>');
+  add('<div class="crw" hidden></div>'); const x = add('<div class="crx" hidden role="alert"><h4>列車相撞</h4><div class="l"></div><div class="k"></div><button>回到時刻表</button></div>');
   b.onclick = () => { m.hidden = !m.hidden; };
   m.onclick = e => { const k = e.target.closest('button'); if (!k) return; m.hidden = true; const r = SKCOL.summon(followTr, k.dataset.k);
-    if (!r.ok) crWarn('😅 ' + r.why); else crWarn(r.kind === 'head' ? '⚠ 前方有暴走列車衝過來了！' : '⚠ 後面有暴走列車追上來了！'); };
+    if (!r.ok) crWarn(r.why); else crWarn(r.kind === 'head' ? '⚠ 前方有暴走列車衝過來了！' : '⚠ 後面有暴走列車追上來了！'); };
   x.querySelector('button').onclick = () => { SKCOL.clear(CRX.hudId || undefined); x.hidden = true; };
   SKCOL.on('near', n => { if (!el || !el.classList.contains('on') || !followTr || (n.a !== followTr && n.b !== followTr)) return; const o = n.a === followTr ? n.b : n.a;
     crWarn(`⚠ ${o.rogue ? '暴走列車' : (o.kana || '列車')}${n.ttc < 6 ? '就要撞上了！' : '快撞上了！'}還有 ${Math.max(0, Math.ceil(n.ttc))} 秒`);
     if (SND.on && performance.now() - CRX.beepT > 900) { CRX.beepT = performance.now(); tone([960, 720], .14, 'square', .05, .18); } });
-  SKCOL.on('clear', c => { if (c.id === CRX.hudId) { const x2 = hud.querySelector('.crx'); if (x2) x2.hidden = true; if (c.auto) crWarn('🔧 神秘力量把列車修好了，回到時刻表'); } }); }
+  SKCOL.on('clear', c => { if (c.id === CRX.hudId) { const x2 = hud.querySelector('.crx'); if (x2) x2.hidden = true; if (c.auto) crWarn('列車已回到時刻表'); } }); }
 
 // ---------- main ----------
 let prewarmTr = null, prewarmT = 0, anim = null, idleRaf = 0;
@@ -1267,7 +1267,7 @@ function open3D(tr, opt = {}) { camState.car = 0; { const DR = window.SKDRV; if 
 function drvUI() { const b = hud && hud.querySelector('.drv'); if (!b) return; const D = window.SKDRV, me = D && followTr && D.player() && D.player().tr === followTr;
   b.hidden = !D || !!followSt || !followTr; b.textContent = me ? '結束駕駛' : '🎮 駕駛'; b.classList.toggle('on', !!me); b.setAttribute('aria-pressed', !!me); }
 function toggleDrive() { const D = window.SKDRV; if (!D || !followTr) return;
-  if (D.player() && D.player().tr === followTr) { D.release(followTr); D.toast('已交還給 JR 的運轉士，列車回到時刻表上的位置'); }
+  if (D.player() && D.player().tr === followTr) { D.release(followTr); D.toast('已結束駕駛，列車回到時刻表上的位置'); }
   else { const c = D.take(followTr, { player: true }); if (c && c.err) D.toast(c.err, 'bad'); else if (camState.mode !== 3) setMode(3); }
   drvUI(); }
 window.__3d = { cam: () => camState, setMode: m => setMode(m), tone, boom, drvUI };
