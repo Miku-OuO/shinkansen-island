@@ -188,7 +188,7 @@ const M = {}; // shared materials / geometries
 function shared() { if (M.ok) return; M.ok = 1;
   M.vc = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   M.bld = new THREE.MeshLambertMaterial({ vertexColors: true });
-  M.fac = [...Array(10).keys()].map(t => facPatch(new THREE.MeshLambertMaterial({ map: facadeTex(t), emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true })));
+  M.fac = [...Array(10).keys()].map(t => facPatch(new THREE.MeshLambertMaterial({ map: facadeTex(t), emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true }), t === 6 ? 2 : t === 5 || t === 7 || t === 8 ? 1 : 0));
   M.rf = [0, 1, 2].map(t => wxPatch(new THREE.MeshLambertMaterial({ map: roofTex(t), vertexColors: true, side: THREE.DoubleSide })));
   M.road = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   M.bed = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -304,11 +304,23 @@ function roofTex(t) { const S = 256, c = document.createElement('canvas'); c.wid
     for (let x = 0; x < S; x += 32) { g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(x, 0, 3, S); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 3, 0, 3, S); }
     for (let i = 0; i < 600; i++) { g.fillStyle = `rgba(0,0,0,${R() * .04})`; g.fillRect(R() * S, R() * S, 3, 3); } }
   const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = 8; tx.colorSpace = THREE.SRGBColorSpace; return tx; }
-// at night only some windows are lit: each whole bay (the integer part of the uv) draws its own lot
-function facPatch(m) { const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { if (prev) prev.call(m, s, r);
-    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#ifdef USE_EMISSIVEMAP
+// at night only some windows are lit: each whole bay (the integer part of the uv) draws its own lot, and its own light: Japanese homes
+// mostly cool daylight or neutral ceiling lights, some warm 電球色 or old incandescent, now and then the blue of a TV; offices mostly
+// fluorescent white. Each lit bay is a little brighter or dimmer than the next. kind: 0 home, 1 office, 2 shop (keeps its sign colours)
+function facPatch(m, kind = 0) { const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { if (prev) prev.call(m, s, r); s.uniforms.uFacK = { value: kind };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFacK;').replace('#include <emissivemap_fragment>', `#ifdef USE_EMISSIVEMAP
       vec4 emissiveColor = texture2D( emissiveMap, vEmissiveMapUv ); vec2 bay = floor( vEmissiveMapUv + 1e-3 );
-      totalEmissiveRadiance *= emissiveColor.rgb * step( .5, fract( sin( dot( bay, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) );
+      float h1 = fract( sin( dot( bay, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), h2 = fract( sin( dot( bay, vec2( 39.3468, 11.135 ) ) ) * 24634.6345 ), h3 = fract( sin( dot( bay, vec2( 73.156, 52.235 ) ) ) * 12345.6789 );
+      vec3 tint; bool home = uFacK < .5;
+      if ( h2 < ( home ? .30 : .46 ) ) tint = vec3( .58, .78, 1. ); // daylight 昼光色
+      else if ( h2 < ( home ? .55 : .82 ) ) tint = vec3( .9, .9, .8 ); // neutral white 昼白色
+      else if ( h2 < ( home ? .76 : .93 ) ) tint = vec3( 1., .66, .34 ); // warm white 電球色
+      else if ( h2 < ( home ? .86 : .98 ) ) tint = vec3( 1., .82, .3 ); // yellowish
+      else if ( h2 < ( home ? .95 : 1. ) ) tint = vec3( 1., .5, .18 ); // incandescent
+      else tint = vec3( .35, .5, 1. ) * .75; // a television
+      float lum = dot( emissiveColor.rgb, vec3( .299, .587, .114 ) );
+      vec3 e = uFacK > 1.5 ? emissiveColor.rgb * mix( vec3( 1. ), tint, .4 ) : lum * tint;
+      totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
       #endif`); };
   m.customProgramCacheKey = () => 'fac'; m.needsUpdate = true; return m; }
 function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js', import.meta.url), { type: 'module' });
@@ -417,7 +429,7 @@ async function loadPL(n, s) { const e = { s }; PLL.set(n, e);
       g.scene.traverse(o => { if (o.isMesh && !o.material.map) { // untextured PLATEAU: wrap walls with the generic facade texture
         shared(); let ge = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; ge.computeVertexNormals(); const P = ge.attributes.position, N = ge.attributes.normal, uv = new Float32Array(P.count * 2);
         for (let i = 0; i < P.count; i++) { const nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); if (Math.abs(ny) < .5) { const L = Math.hypot(nx, nz) || 1; uv[i * 2] = (P.getX(i) * -nz / L + P.getZ(i) * nx / L) / 3.2; uv[i * 2 + 1] = P.getY(i) / 3.6; } else { uv[i * 2] = .02; uv[i * 2 + 1] = .5; } }
-        ge.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (ge !== o.geometry) o.geometry.dispose(); o.geometry = ge; o.material.dispose(); o.material = facPatch(new THREE.MeshLambertMaterial({ map: M.fac[5].map, emissiveMap: M.fac[5].emissiveMap, emissive: 0 })); o.userData.fac = 1; o.castShadow = true; o.receiveShadow = true; return; }
+        ge.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (ge !== o.geometry) o.geometry.dispose(); o.geometry = ge; o.material.dispose(); o.material = facPatch(new THREE.MeshLambertMaterial({ map: M.fac[5].map, emissiveMap: M.fac[5].emissiveMap, emissive: 0 }), 1); o.userData.fac = 1; o.castShadow = true; o.receiveShadow = true; return; }
       if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.castShadow = true; o.receiveShadow = true; const m = o.material; o.material = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.map ? 0xffffff : 0xd6d4ce }); if (m.map) { m.map.anisotropy = 4; m.map.colorSpace = THREE.SRGBColorSpace; } m.dispose(); } }); grp.add(g.scene); }
     if (!PLL.has(n)) return; e.grp = grp; e.smp = smp; root.add(grp); placePL(); } catch (err) { console.warn('PLATEAU', n, err); } }
 function placePL() { for (const [n, e] of PLL) { if (!e.grp) continue; const s = e.s, [x, z] = toW(s.lat, s.lon), kx0 = 111320 * Math.cos(s.lat * R2), d = [];
@@ -1350,7 +1362,7 @@ function frame(t) {
   const sd = sunDir(p.ll[0], p.ll[1]), sh = Math.hypot(sd.x, sd.z) || 1; sun.position.set(cs.head[0] + sd.x / sh * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + sd.z / sh * 400); sun.target.position.set(...cs.head); sun.intensity = .8 + 1.25 * day; sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
   hemi.intensity = .95; hemi.color.set(day > .3 ? 0xdfefff : 0x9db2d8); hemi.groundColor.set(day > .3 ? 0x3a4a30 : 0x2a3448);
   for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } DETM.envMapIntensity = .25 * (1 - night * .85);
-  if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setRGB(night * .9, night * .8, night * .6); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setRGB(night * .9, night * .8, night * .6); });
+  if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setScalar(night * .85); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setScalar(night * .85); }); // the colour of each window comes from facPatch
   // snow
   const W = wxNow(), WS = SK.wxState(W, p.ll[0], p.ll[1]), snowing = WS.snowing, raining = WS.raining;
   if (W) { const cl = (W.cloud_cover || 0) / 100; scene.background.lerp(new THREE.Color(0x8a9099).multiplyScalar(.35 + .65 * day), cl * .55 + (raining ? .25 : 0)); scene.fog.color.copy(scene.background); if (raining) scene.fog.density *= 1.6; sun.intensity *= 1 - cl * .55; }
