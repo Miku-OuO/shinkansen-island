@@ -68,6 +68,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <button id="fit" aria-label="看全日本">全</button>
   <button id="stl" aria-label="車站列表">站</button>
   <button id="set" aria-label="設定：操作方向、靈敏度、走路速度、聲音、駕駛">設定</button>
+  <button id="dspB" aria-pressed="false" aria-label="調度員模式：從指令所遠端操縱列車">調度</button>
 </div>
 
 <style>
@@ -375,6 +376,7 @@ function planService(){if(!DEPOT||!TRAINS.length||TRAINS.planned)return;TRAINS.p
 const depotName=dn=>DEPOT&&DEPOT.depots[dn]&&DEPOT.depots[dn].name||dn+'車両基地';
 
 function svcText(tr,sp,nn){const pre=tr.pre,post=tr.post;
+  if(sp.drv&&window.SKDSP&&SKDSP.has(tr))return '🎛 調度員遠端操縱中｜'+(sp.stop?`停在 ${sp.stop}`:nn?`開往 ${nn}`:'前方沒有車站了');
   if(sp.svc==='park')return sp.km?`已入庫，停放在 ${sp.dn}`:`停放在 ${sp.dn}，${hm(pre.t0)} 出庫回送到 ${tr.from}`;
   if(sp.svc==='out')return `回送中：${sp.dn} → ${tr.from}，${hm(tr.t0)} 發車`;
   if(sp.svc==='in')return `回送中：${tr.to} → ${sp.dn}`;
@@ -518,7 +520,7 @@ function place(x,y,ll){const [ux,uy]=toU(x-OX,y-OY);view.lon=ll[0]-ux/(K*view.z)
 function zoomAt(x,y,f){const nz=Math.max(FZ*.7,Math.min(FZ*3000,view.z*f));if(follow){view.z=nz;return}const ll=anchor(x,y);view.z=nz;place(x,y,ll)}
 function rotateAt(x,y,da){if(!da)return;if(follow){setRot(view.rot+da);return}const ll=anchor(x,y);setRot(view.rot+da);place(x,y,ll)}
 const LBL=[];
-function tap(x,y){let lb=null,lbd=1e9;for(const L of LBL){if(x>=L[1]&&x<=L[3]&&y>=L[2]&&y<=L[4]){const d=Math.abs(y-L[6])*3+Math.abs(x-(L[1]+L[3])/2);if(d<lbd){lbd=d;lb=L[0]}}}if(lb){openBoard(lb);return}
+function tap(x,y){if(window.SKTAP&&window.SKTAP(x,y))return;let lb=null,lbd=1e9;for(const L of LBL){if(x>=L[1]&&x<=L[3]&&y>=L[2]&&y<=L[4]){const d=Math.abs(y-L[6])*3+Math.abs(x-(L[1]+L[3])/2);if(d<lbd){lbd=d;lb=L[0]}}}if(lb){openBoard(lb);return}
   let st=null,sd2=20;for(const n in S){const [sx,sy]=P(...S[n].ll);const d=Math.hypot(sx-x,sy-y);if(d<sd2){sd2=d;st=n}}
   let best=null,bd=22;for(const r of running){if(hidden.has(r.tr.kana)||r.x==null||r.tr.rogue)continue;const d=Math.hypot(r.x-x,r.y-y);if(d<bd){bd=d;best=r}}
   if(st&&(!best||sd2<=bd+6)){openBoard(st);return}
@@ -564,6 +566,7 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   for(const r of running){const {x,y}=r;if(hidden.has(r.tr.kana)||x<-20||y<-20||x>W+20||y>H+20)continue;
     if(r.p.dead){cx.fillStyle='#8d97a6';cx.strokeStyle='#0008';cx.lineWidth=1;cx.beginPath();cx.arc(x,y,2.6*rz,0,7);cx.fill();cx.stroke();continue}cx.fillStyle=r.p.stop?'#ffffff':r.tr.c;cx.strokeStyle=r.p.stop?r.tr.c:'#0008';cx.lineWidth=r.p.stop?2.4:1.2;cx.beginPath();cx.arc(x,y,3.8*rz,0,7);cx.fill();cx.stroke()}
   if(window.SKCOL)SKCOL.draw2d(cx,P,t,rz);
+  if(window.SKDRAW)for(const f of window.SKDRAW)try{f(cx,P,t,zr)}catch(e){}
   const showAll=zr>3.2,selStops=sel?new Set(sel.st.filter(s=>s[2]!=null||s[1]!=null).map(s=>s[0])):null;cx.textBaseline='middle';
   LBL.length=0;for(const n in S){const [x,y]=P(...S[n].ll);if(x<-60||y<-30||x>W+60||y>H+30)continue;const onSel=selStops&&selStops.has(n),maj=onSel||(zr<1.8?TOP.has(n):MAJOR.has(n));
     if(!maj&&!showAll){cx.fillStyle='#ffffffcc';cx.beginPath();cx.arc(x,y,1.6,0,7);cx.fill();continue}
@@ -595,7 +598,7 @@ $('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=musVol();audio.o
 let TRACKRAW=null,threeLoading=false;
 window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr),p=posOf(tr,ts)||(ts<3*3600?posOf(tr,ts+86400):null);return window.SKCOL?SKCOL.pos(tr,p):p},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:(W)=>{selWX=W},
   winter:()=>{const m=simMonth();return m===12||m<=3},snowAt:(la,lo)=>{const m=simMonth();return (m===12||m<=3)&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5))},get TRACKRAW(){return TRACKRAW}};
-Object.assign(window.SK,{posAt:(tr,t)=>posOf(tr,t),rate:()=>rate,isLive:()=>live&&rate===1,setRate:r=>{live=false;setRate(r)},goLive:()=>$('now').onclick()});
+Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,lo),TRAINS:()=>TRAINS,sel:()=>sel,select:tr=>{select(tr)},follow:v=>{setFollow(v);if(v&&view.z<FZ*4)view.z=FZ*6},flyTo:(la,lo,zf)=>{setFollow(false);view.lat=la;view.lon=lo;view.z=FZ*(zf||6);vecDirty=true},toast,posAt:(tr,t)=>posOf(tr,t),rate:()=>rate,isLive:()=>live&&rate===1,setRate:r=>{live=false;setRate(r)},goLive:()=>$('now').onclick()});
 function simMonth(){return +jstDate(live?0:dayOff).slice(5,7)}
 let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
@@ -652,5 +655,6 @@ if(!document.hidden)start();
 <script src="settings.js"></script>
 <script src="drive.js"></script>
 <script src="collide.js"></script>
+<script src="dispatch.js"></script>
 </body>
 </html>
