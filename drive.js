@@ -38,7 +38,7 @@
     buffer: '撞上車擋（扣 100 分）',
     conductor: '已到發車時間，車門已關',
     back: '後方已沒有路線',
-    ff: '駕駛中只能用 1 倍速或暫停',
+    ff: '駕駛中不能倒轉，已回到 1 倍速（可以快轉或暫停）',
   };
 
   // ---------- events ----------
@@ -127,11 +127,12 @@
     const c = new Ctl(tr, o); CTL.set(tr, c); if (o.player) setPlayer(c); emit('take', c); loop(); return c;
   }
   function release(tr) { const c = CTL.get(tr); if (!c) return; CTL.delete(tr); if (c === player) { player = null; hud(false); } emit('release', c); }
-  function setPlayer(c) { player = c; c.player = true; mkHud(); hud(true); const R = SK.rate && SK.rate(); if (R && R !== 1 && R !== 0 && SK.setRate) SK.setRate(1); if (!seenHelp()) setTimeout(() => toast(HELP, '', 7000), 600); }
+  function setPlayer(c) { player = c; c.player = true; mkHud(); hud(true); const R = SK.rate && SK.rate(); if (R < 0 && SK.setRate) SK.setRate(1); if (!seenHelp()) setTimeout(() => toast(HELP, '', 7000), 600); }
   function loop() { if (raf) return; lastT = performance.now(); const f = t => { const dt = Math.max(0, Math.min(.1, (t - lastT) / 1000)); lastT = t; const R = SK.rate ? SK.rate() : 1;
-      if (player && R !== 0 && R !== 1 && SK.setRate) { SK.setRate(1); toast(T.ff); }
-      if (R !== 0) for (const c of CTL.values()) { // fine steps so a hard brake near the platform lands where it should
-        const n = Math.max(1, Math.ceil(dt / .02)); for (let i = 0; i < n; i++) c.step(dt / n); }
+      if (player && R < 0 && SK.setRate) { SK.setRate(1); toast(T.ff); } // the train can't run its own physics backwards; fast-forward runs it faster
+      if (R !== 0) { const ds = dt * Math.max(1, R); // with the clock fast-forwarded, the driven trains run that much faster too
+        for (const c of CTL.values()) { // fine steps so a hard brake near the platform lands where it should
+          const n = Math.max(1, Math.ceil(ds / (R > 1 ? .05 : .02))); for (let i = 0; i < n; i++) c.step(ds / n); } }
       if (player) { hud(true); updHud(); } raf = CTL.size ? requestAnimationFrame(f) : 0; }; raf = requestAnimationFrame(f); }
 
   // ---------- player HUD (messages sit low, under the cab's instrument screen, so they never cover the view ahead) ----------
