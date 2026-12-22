@@ -43,7 +43,7 @@
 
   // ---------- events ----------
   const H = {}; const on = (n, f) => { (H[n] = H[n] || []).push(f); }; const emit = (n, d) => { (H[n] || []).forEach(f => { try { f(d); } catch (e) { console.error(e); } }); };
-  const sfx = (k) => { const S = window.__3d; if (!S || !S.tone) return; if (k === 'atc') S.tone([1320, 990], .32, 'sine', .07, .2); else if (k === 'door') S.tone([880, 740, 880, 740], .22, 'triangle', .06, .26); else if (k === 'good') S.tone([660, 880, 1320], .25, 'sine', .07, .14); else if (k === 'bad') S.tone([330, 250], .35, 'square', .04, .3); else if (k === 'boom' && S.boom) S.boom(); else if (k === 'click') S.tone([1800], .04, 'square', .03); };
+  const sfx = (k) => { const S = window.__3d; if (!S || !S.tone) return; if (k === 'atc') S.tone([1320, 990], .32, 'sine', .07, .2); else if (k === 'door') S.tone([880, 740, 880, 740], .22, 'triangle', .06, .26); else if (k === 'good') S.tone([660, 880, 1320], .25, 'sine', .07, .14); else if (k === 'bad') S.tone([330, 250], .35, 'square', .04, .3); else if (k === 'click') S.tone([1800], .04, 'square', .03); };
 
   // ---------- one controlled train ----------
   class Ctl {
@@ -100,7 +100,7 @@
       const res = v > 0 ? .04 + .0000055 * v * v : 0; let acc = this.a - res; if (v <= 0 && acc < 0) acc = 0; const was = v;
       this.v = Math.max(0, v + acc * dt); if (was > 0 && this.v === 0) this.a = 0; this.acc = this.v > 0 || acc > 0 ? acc : 0;
       const dk = this.dir * (was + this.v) / 2 / 3600 * dt; this.km += dk;
-      if (this.km >= this.kmax) { this.km = this.kmax; if (this.v > 8) { this.score -= 100; this.pen.push(['車擋', -100]); this.say(T.buffer, 'bad'); sfx('boom'); emit('crash', { ctl: this, reason: 'buffer' }); } this.v = 0; this.a = 0; }
+      if (this.km >= this.kmax) { this.km = this.kmax; if (this.v > 8) { this.score -= 100; this.pen.push(['車擋', -100]); this.say(T.buffer, 'bad'); emit('crash', { ctl: this, reason: 'buffer' }); } this.v = 0; this.a = 0; }
       if (this.km <= this.kmin) { this.km = this.kmin; if (this.v > 0) this.say(T.back, 'bad'); this.v = 0; this.a = 0; }
       // missed a stop altogether
       const j = this.next(); if (j >= 0 && this.dir > 0 && (this.km - this.ev[j].km) * 1000 > 400) { this.done.add(j); this.score -= 50; this.pen.push(['過站', -50]); this.log.push({ st: this.tr.st[this.ev[j].i][0], miss: 1, pts: -50 }); this.say(fmt(T.miss, { st: this.tr.st[this.ev[j].i][0] }), 'bad'); sfx('bad'); emit('miss', this); }

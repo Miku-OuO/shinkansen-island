@@ -1044,7 +1044,7 @@ function sndFrame(cs, p, near, raining) { if (!SND.on || !SND.ctx) return; const
   if (p && p.stop && p.sa != null) { const t = SK.simSec() - p.sa, D = (p.sd - p.sa + 86400) % 86400, ph = t < 4 ? 1 : t > D - 8 ? 2 : 0; if (ph && ph !== SST.door) tone(ph === 1 ? [880, 698] : [698, 880, 698], .5, 'sine', .1, .35); SST.door = ph;
     const key = p.stop + p.sd; if (D > 50 && t > D - 32 && t < D - 25 && SST.dep !== key) { SST.dep = key; tone([784, 988, 1175, 1568, 1175, 1318], .45, 'triangle', .07, .3); } } else SST.door = 0;
 }
-// ---------- crashes (collide.js decides who hit whom): cars bounce, flip and jackknife, with a cartoon burst, smoke, a shake and silly sounds ----------
+// ---------- crashes (collide.js decides who hit whom): cars bounce, flip and jackknife, with a burst, smoke and a shake ----------
 const CRX = { fx: [], seen: new Set(), shake: 0, warnT: 0, beepT: 0, hudId: 0 };
 function crRnd(seed) { let s = Math.floor(seed) % 2147483647; if (s <= 0) s += 2147483646; return () => (s = s * 16807 % 2147483647) / 2147483647; }
 const G9 = 22; // a little more than real gravity: cartoon cars land snappily
@@ -1064,7 +1064,7 @@ function crTex(k, draw) { CRX[k] = CRX[k] || (() => { const c = document.createE
 const burstTex = () => crTex('bt', g => { g.translate(256, 256);
   const star = (r1, r2, n, col) => { g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * Math.PI * 2 + .1, r = i % 2 ? r2 * (.85 + (i * 37 % 7) / 40) : r1 * (.92 + (i * 13 % 5) / 40); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fillStyle = col; g.fill(); g.lineWidth = 9; g.strokeStyle = '#3a0c00'; g.stroke(); };
   star(250, 150, 14, '#ff3b1f'); star(200, 125, 12, '#ffd23f');
-  g.rotate(-.12); g.font = '900 92px "Noto Sans JP","Noto Sans TC",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#3a0c00'; g.strokeText('ドカーン!', 0, 4); g.fillStyle = '#fff'; g.fillText('ドカーン!', 0, 4); });
+});
 const puffTex = () => crTex('pt', g => { const r = g.createRadialGradient(256, 256, 20, 256, 256, 250); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.55, 'rgba(255,255,255,.7)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 512, 512); });
 const starTex = () => crTex('st', g => { g.translate(256, 256); g.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 90 : 230; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fillStyle = '#ffe14a'; g.fill(); g.lineWidth = 16; g.strokeStyle = '#c26a00'; g.stroke(); });
 function crSprite(tex, col, op) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: col, transparent: true, opacity: op, depthWrite: false, fog: false })); scene.add(s); return s; }
@@ -1074,7 +1074,7 @@ function crashFx(C, cs, tr) { if (CRX.seen.has(C.id + '|' + cs.crId + '|' + (tr.
   const R = crRnd(C.id * 104729), f = { C, ll, y: w.y, t0: performance.now(), burst: crSprite(burstTex(), 0xffffff, 1), parts: [], smokeT: 0 }; f.burst.renderOrder = 30; f.burst.material.depthTest = false;
   for (let i = 0; i < 16; i++) f.parts.push({ s: crSprite(puffTex(), new THREE.Color().setHSL(.08, .2, .55 + R() * .3), .9), o: [0, 0, 0], v: [(R() - .5) * 26, 4 + R() * 12, (R() - .5) * 26], g: 2, life: 2.5 + R() * 1.5, sz: 8 + R() * 8, grow: 9 });
   for (let i = 0; i < 26; i++) f.parts.push({ s: crSprite(starTex(), 0xffffff, 1), o: [0, 0, 0], v: [(R() - .5) * 50, 14 + R() * 26, (R() - .5) * 50], g: 30, life: 1.6 + R(), sz: 1.6 + R() * 2.2, grow: 0, spin: (R() - .5) * 12 });
-  CRX.fx.push(f); const d = camera.position.distanceTo(w); CRX.shake = Math.max(CRX.shake, 3.2 * Math.max(0, 1 - d / 1500)); crashSound(Math.max(.25, 1 - d / 2500));
+  CRX.fx.push(f); const d = camera.position.distanceTo(w); CRX.shake = Math.max(CRX.shake, 3.2 * Math.max(0, 1 - d / 1500));
   if (tr === followTr || C.a === followTr || C.b === followTr) crHud(C); }
 function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? SKCOL.crashes : [];
   for (let k = CRX.fx.length - 1; k >= 0; k--) { const f = CRX.fx[k], age = (now - f.t0) / 1000, on = live.includes(f.C), [x, z] = toW(f.ll[0], f.ll[1]);
@@ -1089,10 +1089,6 @@ function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? S
   const w = hud.querySelector('.crw'), x = hud.querySelector('.crx'), b = hud.querySelector('.crb');
   if (w && now > CRX.warnT) w.hidden = true; if (b) b.hidden = !!followSt;
   if (x && !x.hidden && !(followTr && SKCOL.crashOf(followTr))) x.hidden = true; }
-function crashSound(vol) { if (!SND.on || !SND.ctx) return; boom(); const C = SND.ctx, t0 = C.currentTime + .12, o = C.createOscillator(), g = C.createGain();
-  o.type = 'sine'; o.frequency.setValueAtTime(1700, t0); o.frequency.exponentialRampToValueAtTime(210, t0 + 1); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.13 * vol, t0 + .05); g.gain.linearRampToValueAtTime(0, t0 + 1.05); o.connect(g).connect(SND.out); o.start(t0); o.stop(t0 + 1.1); // falling slide whistle
-  tone([1320, 990, 1480, 760, 1180], .2, 'square', .045 * vol, .06); // clanging metal
-  setTimeout(() => tone([180, 250], .25, 'triangle', .12 * vol, .12), 950); setTimeout(() => tone([150, 210], .22, 'triangle', .08 * vol, .1), 1550); } // boing, boing
 function crHud(C) { const x = hud.querySelector('.crx'); if (!x) return; CRX.hudId = C.id; x.querySelector('.l').textContent = ''; x.querySelector('.k').textContent = `相對時速 ${C.closing} km/h`; x.hidden = false; x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); hud.querySelector('.crw').hidden = true; }
 function crWarn(t) { const w = hud.querySelector('.crw'); if (!w) return; w.textContent = t; w.hidden = false; CRX.warnT = performance.now() + 2600; }
 function crInit() { if (!window.SKCOL) return;

@@ -119,7 +119,7 @@
     for (const c of crashes) { const [x, y] = P(c.ll[0], c.ll[1]), age = (performance.now() - c.t) / 1000, s = (age < .4 ? 10 + age * 60 : 34) * Math.min(1.4, rz || 1);
       cx.save(); cx.translate(x, y); cx.rotate(Math.sin(t / 300) * .15); cx.fillStyle = '#ffd23f'; cx.strokeStyle = '#d11'; cx.lineWidth = 2.5; cx.beginPath();
       for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, r = i % 2 ? s * .55 : s; cx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } cx.closePath(); cx.fill(); cx.stroke();
-      cx.font = `900 ${Math.round(s * .42)}px "Noto Sans TC",sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#d11'; cx.fillText('碰!', 0, 1); cx.restore(); }
+      cx.restore(); }
   }
 
   const line = () => ''; // kept for callers; the crash banner shows no extra line

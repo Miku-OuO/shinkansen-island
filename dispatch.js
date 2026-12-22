@@ -287,7 +287,7 @@
     showWarn();
   });
   function bang(a, b, kmh) {
-    alarm(false); boom();
+    alarm(false);
     bangEl.innerHTML = `<div><b>💥 列車相撞</b><p>${nameOf(a)} 撞上了 ${nameOf(b)}（相對時速 ${kmh} km/h）</p><small>兩班車都停下來了。現場清除後可以再操縱，或交還時刻表。</small><button>關閉</button></div>`;
     bangEl.classList.add('on'); clearTimeout(bang.t); bang.t = setTimeout(() => bangEl.classList.remove('on'), 7000);
     bangEl.querySelector('button').onclick = () => bangEl.classList.remove('on');
