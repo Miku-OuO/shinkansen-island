@@ -1370,11 +1370,11 @@ function frame(t) {
     h.updateMatrixWorld(true); const eyeY = .95 + Hb * (sectionShape((DIM[ccs.key] || DIM.N700S)[3], .2)[1] + .04); // just above the nose top where the cab sits: from inside the body the nose is invisible and only the skirt under it showed
     // the driver's head sits close to the windscreen, so the glass fills most of a phone screen and the track right in front of the nose
     // (what really shows the speed) is in view; on a wide screen a little less. CZ moves the head forward in both the world and the cab model.
-    const port = camera.aspect < 1, CZ = port ? CABV.zP : CABV.zL, CP = port ? CABV.pP : CABV.pL;
+    const port = camera.aspect < 1, cz = cabZoom(), CZ = cz * (port ? CABV.zP : CABV.zL), CP = port ? CABV.pP : CABV.pL;
     const eye = new THREE.Vector3(rear ? -ex - CZ : ex + CZ, eyeY, rear ? .45 : -.45).applyMatrix4(h.matrixWorld);
     const lookE = new THREE.Euler(camState.pitch + CP, camState.yaw, 0, 'YXZ'), tq = h.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rear ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(lookE));
     camera.position.copy(eye); if (!CAB.qi || CAB.qi !== tr) { camera.quaternion.copy(tq); CAB.qi = tr; } else camera.quaternion.slerp(tq, Math.min(1, dt * 9)); cabCam.position.set(0, 0, -CZ); cabCam.quaternion.setFromEuler(lookE); }
-    fv = seatV ? (camera.aspect < 1 ? 78 : 66) : camera.aspect < 1 ? CABV.fP : CABV.fL;
+    fv = seatV ? (camera.aspect < 1 ? 78 : 66) : camera.aspect < 1 ? CABV.fP - CABV.fzP * cabZoom() : CABV.fL - CABV.fzL * cabZoom();
     // tunnel lining around the train, darkness inside, daylight back near the portal ahead
     if (!p.dead && (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5)) buildTunnel(tr, p.km, cs.n * CL / 1000 + (pr ? (cars(pr.mate) * CL + CPL) / 1000 : 0));
     const kmE = rear ? cs.tk - xk : cs.hk + xk, R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
@@ -1443,16 +1443,17 @@ function init() {
   const KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
   addEventListener('keydown', e => { if (!el.classList.contains('on') || camState.mode !== 5 || followSt || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return; const k = e.key.toLowerCase(); if (KEYS.includes(k)) { IN_.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); } else if (k === ' ' || k === 'enter') { insideAct(); e.preventDefault(); } else if (k === 'f') { const st = doorNear(IN_.st); if (st) toggleDoor(st); } else if (k === 'l') toggleLock(); });
   addEventListener('keyup', e => IN_.keys.delete(e.key.toLowerCase())); addEventListener('blur', () => IN_.keys.clear());
-  cv3.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !IN_.touch) { IN_.touch = true; updInsideUI(); } tap = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; cv3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist: camState.dist, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; } });
+  cv3.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !IN_.touch) { IN_.touch = true; updInsideUI(); } tap = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; cv3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist: camState.dist, cz: cabZoom() * 100, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; } });
   cv3.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; const q = ptrs.get(e.pointerId), dx = e.clientX - q[0], dy = e.clientY - q[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (ptrs.size === 1 && camState.mode === 5 && !followSt && IN_.st) { IN_.st.yaw += dx * .004 * lookX(); IN_.st.pitch = Math.max(-1.0, Math.min(.9, IN_.st.pitch - dy * .003 * lookY())); } // inside a car: left/right as before, up/down follows the finger (drag up looks up)
     else if (ptrs.size === 1 && camState.mode >= 3 && !followSt) { camState.yaw = Math.max(-1.3, Math.min(1.3, camState.yaw + dx * .004 * lookX())); camState.pitch = Math.max(-.6, Math.min(.5, camState.pitch + dy * .003 * lookY())); }
     else if (ptrs.size === 1) { if (followSt && e.shiftKey) panBy(dx, dy); else { camState.yaw += dx * .006 * lookX(); camState.pitch = Math.max(.03, Math.min(1.45, camState.pitch + dy * .004 * lookY())); } }
+    else if (ptrs.size === 2 && pinch && (camState.mode === 3 || camState.mode === 4) && !followSt) { const [a, b] = [...ptrs.values()]; setCabZoom(pinch.cz + 140 * Math.log(Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d)); }
     else if (ptrs.size === 2 && pinch) { const [a, b] = [...ptrs.values()], minD = followSt ? 8 : 25; camState.dist = Math.max(minD, Math.min(4000, pinch.dist * pinch.d / Math.hypot(a[0] - b[0], a[1] - b[1])));
       if (followSt) { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang = Math.atan2(b[1] - a[1], b[0] - a[0]); panBy(m[0] - pinch.m[0], m[1] - pinch.m[1]); let da = ang - pinch.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); camState.yaw -= da; pinch.m = m; pinch.ang = ang; } } });
   const up = e => { if (tap && tap.id === e.pointerId && e.type === 'pointerup' && ptrs.size === 1 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && performance.now() - tap.t < 450 && camState.mode === 5 && !followSt) insideTap(e.clientX, e.clientY); tap = null; ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; }; cv3.addEventListener('pointerup', up); cv3.addEventListener('pointercancel', up);
   crInit();
-  cv3.addEventListener('wheel', e => { e.preventDefault(); camState.dist = Math.max(followSt ? 8 : 25, Math.min(4000, camState.dist * Math.exp(e.deltaY * .0012))); }, { passive: false });
+  cv3.addEventListener('wheel', e => { e.preventDefault(); if ((camState.mode === 3 || camState.mode === 4) && !followSt) { setCabZoom(cabZoom() * 100 - e.deltaY * .06); return; } camState.dist = Math.max(followSt ? 8 : 25, Math.min(4000, camState.dist * Math.exp(e.deltaY * .0012))); }, { passive: false });
 }
 function open3D(tr, opt = {}) { camState.car = 0; { const DR = window.SKDRV; if (DR && DR.player() && DR.player().tr !== tr) DR.release(DR.player().tr); } if (SND.on) { try { sndInit(); SND.ctx.resume(); } catch (e) { } }
   if (!el) init(); window.__3don = true; followTr = tr; prewarmTr = null; clearInterval(prewarmT); tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
@@ -1499,7 +1500,10 @@ function draw() { const bg = scene.background; scene.background = null; renderer
 // peripheral vision and no blur. So: the view widens a little with speed, the cab and the seat ride with a small vibration,
 // and near things smear the way a real camera (1/90 s exposure) shows them, from the depth of every pixel, so a wall a few metres
 // away streaks and the mountains stay sharp, and 60, 140 and 300 km/h each look like themselves.
-const CABV = { zP: .38, zL: .22, pP: -.16, pL: -.12, fP: 70, fL: 58, bP: 0, bL: 6 }; // cab view: head forward (m), look pitch, field of view, speed widening; P phone (portrait), L wide
+const CABV = { zP: .42, zL: .3, pP: -.17, pL: -.15, fP: 82, fzP: 14, fL: 60, fzL: 6, bP: 0, bL: 6 }; // cab view at full zoom: head forward (m); look pitch; field of view and how much zoom narrows it; speed widening. P phone (portrait), L wide
+// cab zoom 0..100 (設定 › 駕駛室視野, pinch or wheel in the cab): 0 sits back with the whole desk in view, 100 has the head at the glass
+const cabZoom = () => { const S = window.SISET, v = S ? +S.cabZ : NaN; return (isFinite(v) ? Math.max(0, Math.min(100, v)) : 40) / 100; };
+function setCabZoom(v) { const S = window.SISET; if (!S) return; S.cabZ = Math.round(Math.max(0, Math.min(100, v))); try { const o = JSON.parse(localStorage.getItem('si_set') || '{}'); o.cabZ = S.cabZ; localStorage.setItem('si_set', JSON.stringify(o)); } catch (e) { } }
 const MB = { ok: null, rt: null, d: new THREE.Vector3(), cs: null, sh: 1 / 90, fov: 0, L: 7 }, RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function speedFov(dt, p) { const k = followSt || !p || camState.mode === 0 ? 0 : Math.min(1, Math.abs(p.kmh || 0) / 320), want = (cabOn ? (camState.mode === 5 ? 8 : camera.aspect < 1 ? CABV.bP : CABV.bL) : 11) * Math.pow(k, 1.1); // in the cab a wider view only shrinks the world inside the windscreen
   MB.fov += (want - MB.fov) * Math.min(1, dt * 1.2); return MB.fov; }
