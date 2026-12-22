@@ -263,6 +263,7 @@
     '左右反轉': ['左右反転', 'Invert left/right'], '拖動畫面轉左轉右的方向相反': ['ドラッグで左右を向く向きを逆にします', 'Reverse the left/right direction when dragging'],
     '視角與走路': ['視点と歩行', 'View and walking'], '視角靈敏度': ['視点の感度', 'Look sensitivity'], '拖動時畫面轉多快': ['ドラッグしたときの回転の速さ', 'How fast the view turns when you drag'],
     '走路速度': ['歩く速さ', 'Walking speed'], '在車廂內走動的速度': ['車内を歩くときの速さ', 'How fast you walk inside the train'],
+    '駕駛室視野': ['運転台の視野', 'Cab view'], '數字越大越靠近車窗；在駕駛室也能用雙指或滑鼠滾輪縮放': ['大きいほど前面窓に近づきます。運転台では2本指やマウスホイールでも拡大・縮小できます', 'Higher puts you closer to the windscreen; in the cab you can also pinch or use the mouse wheel to zoom'],
     '聲音': ['サウンド', 'Sound'], '3D 音效': ['3D効果音', '3D sound'], '跟車時的行駛聲、車門鈴聲': ['追跡中の走行音やドアチャイム', 'Running noise and door chimes while following'],
     '音效音量': ['効果音の音量', 'Effects volume'], '鋼琴配樂音量': ['ピアノBGMの音量', 'Piano music volume'],
     '駕駛模式': ['運転モード', 'Driving mode'],
