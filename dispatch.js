@@ -10,17 +10,17 @@
   // 九州・西九州：JR九州「博多總合指令所」；北海道：JR北海道「札幌總合指令所」
   // 東北・上越・山形・秋田・北陸（東京～上越妙高）：JR東日本的新幹線指令（東京）；北陸 上越妙高～敦賀：JR西日本（位置沒查到公開資料）
   const CENTERS = [
-    { id: 'tokyo', name: '新幹線總合指令所', co: 'JR東海・JR西日本', city: '東京', ll: [35.672, 139.752], lines: ['tokaido', 'sanyo'],
+    { id: 'tokyo', off: [-34, 22], name: '新幹線總合指令所', co: 'JR東海・JR西日本', city: '東京', ll: [35.672, 139.752], lines: ['tokaido', 'sanyo'],
       note: '負責東海道、山陽新幹線。JR東海和JR西日本的指令員在同一個房間，以新大阪為界分工；JR九州也派人常駐協調。確切地址不公開。' },
-    { id: 'osaka', name: '第 2 總合指令所', co: '備援', city: '大阪（新大阪附近）', ll: [34.733, 135.497], lines: ['tokaido', 'sanyo'],
+    { id: 'osaka', off: [-30, -24], name: '第 2 總合指令所', co: '備援', city: '大阪（新大阪附近）', ll: [34.733, 135.497], lines: ['tokaido', 'sanyo'],
       note: '東京指令所萬一不能用時的備援，設備跟東京一樣、平常開著待命，每年 12 月會切換過來演練一次。' },
-    { id: 'hakata', name: '博多總合指令所', co: 'JR九州', city: '福岡（博多）', ll: [33.589, 130.42], lines: ['kyushu', 'nishi'],
+    { id: 'hakata', off: [-30, -22], name: '博多總合指令所', co: 'JR九州', city: '福岡（博多）', ll: [33.589, 130.42], lines: ['kyushu', 'nishi'],
       note: '九州新幹線（博多～鹿兒島中央）和西九州新幹線（武雄溫泉～長崎）。' },
-    { id: 'east', name: '新幹線指令', co: 'JR東日本', city: '東京', ll: [35.695, 139.78], lines: ['tohoku', 'joetsu', 'yamagata', 'akita', 'hokuriku-e'],
+    { id: 'east', off: [-34, -22], name: '新幹線指令', co: 'JR東日本', city: '東京', ll: [35.695, 139.78], lines: ['tohoku', 'joetsu', 'yamagata', 'akita', 'hokuriku-e'],
       note: '東北、上越、山形、秋田新幹線，以及北陸新幹線東京～上越妙高。確切地址不公開。' },
-    { id: 'west', name: '北陸新幹線指令', co: 'JR西日本', city: '金澤（推定）', ll: [36.582, 136.652], lines: ['hokuriku-w'],
+    { id: 'west', off: [-30, 24], name: '北陸新幹線指令', co: 'JR西日本', city: '金澤（推定）', ll: [36.582, 136.652], lines: ['hokuriku-w'],
       note: '北陸新幹線上越妙高～敦賀由JR西日本管理，但指令所設在哪裡沒有找到公開資料，這裡先放在金澤。' },
-    { id: 'sapporo', name: '札幌總合指令所', co: 'JR北海道', city: '札幌', ll: [43.066, 141.35], lines: ['hokkaido'],
+    { id: 'sapporo', off: [0, 0], name: '札幌總合指令所', co: 'JR北海道', city: '札幌', ll: [43.066, 141.35], lines: ['hokkaido'],
       note: '北海道新幹線（新青森～新函館北斗）。運行管理系統 CYGNUS 的中央裝置就裝在這裡。' },
   ];
   const LINE_NAME = { tokaido: '東海道', sanyo: '山陽', kyushu: '九州', nishi: '西九州', tohoku: '東北', hokkaido: '北海道', joetsu: '上越', hokuriku: '北陸', yamagata: '山形', akita: '秋田', 'hokuriku-e': '北陸（東京～上越妙高）', 'hokuriku-w': '北陸（上越妙高～敦賀）' };
@@ -244,7 +244,7 @@
   $('dspBody').addEventListener('click', e => {
     const b = e.target.closest('[data-c],[data-a],li[data-k]'); if (!b) return;
     if (b.dataset.c) { cur = CENTERS.find(c => c.id === b.dataset.c); if (!SK.sel()) SK.flyTo(cur.ll[0], cur.ll[1], 2.2); resetScroll = true; render(true); return; }
-    if (b.dataset.k) { const [kana, no] = b.dataset.k.split('|'); const tr = SK.TRAINS().find(t => t.kana === kana && String(t.no) === no); if (tr) { SK.select(tr); SK.follow(true); } render(true); return; }
+    if (b.dataset.k) { const [kana, no] = b.dataset.k.split('|'); const tr = SK.TRAINS().find(t => t.kana === kana && String(t.no) === no); if (tr) { SK.select(tr); SK.follow(true); } resetScroll = true; render(true); return; }
     const a = b.dataset.a, tr = SK.sel(), c = tr && CTL.get(tr);
     if (a === 'back') { cur = null; resetScroll = true; }
     else if (a === 'fly') SK.flyTo(cur.ll[0], cur.ll[1], 2.2);
@@ -307,11 +307,12 @@
   const PHONE = '#ffcf3f';
   (window.SKDRAW = window.SKDRAW || []).push((cx, P, t, zr) => {
     if (on) for (const c of CENTERS) {
-      const [x, y] = P(c.ll[0], c.ll[1]), sel = c === cur;
-      cx.save(); cx.fillStyle = sel ? PHONE : '#1c2a3c'; cx.strokeStyle = sel ? '#1c2a3c' : '#ffffffcc'; cx.lineWidth = 2;
-      cx.beginPath(); cx.roundRect(x - 13, y - 13, 26, 26, 7); cx.fill(); cx.stroke();
-      cx.font = '15px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('🎛', x, y + 1);
-      if (zr > 1.4 || sel) { cx.font = '800 12px "Noto Sans TC",sans-serif'; const s = c.name; cx.lineWidth = 3.5; cx.strokeStyle = '#04101cdd'; cx.strokeText(s, x, y + 23); cx.fillStyle = sel ? PHONE : '#fff'; cx.fillText(s, x, y + 23); }
+      const [px, py] = P(c.ll[0], c.ll[1]), x = px + c.off[0], y = py + c.off[1], sel = c === cur;
+      cx.save(); cx.strokeStyle = '#ffffffaa'; cx.lineWidth = 1.2; cx.beginPath(); cx.moveTo(px, py); cx.lineTo(x, y); cx.stroke();
+      cx.fillStyle = sel ? PHONE : '#1c2a3c'; cx.strokeStyle = sel ? '#1c2a3c' : '#ffffffcc'; cx.lineWidth = 2;
+      cx.beginPath(); cx.roundRect(x - 12, y - 12, 24, 24, 7); cx.fill(); cx.stroke();
+      cx.font = '800 14px "Noto Sans TC",sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = sel ? '#1c2a3c' : '#fff'; cx.fillText('指', x, y + 1);
+      if (zr > 2.5 || sel) { cx.font = '800 12px "Noto Sans TC",sans-serif'; const s = c.name; cx.lineWidth = 3.5; cx.strokeStyle = '#04101cdd'; cx.strokeText(s, x, y + 22); cx.fillStyle = sel ? PHONE : '#fff'; cx.fillText(s, x, y + 22); }
       cx.restore();
     }
     if (!CTL.size) return;
@@ -320,7 +321,7 @@
       const c = CTL.get(r.tr); if (!c || r.x == null) continue;
       const k = .6 + .4 * Math.sin(t / 180); cx.save(); cx.strokeStyle = COL && COL.crashOf(r.tr) ? '#8d97a6' : PHONE; cx.lineWidth = 2.5; cx.setLineDash([4, 3]);
       cx.beginPath(); cx.arc(r.x, r.y, 11 + 3 * k, 0, 7); cx.stroke(); cx.restore();
-      if (on && c.center && cur === c.center) { const [x, y] = P(c.center.ll[0], c.center.ll[1]); cx.save(); cx.strokeStyle = '#ffcf3f66'; cx.lineWidth = 1.2; cx.setLineDash([2, 6]); cx.beginPath(); cx.moveTo(x, y); cx.lineTo(r.x, r.y); cx.stroke(); cx.restore(); }
+      if (on && c.center && cur === c.center) { const [x0, y0] = P(c.center.ll[0], c.center.ll[1]), x = x0 + c.center.off[0], y = y0 + c.center.off[1]; cx.save(); cx.strokeStyle = '#ffcf3f66'; cx.lineWidth = 1.2; cx.setLineDash([2, 6]); cx.beginPath(); cx.moveTo(x, y); cx.lineTo(r.x, r.y); cx.stroke(); cx.restore(); }
     }
     for (const w of warnPairs) {
       const a = R.find(r => r.tr === w.A.tr), b = R.find(r => r.tr === w.B.tr); if (!a || !b || a.x == null || b.x == null) continue;
@@ -331,11 +332,11 @@
   });
   window.SKTAP = (x, y) => {
     if (!on) return false; const P = SK.project; if (!P) return false;
-    for (const c of CENTERS) { const [cx_, cy] = P(c.ll[0], c.ll[1]); if (Math.abs(cx_ - x) < 16 && Math.abs(cy - y) < 16) { cur = c; box.classList.remove('min'); resetScroll = true; render(true); SK.toast(c.name, c.co + '｜' + c.city); return true; } }
+    for (const c of CENTERS) { const [cx_, cy] = P(c.ll[0], c.ll[1]); if (Math.abs(cx_ + c.off[0] - x) < 15 && Math.abs(cy + c.off[1] - y) < 15) { cur = c; box.classList.remove('min'); resetScroll = true; render(true); SK.toast(c.name, c.co + '｜' + c.city); return true; } }
     return false;
   };
   // 選中的列車換了就重畫面板
-  let lastSel = null; setInterval(() => { const s = SK.sel(); if (s !== lastSel) { lastSel = s; if (on && s && !cur) { const r = SK.running().find(r => r.tr === s); const cs = r ? centerOf(s, r.p) : []; if (cs[0]) cur = cs[0]; } render(true); } }, 250);
+  let lastSel = null; setInterval(() => { const s = SK.sel(); if (s !== lastSel) { lastSel = s; resetScroll = true; if (on && s && !cur) { const r = SK.running().find(r => r.tr === s); const cs = r ? centerOf(s, r.p) : []; if (cs[0]) cur = cs[0]; } render(true); } }, 250);
 
   window.SKDSP = { CENTERS, takeOver, release, has: tr => CTL.has(tr), controlled: () => [...CTL.keys()], centerOf, setOn, lineAt, warnings: () => warnPairs };
 })();
