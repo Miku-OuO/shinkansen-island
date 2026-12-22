@@ -241,7 +241,7 @@ function drawScene(g,W,H,o){ // o:{scroll (metres travelled),pxm (px per metre b
   const F=o.scroll*(o.pxm||8),pm=o.pxm||8,night=o.sun<-4,[c1,c2]=skyCols(o.sun),sk=g.createLinearGradient(0,0,0,H*.7);sk.addColorStop(0,c1);sk.addColorStop(1,c2);g.fillStyle=sk;g.fillRect(0,0,W,H);
   if(o.tunnel){g.fillStyle='#16181c';g.fillRect(0,0,W,H);const ls=12*pm;g.fillStyle='#ffd68a';g.globalAlpha=.6;for(let i=Math.floor(F/ls)-1;i<(F+W)/ls+1;i++)g.fillRect(i*ls-F,H*.18,22,4);g.globalAlpha=1;g.fillStyle='#2a2d33';for(let i=Math.floor(F/(2*pm))-1;i<(F+W)/(2*pm)+1;i++)g.fillRect(i*2*pm-F,H*.8,1,H*.2);return}
   if(night){g.fillStyle='#fff';for(let i=0;i<40;i++){g.globalAlpha=.3+.5*rnd(i*3);g.fillRect(rnd(i)*W,rnd(i+9)*H*.45,1.3,1.3)}g.globalAlpha=1}
-  else if(o.sun>-4){g.fillStyle=o.sun<6?'#ffd27a':'#fff6d8';g.beginPath();g.arc(W*.8,H*(o.sun<6?.5:.18),10,0,7);g.fill()}
+  else if(o.sun>-4&&!o.rain&&!o.snowing&&(o.cloud||0)<.75){g.fillStyle=o.sun<6?'#ffd27a':'#fff6d8';g.beginPath();g.arc(W*.8,H*(o.sun<6?.5:.18),10,0,7);g.fill()}
   // far mountains
   const far=night?'#1b2740':o.snow?'#c9d3df':'#7c9bb8',mid=night?'#132036':o.snow?'#e8eef4':'#4f7d5a';
   if(o.fuji){const fx=W*.62-(F*.004%W);g.fillStyle=night?'#22304d':'#6d86a6';g.beginPath();g.moveTo(fx-W*.45,H*.62);g.lineTo(fx-W*.06,H*.12);g.lineTo(fx+W*.06,H*.12);g.lineTo(fx+W*.45,H*.62);g.fill();g.fillStyle=night?'#8fa0bd':'#f4f6fa';g.beginPath();g.moveTo(fx-W*.15,H*.30);g.lineTo(fx-W*.06,H*.12);g.lineTo(fx+W*.06,H*.12);g.lineTo(fx+W*.15,H*.30);g.lineTo(fx+W*.08,H*.27);g.lineTo(fx,H*.31);g.lineTo(fx-W*.07,H*.27);g.fill()}
@@ -260,7 +260,8 @@ function drawScene(g,W,H,o){ // o:{scroll (metres travelled),pxm (px per metre b
   g.fillStyle=night?'#22262c':'#a9acb0';for(let i=Math.floor(F/(2*pm))-1;i<(F+W)/(2*pm)+1;i++)g.fillRect(i*2*pm-F,H*.845,1,3);
   const po=F,ps=50*pm;g.strokeStyle=night?'#4a525c':'#8d939a';g.lineWidth=2;for(let i=Math.floor(po/ps);i<(po+W)/ps+1;i++){const x=i*ps-po;g.beginPath();g.moveTo(x,H*.85);g.lineTo(x,H*.22);g.lineTo(x+16,H*.22);g.stroke()}
   g.strokeStyle=night?'#4a525c':'#7d838a';g.lineWidth=1;g.beginPath();g.moveTo(0,H*.25);g.lineTo(W,H*.25);g.stroke();
-  if(o.snow){g.fillStyle='#ffffffcc';for(let i=0;i<50;i++){const x=(rnd(i)*W+o.t*0.02*(20+rnd(i+2)*30)-F*.5)%W,y=(rnd(i+7)*H+o.t*.03*(30+rnd(i)*20))%H;g.fillRect((x+W)%W,y,2,2)}}}
+  if(o.rain){g.strokeStyle=night?'#9fb0c899':'#ffffffaa';g.lineWidth=1;g.beginPath();for(let i=0;i<70;i++){const x=((rnd(i)*W-o.t*0.05-F*.5)%W+W)%W,y=(rnd(i+7)*H+o.t*(.35+rnd(i)*.15))%H;g.moveTo(x,y);g.lineTo(x-2,y+9)}g.stroke()}
+  if(o.snowing){g.fillStyle='#ffffffcc';for(let i=0;i<50;i++){const x=(rnd(i)*W+o.t*0.02*(20+rnd(i+2)*30)-F*.5)%W,y=(rnd(i+7)*H+o.t*.03*(30+rnd(i)*20))%H;g.fillRect((x+W)%W,y,2,2)}}}
 
 </script>
 <script>
@@ -532,9 +533,8 @@ function classify(tr,p){const [la,lo]=p.ll;let dc=1e9;for(const q of COASTPTS){c
   let dcity=1e9;for(const n of CITY){const s=S[n].ll,d=hav([lo,la],[s[1],s[0]]);if(d<dcity)dcity=d}
   const a=tr.st.findIndex(s=>s[0]==='奧津輕今別'),b=tr.st.findIndex(s=>s[0]==='木古內');let tunnel=false;
   if(a>=0&&b>=0){const k1=tr.path.skm[a],k2=tr.path.skm[b],lo2=Math.min(k1,k2)+6,hi2=Math.max(k1,k2)-6;tunnel=p.km>lo2&&p.km<hi2}
-  const mon=new Date(Date.now()+9*3600e3).getUTCMonth()+1,winter=mon===12||mon<=3;
-  const snowy=winter&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5)||(la>36.6&&lo<139.0));
-  return {kind:dcity<10?'city':dc<3?'sea':dc>22?'mountain':'rural',snow:snowy,fuji:lo>138.45&&lo<138.95&&la<35.2&&la>35.0,tunnel,sun:sunAlt(la,lo,sim)}}
+  const w=wxState(wxEff(wxFor===tr?selWX:null),la,lo);
+  return {kind:dcity<10?'city':dc<3?'sea':dc>22?'mountain':'rural',snow:w.cover,snowing:w.snowing,rain:w.raining,cloud:w.cloud,fuji:lo>138.45&&lo<138.95&&la<35.2&&la>35.0,tunnel,sun:sunAlt(la,lo,sim)}}
 function drawSceneCard(dt,p){const c=$('scene'),w=c.clientWidth,h=c.clientHeight;if(!w)return;if(c.width!==Math.round(w*DPR)){c.width=w*DPR;c.height=h*DPR}
   const g=c.getContext('2d');g.setTransform(DPR,0,0,DPR,0,0);const TH=Math.min(34,h*.27);
   // true scale: the car body is ~3.6 m tall, so the viaduct and poles beside it slide past at the real metres per second
@@ -588,16 +588,27 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
 const WXC={0:'晴',1:'大致晴朗',2:'局部多雲',3:'陰',45:'霧',48:'霧',51:'毛毛雨',53:'毛毛雨',55:'毛毛雨',56:'凍雨',57:'凍雨',61:'小雨',63:'雨',65:'大雨',66:'凍雨',67:'凍雨',71:'小雪',73:'下雪',75:'大雪',77:'雪粒',80:'陣雨',81:'陣雨',82:'強陣雨',85:'陣雪',86:'強陣雪',95:'雷雨',96:'雷雨',99:'雷雨'};
 const wxText=W=>`${WXC[W.weather_code]??''} ${Math.round(W.temperature_2m)}°C${W.precipitation>0?'・降水 '+W.precipitation+' mm':''}`;
 let selWX=null,wxFor=null,wxT=0;
-function fetchWX(la,lo){wxT=Date.now();fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la.toFixed(3)}&longitude=${lo.toFixed(3)}&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover`).then(r=>r.json()).then(d=>{selWX=d.current;$('iWx').textContent='列車所在地天氣：'+wxText(selWX)}).catch(()=>{$('iWx').textContent=''})}
-setInterval(()=>{if(!sel)return;const p=SK.posOf(sel);if(!p)return;if(wxFor!==sel||Date.now()-wxT>300000){wxFor=sel;$('iWx').textContent='';fetchWX(p.ll[0],p.ll[1])}},2000);
+// one weather rule for the 2D card and the 3D view: falling rain/snow only from the reported weather (live, or the one picked in 3D);
+// snow lying on the ground from the season and region (snowy side of Japan, Tohoku, Hokkaido), by the shown date
+const WXM=['live','sun','rain','snow'],WXFAKE={sun:{weather_code:0,cloud_cover:0,precipitation:0,rain:0,snowfall:0},rain:{weather_code:63,cloud_cover:95,precipitation:3,rain:3,snowfall:0},snow:{weather_code:73,cloud_cover:90,precipitation:1.2,rain:0,snowfall:1.5}};
+let wxMode=(()=>{try{const m=localStorage.getItem('si_wx');return WXM.includes(m)?m:'live'}catch(e){return 'live'}})();
+const wxEff=W=>wxMode==='live'?W:WXFAKE[wxMode];
+const snowRegion=(la,lo)=>la>37.3||(la>36.3&&lo<139.2&&lo>136.5)||(la>36.6&&lo<139.0);
+function wxState(W,la,lo){const m=simMonth(),winter=m===12||m<=3,code=W?W.weather_code:-1;
+  const snowing=!!W&&(W.snowfall>0||(code>=71&&code<=77)||code===85||code===86),raining=!!W&&!snowing&&(W.rain>0||W.precipitation>0||(code>=51&&code<=67)||(code>=80&&code<=82)||code>=95);
+  return {snowing,raining,fog:!!W&&(code===45||code===48),cloud:W?(W.cloud_cover||0)/100:.3,cover:snowing||(winter&&snowRegion(la,lo)&&!(wxMode==='rain'))}}
+const WXN={sun:'晴天',rain:'下雨',snow:'下雪'};
+function wxLine(){return wxMode!=='live'?'天氣（手動選擇）：'+WXN[wxMode]:selWX?'列車所在地天氣：'+wxText(selWX):''}
+function fetchWX(la,lo){wxT=Date.now();fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la.toFixed(3)}&longitude=${lo.toFixed(3)}&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover`).then(r=>r.json()).then(d=>{selWX=d.current;$('iWx').textContent=wxLine()}).catch(()=>{$('iWx').textContent=''})}
+setInterval(()=>{if(!sel)return;const p=SK.posOf(sel);if(!p)return;if(wxFor!==sel||Date.now()-wxT>300000){if(wxFor!==sel)selWX=null;wxFor=sel;$('iWx').textContent=wxLine();fetchWX(p.ll[0],p.ll[1])}},2000);
 const MUSIC=[{"f": "music/bach_goldberg_aria.mp3", "t": "巴哈《郭德堡變奏曲》詠嘆調", "a": "石坂公美子 Kimiko Ishizaka", "l": "CC0", "src": "https://archive.org/details/The_Open_Goldberg_Variations-11823", "rain": false}, {"f": "music/bach_goldberg_var13.mp3", "t": "巴哈《郭德堡變奏曲》第 13 變奏", "a": "石坂公美子 Kimiko Ishizaka", "l": "CC0", "src": "https://archive.org/details/The_Open_Goldberg_Variations-11823", "rain": false}, {"f": "music/bach_goldberg_aria_dacapo.mp3", "t": "巴哈《郭德堡變奏曲》詠嘆調（反覆）", "a": "石坂公美子 Kimiko Ishizaka", "l": "CC0", "src": "https://archive.org/details/The_Open_Goldberg_Variations-11823", "rain": false}, {"f": "music/chopin_nocturne_op9_2.mp3", "t": "蕭邦〈夜曲〉作品 9 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op27_2.mp3", "t": "蕭邦〈夜曲〉作品 27 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op32_1.mp3", "t": "蕭邦〈夜曲〉作品 32 之 1", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op55_2.mp3", "t": "蕭邦〈夜曲〉作品 55 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_nocturne_op62_2.mp3", "t": "蕭邦〈夜曲〉作品 62 之 2", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": false}, {"f": "music/chopin_prelude_raindrop.mp3", "t": "蕭邦〈雨滴〉前奏曲 作品 28 之 15", "a": "Musopen", "l": "CC0", "src": "https://archive.org/details/musopen-chopin", "rain": true}, {"f": "music/chopin_waltz_op69_1.mp3", "t": "蕭邦〈圓舞曲〉作品 69 之 1", "a": "Luke Faulkner / Musopen", "l": "Public Domain", "src": "https://archive.org/details/MusopenChopinWaltzOp69no1", "rain": false}];let audio=null,mi=-1;
-function playNext(){const rain=selWX&&(selWX.precipitation>0||selWX.rain>0);let i=rain?MUSIC.findIndex(m=>m.rain):-1;if(i<0||i===mi){do{i=Math.floor(Math.random()*MUSIC.length)}while(MUSIC.length>1&&i===mi)}mi=i;const m=MUSIC[i];
+function playNext(){const ew=wxEff(selWX),rain=ew&&(ew.precipitation>0||ew.rain>0);let i=rain?MUSIC.findIndex(m=>m.rain):-1;if(i<0||i===mi){do{i=Math.floor(Math.random()*MUSIC.length)}while(MUSIC.length>1&&i===mi)}mi=i;const m=MUSIC[i];
   audio.src=m.f;audio.play().then(()=>toast('♪ '+m.t,m.a+'・'+m.l)).catch(()=>{});}
 const musVol=()=>Math.max(0,Math.min(1,((window.SISET||{}).musVol??55)/100));(window.SISET_HOOKS=window.SISET_HOOKS||[]).push(()=>{if(audio)audio.volume=musVol()});
 $('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=musVol();audio.onended=playNext}const on=$('mus').getAttribute('aria-pressed')!=='true';$('mus').setAttribute('aria-pressed',on);if(on)playNext();else audio.pause()};
 let TRACKRAW=null,threeLoading=false;
-window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr),p=posOf(tr,ts)||(ts<3*3600?posOf(tr,ts+86400):null);return window.SKCOL?SKCOL.pos(tr,p):p},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:(W)=>{selWX=W},
-  winter:()=>{const m=simMonth();return m===12||m<=3},snowAt:(la,lo)=>{const m=simMonth();return (m===12||m<=3)&&(la>37.3||(la>36.3&&lo<139.2&&lo>136.5))},get TRACKRAW(){return TRACKRAW}};
+window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr),p=posOf(tr,ts)||(ts<3*3600?posOf(tr,ts+86400):null);return window.SKCOL?SKCOL.pos(tr,p):p},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:()=>{},wxOf:tr=>tr&&wxFor===tr?selWX:null,wxMode:()=>wxMode,setWxMode:m=>{if(!WXM.includes(m))return;wxMode=m;try{localStorage.setItem('si_wx',m)}catch(e){}$('iWx').textContent=wxLine();sceneAt=0},WXM,wxEff,wxState,snowRegion,
+  winter:()=>{const m=simMonth();return m===12||m<=3},snowAt:(la,lo)=>{const m=simMonth();return (m===12||m<=3)&&snowRegion(la,lo)},get TRACKRAW(){return TRACKRAW}};
 Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,lo),TRAINS:()=>TRAINS,sel:()=>sel,select:tr=>{select(tr)},follow:v=>{setFollow(v);if(v&&view.z<FZ*4)view.z=FZ*6},flyTo:(la,lo,zf)=>{setFollow(false);view.lat=la;view.lon=lo;view.z=FZ*(zf||6);vecDirty=true},toast,posAt:(tr,t)=>posOf(tr,t),rate:()=>rate,isLive:()=>live&&rate===1,setRate:r=>{live=false;setRate(r)},goLive:()=>$('now').onclick()});
 function simMonth(){return +jstDate(live?0:dayOff).slice(5,7)}
 let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js')})().catch(e=>{threeP=null;throw e});return threeP}
@@ -635,18 +646,23 @@ let lastNx=-1;setInterval(()=>{const el=document.querySelector('#iStops .nx');if
 (()=>{
 const API='https://abacus.jasoncameron.dev',NS='miku-ouo.github.io',K='shinkansen-island.',BEAT=30000;
 const box=document.getElementById('vc'),all=document.getElementById('vcAll'),on=document.getElementById('vcOn');
-const ask=(op,key)=>fetch(API+'/'+op+'/'+NS+'/'+K+key,{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>j.value);
+const ask=(op,key)=>fetch(API+'/'+op+'/'+NS+'/'+K+key+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>j.value);
 const fmt=n=>Number(n).toLocaleString('zh-TW');
 const st=(o,k,v)=>{try{if(v===undefined)return o.getItem(k);o.setItem(k,v)}catch(e){}};
-let seen=st(localStorage,'sk_seen');
-ask(seen?'get':'hit','people').then(v=>{if(!seen)st(localStorage,'sk_seen','1');all.textContent=fmt(v);box.hidden=false}).catch(()=>{});
+/* 累計人數只會變多：開著的分頁每 5 分鐘、切回分頁時重新讀一次，並且絕不顯示比這台裝置看過的更小的數字
+   （之前只在打開網頁時讀一次，舊分頁會一直停在當時的數字）。 */
+let seen=st(localStorage,'sk_seen'),peopleAt=0;
+const showPeople=v=>{v=Math.max(v,+st(localStorage,'sk_max')||0);st(localStorage,'sk_max',String(v));all.textContent=fmt(v);box.hidden=false};
+const people=()=>{peopleAt=Date.now();ask(seen?'get':'hit','people').then(v=>{if(!seen){seen='1';st(localStorage,'sk_seen','1')}showPeople(v)}).catch(()=>{})};
+people();
 if(!st(sessionStorage,'sk_visit')){ask('hit','visits').then(v=>{st(sessionStorage,'sk_visit','1');box.title='累計造訪 '+fmt(v)+' 次'}).catch(()=>{})}
 let last=null,timer=0;
 const beat=()=>{const t=Date.now();ask('hit','beat').then(v=>{
   if(last&&t-last.t>BEAT*0.8&&t-last.t<BEAT*1.5){on.textContent=fmt(Math.max(1,v-last.v))}
   else if(on.textContent==='-')on.textContent='1';
-  last={t,v}}).catch(()=>{last=null})};
-const start=()=>{if(timer)return;last=null;beat();timer=setInterval(beat,BEAT)};
+  last={t,v}}).catch(()=>{last=null});
+  if(t-peopleAt>=BEAT*10-1000)people()};
+const start=()=>{if(timer)return;last=null;if(Date.now()-peopleAt>BEAT)people();beat();timer=setInterval(beat,BEAT)};
 const stop=()=>{clearInterval(timer);timer=0;last=null};
 document.addEventListener('visibilitychange',()=>document.hidden?stop():start());
 if(!document.hidden)start();

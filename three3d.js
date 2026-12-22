@@ -346,7 +346,7 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   const c = CH.get(r.key); if (!c) return; shared(); const g = new THREE.Group(), near = r.z === 15, winter = SK.winter();
   const tg = geom(r.terrain); let tx = null;
   if (r.photo) { tx = new THREE.Texture(r.photo); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; tx.generateMipmaps = true; tx.needsUpdate = true; renderer.initTexture(tx); }
-  const snow = winter && (c.co.lat > 37.6); const tm = detailPatch(wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: tx ? 0xdcdcdc : 0x6b8a5c })));
+  const snow = SK.wxState(wxNow(), c.co.lat, c.co.lon).cover; const tm = detailPatch(wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: tx ? 0xdcdcdc : 0x6b8a5c })));
   for (const k of ['bed', 'bld', 'treeM2']) wxPatch(M[k]); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   c.hs = r.terrain.p; c.G = r.terrain.G || 33; // keep heights for ground queries
   if (r.cut) cutPatch(tm, r.cut);
@@ -426,11 +426,10 @@ function stream(lat, lon, tr, p) {
 const ready = (lat, lon) => { const [a, b] = tileF(lat, lon, 15), [c, d] = tileF(lat, lon, 13), n = CH.get(keyOf(15, Math.floor(a), Math.floor(b))), f = CH.get(keyOf(13, Math.floor(c), Math.floor(d))); return n && n.state === 'ok' && (!f || f.state === 'ok' || f.state === 'err'); };
 let WX = null, wxAt = 0, wxKey = ''; const WXT = { inTun: false };
 // weather mode: 'live' follows Open-Meteo at the train; the others let you pick sunshine, rain or snow yourself
-const WXM = ['live', 'sun', 'rain', 'snow'], WXL = { live: '即時天氣', sun: '☀️ 晴天', rain: '🌧️ 下雨', snow: '❄️ 下雪' };
-let wxMode = (() => { try { const m = localStorage.getItem('si_wx'); return WXM.includes(m) ? m : 'live'; } catch (e) { return 'live'; } })();
-const WXFAKE = { sun: { weather_code: 0, cloud_cover: 0, precipitation: 0, rain: 0, snowfall: 0 }, rain: { weather_code: 63, cloud_cover: 95, precipitation: 3, rain: 3, snowfall: 0 }, snow: { weather_code: 73, cloud_cover: 90, precipitation: 1.2, rain: 0, snowfall: 1.5 } };
-const wxNow = () => wxMode === 'live' ? WX : WXFAKE[wxMode];
-function wxLabel() { if (wxMode !== 'live') return WXL[wxMode] + '（手動）▾'; return (WX ? '即時：' + SK.wxText(WX) : '即時天氣讀取中') + ' ▾'; }
+const WXL = { live: '即時天氣', sun: '☀️ 晴天', rain: '🌧️ 下雨', snow: '❄️ 下雪' };
+const wxLive = () => (followTr && SK.wxOf && SK.wxOf(followTr)) || WX;
+const wxNow = () => SK.wxEff(wxLive());
+function wxLabel() { const m = SK.wxMode(), L = wxLive(); if (m !== 'live') return WXL[m] + '（手動）▾'; return (L ? '即時：' + SK.wxText(L) : '即時天氣讀取中') + ' ▾'; }
 // ---------- falling rain and snow: particles fixed in the world that wrap around a moving box, so the train runs through them instead of dragging them along ----------
 function precipPts(snow, n, box, size) {
   const P = new Float32Array(n * 3), Rr = new Float32Array(n); for (let i = 0; i < n; i++) { P[i * 3] = Math.random() * box[0]; P[i * 3 + 1] = Math.random() * box[1]; P[i * 3 + 2] = Math.random() * box[2]; Rr[i] = Math.random(); }
@@ -478,7 +477,7 @@ function sunDir(lat, lon) { const now = new Date(Date.now() + 9 * 3600e3), N = M
   return _sd.set(-Math.cos(dec) * Math.sin(H), Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H), -(Math.cos(la) * Math.sin(dec) - Math.sin(la) * Math.cos(dec) * Math.cos(H))).normalize(); }
 async function weather(lat, lon) {
   const key = lat.toFixed(1) + ',' + lon.toFixed(1); if (key === wxKey && Date.now() - wxAt < 6e5) return; wxKey = key; wxAt = Date.now();
-  try { const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover`)).json(); WX = d.current; SK.setWX && SK.setWX(wxNow(), lat, lon); } catch (e) { }
+  try { const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover`)).json(); WX = d.current; } catch (e) { }
 }
 // ---------- train placement ----------
 function pathMap(tr, kmv, P) { // position on train path (or an empty-run path) -> lat,lon,line,lineKm
@@ -1231,9 +1230,9 @@ function frame(t) {
   for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } DETM.envMapIntensity = .25 * (1 - night * .85);
   if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setRGB(night * .9, night * .8, night * .6); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setRGB(night * .9, night * .8, night * .6); });
   // snow
-  const W = wxNow(), code = W ? W.weather_code : -1, snowing = W ? (W.snowfall > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) : SK.snowAt(p.ll[0], p.ll[1]), raining = W && !snowing && (W.rain > 0 || W.precipitation > 0 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);
+  const W = wxNow(), WS = SK.wxState(W, p.ll[0], p.ll[1]), snowing = WS.snowing, raining = WS.raining;
   if (W) { const cl = (W.cloud_cover || 0) / 100; scene.background.lerp(new THREE.Color(0x8a9099).multiplyScalar(.35 + .65 * day), cl * .55 + (raining ? .25 : 0)); scene.fog.color.copy(scene.background); if (raining) scene.fog.density *= 1.6; sun.intensity *= 1 - cl * .55; }
-  { const W2 = W, fogC = W2 && (W2.weather_code === 45 || W2.weather_code === 48), snowReg = wxMode !== 'rain' && SK.winter() && p.ll[0] > 37.6; WXU.uSnow.value += ((snowing ? .6 : snowReg ? .42 : 0) - WXU.uSnow.value) * Math.min(1, dt); WXU.uWet.value += ((raining ? 1 : W2 && W2.precipitation > 0 ? .6 : 0) - WXU.uWet.value) * Math.min(1, dt * .5);
+  { const W2 = W, fogC = WS.fog, snowReg = WS.cover; WXU.uSnow.value += ((snowing ? .6 : snowReg ? .42 : 0) - WXU.uSnow.value) * Math.min(1, dt); WXU.uWet.value += ((raining ? 1 : W2 && W2.precipitation > 0 ? .6 : 0) - WXU.uWet.value) * Math.min(1, dt * .5);
     if (fogC) { scene.fog.density = Math.max(scene.fog.density, .0011); scene.fog.color.lerp(new THREE.Color(0xb7bcc2).multiplyScalar(.4 + .6 * day), .7); scene.background = scene.fog.color.clone(); }
     // night: the lead car's headlights light the track ahead; stations nearby glow with platform lighting
     const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[0].holder : null;
@@ -1314,7 +1313,7 @@ function init() {
   sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -260; sc.right = 260; sc.top = 260; sc.bottom = -260; sc.near = 10; sc.far = 1600; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.8; scene.add(sun, sun.target);
   waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshPhongMaterial({ color: 0x2a6497, shininess: 80, specular: 0x6688aa, transparent: true, opacity: .92 })); waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -1; farScene.add(waterMesh); nearWater = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200), waterMesh.material); nearWater.rotation.x = -Math.PI / 2; root.add(nearWater);
   rainSeg = makePrecip(false); snowPts = makePrecip(true); scene.add(rainSeg, snowPts); makeSun();
-  hud.querySelector('.wx').onclick = () => { wxMode = WXM[(WXM.indexOf(wxMode) + 1) % WXM.length]; try { localStorage.setItem('si_wx', wxMode); } catch (e) { } hud.querySelector('.wx').textContent = wxLabel(); if (SK.setWX) SK.setWX(wxNow()); };
+  hud.querySelector('.wx').onclick = () => { const M = SK.WXM; SK.setWxMode(M[(M.indexOf(SK.wxMode()) + 1) % M.length]); hud.querySelector('.wx').textContent = wxLabel(); };
   const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { try { localStorage.setItem('si_snd', SND.on ? '0' : '1'); } catch (er) { } sndToggle(!SND.on); return; } if (b && b.classList.contains('set')) { IN_.keys.clear(); IN_.joy = [0, 0]; if (window.openSettings) window.openSettings(); return; } if (!b || !SK.setRate) return; const r = SK.rate();
     if (b.classList.contains('pp')) SK.setRate(r === 0 ? 1 : 0); else if (b.classList.contains('lv')) SK.goLive(); else { const d = +b.dataset.r, seq = d < 0 ? [-60, -300] : [10, 60, 300], i = seq.indexOf(r); SK.setRate(seq[(i + 1) % seq.length]); } updTB(); };
   hud.querySelector('.cl').onclick = close3D; hud.querySelector('.drv').onclick = toggleDrive; hud.querySelector('.nt').onclick = e => e.currentTarget.classList.toggle('open'); hud.querySelector('.snd').textContent = SND.on ? '🔊' : '🔇'; hud.querySelector('.cp').onclick = () => stepCar(-1); hud.querySelector('.cx').onclick = () => stepCar(1); hud.querySelector('.cn').onclick = () => { camState.car = 0; updCarUI(); }; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % MODES.length); };
