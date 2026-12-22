@@ -318,7 +318,7 @@ function locate(p,kmv){let lo=0,hi=p.km.length-1;while(lo<hi-1){const m=(lo+hi)>
 // ===== live delays (JR Central publishes each Tokaido train's delay; a GitHub Action relays it every few minutes)
 let DELAY=null;const DELAY_URL='https://raw.githubusercontent.com/Miku-OuO/shinkansen-island/live/delay.json';
 function loadDelay(){fetch(DELAY_URL+'?m='+Math.floor(Date.now()/120000),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.trains){DELAY=j;showStatus()}}).catch(()=>{})}
-function delayOf(tr){if(!live||!DELAY||Date.now()/1000-DELAY.t>2400)return 0;const v=DELAY.trains[tr.kana+'|'+tr.no];return v>0?v*60:0}
+function delayOf(tr){if(!live||!DELAY||Date.now()/1000-DELAY.t>2400)return 0;const m=window.SK&&SK.mateOf&&SK.mateOf(tr),d=t=>DELAY.trains[t.kana+'|'+t.no]||0,v=Math.max(d(tr),m?d(m):0);return v>0?v*60:0}/* a coupled set runs late as one train */
 function stopOf(tr){if(!live||!DELAY||!DELAY.stop||Date.now()/1000-DELAY.t>2400)return null;return DELAY.stop[tr.kana+'|'+tr.no]||null}
 function showStatus(){const el=$('jrst');if(!el)return;const fresh=DELAY&&Date.now()/1000-DELAY.t<2400,n=fresh?Object.values(DELAY.trains).filter(v=>v>=5).length:0,msg=fresh&&DELAY.status&&DELAY.status.length?DELAY.status[0]:'';
   el.textContent=!fresh?'':msg?('JR東海：'+msg):n?`東海道新幹線 ${n} 班晚 5 分以上`:'東海道新幹線 大致準點';el.style.display=fresh&&live?'':'none'}
