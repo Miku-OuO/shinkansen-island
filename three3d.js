@@ -1048,10 +1048,16 @@ function sndFrame(cs, p, near, raining) { if (!SND.on || !SND.ctx) return; const
 const CRX = { fx: [], seen: new Set(), shake: 0, warnT: 0, beepT: 0, hudId: 0 };
 function crRnd(seed) { let s = Math.floor(seed) % 2147483647; if (s <= 0) s += 2147483646; return () => (s = s * 16807 % 2147483647) / 2147483647; }
 const G9 = 22; // a little more than real gravity: cartoon cars land snappily
-function crashPlan(cs, C, tr) { const hit = C.a === tr ? C.hitA : C.b === tr ? C.hitB : 'front', R = crRnd(C.id * 7919 + (tr.rogue ? 17 : 3) + cs.n * 31), S = Math.max(.5, Math.min(1.6, C.closing / 300)), cars = [];
+function crashPlan(cs, C, tr) { if (C.derail && C.a === tr) return derailPlan(cs, C);
+  const hit = C.a === tr ? C.hitA : C.b === tr ? C.hitB : 'front', R = crRnd(C.id * 7919 + (tr.rogue ? 17 : 3) + cs.n * 31), S = Math.max(.5, Math.min(1.6, C.closing / 300)), cars = [];
   for (let i = 0; i < cs.n; i++) { const d = hit === 'front' ? i : cs.n - 1 - i, A = Math.pow(.62, d) * S, sg = (d % 2 ? -1 : 1) * (R() < .5 ? -1 : 1);
     cars.push({ vy: (d === 0 ? 11 : 7) * A + R() * 2 * A, flip: d === 0 && S > .8 ? (R() < .5 ? 1 : -1) : 0, roll: (R() - .5) * 1.4 * A, ry: sg * (.25 + .3 * R()) * Math.min(1, A * 1.4), dz: sg * (1.5 + 2.5 * R()) * A, dx: (hit === 'front' ? -1 : 1) * 7 * A, tl: (R() - .5) * .5 * A }); }
   return { hit, cars }; }
+// a derailment on a curve: the train runs on, the lead car is thrown to the outside of the curve and rolls over, the cars behind fold in a zigzag
+function derailPlan(cs, C) { const R = crRnd(C.id * 7919 + cs.n * 31), S = Math.max(.6, Math.min(1.6, C.kmh / C.lim - .3)), out = C.side > 0 ? 1 : -1, cars = [];
+  for (let i = 0; i < cs.n; i++) { const A = Math.pow(.7, i) * S, sg = i === 0 ? out : (i % 2 ? -out : out) * (R() < .8 ? 1 : -1);
+    cars.push({ vy: (i === 0 ? 4 : 2.5) * A + R() * A, flip: 0, roll: i === 0 ? out * Math.min(Math.PI / 2, 1.3 * A) : sg * (.15 + .25 * R()) * A, ry: sg * (.2 + .25 * R()) * Math.min(1, A * 1.4), dz: sg * (i === 0 ? 5 + 3 * R() : 1.5 + 2.5 * R()) * A, dx: 6 * A, tl: (R() - .5) * .3 * A, lift: 1.7 }); } // lift: a car on its side rests on its flank, half its width up
+  return { hit: 'front', cars }; }
 function crashPose(cs, tr) { const C = window.SKCOL && SKCOL.crashOf(tr);
   if (!C) { if (cs.crId) { cs.crId = 0; if (cs.links) cs.links.forEach(l => { l.visible = true; }); } return; }
   if (cs.crId !== C.id) { cs.crId = C.id; cs.cr = crashPlan(cs, C, tr); if (cs.links) cs.links.forEach(l => { l.visible = false; }); crashFx(C, cs, tr); }
@@ -1059,7 +1065,7 @@ function crashPose(cs, tr) { const C = window.SKCOL && SKCOL.crashOf(tr);
   for (let i = 0; i < cs.n; i++) { const q = cs.cr.cars[i], h = cs.list[i].holder, first = 2 * q.vy / G9; let y = 0, t = tau, v = q.vy;
     for (let b = 0; b < 4; b++) { const tf = 2 * v / G9; if (t < tf) { y = v * t - G9 * t * t / 2; break; } t -= tf; v *= .4; }
     const e = sstep(Math.min(1, tau / Math.max(.35, first)));
-    h.translateX(q.dx * e); h.translateZ(q.dz * e); h.position.y += y; h.rotateY(q.ry * e); h.rotateZ(q.flip * Math.PI * 2 * e + q.tl * e); h.rotateX(q.roll * e); } }
+    h.translateX(q.dx * e); h.translateZ(q.dz * e); h.position.y += y + (q.lift ? q.lift * Math.abs(Math.sin(q.roll * e)) : 0); h.rotateY(q.ry * e); h.rotateZ(q.flip * Math.PI * 2 * e + q.tl * e); h.rotateX(q.roll * e); } }
 function crTex(k, draw) { CRX[k] = CRX[k] || (() => { const c = document.createElement('canvas'); c.width = c.height = 512; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(); return CRX[k]; }
 const burstTex = () => crTex('bt', g => { g.translate(256, 256);
   const star = (r1, r2, n, col) => { g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * Math.PI * 2 + .1, r = i % 2 ? r2 * (.85 + (i * 37 % 7) / 40) : r1 * (.92 + (i * 13 % 5) / 40); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fillStyle = col; g.fill(); g.lineWidth = 9; g.strokeStyle = '#3a0c00'; g.stroke(); };
@@ -1071,14 +1077,14 @@ function crSprite(tex, col, op) { const s = new THREE.Sprite(new THREE.SpriteMat
 function crashFx(C, cs, tr) { if (CRX.seen.has(C.id + '|' + cs.crId + '|' + (tr.rogue ? 'r' : 't'))) return; const first = !CRX.fx.some(f => f.C.id === C.id); CRX.seen.add(C.id + '|' + cs.crId + '|' + (tr.rogue ? 'r' : 't'));
   const front = cs.cr.hit === 'front', h = cs.list[front ? 0 : cs.n - 1].holder; h.updateMatrixWorld(true); const w = new THREE.Vector3((front ? 1 : -1) * CL / 2, 2.5, 0).applyMatrix4(h.matrixWorld), ll = fromW(w.x, w.z);
   if (!first) return; // one burst per crash, made by whichever of the two trains is drawn first
-  const R = crRnd(C.id * 104729), f = { C, ll, y: w.y, t0: performance.now(), burst: crSprite(burstTex(), 0xffffff, 1), parts: [], smokeT: 0 }; f.burst.renderOrder = 30; f.burst.material.depthTest = false;
+  const R = crRnd(C.id * 104729), f = { C, ll, y: w.y, t0: performance.now(), burst: crSprite(burstTex(), 0xffffff, 1), parts: [], smokeT: 0, noBurst: !!C.derail }; f.burst.renderOrder = 30; f.burst.material.depthTest = false; if (f.noBurst) f.burst.visible = false;
   for (let i = 0; i < 16; i++) f.parts.push({ s: crSprite(puffTex(), new THREE.Color().setHSL(.08, .2, .55 + R() * .3), .9), o: [0, 0, 0], v: [(R() - .5) * 26, 4 + R() * 12, (R() - .5) * 26], g: 2, life: 2.5 + R() * 1.5, sz: 8 + R() * 8, grow: 9 });
-  for (let i = 0; i < 26; i++) f.parts.push({ s: crSprite(starTex(), 0xffffff, 1), o: [0, 0, 0], v: [(R() - .5) * 50, 14 + R() * 26, (R() - .5) * 50], g: 30, life: 1.6 + R(), sz: 1.6 + R() * 2.2, grow: 0, spin: (R() - .5) * 12 });
+  if (!C.derail) for (let i = 0; i < 26; i++) f.parts.push({ s: crSprite(starTex(), 0xffffff, 1), o: [0, 0, 0], v: [(R() - .5) * 50, 14 + R() * 26, (R() - .5) * 50], g: 30, life: 1.6 + R(), sz: 1.6 + R() * 2.2, grow: 0, spin: (R() - .5) * 12 });
   CRX.fx.push(f); const d = camera.position.distanceTo(w); CRX.shake = Math.max(CRX.shake, 3.2 * Math.max(0, 1 - d / 1500));
   if (tr === followTr || C.a === followTr || C.b === followTr) crHud(C); }
 function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? SKCOL.crashes : [];
   for (let k = CRX.fx.length - 1; k >= 0; k--) { const f = CRX.fx[k], age = (now - f.t0) / 1000, on = live.includes(f.C), [x, z] = toW(f.ll[0], f.ll[1]);
-    const bs = age < .22 ? 4 + age / .22 * 46 : 50 + age * 3, bo = age < 1.5 ? 1 : Math.max(0, 1 - (age - 1.5) / .7); f.burst.visible = bo > 0; f.burst.position.set(x, f.y + 8, z); f.burst.scale.setScalar(bs); f.burst.material.opacity = bo; f.burst.material.rotation = Math.sin(age * 25) * .12 * Math.max(0, 1 - age);
+    const bs = age < .22 ? 4 + age / .22 * 46 : 50 + age * 3, bo = age < 1.5 ? 1 : Math.max(0, 1 - (age - 1.5) / .7); f.burst.visible = bo > 0 && !f.noBurst; f.burst.position.set(x, f.y + 8, z); f.burst.scale.setScalar(bs); f.burst.material.opacity = bo; f.burst.material.rotation = Math.sin(age * 25) * .12 * Math.max(0, 1 - age);
     if (on) { f.smokeT -= dt; if (f.smokeT <= 0 && f.parts.length < 90) { f.smokeT = .3; const r = Math.random; f.parts.push({ s: crSprite(puffTex(), new THREE.Color().setHSL(0, 0, .18 + r() * .2), .75), o: [(r() - .5) * 8, 0, (r() - .5) * 8], v: [(r() - .5) * 3, 6 + r() * 4, (r() - .5) * 3], g: -.5, life: 4 + r() * 2, sz: 6, grow: 5, born: age }); } }
     for (let i = f.parts.length - 1; i >= 0; i--) { const q = f.parts[i], a = age - (q.born || 0); if (a > q.life) { scene.remove(q.s); q.s.material.dispose(); f.parts.splice(i, 1); continue; }
       const px = q.o[0] + q.v[0] * a, py = Math.max(0, q.o[1] + q.v[1] * a - q.g * a * a / 2), pz = q.o[2] + q.v[2] * a; q.s.position.set(x + px, f.y + py, z + pz); q.s.scale.setScalar(q.sz + q.grow * a);
@@ -1089,7 +1095,7 @@ function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? S
   const w = hud.querySelector('.crw'), x = hud.querySelector('.crx'), b = hud.querySelector('.crb');
   if (w && now > CRX.warnT) w.hidden = true; if (b) b.hidden = !!followSt;
   if (x && !x.hidden && !(followTr && SKCOL.crashOf(followTr))) x.hidden = true; }
-function crHud(C) { const x = hud.querySelector('.crx'); if (!x) return; CRX.hudId = C.id; x.querySelector('.l').textContent = ''; x.querySelector('.k').textContent = `相對時速 ${C.closing} km/h`; x.hidden = false; x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); hud.querySelector('.crw').hidden = true; }
+function crHud(C) { const x = hud.querySelector('.crx'); if (!x) return; CRX.hudId = C.id; x.querySelector('h4').textContent = C.derail ? '列車出軌' : '列車相撞'; x.querySelector('.l').textContent = C.derail ? `時速 ${C.kmh} km/h 進入彎道，限速 ${C.lim} km/h` : ''; x.querySelector('.k').textContent = C.derail ? `彎道半徑 ${C.R} 公尺` : `相對時速 ${C.closing} km/h`; x.hidden = false; x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); hud.querySelector('.crw').hidden = true; }
 function crWarn(t) { const w = hud.querySelector('.crw'); if (!w) return; w.textContent = t; w.hidden = false; CRX.warnT = performance.now() + 2600; }
 function crInit() { if (!window.SKCOL) return;
   const css = document.createElement('style'); css.textContent = `.h3 .crb{position:absolute;right:10px;top:146px;width:50px;height:50px;border-radius:50%;background:#ff3b1f;color:#fff;font-size:24px;box-shadow:0 4px 14px #0008;pointer-events:auto;border:3px solid #ffd23f}

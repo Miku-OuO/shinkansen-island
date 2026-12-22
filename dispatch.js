@@ -52,7 +52,7 @@
   function takeOver(tr, opts = {}) {
     if (CTL.has(tr)) return CTL.get(tr);
     if (!DRV) { SK.toast('調度員模式需要駕駛模式的控制器', '請重新整理頁面'); return null; }
-    if (COL && COL.crashOf(tr)) { SK.toast('這班車剛發生碰撞', '現場清除後才能接管'); return null; }
+    if (COL && COL.crashOf(tr)) { SK.toast(COL.crashOf(tr).derail ? '這班車剛出軌' : '這班車剛發生碰撞', '現場清除後才能接管'); return null; }
     const p = SK.posOf(tr);
     const c = DRV.take(tr, {}); if (!c || c.err) { SK.toast(c && c.err ? c.err : '這班車現在不能接管', ''); return null; }
     const cs = p ? centerOf(tr, p) : [], center = opts.center || (cur && cs.includes(cur) ? cur : cs[0]) || null;
@@ -123,7 +123,7 @@
   if (COL) COL.on('crash', rec => {
     const mine = [rec.a, rec.b, rec.pile].filter(t => t && CTL.has(t)); if (!mine.length) return;
     for (const t of mine) { const m = CTL.get(t); if (m) m.mode = 'hold'; }
-    if (!window.__3don && !rec.pile) bang(rec.a, rec.b, rec.closing);
+    if (!window.__3don && !rec.pile) { if (rec.derail) derailMsg(rec); else bang(rec.a, rec.b, rec.closing); }
     render(true);
   });
 
@@ -198,7 +198,7 @@
     if (!c) return `<div class="pnl"><div class="nm"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${tr.c}"></i>${nameOf(tr)}<small>${tr.from} → ${tr.to}</small></div>
       <p>${D('ts', p ? `時速 ${p.kmh} km/h，照時刻表行駛中` : '現在不在路上')}</p><button class="tk" data-a="take">🎛 接管這班車</button></div>`;
     const k = ctlOf(tr), nn = p && p.ni != null ? tr.st[p.ni][0] : null, mv = maxV(tr), w = warnPairs.find(w => w.A.tr === tr || w.B.tr === tr), rev = k && k.dir < 0;
-    const st = (COL && COL.crashOf(tr) ? '💥 發生碰撞，等待現場清除' : p && p.stop ? (k && k.state === 'dwell' ? `停在 ${p.stop}，開門上下客中` : `停在 ${p.stop}`) : nn ? `${rev ? '倒車中' : '下一個停靠站'} ${rev ? '' : nn}` : '前方沒有停靠站')
+    const st = (COL && COL.crashOf(tr) ? (COL.crashOf(tr).derail ? '在彎道出軌，等待現場清除' : '💥 發生碰撞，等待現場清除') : p && p.stop ? (k && k.state === 'dwell' ? `停在 ${p.stop}，開門上下客中` : `停在 ${p.stop}`) : nn ? `${rev ? '倒車中' : '下一個停靠站'} ${rev ? '' : nn}` : '前方沒有停靠站')
       + (c.mode === 'emg' ? '｜🛑 緊急煞車' : c.mode === 'hold' && p && p.kmh > 0 ? '｜停車中' : c.mode === 'hold' ? '｜待命（按出發）' : '')
       + (k && k.atcBrk ? '｜ATC 自動煞車' : '') + (w ? `｜⚠️ 跟 ${nameOf(w.A.tr === tr ? w.B.tr : w.A.tr)} 只差 ${w.gap < 1 ? Math.round(w.gap * 1000) + ' m' : w.gap.toFixed(1) + ' km'}` : '');
     return `<div class="pnl"><div class="nm"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${tr.c}"></i>${nameOf(tr)}<small>${c.center ? c.center.name : '調度員'}操縱中</small></div>
@@ -286,6 +286,13 @@
     else ack.set(w.key, performance.now() + 30000);
     showWarn();
   });
+  function derailMsg(rec) {
+    alarm(false);
+    bangEl.innerHTML = `<div><b>列車出軌</b><p>${nameOf(rec.a)} 以時速 ${rec.kmh} km/h 進入彎道，彎道限速 ${rec.lim} km/h（半徑 ${rec.R} 公尺），出軌停下來了。</p><small>現場清除後可以再操縱，或交還時刻表。</small><button>關閉</button></div>`;
+    bangEl.classList.add('on'); clearTimeout(bang.t); bang.t = setTimeout(() => bangEl.classList.remove('on'), 7000);
+    bangEl.querySelector('button').onclick = () => bangEl.classList.remove('on');
+    render(true);
+  }
   function bang(a, b, kmh) {
     alarm(false);
     bangEl.innerHTML = `<div><b>💥 列車相撞</b><p>${nameOf(a)} 撞上了 ${nameOf(b)}（相對時速 ${kmh} km/h）</p><small>兩班車都停下來了。現場清除後可以再操縱，或交還時刻表。</small><button>關閉</button></div>`;
