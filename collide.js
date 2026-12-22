@@ -121,17 +121,16 @@
     if (c.derail) t(`${c.a.kana} ${c.a.no}號 在彎道出軌了`, `時速 ${c.kmh} km/h，彎道限速 ${c.lim} km/h。約 30 秒後回到時刻表`); else t('列車相撞了', '約 30 秒後回到時刻表'); });
   hooks.clear.push(c => { if (c.auto && !window.__3don && window.toast) toast('列車已回到時刻表'); });
 
-  // ---------- 2D map: a cartoon burst where trains crashed, a red ring around runaways ----------
+  // ---------- 2D map: a fire glow where trains crashed, a red ring around runaways ----------
   function draw2d(cx, P, t, rz) {
     for (const R of rogues) { if (frozen.has(R)) continue; const p = roguePos(R), [x, y] = P(p.ll[0], p.ll[1]); cx.strokeStyle = '#ff2a2a'; cx.lineWidth = 2; cx.globalAlpha = .5 + .5 * Math.sin(t / 90); cx.beginPath(); cx.arc(x, y, (8 + 3 * Math.sin(t / 120)) * (rz || 1), 0, 7); cx.stroke(); cx.globalAlpha = 1; }
     for (const c of crashes) { if (c.derail) { // a derailment: a grey dust cloud, no burst
         const [x, y] = P(c.ll[0], c.ll[1]), age = (performance.now() - c.t) / 1000, s = Math.min(22, 6 + age * 30) * Math.min(1.4, rz || 1); cx.save(); cx.globalAlpha = .55; cx.fillStyle = '#8d8a80';
         for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + t / 900; cx.beginPath(); cx.arc(x + Math.cos(a) * s * .45, y + Math.sin(a) * s * .45, s * .55, 0, 7); cx.fill(); }
         cx.globalAlpha = 1; cx.strokeStyle = '#d11'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, s, 0, 7); cx.stroke(); cx.restore(); continue; }
-      const [x, y] = P(c.ll[0], c.ll[1]), age = (performance.now() - c.t) / 1000, s = (age < .4 ? 10 + age * 60 : 34) * Math.min(1.4, rz || 1);
-      cx.save(); cx.translate(x, y); cx.rotate(Math.sin(t / 300) * .15); cx.fillStyle = '#ffd23f'; cx.strokeStyle = '#d11'; cx.lineWidth = 2.5; cx.beginPath();
-      for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, r = i % 2 ? s * .55 : s; cx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } cx.closePath(); cx.fill(); cx.stroke();
-      cx.restore(); }
+      const [x, y] = P(c.ll[0], c.ll[1]), k = Math.min(1.4, rz || 1), f = .85 + .15 * Math.sin(t / 70) * Math.sin(t / 113); // a glowing fire spot where the trains crashed
+      const g = cx.createRadialGradient(x, y, 0, x, y, 22 * k); g.addColorStop(0, `rgba(255,235,180,${.95 * f})`); g.addColorStop(.3, `rgba(255,140,40,${.8 * f})`); g.addColorStop(1, 'rgba(200,40,0,0)');
+      cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, 22 * k, 0, 7); cx.fill(); }
   }
 
   const line = () => ''; // kept for callers; the crash banner shows no extra line
