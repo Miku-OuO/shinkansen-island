@@ -86,7 +86,7 @@ function snapPlat(W, f, TW) { const qs = []; for (const k in SM) for (const q of
     // approach or another line's track must not tilt it away from the train floor)
     const zs_ = []; for (let i = Math.max(0, q[2] - q[7]); i <= Math.min(n - 1, q[2] + q[7]); i++) zs_.push(T.z[i] / 10); zs_.sort((a, b) => a - b); const lvl = zs_[zs_.length >> 1];
     for (let i = Math.max(0, q[2] - q[7] - 8); i <= Math.min(n - 1, q[2] + q[7] + 8); i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), [wx, wz] = TW(S.la[i], S.lo[i]), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
-      FR.push([wx, lvl, wz, -dz / L, dx / L, dx / L, dz / L, RAIL[k].mini ? [q[3]] : [q[3], -q[4]]]); } }
+      FR.push([wx, lvl, wz, -dz / L, dx / L, dx / L, dz / L, q[8] ? q[8] : RAIL[k].mini ? [q[3]] : [q[3], -q[4]], q[8] ? [] : RAIL[k].mini ? [] : [q[5], -q[6]]]); } }
   if (!FR.length) return null;
   // the OSM outline has few corners, so a long platform edge cut straight across a curving track and left gaps beside the train:
   // add a corner every 4 m first, so the whole edge follows the track
@@ -104,7 +104,24 @@ function snapPlat(W, f, TW) { const qs = []; for (const k in SM) for (const q of
     let best = null, bd = 12; for (const [vx, vz] of D) { let fb = null, db = 1e9; for (const F of FR) { const d = Math.hypot(vx - F[0], vz - F[2]); if (d < db) { db = d; fb = F; } } if (!fb || db > 60) continue;
       const s = (vx - fb[0]) * fb[3] + (vz - fb[2]) * fb[4]; for (const t of fb[7]) if (Math.abs(s - t) < bd) { bd = Math.abs(s - t); best = fb; } }
     return best ? { W: D, top: best[1] + 1.59 } : null; }
-  return { W: out, top: zs / moved + 1.59 }; }
+  return { W: clearTracks(out, FR), top: zs / moved + 1.59 }; }
+// last check on a snapped outline: an OSM outline that lies askew across a track (more than the snapping reach past it) would still
+// stand under the trains. Any corner on the wrong side of a stopping or passing track, or inside its clearance, goes back to 1.8 m
+// on its own side (the side the platform body lies on)
+function clearTracks(out, FR) { return out.map(([vx, vz]) => { let fb = null, db = 1e9; for (const F of FR) { const d = Math.hypot(vx - F[0], vz - F[2]); if (d < db) { db = d; fb = F; } } if (!fb || db > 60) return [vx, vz];
+    let cx = 0, cz = 0, cn = 0; for (const q of out) if ((q[0] - vx) ** 2 + (q[1] - vz) ** 2 < 1600) { cx += q[0]; cz += q[1]; cn++; }
+    const s = (vx - fb[0]) * fb[3] + (vz - fb[2]) * fb[4], sc = (cx / cn - fb[0]) * fb[3] + (cz / cn - fb[2]) * fb[4];
+    for (const t of [...fb[7], ...fb[8]]) { if (Math.abs(sc - t) < 1) continue; const sg = Math.sign(sc - t), e = (s - t) * sg; if (e < 1.78 && e > -10) { const dl = t + sg * 1.8 - s; return [vx + fb[3] * dl, vz + fb[4] * dl]; } }
+    return [vx, vz]; }); }
+// a platform of another line at the same station (Tokyo's conventional platforms beside the Shinkansen): never pulled to a Shinkansen
+// track and no doors open onto it, but any corner that reaches into a track's clearance is pushed back out to 1.9 m
+function clearPlat(W, f, TW) { const FR = []; for (const k in SM) for (const q of SM[k]) if (q[1] === f.s && TRACK[k] && SAMP[k]) { const S = SAMP[k], n = TRACK[k].n;
+    for (let i = Math.max(0, q[2] - q[7] - 8); i <= Math.min(n - 1, q[2] + q[7] + 8); i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), [wx, wz] = TW(S.la[i], S.lo[i]), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
+      FR.push([wx, wz, -dz / L, dx / L, q[8] ? q[8] : RAIL[k].mini ? [q[3]] : [q[3], -q[4]]]); } }
+  if (!FR.length) return W; const D = []; for (let i = 0; i < W.length - 1; i++) { const a = W[i], b = W[i + 1], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)); for (let j = 0; j < m; j++) D.push([a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m]); } D.push(W[W.length - 1]);
+  let cx = 0, cz = 0; for (const q of D) { cx += q[0]; cz += q[1]; } cx /= D.length; cz /= D.length;
+  return D.map(([vx, vz]) => { let fb = null, db = 1e9; for (const F of FR) { const d = Math.hypot(vx - F[0], vz - F[1]); if (d < db) { db = d; fb = F; } } if (!fb || db > 60) return [vx, vz];
+    const s = (vx - fb[0]) * fb[2] + (vz - fb[1]) * fb[3], sc = (cx - fb[0]) * fb[2] + (cz - fb[1]) * fb[3]; for (const t of fb[4]) if (Math.abs(s - t) < 1.9) { const tgt = t + Math.sign(sc - t || 1) * 1.9, dl = tgt - s; return [vx + fb[2] * dl, vz + fb[3] * dl]; } return [vx, vz]; }); }
 const inPoly = (la, lo, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[0] > la) !== (b[0] > la) && lo < (b[1] - a[1]) * (la - a[0]) / (b[0] - a[0]) + a[1]) c = !c; } return c; };
 const hexC = (s, d) => { if (!s) return d; const N = { white: '#eeeeee', grey: '#9a9a9a', gray: '#9a9a9a', silver: '#c0c4c8', black: '#333333', brown: '#8a6a4a', beige: '#d8cdb5', red: '#b84a40', blue: '#5c7aa8', green: '#6c8a64', yellow: '#d8c070', orange: '#c88a50' }; s = N[s.toLowerCase()] || s;
   const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(s); if (!m) return d; let h = m[1]; if (h.length === 3) h = h.split('').map(c => c + c).join(''); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16) / 255); };
@@ -397,6 +414,7 @@ async function buildChunk(m) {
     const stIn = new Set(); for (const s of STATIONS) if (s[0] === k && s[2] + s[3] >= lo && s[2] - s[3] <= hi) for (let q = s[2] - s[3]; q <= s[2] + s[3]; q++) stIn.add(q);
     const P = i => { const [wx, wz] = TW(S.la[i], S.lo[i]), a = Math.max(0, i - 1), b = Math.min(T.n - 1, i + 1), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1; return [wx, T.z[i] / 10, wz, -dz / L, dx / L, Math.atan2(dz, dx)]; };
     const base = mini ? 0 : 2.3, offsAt = (i, full) => { const r = stInfl(k, i); if (!r && !full) return { o: mini ? [0] : [2.3, -2.3], b: 0 }; const [q, b] = r || [[0, 0, 0, base, base, base, base, 0], 0], f = T => base + (T - base) * b;
+      if (q[8]) return { o: q[8].map(v => v > 0 ? f(v) : -f(-v)), b }; // a station with its own list of platform tracks (Tokyo): they fan out from the two running lines
       return { o: mini ? [f(q[3]), -f(q[4])] : [f(q[3]), f(q[5]), -f(q[4]), -f(q[6])], b }; };
     for (let i = lo; i < hi; i++) { if (T.t[i] === 2 && T.t[i + 1] === 2) { if (near) { // shallow tunnel: show the concrete tube where the ground cover is thin (it hides itself under real hills)
         const A = P(i), B = P(i + 1), cA = hLL(S.la[i], S.lo[i]) - A[1], cB = hLL(S.la[i + 1], S.lo[i + 1]) - B[1];
@@ -445,10 +463,14 @@ async function buildChunk(m) {
         for (let q = 0; q < pts.length; q++) { const A = pts[q]; cols.push([A[0] + A[3] * (p0 + p1) / 2 * sd, A[1] + ph, A[2] + A[4] * (p0 + p1) / 2 * sd]); } }
       const c = pts[pts.length >> 1], g = Math.max(0, hLL(S.la[s[2]], S.lo[s[2]])), hh = c[1] - g - 2.6;
       { const q = (SM[k] || []).find(q => q[1] === s[1]), mid = pts.length >> 1, step_ = Math.max(2, Math.floor(pts.length / 4));
-        for (const [sd, off_] of [[1, q ? q[3] : 2.3], [-1, q ? q[4] : 2.3]]) { if (mini && off_ < .5) continue; for (const j of [mid - step_, mid, mid + step_]) { const Q = pts[Math.max(0, Math.min(pts.length - 1, j))], lat_ = (off_ + 3.4) * sd;
+        // name boards beside each stopping track; with a list of platform tracks, back to back down the middle of every island platform
+        const isl = q && q[8] ? (() => { const t = [...q[8]].sort((a, b) => a - b), o = []; for (let i = 0; i < t.length - 1; i++) if (t[i + 1] - t[i] > 8) o.push([1, (t[i] + t[i + 1]) / 2], [-1, (t[i] + t[i + 1]) / 2]); return o; })() : null;
+        for (const [sd, off_] of isl || [[1, q ? q[3] : 2.3], [-1, q ? q[4] : 2.3]]) { if (!isl && mini && off_ < .5) continue; for (const j of [mid - step_, mid, mid + step_]) { const Q = pts[Math.max(0, Math.min(pts.length - 1, j))], lat_ = isl ? off_ : (off_ + 3.4) * sd;
             res.signs.push([s[1], Q[0] + Q[3] * lat_, Q[1] + (mini ? 1 : 1.25), Q[2] + Q[4] * lat_, Q[5], sd, k]); } } }
       if (!osm) (res.inst.station = res.inst.station || []).push(hh > 6 && !mini ? [c[0], g + hh / 2, c[2], c[5], mini ? 30 : 90, hh, mini ? 14 : 30] : [c[0] + c[3] * (mini ? 16 : 30), g + 4.5, c[2] + c[4] * (mini ? 16 : 30), c[5], mini ? 30 : 90, 9, mini ? 14 : 30]); } }
   if (near) { const SF = STF.get(x + ',' + y); if (SF) for (const f of SF) { let W = f.r.map(p => TW(p[0], p[1])); const base = Math.max(0, hLL(f.c[0], f.c[1]));
+      if (f.k === 'p' && f.x) { W = clearPlat(W, f, TW); const up = f.y0 > base + 3; extrude(stg, W, up ? f.y1 - 1.6 : Math.min(f.y0, base - .5), f.y1, [.62, .62, .6], [.74, .74, .72], 0, up ? 1 : 0);
+        if (up) { const ax = axisOf(W), L = ax.l1 - ax.l0, n = Math.max(1, Math.floor(L / 12)); for (let q = 0; q <= n; q++) { const [px, pz] = ax.P(ax.l0 + L * q / n, (ax.w0 + ax.w1) / 2); (res.inst.rcol = res.inst.rcol || []).push([px, base - .5, pz, f.y1 - 1.6 - base + .5]); } } continue; }
       if (f.k === 'p') { const sp = snapPlat(W, f, TW); if (sp) { W = sp.W; const top = sp.top; if (top - base > 3) { extrude(plat, W, top - 1.6, top, [.62, .62, .6], [.74, .74, .72], 0, 1); const ax = axisOf(W), L = ax.l1 - ax.l0, n = Math.max(1, Math.floor(L / 12)); for (let q = 0; q <= n; q++) { const [px, pz] = ax.P(ax.l0 + L * q / n, (ax.w0 + ax.w1) / 2); (res.inst.rcol = res.inst.rcol || []).push([px, base - .5, pz, top - 1.6 - base + .5]); } } else extrude(plat, W, Math.min(base - .5, top - 1.6), top, [.62, .62, .6], [.74, .74, .72], 0, 0); continue; } }
       if (f.k === 'p' && f.a && f.y0 > base + 3) { // elevated platform: slab on pillars, not a solid block and not floating
         extrude(plat, W, f.y1 - 1.6, f.y1, [.62, .62, .6], [.74, .74, .72], 0, 1); const ax = axisOf(W), L = ax.l1 - ax.l0, n = Math.max(1, Math.floor(L / 12));

@@ -12,10 +12,21 @@ const trackZ = (k, lkm) => { const T = TRACK[k]; if (!T) return { z: 10, t: 1 };
   return { z: (T.z[i] + (T.z[i + 1] - T.z[i]) * u) / 10, t: T.t[Math.round(f)] }; };
 // station track layout: stopping / passing track offsets from the real OSM track layout
 const SMETA = {}; let SMETA_RAW = [];
-const smReady = fetch('stmeta.json').then(r => r.json()).then(m => { SMETA_RAW = m; for (const q of m) (SMETA[q[0]] = SMETA[q[0]] || []).push({ nm: q[1], i: q[2], op: q[3], om: q[4], pp: q[5], pm: q[6], hs: q[7] }); }).catch(() => { });
+const smReady = fetch('stmeta.json').then(r => r.json()).then(m => { SMETA_RAW = m; for (const q of m) (SMETA[q[0]] = SMETA[q[0]] || []).push({ nm: q[1], i: q[2], op: q[3], om: q[4], pp: q[5], pm: q[6], hs: q[7], tk: q[8] || null }); }).catch(() => { });
 const sstep = x => x * x * (3 - 2 * x);
 function stInfl(k, i) { const L = SMETA[k]; if (!L) return null; let best = null, bb = 0; for (const q of L) { const d = Math.abs(i - q.i) - q.hs - 1, b = d <= 0 ? 1 : d >= 12 ? 0 : sstep(1 - d / 12); if (b > bb) { bb = b; best = q; } } return best ? [best, bb] : null; }
-function lateral(k, lkm, plus, stops) { const base = SK.RAIL[k].mini ? 0 : 2.3, r = stInfl(k, lkm / .025); if (!r) return base; const [q, b] = r, T = stops(q.nm) ? (plus ? q.op : q.om) : (plus ? q.pp : q.pm); return base + (T - base) * b; }
+function lateral(k, lkm, plus, stops, tr) { const base = SK.RAIL[k].mini ? 0 : 2.3, r = stInfl(k, lkm / .025); if (!r) return base; const [q, b] = r;
+  // a station with several platform tracks (Tokyo): each train that stops gets a track of its own, kept while it is there; offsets are
+  // measured to the right of the line's direction, so a train running the other way (plus) sees them mirrored
+  const T = stops(q.nm) ? (q.tk && tr ? (plus ? 1 : -1) * q.tk[trackFor(k, q, tr)] : plus ? q.op : q.om) : (plus ? q.pp : q.pm); return base + (T - base) * b; }
+const TRK = new Map(), TRKOF = new WeakMap();
+function trackFor(k, q, tr) { const key = k + '|' + q.nm, now = performance.now(), n = q.tk.length; let A = TRK.get(key); if (!A) TRK.set(key, A = new Array(n).fill(null));
+  const mate = [tr.pre && tr.pre.type === 'turn' && tr.pre.prev, tr.post && tr.post.type === 'turn' && tr.post.next].filter(Boolean); // the same set, arriving or leaving after it turns round
+  const held = j => A[j] && A[j].tr !== tr && !mate.includes(A[j].tr) && now - A[j].t < 4000, mine = TRKOF.get(tr);
+  let idx = mine && mine.key === key && !held(mine.idx) ? mine.idx : -1;
+  if (idx < 0) for (const o of mate) { const m = TRKOF.get(o); if (m && m.key === key && A[m.idx] && A[m.idx].tr === o && now - A[m.idx].t < 4000) { idx = m.idx; break; } }
+  if (idx < 0) { const h = Math.abs((tr.no | 0) * 7) % n; for (let j = 0; j < n && idx < 0; j++) if (!held((h + j) % n)) idx = (h + j) % n; if (idx < 0) idx = h; }
+  if (!mine || mine.key !== key || mine.idx !== idx) TRKOF.set(tr, { key, idx }); if (!held(idx)) A[idx] = { tr, t: now }; return idx; }
 // ---------- train models ----------
 const DIM = { // body width, height, nose length (m), nose kind, cars per default
   N700S: [3.38, 3.6, 10.7, 'duck'], N700A: [3.38, 3.6, 10.7, 'duck'], N700K: [3.38, 3.6, 10.7, 'duck'], N700KM: [3.38, 3.6, 10.7, 'duck'],
@@ -505,7 +516,7 @@ function placeConsist(cs, tr, p, offsetKm) {
   for (let i = 0; i < cs.n; i++) { const kmc = head - (i * CL + CL / 2) / 1000, a = pathMap(tr, kmc + .006, P), b = pathMap(tr, kmc - .006, P), m = pathMap(tr, kmc, P);
     const [x, z] = toW(m.la, m.lon), [x1, z1] = toW(a.la, a.lon), [x2, z2] = toW(b.la, b.lon), tz = m.z != null ? { z: m.z, t: 0 } : m.k ? trackZ(m.k, m.lkm) : { z: groundAt(m.la, m.lon) + 1, t: 0 };
     const tza = a.z != null ? a.z : a.k ? trackZ(a.k, a.lkm).z : tz.z, tzb = b.z != null ? b.z : b.k ? trackZ(b.k, b.lkm).z : tz.z;
-    const fwd = a.k && b.k && a.k === b.k ? a.lkm >= b.lkm : true; if (i === 0 && m.k) { cs.line = m.k; cs.down = fwd; } const lat2 = P ? 0 : (m.k ? lateral(m.k, m.lkm, tr.mirror ? fwd : !fwd, stopsOf(tr.latAs || tr)) : 2.3) * (tr.mirror ? -1 : 1), /* a head-on runaway runs the other way along a reversed path: its left is the target's right, so flip the offset to keep it on the target's own track */ hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
+    const fwd = a.k && b.k && a.k === b.k ? a.lkm >= b.lkm : true; if (i === 0 && m.k) { cs.line = m.k; cs.down = fwd; } const lat2 = P ? 0 : (m.k ? lateral(m.k, m.lkm, tr.mirror ? fwd : !fwd, stopsOf(tr.latAs || tr), tr.latAs || tr) : 2.3) * (tr.mirror ? -1 : 1), /* a head-on runaway runs the other way along a reversed path: its left is the target's right, so flip the offset to keep it on the target's own track */ hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
     cs.list[i].tun = tz.t === 2 && groundAt(m.la, m.lon) > tz.z + 3;
     const h = cs.list[i].holder; h.position.set(x + ox, tz.z + .34, z + oz); h.rotation.set(0, -Math.atan2(z1 - z2, x1 - x2), Math.atan2(tza - tzb, Math.hypot(x1 - x2, z1 - z2)), 'YZX');
     if (i === 0) { cs.lat0 = lat2; cs.hk = head; cs.tk = head - len; inTunnel = tz.t === 2 && groundAt(m.la, m.lon) > tz.z + 3; cs.head = [x + ox, tz.z, z + oz]; cs.heading = Math.atan2(z1 - z2, x1 - x2); } }
