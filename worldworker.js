@@ -340,7 +340,7 @@ function jpWalls(FG, BG, P, y0, fb, ye, st, h, plinth) { const sa = Math.sign(ar
 function jpRoof(RG, BG, O, ye, st, h) { const g = RG[st.rt], p = st.pitch, ov = st.kind === 'farm' ? .8 : st.kind === 'fac' ? .3 : .5, hl = O.L / 2, hw = O.W / 2, X = hl + ov, Z = hw + ov, yl = ye - ov * p,
     W3 = (x, z, y) => [O.cx + O.ux * x - O.uz * z, y, O.cz + O.uz * x + O.ux * z], U = [O.ux, 0, O.uz], Vv = [-O.uz, 0, O.ux], dirS = s => [Vv[0] * s, 1, Vv[2] * s], dirE = s => [O.ux * s, 1, O.uz * s], rc = st.rc,
     gc = st.kind === 'farm' ? [.36, .28, .21] : st.wc.map(v => v * .96), yr = yl + Z * p;
-  const ridge = (x0, x1, y) => { if (st.rt !== 0) return; const k = .22, t = .14; for (const s of [-1, 1]) polyF(g, [W3(x0, 0, y + t), W3(x1, 0, y + t), W3(x1, k * s, y - k * p + .02), W3(x0, k * s, y - k * p + .02)], rc.map(v => v * .8), dirS(s), U, 2); };
+  const ridge = (x0, x1, y) => { if (st.rt !== 0 || st.kind !== 'farm') return; /* the tiled ridge (棟) only where it shows: big farmhouse roofs */ const k = .22, t = .14; for (const s of [-1, 1]) polyF(g, [W3(x0, 0, y + t), W3(x1, 0, y + t), W3(x1, k * s, y - k * p + .02), W3(x0, k * s, y - k * p + .02)], rc.map(v => v * .8), dirS(s), U, 2); };
   if (st.roof === 'shed') { const yh = ye + O.W * p, yt = yh + ov * p; // low side at -z, high at +z
     polyF(g, [W3(-X, -Z, yl), W3(X, -Z, yl), W3(X, Z, yt), W3(-X, Z, yt)], rc, [0, 1, 0], U, 2);
     for (const s of [-1, 1]) polyF(BG, [W3(hl * s, -hw, ye), W3(hl * s, hw, ye), W3(hl * s, hw, yh)], gc, dirE(s));
