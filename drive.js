@@ -21,32 +21,24 @@
   const locate = (p, kmv) => { const lo = bs(p, kmv), hi = Math.min(p.km.length - 1, lo + 1), A = p.pts[lo], B = p.pts[hi], u = Math.max(0, Math.min(1, (kmv - p.km[lo]) / ((p.km[hi] - p.km[lo]) || 1))); return [A[1] + (B[1] - A[1]) * u, A[0] + (B[0] - A[0]) * u]; };
   const lineAt = (p, kmv) => { const i = bs(p, kmv), a = p.lk[i] || p.lk[i + 1]; return a ? a[0] : null; };
   const wrap = d => { d %= 86400; if (d > 43200) d -= 86400; if (d < -43200) d += 86400; return d; };
-  const pick = a => a[Math.floor(Math.random() * a.length)];
   const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
   const mmss = s => { s = Math.round(Math.abs(s)); return s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`; };
   const SET = () => window.SISET || {};
   const atcOn = () => SET().atc !== false;
 
-  // ---------- funny lines (娛樂向) ----------
+  // ---------- messages ----------
   const T = {
-    god: ['神停車！誤差只有 {cm} 公分，月台上的大叔鼓掌了', '完美！車門剛好對準乘車位置，連鴿子都看呆了', '這精準度…你是不是偷偷當過 JR 運轉士？'],
-    great: ['漂亮！只差 {m} 公尺', '很準！排隊的乘客幾乎不用移動', '停得很穩，車掌點頭表示讚許'],
-    good: ['差 {m} 公尺，還算可以', '停好了，有幾位乘客要多走兩步', '及格！月台上的人只稍微挪了一下'],
-    meh: ['差 {m} 公尺…乘客得小跑步才上得了車', '停是停了，排隊的人整排往旁邊移動', '月台廣播：「請往列車方向移動…」'],
-    over: ['停過頭 {m} 公尺！把方向切到「後退」慢慢退回去（最快 15 km/h）', '衝過頭了 {m} 公尺，乘客隔著窗戶看著自己的乘車位置遠去'],
-    under: ['還差 {m} 公尺才到停止位置，再往前開一點', '太早停了！還差 {m} 公尺，月台尾端的乘客在招手'],
-    middle: ['在路線中間停下來了，乘客：是…到站了嗎？', '這裡沒有車站喔！窗外只有一頭牛在看你'],
-    atc: ['ATC：司機你是在趕投胎嗎？自動煞車！', 'ATC 自動煞車啟動，車掌已經開始寫報告了', '超速了！乘客的咖啡灑了一身', 'ATC 出手了，運轉指令所的電話響了'],
-    eb: ['緊急煞車！全車乘客一起向前鞠躬', '緊急煞車！便當飛出去了', '緊急煞車！行李架上的伴手禮掉下來了'],
-    doors: ['車門還開著！你想讓乘客用跑的跟上嗎？', '先關門再出發啦！'],
-    early: ['提早 {s} 發車，月台上有人一邊追一邊揮手…', '早發 {s}！剛走上手扶梯的乘客傻眼了'],
-    late: ['誤點 {s}，車站廣播開始道歉了', '晚了 {s} 到站，下一班的乘客開始看手錶'],
-    ontime: ['分秒不差，準點到站', '準點！這就是新幹線的驕傲'],
-    miss: ['過站不停！{st} 月台上的乘客：欸？？？', '{st} 站被你跳過了，乘客正在打電話客訴'],
-    buffer: ['碰！撞上車擋了…這下要寫悔過書了', '撞到車擋！列車沒事，你的考績有事'],
-    conductor: ['到發車時間了，車掌幫你把門關好了，出發吧！'],
-    back: ['後面沒有路了！'],
-    ff: ['駕駛中時間固定用 1 倍速（可以暫停）'],
+    over: '停過頭 {m} 公尺，可切到「後退」退回停止位置（最快 15 km/h）',
+    under: '離停止位置還差 {m} 公尺',
+    atc: 'ATC 自動煞車：超過限速（扣 10 分）',
+    eb: '緊急煞車（扣 15 分）',
+    doors: '車門開著，關門後才能加速',
+    early: '提早 {s} 發車（扣分）',
+    miss: '{st} 過站未停（扣 50 分）',
+    buffer: '撞上車擋（扣 100 分）',
+    conductor: '已到發車時間，車門已關',
+    back: '後方已沒有路線',
+    ff: '駕駛中只能用 1 倍速或暫停',
   };
 
   // ---------- events ----------
@@ -76,7 +68,7 @@
       const db = (this.kmax - this.km) * 1000; if (db < 2000) sig = Math.min(sig, db < 30 ? 0 : Math.max(30, Math.floor(Math.sqrt(2 * .55 * db) * 3.6 / 10) * 10)); // the buffer stop at the end of the line
       return sig;
     }
-    setNotch(n) { n = Math.max(NMIN, Math.min(NMAX, Math.round(n))); if (n === this.notch) return; if (n === EB && this.v > 1) { this.pen.push(['EB', -15]); this.score -= 15; this.say(pick(T.eb), 'bad'); emit('eb', this); } this.notch = n; if (this.player) sfx('click'); }
+    setNotch(n) { n = Math.max(NMIN, Math.min(NMAX, Math.round(n))); if (n === this.notch) return; if (n === EB && this.v > 1) { this.pen.push(['EB', -15]); this.score -= 15; this.say(T.eb, 'bad'); emit('eb', this); } this.notch = n; if (this.player) sfx('click'); }
     setDir(d) { if (this.v > .1) return false; this.dir = d < 0 ? -1 : 1; this.sig = this.calcAtc(); return true; }
     closeDoors() { if (this.state !== 'dwell') return; const sim = SK.simSec(); if (wrap(sim - this.sa) < 2) return; const sd = this.sa + Math.max(wrap(sim - this.sa) + 8, 21); if (wrap(sd - this.sd) < 0) { this.sd = sd; this.user = true; } }
     halt(reason) { this.v = 0; this.a = 0; this.notch = EB; emit('crash', { ctl: this, reason }); }
@@ -85,7 +77,7 @@
       const e = this.ev[j], err = (this.km - e.km) * 1000, ae = Math.abs(err), sim = SK.simSec(), late = wrap(sim - e.a);
       const ap = ae <= .5 ? 100 : ae <= 1 ? 90 : ae <= 3 ? 75 : ae <= 7 ? 55 : ae <= 15 ? 35 : 15, tp = Math.abs(late) <= 15 ? 30 : Math.abs(late) <= 60 ? 20 : Math.abs(late) <= 180 ? 5 : -10;
       this.score += ap + tp; this.log.push({ st: this.tr.st[e.i][0], err, late, pts: ap + tp });
-      const m = ae.toFixed(1), msg = fmt(pick(ae <= .5 ? T.god : ae <= 3 ? T.great : ae <= 15 ? T.good : T.meh), { cm: Math.round(ae * 100), m }) + '｜' + (late > 60 ? fmt(pick(T.late), { s: mmss(late) }) : late < -60 ? `早到 ${mmss(late)}` : pick(T.ontime));
+      const msg = `${this.tr.st[e.i][0]}　停車誤差 ${ae.toFixed(1)} 公尺｜${late > 60 ? '晚 ' + mmss(late) : late < -60 ? '早 ' + mmss(late) : '準點'}（${ap + tp} 分）`;
       this.say(msg, ae <= 3 ? 'good' : ae <= 15 ? '' : 'bad'); sfx(ae <= 3 ? 'good' : 'door');
       this.cur = j; this.state = j === this.ev.length - 1 ? 'end' : 'dwell'; this.sa = sim; this.first = false; this.user = false; this.notch = Math.min(this.notch, -3); this.dir = 1;
       this.sched = e.d; this.sd = this.state === 'end' ? sim + 3600 : this.sa + Math.max(wrap(e.d - this.sa) + 4, 29); emit('arrive', { ctl: this, st: this.log[this.log.length - 1] });
@@ -93,28 +85,28 @@
     }
     step(dt) {
       const sim = SK.simSec(); if (this.state === 'end') { this.v = 0; this.acc = 0; return; }
-      if (this.state === 'dwell') { this.v = 0; this.acc = 0; if (this.notch > 0 && !this.warned) { this.warned = 1; this.say(pick(T.doors), 'bad'); }
+      if (this.state === 'dwell') { this.v = 0; this.acc = 0; if (this.notch > 0 && !this.warned) { this.warned = 1; this.say(T.doors, 'bad'); }
         if (wrap(sim - (this.sd - 4)) >= 0) { // doors are shut: away we go
-          const early = wrap(this.sched - (this.sd - 4)); if (this.user && early > 10) { const pts = -Math.min(30, Math.round(early / 2)); this.score += pts; this.pen.push(['早發', pts]); this.say(fmt(pick(T.early), { s: mmss(early) }), 'bad'); } else if (!this.user && this.player) this.say(pick(T.conductor));
+          const early = wrap(this.sched - (this.sd - 4)); if (this.user && early > 10) { const pts = -Math.min(30, Math.round(early / 2)); this.score += pts; this.pen.push(['早發', pts]); this.say(fmt(T.early, { s: mmss(early) }), 'bad'); } else if (!this.user && this.player) this.say(T.conductor);
           this.done.add(this.cur); this.cur = -1; this.state = 'run'; this.warned = 0; emit('depart', this); }
         return; }
       // ATC: signal from the next stop's braking pattern and the line's speed limit; over it, the brakes come on by themselves
       const sig = this.calcAtc(); if (this.player && this.v > 0 && this.v > sig - 6 && !this.near) sfx('atc'); this.near = this.v > sig - 8; this.sig = sig; // chime when closing in on the limit
-      if (atcOn()) { if (!this.atcBrk && this.v > sig + 3) { this.atcBrk = true; const sim = SK.simSec(); if (!(Math.abs(wrap(sim - (this.atcT || -1e9))) < 10)) { this.atcT = sim; this.score -= 10; this.pen.push(['ATC', -10]); this.say(pick(T.atc), 'bad'); } emit('atc', this); } if (this.atcBrk && (this.v <= Math.max(0, sig - 3) || this.v < .1)) this.atcBrk = false; }
-      else if (this.v > sig + 5 && sig > 0) { this.ot = (this.ot || 0) + dt; if (this.ot > 10) { this.ot = 0; this.score -= 5; this.pen.push(['超速', -5]); this.say('超速中！（ATC 自動煞車已在設定裡關掉）', 'bad'); } }
+      if (atcOn()) { if (!this.atcBrk && this.v > sig + 3) { this.atcBrk = true; const sim = SK.simSec(); if (!(Math.abs(wrap(sim - (this.atcT || -1e9))) < 10)) { this.atcT = sim; this.score -= 10; this.pen.push(['ATC', -10]); this.say(T.atc, 'bad'); } emit('atc', this); } if (this.atcBrk && (this.v <= Math.max(0, sig - 3) || this.v < .1)) this.atcBrk = false; }
+      else if (this.v > sig + 5 && sig > 0) { this.ot = (this.ot || 0) + dt; if (this.ot > 10) { this.ot = 0; this.score -= 5; this.pen.push(['超速', -5]); this.say('超速（ATC 自動煞車已在設定裡關掉，扣 5 分）', 'bad'); } }
       const n = this.notch, v = this.v, aP = ACCP[this.tr.ser] || 2;
       let tgt = n === EB ? -EBA : n < 0 ? -BMAX * -n / 7 : n > 0 ? aP * n / 5 * Math.min(1, 110 / Math.max(v, 1)) : 0; if (this.atcBrk) tgt = Math.min(tgt, -BMAX);
       this.a += (tgt - this.a) * Math.min(1, dt / (tgt < this.a ? .7 : .5)); // brakes and motors take a moment to build up
       const res = v > 0 ? .04 + .0000055 * v * v : 0; let acc = this.a - res; if (v <= 0 && acc < 0) acc = 0; const was = v;
       this.v = Math.max(0, v + acc * dt); if (was > 0 && this.v === 0) this.a = 0; this.acc = this.v > 0 || acc > 0 ? acc : 0;
       const dk = this.dir * (was + this.v) / 2 / 3600 * dt; this.km += dk;
-      if (this.km >= this.kmax) { this.km = this.kmax; if (this.v > 8) { this.score -= 100; this.pen.push(['車擋', -100]); this.say(pick(T.buffer), 'bad'); sfx('boom'); emit('crash', { ctl: this, reason: 'buffer' }); } this.v = 0; this.a = 0; }
-      if (this.km <= this.kmin) { this.km = this.kmin; if (this.v > 0) this.say(pick(T.back), 'bad'); this.v = 0; this.a = 0; }
+      if (this.km >= this.kmax) { this.km = this.kmax; if (this.v > 8) { this.score -= 100; this.pen.push(['車擋', -100]); this.say(T.buffer, 'bad'); sfx('boom'); emit('crash', { ctl: this, reason: 'buffer' }); } this.v = 0; this.a = 0; }
+      if (this.km <= this.kmin) { this.km = this.kmin; if (this.v > 0) this.say(T.back, 'bad'); this.v = 0; this.a = 0; }
       // missed a stop altogether
-      const j = this.next(); if (j >= 0 && this.dir > 0 && (this.km - this.ev[j].km) * 1000 > 400) { this.done.add(j); this.score -= 50; this.pen.push(['過站', -50]); this.log.push({ st: this.tr.st[this.ev[j].i][0], miss: 1, pts: -50 }); this.say(fmt(pick(T.miss), { st: this.tr.st[this.ev[j].i][0] }), 'bad'); sfx('bad'); emit('miss', this); }
+      const j = this.next(); if (j >= 0 && this.dir > 0 && (this.km - this.ev[j].km) * 1000 > 400) { this.done.add(j); this.score -= 50; this.pen.push(['過站', -50]); this.log.push({ st: this.tr.st[this.ev[j].i][0], miss: 1, pts: -50 }); this.say(fmt(T.miss, { st: this.tr.st[this.ev[j].i][0] }), 'bad'); sfx('bad'); emit('miss', this); }
       // came to rest: at a platform, short of it, past it, or out in the country
       if (was > 0 && this.v === 0) { const k = this.next(); if (k >= 0) { const err = (this.km - this.ev[k].km) * 1000, ae = Math.abs(err);
-          if (ae <= 30) this.arrive(k); else if (err > 0 && err < 600) this.say(fmt(pick(T.over), { m: ae.toFixed(0) }), 'bad'); else if (err < 0 && ae < 1000) this.say(fmt(pick(T.under), { m: ae.toFixed(0) })); else if (this.dir > 0) this.say(pick(T.middle)); } }
+          if (ae <= 30) this.arrive(k); else if (err > 0 && err < 600) this.say(fmt(T.over, { m: ae.toFixed(0) }), 'bad'); else if (err < 0 && ae < 1000) this.say(fmt(T.under, { m: ae.toFixed(0) })); } }
       emit('tick', this);
     }
     pos() {
@@ -137,7 +129,7 @@
   function release(tr) { const c = CTL.get(tr); if (!c) return; CTL.delete(tr); if (c === player) { player = null; hud(false); } emit('release', c); }
   function setPlayer(c) { player = c; c.player = true; mkHud(); hud(true); const R = SK.rate && SK.rate(); if (R && R !== 1 && R !== 0 && SK.setRate) SK.setRate(1); if (!seenHelp()) setTimeout(() => toast(HELP, '', 7000), 600); }
   function loop() { if (raf) return; lastT = performance.now(); const f = t => { const dt = Math.max(0, Math.min(.1, (t - lastT) / 1000)); lastT = t; const R = SK.rate ? SK.rate() : 1;
-      if (player && R !== 0 && R !== 1 && SK.setRate) { SK.setRate(1); toast(pick(T.ff)); }
+      if (player && R !== 0 && R !== 1 && SK.setRate) { SK.setRate(1); toast(T.ff); }
       if (R !== 0) for (const c of CTL.values()) { // fine steps so a hard brake near the platform lands where it should
         const n = Math.max(1, Math.ceil(dt / .02)); for (let i = 0; i < n; i++) c.step(dt / n); }
       if (player) { hud(true); updHud(); } raf = CTL.size ? requestAnimationFrame(f) : 0; }; raf = requestAnimationFrame(f); }
@@ -218,16 +210,16 @@
     q('.sc').textContent = `得分 ${c.score}${c.pen.length ? '（扣分 ' + c.pen.length + ' 次）' : ''}`;
     // stopping gauge over the last stretch: green block is the train, yellow line the stop marker; ±50 m across
     const gg = q('.gg'), dm = e && c.state === 'run' ? (e.km - c.km) * 1000 : null;
-    if (dm != null && dm < 800 && dm > -300) { gg.classList.add('on'); const a = Math.abs(dm); q('.gd').textContent = a < .05 ? '剛好！' : (dm > 0 ? '還有 ' : '超過 ') + (a < 10 ? a.toFixed(2) : a.toFixed(0)) + ' m'; q('.gd').style.color = a <= 1 ? '#3ddc84' : a <= 30 ? '#ffe08a' : '#fff'; q('.bar s').style.left = (50 - Math.max(-50, Math.min(50, dm)) ) + '%'; }
+    if (dm != null && dm < 800 && dm > -300) { gg.classList.add('on'); const a = Math.abs(dm); q('.gd').textContent = a < .05 ? '剛好' : (dm > 0 ? '還有 ' : '超過 ') + (a < 10 ? a.toFixed(2) : a.toFixed(0)) + ' m'; q('.gd').style.color = a <= 1 ? '#3ddc84' : a <= 30 ? '#ffe08a' : '#fff'; q('.bar s').style.left = (50 - Math.max(-50, Math.min(50, dm)) ) + '%'; }
     else gg.classList.remove('on');
     const door = q('.door'); door.classList.toggle('on', c.state === 'dwell'); door.disabled = c.state !== 'dwell' || !!c.user || wrap(sim - c.sa) < 2; door.textContent = c.user ? '關門中…' : '關門發車';
   }
   function showSum(c) {
     if (!D || c !== player) return; const n = c.log.filter(x => !x.miss).length || 1, avg = c.log.reduce((s, x) => s + (x.miss ? 0 : x.pts), 0) / n + c.pen.reduce((s, x) => s + x[1], 0) / n;
-    const [rk, ti] = avg >= 110 ? ['S', '新幹線之神'] : avg >= 90 ? ['A', '資深運轉士'] : avg >= 65 ? ['B', '合格運轉士'] : avg >= 40 ? ['C', '見習運轉士'] : ['D', '請回駕訓班報到'];
+    const rk = avg >= 110 ? 'S' : avg >= 90 ? 'A' : avg >= 65 ? 'B' : avg >= 40 ? 'C' : 'D';
     const rows = c.log.map(x => x.miss ? `<tr><td>${x.st}</td><td colspan="2">過站不停</td><td>${x.pts}</td></tr>` : `<tr><td>${x.st}</td><td>${Math.abs(x.err).toFixed(1)} m</td><td>${Math.abs(x.late) <= 60 ? '準點' : (x.late > 0 ? '晚 ' : '早 ') + mmss(x.late)}</td><td>${x.pts}</td></tr>`).join('');
     const pen = c.pen.length ? `<p style="font-size:12px;margin:8px 0 0">扣分：${Object.entries(c.pen.reduce((o, [k, v]) => (o[k] = (o[k] || 0) + v, o), {})).map(([k, v]) => `${k} ${v}`).join('、')}</p>` : '';
-    const bx = D.querySelector('.sum .bx'); bx.innerHTML = `<h2>${c.tr.kana} ${c.tr.no}號 駕駛成績</h2><div class="rk"><b>${rk}</b><span>${ti}<br><small>總分 ${c.score}</small></span></div>
+    const bx = D.querySelector('.sum .bx'); bx.innerHTML = `<h2>${c.tr.kana} ${c.tr.no}號 駕駛成績</h2><div class="rk"><b>${rk}</b><span>評等<br><small>總分 ${c.score}</small></span></div>
 <table><tr><th>車站</th><th>停車誤差</th><th>時間</th><th>分數</th></tr>${rows}</table>${pen}<div class="ft"><button class="k">留在這裡</button><button class="x">結束駕駛</button></div>`;
     const sm = D.querySelector('.sum'); sm.classList.add('on'); bx.querySelector('.k').onclick = () => sm.classList.remove('on'); bx.querySelector('.x').onclick = () => { sm.classList.remove('on'); release(c.tr); window.__3d && window.__3d.drvUI && window.__3d.drvUI(); };
   }
