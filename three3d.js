@@ -188,7 +188,7 @@ const M = {}; // shared materials / geometries
 function shared() { if (M.ok) return; M.ok = 1;
   M.vc = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   M.bld = new THREE.MeshLambertMaterial({ vertexColors: true });
-  M.fac = [...Array(10).keys()].map(t => facPatch(new THREE.MeshLambertMaterial({ map: facadeTex(t), emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true })));
+  M.fac = [...Array(10).keys()].map(t => facPatch(new THREE.MeshLambertMaterial({ map: facadeTex(t), emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true }), t === 6 ? 2 : t === 5 || t === 7 || t === 8 ? 1 : 0));
   M.rf = [0, 1, 2].map(t => wxPatch(new THREE.MeshLambertMaterial({ map: roofTex(t), vertexColors: true, side: THREE.DoubleSide })));
   M.road = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   M.bed = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -304,11 +304,23 @@ function roofTex(t) { const S = 256, c = document.createElement('canvas'); c.wid
     for (let x = 0; x < S; x += 32) { g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(x, 0, 3, S); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 3, 0, 3, S); }
     for (let i = 0; i < 600; i++) { g.fillStyle = `rgba(0,0,0,${R() * .04})`; g.fillRect(R() * S, R() * S, 3, 3); } }
   const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = 8; tx.colorSpace = THREE.SRGBColorSpace; return tx; }
-// at night only some windows are lit: each whole bay (the integer part of the uv) draws its own lot
-function facPatch(m) { const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { if (prev) prev.call(m, s, r);
-    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#ifdef USE_EMISSIVEMAP
+// at night only some windows are lit: each whole bay (the integer part of the uv) draws its own lot, and its own light: Japanese homes
+// mostly cool daylight or neutral ceiling lights, some warm 電球色 or old incandescent, now and then the blue of a TV; offices mostly
+// fluorescent white. Each lit bay is a little brighter or dimmer than the next. kind: 0 home, 1 office, 2 shop (keeps its sign colours)
+function facPatch(m, kind = 0) { const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { if (prev) prev.call(m, s, r); s.uniforms.uFacK = { value: kind };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFacK;').replace('#include <emissivemap_fragment>', `#ifdef USE_EMISSIVEMAP
       vec4 emissiveColor = texture2D( emissiveMap, vEmissiveMapUv ); vec2 bay = floor( vEmissiveMapUv + 1e-3 );
-      totalEmissiveRadiance *= emissiveColor.rgb * step( .5, fract( sin( dot( bay, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) );
+      float h1 = fract( sin( dot( bay, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), h2 = fract( sin( dot( bay, vec2( 39.3468, 11.135 ) ) ) * 24634.6345 ), h3 = fract( sin( dot( bay, vec2( 73.156, 52.235 ) ) ) * 12345.6789 );
+      vec3 tint; bool home = uFacK < .5;
+      if ( h2 < ( home ? .30 : .46 ) ) tint = vec3( .58, .78, 1. ); // daylight 昼光色
+      else if ( h2 < ( home ? .55 : .82 ) ) tint = vec3( .9, .9, .8 ); // neutral white 昼白色
+      else if ( h2 < ( home ? .76 : .93 ) ) tint = vec3( 1., .66, .34 ); // warm white 電球色
+      else if ( h2 < ( home ? .86 : .98 ) ) tint = vec3( 1., .82, .3 ); // yellowish
+      else if ( h2 < ( home ? .95 : 1. ) ) tint = vec3( 1., .5, .18 ); // incandescent
+      else tint = vec3( .35, .5, 1. ) * .75; // a television
+      float lum = dot( emissiveColor.rgb, vec3( .299, .587, .114 ) );
+      vec3 e = uFacK > 1.5 ? emissiveColor.rgb * mix( vec3( 1. ), tint, .4 ) : lum * tint;
+      totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
       #endif`); };
   m.customProgramCacheKey = () => 'fac'; m.needsUpdate = true; return m; }
 function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js', import.meta.url), { type: 'module' });
@@ -417,7 +429,7 @@ async function loadPL(n, s) { const e = { s }; PLL.set(n, e);
       g.scene.traverse(o => { if (o.isMesh && !o.material.map) { // untextured PLATEAU: wrap walls with the generic facade texture
         shared(); let ge = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; ge.computeVertexNormals(); const P = ge.attributes.position, N = ge.attributes.normal, uv = new Float32Array(P.count * 2);
         for (let i = 0; i < P.count; i++) { const nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); if (Math.abs(ny) < .5) { const L = Math.hypot(nx, nz) || 1; uv[i * 2] = (P.getX(i) * -nz / L + P.getZ(i) * nx / L) / 3.2; uv[i * 2 + 1] = P.getY(i) / 3.6; } else { uv[i * 2] = .02; uv[i * 2 + 1] = .5; } }
-        ge.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (ge !== o.geometry) o.geometry.dispose(); o.geometry = ge; o.material.dispose(); o.material = facPatch(new THREE.MeshLambertMaterial({ map: M.fac[5].map, emissiveMap: M.fac[5].emissiveMap, emissive: 0 })); o.userData.fac = 1; o.castShadow = true; o.receiveShadow = true; return; }
+        ge.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (ge !== o.geometry) o.geometry.dispose(); o.geometry = ge; o.material.dispose(); o.material = facPatch(new THREE.MeshLambertMaterial({ map: M.fac[5].map, emissiveMap: M.fac[5].emissiveMap, emissive: 0 }), 1); o.userData.fac = 1; o.castShadow = true; o.receiveShadow = true; return; }
       if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.castShadow = true; o.receiveShadow = true; const m = o.material; o.material = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.map ? 0xffffff : 0xd6d4ce }); if (m.map) { m.map.anisotropy = 4; m.map.colorSpace = THREE.SRGBColorSpace; } m.dispose(); } }); grp.add(g.scene); }
     if (!PLL.has(n)) return; e.grp = grp; e.smp = smp; root.add(grp); placePL(); } catch (err) { console.warn('PLATEAU', n, err); } }
 function placePL() { for (const [n, e] of PLL) { if (!e.grp) continue; const s = e.s, [x, z] = toW(s.lat, s.lon), kx0 = 111320 * Math.cos(s.lat * R2), d = [];
@@ -527,24 +539,37 @@ function placeConsist(cs, tr, p, offsetKm) {
 // ---------- tunnel interior: a lined tube built around the followed train while riding in the cab ----------
 const TUN = { grp: null, k0: 0, k1: 0, tr: null, org: null, runs: [] };
 const TUNMAT = new THREE.ShaderMaterial({
-  uniforms: { hlP: { value: new THREE.Vector3() }, hlD: { value: new THREE.Vector3(1, 0, 0) }, hlC: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 }, uFog: { value: .0042 } },
+  uniforms: { hlP: { value: new THREE.Vector3() }, hlD: { value: new THREE.Vector3(1, 0, 0) }, hlC: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 }, uFog: { value: .0042 }, uTC: { value: 2.3 }, uRr: { value: 4.85 } },
   vertexColors: true, side: THREE.DoubleSide,
   vertexShader: `attribute vec4 aux; varying vec3 vC; varying vec4 vA; varying vec3 vW;
     void main(){ vC = color; vA = aux; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragmentShader: `uniform vec3 hlP, hlD, hlC; uniform float uDay, uFog; varying vec3 vC; varying vec4 vA; varying vec3 vW;
+  fragmentShader: `uniform vec3 hlP, hlD, hlC; uniform float uDay, uFog, uTC, uRr; varying vec3 vC; varying vec4 vA; varying vec3 vW;
     float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y); }
     void main(){
       float s = vA.x, h = vA.y, x = vA.z, pd = vA.w;
+      // fine detail fades with distance, so the 0.6 m and 1 m patterns below shimmer neither far ahead nor in the motion blur
+      float hf = 1.0 - smoothstep(18.0, 55.0, length(vW - cameraPosition));
       vec3 alb = vC * (0.78 + 0.22 * ns(vec2(s * 0.4, h * 1.7 + x * 0.9)) + 0.12 * ns(vec2(s * 3.1, h * 6.0)));
-      if (h > 0.55) { float j = abs(fract(s / 10.5) - 0.5) * 10.5; alb *= mix(0.3, 1.0, smoothstep(0.03, 0.12, j)); }
-      if (h > 0.55 && h < 1.6) alb *= 0.8 + 0.2 * ns(vec2(s * 0.8, 3.0)); // damp band above the walkway
+      if (h > 0.44) { // concrete lining cast in 10.5 m spans: each span its own shade, a dark ring joint between spans and a pale formwork lip beside it
+        float sp = floor(s / 10.5), j = (0.5 - abs(fract(s / 10.5) - 0.5)) * 10.5;
+        alb *= 0.84 + 0.3 * hs(vec2(sp, 3.7));
+        alb *= mix(0.22, 1.0, smoothstep(0.05, 0.16, j)) * (1.0 + 0.18 * (smoothstep(0.16, 0.22, j) - smoothstep(0.32, 0.5, j)));
+        if (h > 0.55 && h < 1.6) alb *= 0.8 + 0.2 * ns(vec2(s * 0.8, 3.0)); } // damp band above the walkway
+      if (abs(h - 0.45) < 0.012 && abs(x) < uRr - 0.02) { float d = 0.5 - abs(fract(s) - 0.5); alb *= mix(1.0, 0.45, (1.0 - smoothstep(0.02, 0.05, d)) * hf); } // cable trough lids, 1 m each
+      if (h > -0.31 && h < 0.17 && abs(x) < uTC + 1.3) { // slab track: 4.93 m slabs with a gap every 5 m, rail fastenings every 0.625 m
+        float cx = x - (uTC > 0.5 ? sign(x) * uTC : 0.0), ax = abs(cx);
+        if (ax < 1.25) { float g = abs(fract(s / 5.0 + 0.5) - 0.5) * 5.0; alb *= mix(1.0, mix(0.35, 1.0, smoothstep(0.035, 0.07, g)), hf * step(h, -0.04));
+          float r = abs(ax - 0.7175), fq = abs(fract(s / 0.625) - 0.5) * 0.625;
+          if (h < -0.04 && r < 0.17 && fq < 0.1) alb = mix(alb, vec3(0.16, 0.16, 0.17) + 0.12 * step(r, 0.05), hf * 0.9);
+          if (h > 0.14) alb = mix(alb, vec3(0.62, 0.6, 0.58), 0.7); } } // polished rail heads
       // lamps sit every 50 m on each wall, the right wall's half a period after the left's (same phase as the lamp boxes);
       // each wall lights its own side, and the soft spill onto the crown blends across the centre instead of switching at x = 0
       float pL = mod(s - 1.25 + 25.0, 50.0) - 25.0, pR = mod(s + 23.75 + 25.0, 50.0) - 25.0, wR = smoothstep(-3.0, 3.0, x), vh = exp(-pow(h - 3.2, 2.0) / 2.2);
       float lamp = (exp(-pL * pL / 9.0) * (1.0 - smoothstep(-2.8, -2.0, x)) + exp(-pR * pR / 9.0) * smoothstep(2.0, 2.8, x)) * vh * 1.6
-                 + (exp(-pL * pL / 40.0) * (1.0 - wR) + exp(-pR * pR / 40.0) * wR) * 0.12;
-      vec3 L = vec3(0.022, 0.024, 0.028) + vec3(1.0, 0.9, 0.74) * lamp;
+                 + (exp(-pL * pL / 40.0) * (1.0 - wR) + exp(-pR * pR / 40.0) * wR) * 0.12
+                 + (exp(-pL * pL / 260.0) * (1.0 - smoothstep(-3.0, 1.0, x)) + exp(-pR * pR / 260.0) * smoothstep(-1.0, 3.0, x)) * 0.16;
+      vec3 L = vec3(0.03, 0.032, 0.036) + vec3(1.0, 0.9, 0.74) * lamp;
       vec3 d = vW - hlP; float a = dot(d, hlD), r = length(d), c = a / max(r, 0.001);
       L += hlC * smoothstep(0.9, 0.985, c) * clamp(110.0 / (a * a + 140.0), 0.0, 0.9) * step(0.0, a) * (0.25 + 0.75 * (1.0 - smoothstep(0.2, 3.5, h)));
       L += vec3(0.9, 0.95, 1.0) * uDay * exp(-pd / 24.0);
@@ -568,6 +593,7 @@ function buildTunnel(tr, kc, lenKm) {
   const P = [], C = [], A = [], I = [], grp = new THREE.Group(), lamps = [], wires = [];
   for (const R of TUN.runs) {
     const mini = S[R.a].mini, Rr = mini ? 2.95 : 4.85, hc = mini ? 2.2 : 2.55, n = R.b - R.a + 1, tracks = mini ? [0] : [-2.3, 2.3];
+    TUNMAT.uniforms.uTC.value = mini ? 0 : 2.3; TUNMAT.uniforms.uRr.value = Rr;
     // sample frames (position, right vector, distance along, distance to the nearest portal)
     const F = []; for (let i = R.a; i <= R.b; i++) { const a = S[Math.max(R.a, i - 1)], b = S[Math.min(R.b, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, s = (S[i].km - R.ka) * 1000;
       F.push({ x: S[i].x, y: S[i].y, z: S[i].z, rx: -dz / l, rz: dx / l, s: S[i].km * 1000, pd: Math.min(R.openA ? s : 1e4, R.openB ? (R.kb - S[i].km) * 1000 : 1e4) }); }
@@ -1365,7 +1391,7 @@ function frame(t) {
   const sd = sunDir(p.ll[0], p.ll[1]), sh = Math.hypot(sd.x, sd.z) || 1; sun.position.set(cs.head[0] + sd.x / sh * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + sd.z / sh * 400); sun.target.position.set(...cs.head); sun.intensity = .8 + 1.25 * day; sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
   hemi.intensity = .95; hemi.color.set(day > .3 ? 0xdfefff : 0x9db2d8); hemi.groundColor.set(day > .3 ? 0x3a4a30 : 0x2a3448);
   for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } DETM.envMapIntensity = .25 * (1 - night * .85);
-  if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setRGB(night * .9, night * .8, night * .6); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setRGB(night * .9, night * .8, night * .6); });
+  if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setScalar(night * .85); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setScalar(night * .85); }); // the colour of each window comes from facPatch
   // snow
   const W = wxNow(), WS = SK.wxState(W, p.ll[0], p.ll[1]), snowing = WS.snowing, raining = WS.raining;
   if (W) { const cl = (W.cloud_cover || 0) / 100; scene.background.lerp(new THREE.Color(0x8a9099).multiplyScalar(.35 + .65 * day), cl * .55 + (raining ? .25 : 0)); scene.fog.color.copy(scene.background); if (raining) scene.fog.density *= 1.6; sun.intensity *= 1 - cl * .55; }
@@ -1412,7 +1438,7 @@ function frame(t) {
     const li = (.25 + .75 * day) * lf; CAB.amb.intensity = seatV ? 1.05 + .25 * li : .72 + .42 * li; CAB.key.intensity = seatV ? .35 + .55 * li : .5 + 1.2 * li; CAB.lamp.intensity = seatV ? 0 : 1.6 * (1 - li); { const D = window.SKDRV; levLayout(!seatV && camState.mode === 3 && D && D.player() && D.get(tr) === D.player()); } cabLevers(tr, dt); /* a real cab is lit at night: instruments, desk and handles stay readable */ // the saloon lights stay on, daylight adds a little
     CAB.t += dt; if (!seatV && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, dv = window.SKDRV && SKDRV.get(tr), a = dv ? dv.acc : pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
   else { root.visible = froot.visible = true; CAB && (CAB.qi = null); }
-  fv += speedFov(dt, p); if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
+  fv += speedFov(dt, p, fv); if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
   if (cabOn) { }
   else { const cp = new THREE.Vector3(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist);
     const [gl, go] = fromW(cp.x, cp.z), gh = Math.max(0, groundAt(gl, go)) + 6; if (cp.y < gh) cp.y = gh; camera.position.copy(cp); camera.lookAt(tgt); }
@@ -1551,12 +1577,18 @@ function levMove(y) { const L = LEV.drag; if (!L) return; const c = L.c, D = win
     if (b > 0) { if (p > 0 && !L.warned) { L.warned = 1; D.toast('先把制動桿推回「運轉」才能加速', 'bad'); } return; } c.setNotch(p); }
   else { const b = Math.max(0, Math.min(8, L.b0 - st)); c.setNotch(b === 8 ? D.EB : b > 0 ? -b : lvOf(c.notch).p); } } // push it away (drag up) for more brake; past B7 is EB
 window.__levPt = () => { if (!CAB || !cabCam) return null; const r = cv3.getBoundingClientRect(), f = o => { const v = o.getWorldPosition(new THREE.Vector3()).project(cabCam); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }; return { p: f(CAB.hitM), b: f(CAB.hitB) }; }; // where the handles are on screen (tests)
-const CABV = { zP: .42, zL: .3, pP: -.17, pL: -.15, fP: 82, fzP: 14, fL: 60, fzL: 6, bP: 0, bL: 6 }; // cab view at full zoom: head forward (m); look pitch; field of view and how much zoom narrows it; speed widening. P phone (portrait), L wide
+const CABV = { zP: .42, zL: .3, pP: -.17, pL: -.15, fP: 82, fzP: 14, fL: 60, fzL: 6, vF: 80, bL: 6 }; // cab view at full zoom: head forward (m); look pitch; field of view and how much zoom narrows it; speed widening. P phone (portrait), L wide
 // cab zoom 0..100 (設定 › 駕駛室視野, pinch or wheel in the cab): 0 sits back with the whole desk in view, 100 has the head at the glass
 const cabZoom = () => { const S = window.SISET, v = S ? +S.cabZ : NaN; return (isFinite(v) ? Math.max(0, Math.min(100, v)) : 40) / 100; };
 function setCabZoom(v) { const S = window.SISET; if (!S) return; S.cabZ = Math.round(Math.max(0, Math.min(100, v))); try { const o = JSON.parse(localStorage.getItem('si_set') || '{}'); o.cabZ = S.cabZ; localStorage.setItem('si_set', JSON.stringify(o)); } catch (e) { } }
 const MB = { ok: null, rt: null, d: new THREE.Vector3(), cs: null, sh: 1 / 90, fov: 0, L: 7 }, RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-function speedFov(dt, p) { const k = followSt || !p || camState.mode === 0 ? 0 : Math.min(1, Math.abs(p.kmh || 0) / 320), want = (cabOn ? (camState.mode === 5 ? 8 : camera.aspect < 1 ? CABV.bP : CABV.bL) : 11) * Math.pow(k, 1.1); // in the cab a wider view only shrinks the world inside the windscreen
+function speedFov(dt, p, base) { const kmh = followSt || !p || camState.mode === 0 ? 0 : Math.abs(p.kmh || 0), k = Math.min(1, kmh / 320);
+  // from the driver's seat on a portrait screen the view opens out towards about 80 degrees as the train passes 60 and nears 221 km/h,
+  // whatever the 駕駛室視野 setting, so walls, lamps and the track stream past the edges of the windscreen. A landscape screen already
+  // sees about 90 degrees across, and widening it more only shrinks the windscreen, so it opens by a few degrees. Seats and outside
+  // views keep their small widening
+  let c = Math.max(0, Math.min(1, (kmh - 60) / 161)); c = c * c * (3 - 2 * c);
+  const want = cabOn && camState.mode !== 5 ? (camera.aspect < 1 ? Math.max(0, CABV.vF - (base || 0)) : CABV.bL) * c : (cabOn ? 8 : 11) * Math.pow(k, 1.1);
   MB.fov += (want - MB.fov) * Math.min(1, dt * 1.2); return MB.fov; }
 function speedFx(cs, p) { const kmh = followSt || !p ? 0 : (p.kmh || 0), r = SK.rate ? SK.rate() : 1;
   MB.cs = followSt || !cs.grp ? null : cs; MB.d.set(Math.cos(cs.heading || 0), 0, Math.sin(cs.heading || 0)).multiplyScalar(kmh / 3.6 * r * MB.sh);
