@@ -43,11 +43,15 @@ function vtile(x, y) { const k = x + '/' + y; if (!VT.has(k)) VT.set(k, (async (
 function mkB(ring, h, mh) { let la = 0, lo = 0; for (const p of ring) { la += p[0]; lo += p[1]; } return { ring, h, mh, c: [la / ring.length, lo / ring.length] }; }
 // ---------- geometry helpers ----------
 class Geo { constructor() { this.p = []; this.c = []; this.i = []; this.u = []; } quadU(a, b, c, d, col, uv) { this.u.push(...uv); this.quad(a, b, c, d, col); } quad(a, b, c, d, col) { const s = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); for (let k = 0; k < 4; k++) this.c.push(...col); this.i.push(s, s + 2, s + 1, s, s + 3, s + 2); }
-  out() { const p = new Float32Array(this.p), i = new Uint32Array(this.i), n = new Float32Array(p.length);
+  out(q) { // q: a building layer, sent as bytes where floats are not needed (about 40% less to hold and draw)
+    const p = new Float32Array(this.p), i = new Uint32Array(this.i), n = new Float32Array(p.length);
     for (let k = 0; k < i.length; k += 3) { const a = i[k] * 3, b = i[k + 1] * 3, c = i[k + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       for (const q of [a, b, c]) { n[q] += nx; n[q + 1] += ny; n[q + 2] += nz; } }
     for (let k = 0; k < n.length; k += 3) { const l = Math.hypot(n[k], n[k + 1], n[k + 2]) || 1; n[k] /= l; n[k + 1] /= l; n[k + 2] /= l; }
-    const r = { p, n, c: new Float32Array(this.c), i }; if (this.u.length) r.uv = new Float32Array(this.u); return r; } }
+    const r = { p, n, c: new Float32Array(this.c), i }; if (this.u.length) r.uv = new Float32Array(this.u);
+    if (q) { const nq = new Int8Array(n.length), cq = new Uint8Array(this.c.length); for (let k = 0; k < n.length; k++) nq[k] = Math.round(n[k] * 127); for (let k = 0; k < cq.length; k++) cq[k] = Math.max(0, Math.min(255, Math.round(this.c[k] * 255)));
+      r.n = nq; r.c = cq; if (p.length / 3 < 65536) r.i = Uint16Array.from(i); }
+    return r; } }
 function earcut(pts) { const ring = pts.map((_, i) => i); let area = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a[0] * b[1] - b[0] * a[1]; } if (area < 0) ring.reverse();
   const cr = (a, b, c) => (pts[b][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[c][0] - pts[a][0]), out = []; let g = 0;
   while (ring.length > 3 && g++ < 3000) { let cut = false; for (let i = 0; i < ring.length; i++) { const a = ring[(i + ring.length - 1) % ring.length], b = ring[i], c = ring[(i + 1) % ring.length]; if (cr(a, b, c) <= 0) continue; let ok = true;
@@ -370,7 +374,7 @@ function jpHipAny(RG, P, ye, st) { const g = RG[st.rt], p = st.pitch, ov = .45, 
   for (let i = 0; i < tri.length; i += 3) g.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]); return true; }
 // ---------- chunk builder ----------
 async function buildChunk(m) {
-  const { z, x, y, o } = m, near = z === 15, KX = m.kx, TW = (lat, lon) => [(lon - o.lon) * KX, -(lat - o.lat) * ky];
+  const { z, x, y, o } = m, near = z === 15, det = m.lod !== 0, KX = m.kx, TW = (lat, lon) => [(lon - o.lon) * KX, -(lat - o.lat) * ky];
   const span = 2 ** (12 - z) * 256, X0 = x * span, Y0 = y * span; // z12 pixels
   await ensureDem(Math.floor(X0) - 1, Math.floor(Y0) - 1, Math.ceil(X0 + span) + 1, Math.ceil(Y0 + span) + 1);
   const photoP = photo(z, x, y, true), vtP = near ? vtile(x >> 1, y >> 1) : null;
@@ -506,10 +510,12 @@ async function buildChunk(m) {
         const [cx0, cz0] = TW(b.c[0], b.c[1]); const [gx, gy] = mercPx(gb.c[0], gb.c[1]), gl = DEMS.get((gx >> 8) + '_' + (gy >> 8)) ? gb : b, base = Math.min(hLL(gl.c[0], gl.c[1]), ...b.ring.map(p => { const [qx, qz] = TW(p[0], p[1]); const h = meshH(qx, qz); return h == null ? 1e9 : h; })) - .5;
         const hh = (Math.abs(cx0 * 7 + cz0 * 13) | 0), Wr = b.ring.map(p => TW(p[0], p[1])), P0 = simpP(Wr.slice(0, -1)); if (P0.length < 3) continue;
         const A = Math.abs(areaP(P0)), ht = b.h - b.mh, low = b.mh < .5 && ht <= 8.5 && !TOPS.has(b), st = jpStyle(A, ht, low, densOf(V, b.c[0], b.c[1]), reg, k => HSH(hh, k));
+        // far away (lod 0): the same walls and windows under a flat roof that shows the aerial photo, no sheds, doors or footings
+        if (!det) { if (A < 24) { mark(cx0, cz0, 0); continue; } st.roof = 'flat'; st.door = false; }
         let gmax = -1e9, gmin = 1e9; for (const p of P0) { const g0 = meshH(p[0], p[1]), q = g0 == null ? base + .5 : g0; gmax = Math.max(gmax, q); gmin = Math.min(gmin, q); }
         // on a slope the ground floor stands on a concrete footing; on flat ground the wall runs into the ground (the strip seen below
         // the floor line is the plain top of the facade tile)
-        const y0 = base + b.mh, home = st.kind === 'house' || st.kind === 'house2' || st.kind === 'farm', pl = b.mh < .5 && gmax - gmin > .45, fb = b.mh > .5 ? y0 : pl ? Math.min(gmax, gmin + 3) + (home ? .45 : .12) : gmax + .1;
+        const y0 = base + b.mh, home = st.kind === 'house' || st.kind === 'house2' || st.kind === 'farm', pl = det && b.mh < .5 && gmax - gmin > .45, fb = b.mh > .5 ? y0 : pl ? Math.min(gmax, gmin + 3) + (home ? .45 : .12) : gmax + .1;
         let ye = low ? fb + st.n * st.fh + (home ? .2 : 0) : Math.max(base + b.h, fb + 2.4), done = false;
         if (st.roof !== 'flat') { const O = obbOf(P0);
           if (O && A / O.ar > .86 && O.W > 2.4 && O.W < (st.kind === 'fac' ? 70 : 26)) { const hl = O.L / 2, hw = O.W / 2, R = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([a, c]) => [O.cx + O.ux * a - O.uz * c, O.cz + O.uz * a + O.ux * c]);
@@ -524,7 +530,7 @@ async function buildChunk(m) {
           for (let s = 0; s < n; s++) { const u0 = s / n, u1 = (s + 1) / n, x0 = ax + (bx - ax) * u0, z0 = az + (bz - az) * u0, x1 = ax + (bx - ax) * u1, z1 = az + (bz - az) * u1, la_0 = pa[0] + (pb[0] - pa[0]) * u0, lo_0 = pa[1] + (pb[1] - pa[1]) * u0, la_1 = pa[0] + (pb[0] - pa[0]) * u1, lo_1 = pa[1] + (pb[1] - pa[1]) * u1;
             const g0 = meshH(x0, z0), g1 = meshH(x1, z1), y0 = Math.max(.3, g0 == null ? hLL(la_0, lo_0) : g0) + (r.br ? 1.5 : .45), y1 = Math.max(.3, g1 == null ? hLL(la_1, lo_1) : g1) + (r.br ? 1.5 : .45);
             rg.quad([x0 + nx, y0, z0 + nz], [x1 + nx, y1, z1 + nz], [x1 - nx, y1, z1 - nz], [x0 - nx, y0, z0 - nz], [c, c, c * 1.01]); mark(x0, z0, 0); } } }
-      if (bg.i.length) res.layers.push({ kind: 'bld', ...bg.out() }); FG.forEach((g, t) => { if (g.i.length) res.layers.push({ kind: 'f' + t, ...g.out() }); }); RG.forEach((g, t) => { if (g.i.length) res.layers.push({ kind: 'r' + t, ...g.out() }); }); if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out() }); if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
+      if (bg.i.length) res.layers.push({ kind: 'bld', ...bg.out(1) }); FG.forEach((g, t) => { if (g.i.length) res.layers.push({ kind: 'f' + t, ...g.out(1) }); }); RG.forEach((g, t) => { if (g.i.length) res.layers.push({ kind: 'r' + t, ...g.out(1) }); }); if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out(1) }); res.lod = det ? 1 : 0; if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
     // trees where the aerial photo is forest-green
     const tr = []; let sd = (x * 73856093 ^ y * 19349663) & 0x7fffffff || 1; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd & 0xffffff) / 0xffffff; };
     for (let n = 0; n < 2200 && tr.length < 420; n++) { const fi = rnd() * NG, fj = rnd() * NG, i0 = Math.floor(fi), j0 = Math.floor(fj), k = j0 * G + i0, wx = pos[k * 3] + (pos[(k + 1) * 3] - pos[k * 3]) * (fi - i0), wz = pos[k * 3 + 2] + (pos[(k + G) * 3 + 2] - pos[k * 3 + 2]) * (fj - j0);

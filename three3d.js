@@ -305,13 +305,18 @@ function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.j
   Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
   WK.onmessage = e => { const r = e.data, c = CH.get(r.key); if (!c || c.id !== r.id) { r.photo && r.photo.close && r.photo.close(); return; } if (r.err) { c.state = 'err'; c.t = performance.now(); return; } c.state = 'built'; upQ.push(r); }; return WK; }
 const keyOf = (z, x, y) => z + '/' + x + '/' + y;
-function request(z, x, y) { const key = keyOf(z, x, y); let c = CH.get(key); if (c && (c.state !== 'err' || performance.now() - c.t < 8000)) return c;
-  c = { key, z, x, y, id: ++cid, state: 'q', co: { ...origin } }; CH.set(key, c); wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.co, kx: KXF }); return c; }
-function dropChunk(c) { CH.delete(c.key); if (c.state === 'q' || c.state === 'built') WK.postMessage({ type: 'cancel', key: c.key });
-  if (c.grp) { c.grp.parent && c.grp.parent.remove(c.grp); c.grp.traverse(o => { if (o.geometry && !o.userData.sh) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.userData.own) { o.material.map && o.material.map.dispose(); o.material.dispose(); } }); } }
+// lod: 1 full buildings (pitched roofs, doors, footings), 0 far away (same walls, flat roofs from the aerial photo, no sheds). A chunk
+// that should change level is built again in the background and swapped in when ready, so nothing disappears meanwhile.
+function request(z, x, y, lod = 1) { const key = keyOf(z, x, y); let c = CH.get(key); if (c && c.state === 'err' && performance.now() - c.t >= 8000) { dropChunk(c); c = null; }
+  if (c) { if (c.lod !== lod && c.state === 'ok') { c.id = ++cid; c.lod = lod; c.nco = { ...origin }; wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.nco, kx: KXF, lod }); } return c; }
+  c = { key, z, x, y, id: ++cid, state: 'q', lod, co: { ...origin } }; CH.set(key, c); wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.co, kx: KXF, lod }); return c; }
+function freeGrp(grp) { grp.parent && grp.parent.remove(grp); grp.traverse(o => { if (o.geometry && !o.userData.sh) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.userData.own) { o.material.map && o.material.map.dispose(); o.material.dispose(); } }); }
+function dropChunk(c) { CH.delete(c.key); if (c.state === 'q' || c.state === 'built') WK.postMessage({ type: 'cancel', key: c.key }); if (c.grp) freeGrp(c.grp); }
 const place = c => { if (c.grp) c.grp.position.set((c.co.lon - origin.lon) * KXF, 0, -(c.co.lat - origin.lat) * ky); };
 const BA = (a, n) => new THREE.BufferAttribute(a, n);
-function geom(L) { const g = new THREE.BufferGeometry(); g.setAttribute('position', BA(L.p, 3)); g.setAttribute('normal', BA(L.n, 3)); if (L.c) g.setAttribute('color', BA(L.c, 3)); if (L.uv) g.setAttribute('uv', BA(L.uv, 2)); g.setIndex(BA(L.i, 1)); g.computeBoundingSphere(); return g; }
+const BQ = (a, n) => new THREE.BufferAttribute(a, n, !(a instanceof Float32Array)); // building layers come as bytes (normalised)
+const FREE = function () { this.array = null; }; // static building geometry: once on the GPU the copy in memory is not needed
+function geom(L) { const g = new THREE.BufferGeometry(); g.setAttribute('position', BA(L.p, 3)); g.setAttribute('normal', BQ(L.n, 3)); if (L.c) g.setAttribute('color', BQ(L.c, 3)); if (L.uv) g.setAttribute('uv', BA(L.uv, 2)); g.setIndex(BA(L.i, 1)); g.computeBoundingSphere(); return g; }
 const dummy = new THREE.Object3D();
 function inst(geo, mat, list, fn, shadow) { if (!list || !list.length) return null; const im = new THREE.InstancedMesh(geo, mat, list.length); im.userData.sh = 1; list.forEach((q, i) => { fn(q, i, im); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); im.computeBoundingSphere(); im.castShadow = !!shadow; im.receiveShadow = true; return im; }
 
@@ -344,14 +349,15 @@ function detailPatch(m) { if (m.userData.det) return m; m.userData.det = 1; cons
   m.customProgramCacheKey = () => 'wxd' + m.type; m.needsUpdate = true; return m; }
 function mount(r) { // turn a worker result into scene objects (cheap: buffers are ready)
   const c = CH.get(r.key); if (!c) return; shared(); const g = new THREE.Group(), near = r.z === 15, winter = SK.winter();
+  if (c.grp) { freeGrp(c.grp); c.grp = null; } if (c.nco) { c.co = c.nco; c.nco = null; } // a rebuilt chunk (other level of detail) replaces the old one
   const tg = geom(r.terrain); let tx = null;
   if (r.photo) { tx = new THREE.Texture(r.photo); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; tx.generateMipmaps = true; tx.needsUpdate = true; renderer.initTexture(tx); }
   const snow = SK.wxState(wxNow(), c.co.lat, c.co.lon).cover; const tm = detailPatch(wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: tx ? 0xdcdcdc : 0x6b8a5c })));
   for (const k of ['bed', 'bld', 'treeM2']) wxPatch(M[k]); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   c.hs = r.terrain.p; c.G = r.terrain.G || 33; // keep heights for ground queries
   if (r.cut) cutPatch(tm, r.cut);
-  for (const L of r.layers) { if (L.kind === 'roof' || (L.kind[0] === 'f' || L.kind[0] === 'r') && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : (L.kind[0] === 'r' ? M.rf : M.fac)[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; g.add(m); continue; }
-    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bar' ? M.bar : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
+  for (const L of r.layers) { if (L.kind === 'roof' || (L.kind[0] === 'f' || L.kind[0] === 'r') && L.kind.length === 2) { const m = new THREE.Mesh(geom(L), L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : (L.kind[0] === 'r' ? M.rf : M.fac)[+L.kind[1]]); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; }
+    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bar' ? M.bar : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; if (L.kind === 'bld' || L.kind === 'road') m.userData.bk = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
   const I = r.inst, add = o => o && g.add(o);
   add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
   add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
@@ -364,6 +370,7 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   add(inst(M.hangG, M.portalM, I.hang, q => { dummy.position.set(q[0], q[1] + (q[4] ? -.3 : 0), q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, false));
   for (const q of r.portals) { for (const [G, Mt] of [[M.hoodG, M.hoodM], [M.holeG, M.holeM]]) { const m = new THREE.Mesh(G, Mt); m.userData.sh = 1; m.position.set(q[0], q[1] - .2, q[2]); m.rotation.y = -q[3]; if (q[4]) m.scale.set(1, .7, .6); m.castShadow = true; m.receiveShadow = true; g.add(m); } }
   for (const q of r.signs) g.add(stationBoard(...q));
+  for (const m of g.children) if (m.userData.bk) { if (r.lod === 0) m.castShadow = false; const G = m.geometry; for (const k in G.attributes) G.attributes[k].onUpload(FREE); if (G.index) G.index.onUpload(FREE); }
   c.grp = g; c.state = 'ok'; place(c); (near ? root : froot).add(g); }
 let STN = {}; fetch('stnames.json').then(r => r.json()).then(j => { STN = j; }).catch(() => { });
 const BOARD = new Map(); const LCOL = { tokaido: '#f08300', sanyo: '#0072bc', kyushu: '#e60012', nishi: '#e60012', tohoku: '#008803', hokkaido: '#3bb54a', joetsu: '#008803', hokuriku: '#008803', yamagata: '#008803', akita: '#008803' };
@@ -417,7 +424,10 @@ function stream(lat, lon, tr, p) {
     for (const d of [1.2, 2.2, 3.2, 4.2, 5.4].filter(d => d < 2.5 || (p.kmh || 0) > 120)) { const q = pathMap(tr, p.km + d), [qx, qy] = tileF(q.la, q.lon, 15); add(15, Math.floor(qx), Math.floor(qy), 3 + d); } }
   const [cx, cy] = tileF(lat, lon, 15); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const X = Math.floor(cx) + i, Y = Math.floor(cy) + j, ddx = X + .5 - cx, ddy = Y + .5 - cy, d = Math.hypot(ddx, ddy); add(15, X, Y, d * 2 - (ddx * hx + ddy * hy) * .8); }
   const [fx, fy] = tileF(lat, lon, 13); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = Math.floor(fx) + i, Y = Math.floor(fy) + j, d = Math.hypot(X + .5 - fx, Y + .5 - fy); add(13, X, Y, d < .8 ? .5 : 2.5 + d); }
-  const order = {}; for (const [k, v] of [...want].sort((a, b) => a[1][3] - b[1][3])) { request(v[0], v[1], v[2]); order[k] = v[3]; }
+  // full buildings only within reach (less on a phone, whose memory and GPU fill up first); a little slack before a chunk goes back to far
+  const fine = matchMedia('(pointer: coarse)').matches ? .5 : 1, lodOf = (X, Y) => { const ex = Math.max(X - cx, 0, cx - X - 1), ey = Math.max(Y - cy, 0, cy - Y - 1), d = Math.hypot(ex, ey), o = CH.get(keyOf(15, X, Y));
+    return d < fine || (o && o.lod === 1 && d < fine + .25) ? 1 : 0; };
+  const order = {}; for (const [k, v] of [...want].sort((a, b) => a[1][3] - b[1][3])) { request(v[0], v[1], v[2], v[0] === 15 ? lodOf(v[1], v[2]) : 1); order[k] = v[3]; }
   WK && WK.postMessage({ type: 'prio', order });
   plateauNear(lat, lon);
   for (const c of [...CH.values()]) if (!want.has(c.key)) { const [tx, ty] = tileF(lat, lon, c.z), d = Math.max(Math.abs(c.x + .5 - tx), Math.abs(c.y + .5 - ty)); if (d > (c.z === 15 ? 4 : 2.6) || c.state === 'q') dropChunk(c); }
