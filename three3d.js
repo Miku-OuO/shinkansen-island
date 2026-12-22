@@ -1265,10 +1265,13 @@ function frame(t) {
       const r = insideFrame(tr, cs, dt, p); h = r.h; camera.position.copy(r.eye); camera.quaternion.copy(r.tq); CAB.qi = null; }
     else { h = cs.list[rear ? nC - 1 : 0].holder;
     h.updateMatrixWorld(true); const eyeY = .95 + Hb * (sectionShape((DIM[cs.key] || DIM.N700S)[3], .2)[1] + .04); // just above the nose top where the cab sits: from inside the body the nose is invisible and only the skirt under it showed
-    const eye = new THREE.Vector3(rear ? -ex : ex, eyeY, rear ? .45 : -.45).applyMatrix4(h.matrixWorld);
-    const lookE = new THREE.Euler(camState.pitch - .17, camState.yaw, 0, 'YXZ'), tq = h.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rear ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(lookE));
-    camera.position.copy(eye); if (!CAB.qi || CAB.qi !== tr) { camera.quaternion.copy(tq); CAB.qi = tr; } else camera.quaternion.slerp(tq, Math.min(1, dt * 9)); cabCam.position.set(0, 0, 0); cabCam.quaternion.setFromEuler(lookE); }
-    fv = seatV ? (camera.aspect < 1 ? 78 : 66) : camera.aspect < 1 ? 80 : 58;
+    // the driver's head sits close to the windscreen, so the glass fills most of a phone screen and the track right in front of the nose
+    // (what really shows the speed) is in view; on a wide screen a little less. CZ moves the head forward in both the world and the cab model.
+    const port = camera.aspect < 1, CZ = port ? CABV.zP : CABV.zL, CP = port ? CABV.pP : CABV.pL;
+    const eye = new THREE.Vector3(rear ? -ex - CZ : ex + CZ, eyeY, rear ? .45 : -.45).applyMatrix4(h.matrixWorld);
+    const lookE = new THREE.Euler(camState.pitch + CP, camState.yaw, 0, 'YXZ'), tq = h.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rear ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(lookE));
+    camera.position.copy(eye); if (!CAB.qi || CAB.qi !== tr) { camera.quaternion.copy(tq); CAB.qi = tr; } else camera.quaternion.slerp(tq, Math.min(1, dt * 9)); cabCam.position.set(0, 0, -CZ); cabCam.quaternion.setFromEuler(lookE); }
+    fv = seatV ? (camera.aspect < 1 ? 78 : 66) : camera.aspect < 1 ? CABV.fP : CABV.fL;
     // tunnel lining around the train, darkness inside, daylight back near the portal ahead
     if (!p.dead && (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5)) buildTunnel(tr, p.km, cs.n * CL / 1000);
     const kmE = rear ? cs.tk : cs.hk, R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
@@ -1392,8 +1395,9 @@ function draw() { const bg = scene.background; scene.background = null; renderer
 // peripheral vision and no blur. So: the view widens a little with speed, the cab and the seat ride with a small vibration,
 // and near things smear the way a real camera (1/90 s exposure) shows them, from the depth of every pixel, so a wall a few metres
 // away streaks and the mountains stay sharp, and 60, 140 and 300 km/h each look like themselves.
+const CABV = { zP: .38, zL: .22, pP: -.16, pL: -.12, fP: 70, fL: 58, bP: 0, bL: 6 }; // cab view: head forward (m), look pitch, field of view, speed widening; P phone (portrait), L wide
 const MB = { ok: null, rt: null, d: new THREE.Vector3(), cs: null, sh: 1 / 90, fov: 0, L: 7 }, RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-function speedFov(dt, p) { const k = followSt || !p || camState.mode === 0 ? 0 : Math.min(1, Math.abs(p.kmh || 0) / 320), want = (cabOn ? 13 : 11) * Math.pow(k, 1.1);
+function speedFov(dt, p) { const k = followSt || !p || camState.mode === 0 ? 0 : Math.min(1, Math.abs(p.kmh || 0) / 320), want = (cabOn ? (camState.mode === 5 ? 8 : camera.aspect < 1 ? CABV.bP : CABV.bL) : 11) * Math.pow(k, 1.1); // in the cab a wider view only shrinks the world inside the windscreen
   MB.fov += (want - MB.fov) * Math.min(1, dt * 1.2); return MB.fov; }
 function speedFx(cs, p) { const kmh = followSt || !p ? 0 : (p.kmh || 0), r = SK.rate ? SK.rate() : 1;
   MB.cs = followSt || !cs.grp ? null : cs; MB.d.set(Math.cos(cs.heading || 0), 0, Math.sin(cs.heading || 0)).multiplyScalar(kmh / 3.6 * r * MB.sh);
