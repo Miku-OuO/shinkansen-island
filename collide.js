@@ -29,7 +29,9 @@
   // track occupancy on a line: which line, the line-km span, which way the train runs and which of the two tracks it is on
   function occ(tr, p) {
     if (!p) return null; const P = p.dead ? p.path : tr.path; if (!P || !P.lk) return null;
-    const c = p.dead ? p.dk : p.km, L = lenKm(tr), m = lkAt(P, c); if (!m) return null;
+    // a coupled half sits in front of or behind the timetable point, nose to nose with its partner (same as the 3D view)
+    const pr = !p.dead && SK.pairNow ? SK.pairNow(tr, p) : null, sh = pr ? (pr.lead ? 1 : -1) * (lenKm(pr.mate) + .0004) / 2 : 0;
+    const c = (p.dead ? p.dk : p.km) + sh, L = lenKm(tr), m = lkAt(P, c); if (!m) return null;
     const a = lkAt(P, c + .05), b = lkAt(P, c - .05); let dir = 1; if (a && b && a[0] === b[0] && a[1] !== b[1]) dir = a[1] > b[1] ? 1 : -1;
     const tdir = tr.trkDir || dir; // a runaway train coming head-on sits on the other train's track
     const dv = p.drv && window.SKDRV ? SKDRV.get(tr) : null, mv = dv && dv.dir < 0 ? -1 : 1;
@@ -38,7 +40,7 @@
 
   // coupled pairs (E5+E6 and the like) run as one train and must not crash into each other
   const MINI = ['E6', 'E8', 'E3'], BIG = ['E5', 'H5', 'E2'];
-  const coupled = (a, b) => ((MINI.includes(a.ser) && BIG.includes(b.ser)) || (MINI.includes(b.ser) && BIG.includes(a.ser))) && Math.abs(a.t0 - b.t0) < 90;
+  const coupled = (a, b) => SK.mateOf ? SK.mateOf(a) === b : ((MINI.includes(a.ser) && BIG.includes(b.ser)) || (MINI.includes(b.ser) && BIG.includes(a.ser))) && Math.abs(a.t0 - b.t0) < 90; // same stops at the same times
 
   // the position every caller sees: a wreck stays put, a train someone drives goes where they drive it
   function pos(tr, p) {

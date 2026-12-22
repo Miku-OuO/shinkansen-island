@@ -29,6 +29,7 @@ function cars(tr) {
   if (s === 'E6' || s === 'E8' || s === 'E3') return 7; return 12;
 }
 const CL = 25; // car length m
+const CPL = .4; // the gap between the two noses of a coupled set (m)
 function sectionShape(kind, t) { // t 0 = nose base, 1 = tip -> [widthScale, top(0..1 of H), bottom(0..1), exponent]
   const s = x => x * x * (3 - 2 * x);
   if (kind === 'cone') return [1 - 0.88 * Math.pow(t, 1.3), 1 - 0.62 * s(Math.min(1, t * 1.05)), 0.02 + 0.3 * Math.pow(t, 2), 5 - 2.8 * t];
@@ -1222,12 +1223,14 @@ function frame(t) {
   // trains near
   const near = SK.running().filter(r => { const d = Math.hypot((r.p.ll[1] - origin.lon) * 91, (r.p.ll[0] - origin.lat) * 111); return d < 7; });
   const seen = new Set(); peopleMeshes(); pn = 0;
+  const fpr = tr && !followSt && SK.pairNow ? SK.pairNow(tr, p) : null, isF = t => t === tr || (fpr && t === fpr.mate); // the followed train, both halves of a coupled set
   for (const r0 of near) { const r = { tr: r0.tr, p: r0.tr === tr ? p : (SK.posOf(r0.tr) || r0.p) }; if (!r.tr.path) continue; seen.add(r.tr); let cs = consists.get(r.tr); if (!cs) { cs = makeConsist(r.tr); consists.set(r.tr, cs); root.add(cs.grp); }
-    let off = 0; // coupled mini-shinkansen trails / leads its partner
-    if (['E6', 'E8', 'E3'].includes(r.tr.ser)) { const mate = near.find(o => o.tr !== r.tr && ['E5', 'H5', 'E2'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate) off = r.tr.st[0][0] === '東京' ? (cars(mate.tr) * CL + 1) / 1000 : 0; }
-    if (['E5', 'H5', 'E2'].includes(r.tr.ser)) { const mate = near.find(o => o.tr !== r.tr && ['E6', 'E8', 'E3'].includes(o.tr.ser) && Math.abs(o.tr.t0 - r.tr.t0) < 90 && Math.hypot(o.p.ll[0] - r.p.ll[0], o.p.ll[1] - r.p.ll[1]) < .003); if (mate && mate.tr.st[0][0] !== '東京') off = (cars(mate.tr) * CL + 1) / 1000; }
-    const tun = placeConsist(cs, r.tr, r.p, off); crashPose(cs, r.tr); cs.tun = tun; stopScene(cs, r); cs.grp.visible = !(tun && r.tr !== tr);
-    const xr0 = r.tr === tr && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const xr = xr0 && c.tun, want = c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } if (cs.links) cs.links.forEach((l, i) => { const x = xr0 && cs.list[i].tun && cs.list[i + 1].tun; l.material = x ? LINKMX : LINKM; l.renderOrder = x ? 5 : 0; }); }
+    // a coupled set (はやぶさ+こまち, やまびこ+つばさ) is one train: the two halves sit nose to nose with no gap, centred where the
+    // timetable puts the train, the mini on the Tokyo side (in front going to Tokyo, behind going away from it)
+    let off = 0; const pr = SK.pairNow ? SK.pairNow(r.tr, r.p) : null;
+    if (pr && near.some(o => o.tr === pr.mate)) { const lm = (cars(pr.mate) * CL + CPL) / 1000; off = pr.lead ? -lm / 2 : lm / 2; }
+    const tun = placeConsist(cs, r.tr, r.p, off); crashPose(cs, r.tr); cs.tun = tun; stopScene(cs, r); cs.grp.visible = !(tun && !isF(r.tr));
+    const xr0 = isF(r.tr) && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const xr = xr0 && c.tun, want = c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } if (cs.links) cs.links.forEach((l, i) => { const x = xr0 && cs.list[i].tun && cs.list[i + 1].tun; l.material = x ? LINKMX : LINKM; l.renderOrder = x ? 5 : 0; }); }
   for (const [k, cs] of consists) if (!seen.has(k)) { root.remove(cs.grp); consists.delete(k); }
   PB.count = PH.count = pn; PB.instanceMatrix.needsUpdate = PH.instanceMatrix.needsUpdate = true; if (PB.instanceColor) PB.instanceColor.needsUpdate = true;
   const cs = followSt ? stSubject() : consists.get(tr); if (!cs || !cs.head) { draw(); return; }
@@ -1260,18 +1263,20 @@ function frame(t) {
     const T0 = anim.st ? [camState.yaw, camState.pitch, camState.dist] : PRE[0], y0 = anim.abs, y1 = heading + T0[0]; let dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); yaw = y0 + dy * e; pitch = 1.52 + (T0[1] - 1.52) * e; dist = Math.exp(Math.log(anim.dist0) + (Math.log(T0[2]) - Math.log(anim.dist0)) * e); if (u >= 1) anim = null; }
   cabOn = !followSt && camState.mode >= 3; if (TUN.grp) TUN.grp.visible = cabOn; if (M.holeM) M.holeM.visible = !cabOn; /* the dark plug in tunnel mouths is for outside views; in the cab the lined tube takes over, so the train no longer runs into a black wall */ let fv = 45;
   if (cabOn) { if (!CAB) buildCab(); const seatV = camState.mode === 5; CAB.G.visible = !seatV; if (IN_.G) IN_.G.visible = seatV;
-    const rear = camState.mode === 4, nC = cs.list.length, [Wd, Hb, Ln] = DIM[cs.key] || DIM.N700S, ex = (CL - .5) / 2 - Ln * .8; let h;
+    const rear = camState.mode === 4, pr = SK.pairNow ? SK.pairNow(tr, p) : null, mcs = pr ? consists.get(pr.mate) : null,
+      ccs = mcs && mcs.list && (rear ? pr.lead : !pr.lead) ? mcs : cs, // in a coupled set the cab at that end may be in the other half
+      xk = ccs === cs ? 0 : (ccs.n * CL + CPL) / 1000, nC = ccs.list.length, [Wd, Hb, Ln] = DIM[ccs.key] || DIM.N700S, ex = (CL - .5) / 2 - Ln * .8; let h;
     if (seatV) { // inside a car: the passenger's own position and look, in that car's frame; world and saloon share it exactly
       const r = insideFrame(tr, cs, dt, p); h = r.h; camera.position.copy(r.eye); camera.quaternion.copy(r.tq); CAB.qi = null; }
-    else { h = cs.list[rear ? nC - 1 : 0].holder;
-    h.updateMatrixWorld(true); const eyeY = .95 + Hb * (sectionShape((DIM[cs.key] || DIM.N700S)[3], .2)[1] + .04); // just above the nose top where the cab sits: from inside the body the nose is invisible and only the skirt under it showed
+    else { h = ccs.list[rear ? nC - 1 : 0].holder;
+    h.updateMatrixWorld(true); const eyeY = .95 + Hb * (sectionShape((DIM[ccs.key] || DIM.N700S)[3], .2)[1] + .04); // just above the nose top where the cab sits: from inside the body the nose is invisible and only the skirt under it showed
     const eye = new THREE.Vector3(rear ? -ex : ex, eyeY, rear ? .45 : -.45).applyMatrix4(h.matrixWorld);
     const lookE = new THREE.Euler(camState.pitch - .17, camState.yaw, 0, 'YXZ'), tq = h.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rear ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(lookE));
     camera.position.copy(eye); if (!CAB.qi || CAB.qi !== tr) { camera.quaternion.copy(tq); CAB.qi = tr; } else camera.quaternion.slerp(tq, Math.min(1, dt * 9)); cabCam.position.set(0, 0, 0); cabCam.quaternion.setFromEuler(lookE); }
     fv = seatV ? (camera.aspect < 1 ? 78 : 66) : camera.aspect < 1 ? 80 : 58;
     // tunnel lining around the train, darkness inside, daylight back near the portal ahead
-    if (!p.dead && (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5)) buildTunnel(tr, p.km, cs.n * CL / 1000);
-    const kmE = rear ? cs.tk : cs.hk, R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
+    if (!p.dead && (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5)) buildTunnel(tr, p.km, cs.n * CL / 1000 + (pr ? (cars(pr.mate) * CL + CPL) / 1000 : 0));
+    const kmE = rear ? cs.tk - xk : cs.hk + xk, R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
     root.visible = froot.visible = !(R && (ahead > 380 || !open)); WXT.inTun = !!R; if (R) { sun.intensity *= lf; hemi.intensity *= lf; rainSeg.visible = false; snowPts.visible = false; }
     const hh = seatV ? cs.list[0].holder : h, fw = new THREE.Vector3(rear ? -1 : 1, -.04, 0).transformDirection(hh.matrixWorld); TUNMAT.uniforms.hlP.value.set(rear ? -(CL - .5) / 2 : (CL - .5) / 2, 1.1, 0).applyMatrix4(hh.matrixWorld); TUNMAT.uniforms.hlD.value.copy(fw);
     TUNMAT.uniforms.hlC.value.setRGB(rear ? .5 : 1, rear ? .03 : 1, rear ? .02 : .97); TUNMAT.uniforms.uDay.value = .15 + .85 * day;

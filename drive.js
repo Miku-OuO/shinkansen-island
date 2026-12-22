@@ -118,21 +118,50 @@
 
   // ---------- registry, and the wrapped position lookups ----------
   const CTL = new Map(); let player = null, raf = 0, lastT = 0;
-  SK.posOf = tr => { const c = CTL.get(tr); return c ? c.pos() : base(tr); };
-  if (baseAt) SK.posAt = (tr, t) => { const c = CTL.get(tr); if (!c) return baseAt(tr, t); const q = c.pos(); q.kmh = Math.max(0, Math.round(c.v + c.acc * (t - SK.simSec()))); return q; };
+  // ---------- coupled sets: はやぶさ+こまち (E5+E6), やまびこ+つばさ (E2/E5+E3/E8) ----------
+  // The timetable lists the two halves as separate trains. They are the same train wherever both stop at the same times,
+  // the mini on the Tokyo side: going toward Tokyo it leads, going away from Tokyo the big set leads.
+  const MINI = ['E6', 'E8', 'E3'], BIG = ['E5', 'H5', 'E2'];
+  const sameStop = (x, y) => x && y && x[0] === y[0] && ((x[1] != null && x[1] === y[1]) || (x[2] != null && x[2] === y[2]));
+  const shared = (a, b) => { const m = new Map(a.st.map(x => [x[0], x])); return b.st.filter(y => sameStop(m.get(y[0]), y)).map(y => y[0]); };
+  let MATES = null;
+  const mateOf = tr => {
+    if (!MATES) { MATES = new Map(); const all = SK.TRAINS ? SK.TRAINS() : [], bigs = all.filter(t => BIG.includes(t.ser));
+      for (const m of all) { if (!MINI.includes(m.ser)) continue; let best = null, bn = 1;
+        for (const b of bigs) { const n = shared(m, b).length; if (n > bn) { bn = n; best = b; } }
+        if (best && !MATES.has(best)) { MATES.set(m, best); MATES.set(best, m); } } }
+    return MATES.get(tr) || null; };
+  const upbound = tr => { const S = SK.S || {}, a = S[tr.st[0][0]], b = S[tr.st[tr.st.length - 1][0]]; return !!(a && b && b.ll[0] < a.ll[0]); };
+  // coupled right now: both halves in service at the same spot. lead: this half runs in front
+  const pairNow = (tr, p) => { const m = mateOf(tr); if (!m) return null; p = p || SK.posOf(tr); const q = SK.posOf(m);
+    if (!p || !q || p.dead || q.dead || !p.ll || !q.ll) return null; if (Math.hypot(p.ll[0] - q.ll[0], (p.ll[1] - q.ll[1]) * .82) > .0025) return null;
+    const up = upbound(tr); return { mate: m, lead: MINI.includes(tr.ser) ? up : !up, p, q }; };
+  SK.mateOf = mateOf; SK.pairNow = pairNow;
+
+  // a driven half carries its coupled partner along with it, until the two split
+  const RIDE = new Map();
+  const ridePos = (m, R) => { const c = R.c, q = c.pos(), o = Object.assign({}, q); o.km = q.km + R.dk;
+    if (q.ni != null) { const nm = c.tr.st[q.ni][0], k = m.st.findIndex(x => x[0] === nm); o.ni = k >= 0 ? k : null; } return o; };
+  const ctlOf = tr => CTL.get(tr) || (RIDE.get(tr) || {}).c || null;
+  SK.posOf = tr => { const c = CTL.get(tr); if (c) return c.pos(); const R = RIDE.get(tr); return R ? ridePos(tr, R) : base(tr); };
+  if (baseAt) SK.posAt = (tr, t) => { const c = ctlOf(tr); if (!c) return baseAt(tr, t); const R = RIDE.get(tr), q = R ? ridePos(tr, R) : c.pos(); q.kmh = Math.max(0, Math.round(c.v + c.acc * (t - SK.simSec()))); return q; };
+  function addRider(c) { const pr = pairNow(c.tr, base(c.tr)); if (!pr || CTL.has(pr.mate) || RIDE.has(pr.mate)) return;
+    const names = new Set(shared(c.tr, pr.mate)), ks = c.ev.filter(e => names.has(c.tr.st[e.i][0])).map(e => e.km); if (!ks.length) return;
+    RIDE.set(pr.mate, { c, dk: pr.q.km - c.km, lo: Math.min(...ks), hi: Math.max(...ks) }); }
+  function dropRiders(c, split) { for (const [m, R] of RIDE) if (R.c === c && (!split || (c.state === 'run' && (c.km < R.lo - .4 || c.km > R.hi + .4)))) RIDE.delete(m); }
   function take(tr, o = {}) {
-    if (CTL.has(tr)) { const c = CTL.get(tr); if (o.player) setPlayer(c); return c; }
+    if (CTL.has(tr) || RIDE.has(tr)) { const c = ctlOf(tr); if (o.player) setPlayer(c); return c; } // a coupled half is driven from its partner's controller
     const p0 = base(tr); if (!p0) return { err: '這班車現在不在路上' }; if (p0.dead) return { err: '這班車正在回送或停放在車輛基地，等它開始載客再來開' };
     if (p0.stop && (p0.last || p0.svc === 'post')) return { err: '這班車已經到終點了，換一班還在路上的車吧' };
-    const c = new Ctl(tr, o); CTL.set(tr, c); if (o.player) setPlayer(c); emit('take', c); loop(); return c;
+    const c = new Ctl(tr, o); CTL.set(tr, c); addRider(c); if (o.player) setPlayer(c); emit('take', c); loop(); return c;
   }
-  function release(tr) { const c = CTL.get(tr); if (!c) return; CTL.delete(tr); if (c === player) { player = null; hud(false); } emit('release', c); }
+  function release(tr) { if (!CTL.has(tr) && RIDE.has(tr)) tr = RIDE.get(tr).c.tr; const c = CTL.get(tr); if (!c) return; CTL.delete(tr); dropRiders(c); if (c === player) { player = null; hud(false); } emit('release', c); }
   function setPlayer(c) { player = c; c.player = true; mkHud(); hud(true); const R = SK.rate && SK.rate(); if (R < 0 && SK.setRate) SK.setRate(1); if (!seenHelp()) setTimeout(() => toast(HELP, '', 7000), 600); }
   function loop() { if (raf) return; lastT = performance.now(); const f = t => { const dt = Math.max(0, Math.min(.1, (t - lastT) / 1000)); lastT = t; const R = SK.rate ? SK.rate() : 1;
       if (player && R < 0 && SK.setRate) { SK.setRate(1); toast(T.ff); } // the train can't run its own physics backwards; fast-forward runs it faster
       if (R !== 0) { const ds = dt * Math.max(1, R); // with the clock fast-forwarded, the driven trains run that much faster too
         for (const c of CTL.values()) { // fine steps so a hard brake near the platform lands where it should
-          const n = Math.max(1, Math.ceil(ds / (R > 1 ? .05 : .02))); for (let i = 0; i < n; i++) c.step(ds / n); } }
+          const n = Math.max(1, Math.ceil(ds / (R > 1 ? .05 : .02))); for (let i = 0; i < n; i++) c.step(ds / n); dropRiders(c, true); } }
       if (player) { hud(true); updHud(); } raf = CTL.size ? requestAnimationFrame(f) : 0; }; raf = requestAnimationFrame(f); }
 
   // ---------- player HUD (messages sit low, under the cab's instrument screen, so they never cover the view ahead) ----------
@@ -225,5 +254,5 @@
     const sm = D.querySelector('.sum'); sm.classList.add('on'); bx.querySelector('.k').onclick = () => sm.classList.remove('on'); bx.querySelector('.x').onclick = () => { sm.classList.remove('on'); release(c.tr); window.__3d && window.__3d.drvUI && window.__3d.drvUI(); };
   }
 
-  window.SKDRV = { take, release, get: tr => CTL.get(tr) || null, all: () => [...CTL.values()], player: () => player, pos: tr => { const c = CTL.get(tr); return c ? c.pos() : null; }, on, toast, label: nLabel, EB, NMIN, NMAX };
+  window.SKDRV = { take, release, get: ctlOf, all: () => [...CTL.values()], player: () => player, pos: tr => { const c = CTL.get(tr); if (c) return c.pos(); const R = RIDE.get(tr); return R ? ridePos(tr, R) : null; }, mateOf, pairNow, on, toast, label: nLabel, EB, NMIN, NMAX };
 })();
