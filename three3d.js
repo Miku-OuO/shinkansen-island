@@ -1092,10 +1092,16 @@ function sndFrame(cs, p, near, raining) { if (!SND.on || !SND.ctx) return; const
 const CRX = { fx: [], seen: new Set(), shake: 0, warnT: 0, beepT: 0, hudId: 0 };
 function crRnd(seed) { let s = Math.floor(seed) % 2147483647; if (s <= 0) s += 2147483646; return () => (s = s * 16807 % 2147483647) / 2147483647; }
 const G9 = 9.8; // real gravity
-function crashPlan(cs, C, tr) { const hit = C.a === tr ? C.hitA : C.b === tr ? C.hitB : 'front', R = crRnd(C.id * 7919 + (tr.rogue ? 17 : 3) + cs.n * 31), S = Math.max(.5, Math.min(1.6, C.closing / 300)), cars = [];
+function crashPlan(cs, C, tr) { if (C.derail && C.a === tr) return derailPlan(cs, C);
+  const hit = C.a === tr ? C.hitA : C.b === tr ? C.hitB : 'front', R = crRnd(C.id * 7919 + (tr.rogue ? 17 : 3) + cs.n * 31), S = Math.max(.5, Math.min(1.6, C.closing / 300)), cars = [];
   for (let i = 0; i < cs.n; i++) { const d = hit === 'front' ? i : cs.n - 1 - i, A = Math.pow(.62, d) * S, sg = (d % 2 ? -1 : 1) * (R() < .5 ? -1 : 1);
     cars.push({ vy: (d === 0 ? 5 : 3) * A + R() * A, flip: d === 0 && S > .8 ? (R() < .5 ? 1 : -1) : 0, roll: (R() - .5) * 1.4 * A, ry: sg * (.25 + .3 * R()) * Math.min(1, A * 1.4), dz: sg * (1.5 + 2.5 * R()) * A, dx: (hit === 'front' ? -1 : 1) * 7 * A, tl: (R() - .5) * .5 * A }); }
   return { hit, cars }; }
+// a derailment on a curve: the train runs on, the lead car is thrown to the outside of the curve and rolls over, the cars behind fold in a zigzag
+function derailPlan(cs, C) { const R = crRnd(C.id * 7919 + cs.n * 31), S = Math.max(.6, Math.min(1.6, C.kmh / C.lim - .3)), out = C.side > 0 ? 1 : -1, cars = [];
+  for (let i = 0; i < cs.n; i++) { const A = Math.pow(.7, i) * S, sg = i === 0 ? out : (i % 2 ? -out : out) * (R() < .8 ? 1 : -1);
+    cars.push({ vy: (i === 0 ? 3 : 1.8) * A + R() * A * .5, flip: 0, roll: i === 0 ? out * Math.min(Math.PI / 2, 1.3 * A) : sg * (.15 + .25 * R()) * A, ry: sg * (.2 + .25 * R()) * Math.min(1, A * 1.4), dz: sg * (i === 0 ? 5 + 3 * R() : 1.5 + 2.5 * R()) * A, dx: 6 * A, tl: (R() - .5) * .3 * A, lift: 1.7 }); } // lift: a car on its side rests on its flank, half its width up
+  return { hit: 'front', cars }; }
 function crashPose(cs, tr) { const C = window.SKCOL && SKCOL.crashOf(tr);
   if (!C) { if (cs.crId) { cs.crId = 0; if (cs.links) cs.links.forEach(l => { l.visible = true; }); } return; }
   if (cs.crId !== C.id) { cs.crId = C.id; cs.cr = crashPlan(cs, C, tr); if (cs.links) cs.links.forEach(l => { l.visible = false; }); crashFx(C, cs, tr); }
@@ -1103,7 +1109,7 @@ function crashPose(cs, tr) { const C = window.SKCOL && SKCOL.crashOf(tr);
   for (let i = 0; i < cs.n; i++) { const q = cs.cr.cars[i], h = cs.list[i].holder, first = 2 * q.vy / G9; let y = 0, t = tau, v = q.vy;
     for (let b = 0; b < 4; b++) { const tf = 2 * v / G9; if (t < tf) { y = v * t - G9 * t * t / 2; break; } t -= tf; v *= .25; }
     const e = sstep(Math.min(1, tau / Math.max(.35, first)));
-    h.translateX(q.dx * e); h.translateZ(q.dz * e); h.position.y += y; h.rotateY(q.ry * e); h.rotateZ(q.flip * .35 * e + q.tl * e); h.rotateX(q.roll * e); } }
+    h.translateX(q.dx * e); h.translateZ(q.dz * e); h.position.y += y + (q.lift ? q.lift * Math.abs(Math.sin(q.roll * e)) : 0); h.rotateY(q.ry * e); h.rotateZ(q.flip * .35 * e + q.tl * e); h.rotateX(q.roll * e); } }
 function crTex(k, draw) { CRX[k] = CRX[k] || (() => { const c = document.createElement('canvas'); c.width = c.height = 512; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(); return CRX[k]; }
 // textures for a real-looking fire: soft blotchy smoke, a hot flame core, and tiny embers
 const smokeTex = () => crTex('sm', g => { const R = crRnd(911); for (let k = 0; k < 26; k++) { const x = 256 + (R() - .5) * 220, y = 256 + (R() - .5) * 220, r = 70 + R() * 110, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(255,255,255,${.16 + R() * .12})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 512, 512); }
@@ -1118,6 +1124,10 @@ function crashFx(C, cs, tr) { if (CRX.seen.has(C.id + '|' + cs.crId + '|' + (tr.
   const front = cs.cr.hit === 'front', h = cs.list[front ? 0 : cs.n - 1].holder; h.updateMatrixWorld(true); const w = new THREE.Vector3((front ? 1 : -1) * CL / 2, 2.5, 0).applyMatrix4(h.matrixWorld), ll = fromW(w.x, w.z);
   if (!first) return; // one fire per crash, started by whichever of the two trains is drawn first
   const R = crRnd(C.id * 104729), f = { C, ll, y: w.y, t0: performance.now(), parts: [], fireT: 0, smokeT: 0 };
+  if (C.derail) { // a derailment doesn't burn: a cloud of dust and ballast thrown up along the curve
+    for (let i = 0; i < 16; i++) { const v = .42 + R() * .15; f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v * .9, v * .76), .8), o: [(R() - .5) * 10, 0, (R() - .5) * 10], v: [(R() - .5) * 18, 1.5 + R() * 4, (R() - .5) * 18], g: 0, drag: 1.4, life: 4 + R() * 2.5, sz: 7 + R() * 6, grow: 5, op: .7 }); }
+    f.dust = 1; CRX.fx.push(f); const d = camera.position.distanceTo(w); CRX.shake = Math.max(CRX.shake, 1.1 * Math.max(0, 1 - d / 1500));
+    if (tr === followTr || C.a === followTr) crHud(C); return; }
   // the impact: a short fireball, a ring of dust and smoke thrown out, and embers
   for (let i = 0; i < 12; i++) f.parts.push({ s: crSprite(fireTex(), 0xffffff, 1, 1), fire: 1, o: [(R() - .5) * 6, R() * 2, (R() - .5) * 6], v: [(R() - .5) * 16, 3 + R() * 7, (R() - .5) * 16], g: 0, life: .7 + R() * .6, sz: 6 + R() * 5, grow: 16, op: .95 });
   for (let i = 0; i < 12; i++) { const v = .22 + R() * .18; f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v * .96, v * .92), .8), o: [0, 0, 0], v: [(R() - .5) * 22, 2 + R() * 6, (R() - .5) * 22], g: 0, drag: 1.4, life: 4 + R() * 2, sz: 7 + R() * 5, grow: 6, op: .75 }); }
@@ -1128,7 +1138,8 @@ const CRC = new THREE.Color();
 function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? SKCOL.crashes : [];
   if (!CRX.light) { CRX.light = new THREE.PointLight(0xff7a2a, 0, 140, 1.6); scene.add(CRX.light); } let lit = null;
   for (let k = CRX.fx.length - 1; k >= 0; k--) { const f = CRX.fx[k], age = (now - f.t0) / 1000, on = live.includes(f.C), [x, z] = toW(f.ll[0], f.ll[1]), r = Math.random;
-    if (on) { // the wreck keeps burning: flames licking up and a column of dark smoke drifting off
+    if (on && f.dust) { f.smokeT -= dt; if (age < 5 && f.smokeT <= 0 && f.parts.length < 60) { f.smokeT = .35; const v = .4 + r() * .15; f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v * .9, v * .76), .55), o: [(r() - .5) * 12, 1, (r() - .5) * 12], v: [(r() - .5) * 2, 1.5 + r() * 2, (r() - .5) * 2], g: -.2, life: 4 + r() * 2, sz: 6 + r() * 3, grow: 3.5, op: .5, born: age }); } }
+    else if (on) { // the wreck keeps burning: flames licking up and a column of dark smoke drifting off
       f.fireT -= dt; f.smokeT -= dt;
       if (f.fireT <= 0 && f.parts.length < 110) { f.fireT = .07; f.parts.push({ s: crSprite(fireTex(), 0xffffff, 1, 1), fire: 1, o: [(r() - .5) * 9, r() * 1.5, (r() - .5) * 9], v: [(r() - .5) * 1.5, 2.5 + r() * 3, (r() - .5) * 1.5], g: -1, life: .6 + r() * .6, sz: 2.5 + r() * 3.5, grow: 2.5, op: .9, born: age }); }
       if (f.smokeT <= 0 && f.parts.length < 110) { f.smokeT = .22; const v = .1 + r() * .12; f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v, v * .97), .7), o: [(r() - .5) * 8, 3 + r() * 2, (r() - .5) * 8], v: [1.2 + (r() - .5) * 1.5, 4 + r() * 3, .6 + (r() - .5) * 1.5], g: -.3, life: 6 + r() * 3, sz: 5 + r() * 3, grow: 4.5, op: .62, born: age }); }
@@ -1146,7 +1157,7 @@ function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? S
   const w = hud.querySelector('.crw'), x = hud.querySelector('.crx'), b = hud.querySelector('.crb');
   if (w && now > CRX.warnT) w.hidden = true; if (b) b.hidden = !!followSt;
   if (x && !x.hidden && !(followTr && SKCOL.crashOf(followTr))) x.hidden = true; }
-function crHud(C) { const x = hud.querySelector('.crx'); if (!x) return; CRX.hudId = C.id; x.querySelector('.k').textContent = `相對時速 ${C.closing} km/h`; x.classList.toggle('dr', !!document.querySelector('#drv.on')); x.hidden = false; hud.querySelector('.crw').hidden = true; }
+function crHud(C) { const x = hud.querySelector('.crx'); if (!x) return; CRX.hudId = C.id; x.querySelector('h4').textContent = C.derail ? '列車出軌' : '列車相撞'; x.querySelector('.k').textContent = C.derail ? `時速 ${C.kmh} km/h，彎道限速 ${C.lim} km/h（半徑 ${C.R} m）` : `相對時速 ${C.closing} km/h`; x.classList.toggle('dr', !!document.querySelector('#drv.on')); x.hidden = false; hud.querySelector('.crw').hidden = true; }
 function crWarn(t) { const w = hud.querySelector('.crw'); if (!w) return; w.textContent = t; w.hidden = false; CRX.warnT = performance.now() + 2600; }
 function crInit() { if (!window.SKCOL) return;
   const css = document.createElement('style'); css.textContent = `.h3 .crb{position:absolute;right:10px;top:146px;width:50px;height:50px;border-radius:50%;background:#ff3b1f;color:#fff;font-size:24px;box-shadow:0 4px 14px #0008;pointer-events:auto;border:3px solid #ffd23f}

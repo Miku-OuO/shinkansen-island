@@ -84,9 +84,16 @@
     frozen.set(A, Object.assign({}, pa, { kmh: 0, crash: rec })); frozen.set(B, Object.assign({}, pb, { kmh: 0, crash: rec }));
     emit('crash', rec); setTimeout(() => clear(id, true), KEEP);
   }
+  // a train going round a curve too fast leaves the rails by itself (curve.js decides when); it shows like a crash with one train
+  function derail(A, o) {
+    if (frozen.has(A)) return null; const pa = SK.posOf(A); if (!pa || !pa.ll) return null;
+    const id = ++seq, rec = { id, a: A, b: null, derail: true, t: performance.now(), ll: pa.ll.slice(), closing: Math.max(40, o.kmh || 0), kmh: o.kmh, lim: o.lim, R: o.R, side: o.out || 1, hitA: 'front', hitB: 'front', line: (occ(A, pa) || {}).k };
+    crashes.push(rec); const c = window.SKDRV && SKDRV.get(A); if (c && c.halt) try { c.halt('derail'); } catch (e) { }
+    frozen.set(A, Object.assign({}, pa, { kmh: 0, crash: rec })); emit('crash', rec); setTimeout(() => clear(id, true), KEEP); return rec;
+  }
   function clear(id, auto) {
     for (let i = crashes.length - 1; i >= 0; i--) { const c = crashes[i]; if (id != null && c.id !== id) continue; crashes.splice(i, 1);
-      for (const t of [c.a, c.b]) { frozen.delete(t); if (t.rogue) dropRogue(t); } emit('clear', { id: c.id, auto: !!auto }); }
+      for (const t of [c.a, c.b]) { if (!t) continue; frozen.delete(t); if (t.rogue) dropRogue(t); } emit('clear', { id: c.id, auto: !!auto }); }
   }
   function check() {
     // runaways that reached the end of their run without hitting anything just go away
@@ -110,13 +117,18 @@
   { const b = SK.posOf, ba = SK.posAt; SK.posOf = tr => frozen.get(tr) || b(tr); if (ba) SK.posAt = (tr, t) => frozen.get(tr) || ba(tr, t); }
   setInterval(check, 50);
   // on the 2D map a crash or a near miss shows as a toast (the 3D view has its own banner)
-  hooks.crash.push(c => { if (!window.__3don && window.toast) toast('列車相撞了', '約 30 秒後回到時刻表'); });
+  hooks.crash.push(c => { const t = window.toast || (SK && SK.toast); if (window.__3don || !t || c.pile) return;
+    if (c.derail) t(`${c.a.kana} ${c.a.no}號 在彎道出軌了`, `時速 ${c.kmh} km/h，彎道限速 ${c.lim} km/h。約 30 秒後回到時刻表`); else t('列車相撞了', '約 30 秒後回到時刻表'); });
   hooks.clear.push(c => { if (c.auto && !window.__3don && window.toast) toast('列車已回到時刻表'); });
 
   // ---------- 2D map: a fire glow where trains crashed, a red ring around runaways ----------
   function draw2d(cx, P, t, rz) {
     for (const R of rogues) { if (frozen.has(R)) continue; const p = roguePos(R), [x, y] = P(p.ll[0], p.ll[1]); cx.strokeStyle = '#ff2a2a'; cx.lineWidth = 2; cx.globalAlpha = .5 + .5 * Math.sin(t / 90); cx.beginPath(); cx.arc(x, y, (8 + 3 * Math.sin(t / 120)) * (rz || 1), 0, 7); cx.stroke(); cx.globalAlpha = 1; }
-    for (const c of crashes) { const [x, y] = P(c.ll[0], c.ll[1]), k = Math.min(1.4, rz || 1), f = .85 + .15 * Math.sin(t / 70) * Math.sin(t / 113); // a glowing fire spot where the trains crashed
+    for (const c of crashes) { if (c.derail) { // a derailment: a grey dust cloud, no burst
+        const [x, y] = P(c.ll[0], c.ll[1]), age = (performance.now() - c.t) / 1000, s = Math.min(22, 6 + age * 30) * Math.min(1.4, rz || 1); cx.save(); cx.globalAlpha = .55; cx.fillStyle = '#8d8a80';
+        for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + t / 900; cx.beginPath(); cx.arc(x + Math.cos(a) * s * .45, y + Math.sin(a) * s * .45, s * .55, 0, 7); cx.fill(); }
+        cx.globalAlpha = 1; cx.strokeStyle = '#d11'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, s, 0, 7); cx.stroke(); cx.restore(); continue; }
+      const [x, y] = P(c.ll[0], c.ll[1]), k = Math.min(1.4, rz || 1), f = .85 + .15 * Math.sin(t / 70) * Math.sin(t / 113); // a glowing fire spot where the trains crashed
       const g = cx.createRadialGradient(x, y, 0, x, y, 22 * k); g.addColorStop(0, `rgba(255,235,180,${.95 * f})`); g.addColorStop(.3, `rgba(255,140,40,${.8 * f})`); g.addColorStop(1, 'rgba(200,40,0,0)');
       cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, 22 * k, 0, 7); cx.fill(); }
   }
@@ -126,7 +138,7 @@
   window.SKCOL = {
     control(tr, fn) { ctl.set(tr, fn); return () => ctl.delete(tr); }, release(tr) { ctl.delete(tr); },
     on(t, cb) { (hooks[t] = hooks[t] || []).push(cb); return () => { const a = hooks[t], i = a.indexOf(cb); if (i >= 0) a.splice(i, 1); }; },
-    crashOf: tr => (frozen.get(tr) || {}).crash || null, occ, pos, summon, clear, draw2d, line, lenKm,
+    crashOf: tr => (frozen.get(tr) || {}).crash || null, occ, pos, summon, clear, derail, draw2d, line, lenKm,
     extra: () => rogues.map(tr => ({ tr, p: pos(tr) })), get crashes() { return crashes; }, get rogues() { return rogues; }, KEEP,
   };
 })();
