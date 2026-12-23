@@ -774,6 +774,8 @@ function pathMap(tr, kmv, P) { // position on train path (or an empty-run path) 
   const ka = p.lk[lo], kb = p.lk[hi]; let k = null, lkm = 0; if (ka && kb && ka[0] === kb[0]) { k = ka[0]; lkm = ka[1] + (kb[1] - ka[1]) * u; } else if (ka) { k = ka[0]; lkm = ka[1]; }
   return { la, lon, k, lkm, z: p.z ? p.z[lo] + (p.z[hi] - p.z[lo]) * u : null };
 }
+const JOINS = new WeakMap(); // the places along a path where it goes over to another line; joinNear: the one within 80 m
+function joinNear(tr, km) { let L = JOINS.get(tr.path); if (!L) { L = []; const { lk, km: K } = tr.path; for (let i = 1; i < lk.length; i++) if (lk[i] && lk[i - 1] && lk[i][0] !== lk[i - 1][0]) L.push((K[i] + K[i - 1]) / 2); JOINS.set(tr.path, L); } for (const q of L) if (Math.abs(km - q) < .08) return q; return null; }
 const STOPS = new WeakMap();
 function stopsOf(tr) { let f = STOPS.get(tr); if (!f) { const set = new Set(tr.st.filter(x => x[1] != null || x[2] != null).map(x => x[0])); f = n => set.has(n); STOPS.set(tr, f); } return f; }
 function placeConsist(cs, tr, p, offsetKm) {
@@ -781,13 +783,21 @@ function placeConsist(cs, tr, p, offsetKm) {
   const now = performance.now(), at = P0 => P0 ? p.dk : p.km, pk = p.dead ? p.path : null, dk0 = at(pk); if (cs.pl && !cs.crId && cs.pl.km === dk0 && cs.pl.P === pk && cs.pl.org === origin && cs.pl.off === offsetKm && now - cs.pl.t < 500) return cs.inTun;
   cs.pl = { km: dk0, P: pk, org: origin, off: offsetKm, t: now }; let inTunnel = false;
   const P = p.dead ? p.path : null, PK = (P || tr.path).km, endKm = PK[PK.length - 1], len = cs.n * CL / 1000, head = Math.max(PK[0] + len, Math.min(endKm - .003, (P ? p.dk : p.km) + len / 2)) - (P ? 0 : offsetKm); // the path runs on past the first and last stop, so the train stands centred on the platform
-  for (let i = 0; i < cs.n; i++) { const kmc = head - (i * CL + CL / 2) / 1000, a = pathMap(tr, kmc + .006, P), b = pathMap(tr, kmc - .006, P), m = pathMap(tr, kmc, P);
-    const [x, z] = toW(m.la, m.lon), [x1, z1] = toW(a.la, a.lon), [x2, z2] = toW(b.la, b.lon), tz = m.z != null ? { z: m.z, t: 0 } : m.k ? trackZ(m.k, m.lkm) : { z: groundAt(m.la, m.lon) + 1, t: 0 };
-    const tza = a.z != null ? a.z : a.k ? trackZ(a.k, a.lkm).z : tz.z, tzb = b.z != null ? b.z : b.k ? trackZ(b.k, b.lkm).z : tz.z;
-    const fwd = a.k && b.k && a.k === b.k ? a.lkm >= b.lkm : true; if (i === 0 && m.k) { cs.line = m.k; cs.down = fwd; } const lat2 = P ? 0 : (m.k ? lateral(m.k, m.lkm, tr.mirror ? fwd : !fwd, stopsOf(tr.latAs || tr), tr.latAs || tr) : 2.3) * (tr.mirror ? -1 : 1), /* a head-on runaway runs the other way along a reversed path: its left is the target's right, so flip the offset to keep it on the target's own track */ hx = x1 - x2, hz = z1 - z2, hl = Math.hypot(hx, hz) || 1, ox = hz / hl * lat2, oz = -hx / hl * lat2;
-    cs.list[i].tun = tz.t === 2 && groundAt(m.la, m.lon) > tz.z + 3;
-    const h = cs.list[i].holder; h.position.set(x + ox, tz.z + .34, z + oz); h.rotation.set(0, -Math.atan2(z1 - z2, x1 - x2), Math.atan2(tza - tzb, Math.hypot(x1 - x2, z1 - z2)), 'YZX'); h.updateMatrix(); h.matrixWorld.copy(h.matrix);
-    if (i === 0) { cs.lat0 = lat2; cs.hk = head; cs.tk = head - len; inTunnel = tz.t === 2 && groundAt(m.la, m.lon) > tz.z + 3; cs.head = [x + ox, tz.z, z + oz]; cs.heading = Math.atan2(z1 - z2, x1 - x2); } }
+  // The train is a chain: the points between the cars lie on the track and each car hangs between two of them, so the ends of two
+  // cars always meet, whatever the track does (a car turned about its own middle left its end up to 2 m beside the next one).
+  const J = [], zOf = m => m.z != null ? m.z : m.k ? trackZ(m.k, m.lkm).z : groundAt(m.la, m.lon) + 1, zT = tr.latAs || tr, stp = stopsOf(zT);
+  for (let i = 0; i <= cs.n; i++) { const m = pathMap(tr, head - i * CL / 1000, P); J.push({ m, w: toW(m.la, m.lon), y: zOf(m), x: 0, z: 0 }); }
+  const fwdAt = i => { for (const [a, b] of [[i, i + 1], [i - 1, i], [i - 1, i + 1]]) { const p1 = J[a] && J[a].m, p2 = J[b] && J[b].m; if (p1 && p2 && p1.k && p1.k === p2.k && p1.lkm !== p2.lkm) return p1.lkm > p2.lkm; } return cs.down !== false; };
+  const latOf = (m, fwd) => m.k ? lateral(m.k, m.lkm, tr.mirror ? fwd : !fwd, stp, zT) : 2.3; // a head-on runaway runs the other way along a reversed path: its left is the target's right, so flip the offset to keep it on the target's own track
+  for (let i = 0; i <= cs.n; i++) { const q = J[i], a = J[Math.max(0, i - 1)].w, b = J[Math.min(cs.n, i + 1)].w, hx = a[0] - b[0], hz = a[1] - b[1], hl = Math.hypot(hx, hz) || 1; let lat = 0;
+    if (!P) { const km = head - i * CL / 1000, fwd = fwdAt(i), jn = joinNear(tr, km); lat = latOf(q.m, fwd);
+      if (jn != null) { const u = Math.max(0, Math.min(1, (km - jn) / .16 + .5)), dir = kk => { const p1 = pathMap(tr, kk + .004), p2 = pathMap(tr, kk - .004); return latOf(p1, p1.k === p2.k ? p1.lkm >= p2.lkm : fwd); }, l0 = dir(jn - .08), l1 = dir(jn + .08); lat = l0 + (l1 - l0) * u * u * (3 - 2 * u); } // where two lines meet with different track spacing, move over gradually
+      lat *= tr.mirror ? -1 : 1; }
+    q.lat = lat; q.x = q.w[0] + hz / hl * lat; q.z = q.w[1] - hx / hl * lat; }
+  let yaw = null; for (let i = 0; i < cs.n; i++) { const a = J[i], b = J[i + 1], m = pathMap(tr, head - (i * CL + CL / 2) / 1000, P), tz = m.z != null ? { z: m.z, t: 0 } : m.k ? trackZ(m.k, m.lkm) : { z: groundAt(m.la, m.lon) + 1, t: 0 }, dx = a.x - b.x, dz = a.z - b.z, L = Math.hypot(dx, dz); if (L > 1 || yaw == null) yaw = Math.atan2(dz, dx);
+    const h = cs.list[i].holder, y = (a.y + b.y) / 2, tun = tz.t === 2 && groundAt(m.la, m.lon) > tz.z + 3; cs.list[i].tun = tun;
+    h.position.set((a.x + b.x) / 2, y + .34, (a.z + b.z) / 2); h.rotation.set(0, -yaw, Math.atan2(a.y - b.y, Math.max(L, CL / 2)), 'YZX'); h.updateMatrix(); h.matrixWorld.copy(h.matrix);
+    if (i === 0) { if (m.k) { cs.line = m.k; cs.down = fwdAt(0); } cs.lat0 = (a.lat + b.lat) / 2; cs.hk = head; cs.tk = head - len; inTunnel = tun; cs.head = [h.position.x, y, h.position.z]; cs.heading = yaw; } }
   if (cs.links) { const L2 = (CL - .5) / 2; for (let i = 0; i < cs.links.length; i++) { const A = cs.list[i].holder, B = cs.list[i + 1].holder; _la.set(-L2, 0, 0).applyMatrix4(A.matrix); _lb.set(L2, 0, 0).applyMatrix4(B.matrix);
       const lk = cs.links[i]; lk.position.copy(_la).add(_lb).multiplyScalar(.5); lk.quaternion.copy(A.quaternion).slerp(B.quaternion, .5); _la.sub(_lb); lk.position.y -= 0; lk.scale.set(_la.length() + .34, 1, 1); lk.updateMatrix(); lk.matrixWorld.copy(lk.matrix); } }
   return cs.inTun = inTunnel;
@@ -1409,10 +1419,26 @@ function updInsideUI() { if (!hud) return; const S = IN_.st, on = camState.mode 
   if (lk) { lk.hidden = !(rin && rin.R.el && !rin.open && rin.q === 0); lk.textContent = rin && rin.locked ? '開鎖' : '上鎖'; }
   if (wp) { const hasB = rin && S.I.bw && S.I.bw.some(q => q.b.k === rin.R.k), hasU = rin && S.I.ur && S.I.ur.some(q => q.u.k === rin.R.k); wp.hidden = !(hasB || hasU); for (const b of wp.querySelectorAll('button')) b.hidden = !hasB && !/flush|sos/.test(b.dataset.a); }
   const nd = on ? doorNear(S) : null, cv = (camState.mode === 3 || camState.mode === 4) && !followSt, cb = on && S ? cabAt(S) : null; if (sb) { sb.hidden = !on && !cv; sb.textContent = cv ? '離開座位' : cb && cb.in ? '坐上駕駛座' : S && S.seat != null ? '起身走動' : nd ? doorLabel(nd) : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { const msg = IN_.msg && performance.now() < IN_.msg.until; ht.hidden = !on || (!msg && performance.now() > IN_.hintT); ht.textContent = msg ? IN_.msg.t : IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・按門邊的按鈕開關門・右上 ⋯ 設定可改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・右上 ⋯ 設定可改方向與速度'; } }
+// how car i+1 sits against car i for someone inside: the two gangways always meet in the middle, and the next car only turns and tips a
+// little about that point, eased, as the rubber gangway and the dampers between real cars allow
+const JYAW = .085, JPIT = .012, _jm = new THREE.Matrix4(), _jq = new THREE.Quaternion(), _je = new THREE.Euler();
+function linkStep(cs, i, dt) { const Q = cs.jn || (cs.jn = []), A = cs.list[i].holder, B = cs.list[i + 1].holder; _je.setFromQuaternion(_jq.copy(A.quaternion).invert().multiply(B.quaternion), 'YZX'); const y = Math.max(-JYAW, Math.min(JYAW, _je.y)), z = Math.max(-JPIT, Math.min(JPIT, _je.z)), now = performance.now(); let q = Q[i];
+  if (!q || now - q.t > 500) q = Q[i] = { y, z, t: now }; else { const k = ez(dt, 5), m = .1 * dt, c = (v, l) => Math.max(-l, Math.min(l, v)); q.y += c((y - q.y) * k, m); q.z += c((z - q.z) * k, m / 5); q.t = now; } // at most 6 degrees a second return q; }
+function linkM(cs, i, out) { const q = cs.jn[i]; out.makeRotationFromEuler(_je.set(0, q.y, q.z, 'YZX')); return out.setPosition(-CL / 2, IFY, 0).multiply(_jm.makeTranslation(-CL / 2, -IFY, 0)); } // from car i+1 to car i
+const apart = cs => !!cs.crId; // after a crash the cars really lie where they lie
+function relM(cs, ci, j, out) { if (j === ci) return out.identity(); if (apart(cs)) return out.copy(cs.list[ci].holder.matrixWorld).invert().multiply(cs.list[j].holder.matrixWorld); return j > ci ? linkM(cs, ci, out) : linkM(cs, j, out).invert(); } // from car j to the car you are in
+// Everywhere in a car you can walk to (with the doors open), on a 10 cm grid; made only when someone has to be put back
+const FRR = .16; function walkable(v) { if (v.free) return v.free; const st = .1, nx = Math.round(CL / st), nz = Math.floor(v.WI / st), W = nz * 2 + 1, ok = new Uint8Array((nx + 1) * W), X = i => i * st - CL / 2, Z = k => (k - nz) * st, open = { rd: v.rooms.map(() => ({ o: 1 })) }, q = [];
+  for (let i = 0; i <= nx; i++) { const k = nz + Math.round(v.zAis / st); if (X(i) > v.xb + .5 && X(i) < v.xa - .5 && !inBlocked(v, X(i), Z(k), FRR, open)) { ok[i * W + k] = 1; q.push([i, k]); } }
+  while (q.length) { const [i, k] = q.pop(); for (const [a, b] of [[i + 1, k], [i - 1, k], [i, k + 1], [i, k - 1]]) if (a >= 0 && b >= 0 && a <= nx && b < W && !ok[a * W + b] && !inBlocked(v, X(a), Z(b), FRR, open)) { ok[a * W + b] = 1; q.push([a, b]); } }
+  const L = []; for (let i = 0; i <= nx; i++) for (let k = 0; k < W; k++) if (ok[i * W + k]) L.push([X(i), Z(k)]); return v.free = L; }
+// nobody stays inside a wall: whatever put you there (a door that shut, a jolt, a new car), you are back on the nearest free spot at once
+function unstick(S) { const v = S.I.v, p = S.p, out = !(Math.abs(p.x) <= CL / 2 + .02 && Math.abs(p.z) <= v.WI); if (!out && !inBlocked(v, p.x, p.z, FRR - .01, S.I)) return false; let b = null, bd = 1e9; for (const c of walkable(v)) { const d = Number.isFinite(p.x + p.z) ? Math.hypot(c[0] - p.x, c[1] - p.z) : Math.abs(c[0]); if (d < bd && !inBlocked(v, c[0], c[1], FRR, S.I)) { bd = d; b = c; } } if (!b) return false; p.x = b[0]; p.z = b[1]; return true; }
 let cabOnFoot = false; // the cab model is in view behind the bulkhead of the car you walk in
 function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
   const n = cs.list.length; let S = IN_.st;
   if (S && S.tr === tr && S.cs === cs && !camState.car) { camState.car = carNoOf(tr, n, S.ci); updCarUI(); } // "全編成" means nothing inside a car: stay where you are
+  if (S && S.tr === tr && S.cs === cs && camState.car === S.no && carNoOf(tr, n, S.ci) !== S.no) { camState.car = carNoOf(tr, n, S.ci); updCarUI(); } // the numbering turned round (the train changed lines): you stay in your car
   const want = camState.car ? carIndex(tr, n, camState.car) : Math.ceil(n / 2) - 1;
   if (!S || S.tr !== tr || S.cs !== cs || (camState.car && want !== S.ci)) { const ci = Math.max(0, Math.min(n - 1, want)), I = saloonInst(cs, ci, tr); S = IN_.st = { tr, cs, ci, I, p: new THREE.Vector3(), yaw: 0, pitch: 0, seat: null, ph: 0, eyeY: IFY + 1.17 };
     const ws = I.v.seats.map((s, k) => [s, k]).filter(([s]) => s.win && s.z < 0); sitAt(S, (ws[Math.floor(ws.length / 2)] || [0, 0])[1]); viewSeat(IN_.want || -1); IN_.want = 0; camState.car = carNoOf(tr, n, ci); IN_.hintT = performance.now() + 9000; updCarUI(); updInsideUI(); }
@@ -1420,7 +1446,9 @@ function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
   const K = IN_.keys, f = (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0) - IN_.joy[1], st = (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0) + IN_.joy[0];
   S.yaw += ((K.has('arrowleft') ? 1 : 0) - (K.has('arrowright') ? 1 : 0)) * dt * 1.8 * (SETV().sens || 100) / 100;
   const mv = Math.hypot(f, st); if (mv > .08 && S.seat != null) { standUp(S); updInsideUI(); }
-  if (mv > .08 && S.seat == null) { const sp = (K.has('shift') ? 2.6 : 1.4) * walkK() * Math.min(1, mv) * Math.min(dt, .1), fx = Math.cos(S.yaw), fz = -Math.sin(S.yaw), rx = Math.sin(S.yaw), rz = Math.cos(S.yaw), dx = (fx * f + rx * st) / mv * sp, dz = (fz * f + rz * st) / mv * sp;
+  for (let i = Math.max(0, S.ci - 1); i <= Math.min(n - 2, S.ci); i++) linkStep(cs, i, dt);
+  if (mv > .08 && S.seat == null) { const all = (K.has('shift') ? 2.6 : 1.4) * walkK() * Math.min(1, mv) * Math.min(dt, .1), N = Math.ceil(all / .07); for (let step = 0; step < N; step++) { const sp = all / N, // short steps, so a slow frame never jumps through a wall
+      fx = Math.cos(S.yaw), fz = -Math.sin(S.yaw), rx = Math.sin(S.yaw), rz = Math.cos(S.yaw), dx = (fx * f + rx * st) / mv * sp, dz = (fz * f + rz * st) / mv * sp;
     const v0 = S.I.v, I0 = S.I, RR = .16, blk = (x, z) => inBlocked(v0, x, z, RR, I0);
     if (!blk(S.p.x + dx, S.p.z)) S.p.x += dx;
     else if (Math.abs(dx) > Math.abs(dz)) { // a door frame in the way: slide sideways toward the nearest opening, like stepping round it
@@ -1429,16 +1457,17 @@ function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
     else if (Math.abs(dz) > Math.abs(dx)) { // walking at a room door a little off centre: slide along the wall into the doorway
       for (let k = 1; k <= 10; k++) { const sg = [1, -1].find(g => !blk(S.p.x + g * k * .05, S.p.z + dz) && !blk(S.p.x + g * .02, S.p.z)); if (sg) { S.p.x += sg * Math.min(.05 * k, Math.abs(dz)); break; } } }
     S.ph += sp * 5.5;
-    // through the gangway into the next car: carry the position over in that car's own frame (the cars sit at an angle on curves)
-    if (Math.abs(S.p.x) > CL / 2) { const j = S.ci + (S.p.x > 0 ? -1 : 1); if (j >= 0 && j < n) { const A = cs.list[S.ci].holder, Bh = cs.list[j].holder; A.updateMatrixWorld(true); Bh.updateMatrixWorld(true);
-        const q = S.p.clone().applyMatrix4(A.matrixWorld).applyMatrix4(Bh.matrixWorld.clone().invert()); S.p.x = q.x; S.p.z = q.z; S.ci = j; S.I = saloonInst(cs, j, tr); camState.car = carNoOf(tr, n, j); updCarUI(); } } }
+    // through the gangway into the next car: you keep your place and the way you look, now measured in that car
+    if (Math.abs(S.p.x) > CL / 2) { const e = Math.sign(S.p.x), j = S.ci - e, gap = j >= 0 && j < n && apart(cs) ? _la.set(e * CL / 2, IFY, 0).applyMatrix4(cs.list[S.ci].holder.matrixWorld).distanceTo(_lb.set(-e * CL / 2, IFY, 0).applyMatrix4(cs.list[j].holder.matrixWorld)) : 0;
+      if (j < 0 || j >= n || gap > .5) S.p.x = e * CL / 2; else { const M = relM(cs, S.ci, j, new THREE.Matrix4()).invert(), q = S.p.clone().applyMatrix4(M); _je.setFromRotationMatrix(M, 'YZX'); S.yaw += _je.y; S.p.x = -e * Math.min(CL / 2 - .005, Math.abs(q.x)); S.p.z = Math.max(-.28, Math.min(.28, q.z)); S.ci = j; S.I = saloonInst(cs, j, tr); camState.car = carNoOf(tr, n, j); updCarUI(); if (j > 0) linkStep(cs, j - 1, dt); if (j < n - 1) linkStep(cs, j, dt); break; } } } }
+  S.no = camState.car; if (S.seat == null) unstick(S);
   if (S.seat == null) for (const t of S.I.rd || []) { const R = t.R, d = S.p.z - R.z; if (R.curtain && t.o > .3 && Math.abs(d) < .11 && S.p.x > R.a && S.p.x < R.b) S.p.z += Math.sign(d || 1) * Math.min(dt * .35, .11 - Math.abs(d)); } // never stop with your face in a drawn curtain
   const inC = cabAt(S), ey = S.seat != null ? IFY + 1.17 : inC && inC.in ? CABY + cabFloorY(inC.z) + 1.6 : IFY + 1.6; S.eyeY += (ey - S.eyeY) * ez(dt, 6); S.p.y = S.eyeY + (S.seat == null ? Math.sin(S.ph) * .018 : 0);
   // place this car's saloon at the origin and its neighbours where they really are, relative to it
-  const h = cs.list[S.ci].holder; h.updateMatrixWorld(true); const inv = h.matrixWorld.clone().invert(); if (!IN_.G) { IN_.G = new THREE.Group(); cabScene.add(IN_.G); }
+  const h = cs.list[S.ci].holder; h.updateMatrixWorld(true); if (!IN_.G) { IN_.G = new THREE.Group(); cabScene.add(IN_.G); }
   IN_.G.visible = true; IN_.G.children.slice().forEach(c => IN_.G.remove(c));
-  for (const j of [S.ci - 1, S.ci, S.ci + 1]) { if (j < 0 || j >= n) continue; const I = saloonInst(cs, j, tr), H = cs.list[j].holder; H.updateMatrixWorld(true); I.g.matrixAutoUpdate = false; I.g.matrix.copy(inv).multiply(H.matrixWorld); IN_.G.add(I.g);
-    const car = cs.list[j], pl = j === S.ci ? S.p : S.p.clone().applyMatrix4(h.matrixWorld).applyMatrix4(H.matrixWorld.clone().invert());
+  for (const j of [S.ci - 1, S.ci, S.ci + 1]) { if (j < 0 || j >= n) continue; const I = saloonInst(cs, j, tr), H = cs.list[j].holder; H.updateMatrixWorld(true); I.g.matrixAutoUpdate = false; relM(cs, S.ci, j, I.g.matrix); IN_.G.add(I.g);
+    const car = cs.list[j], pl = j === S.ci ? S.p : S.p.clone().applyMatrix4(I.g.matrix.clone().invert());
     for (const D of I.gd) { const near = Math.abs(pl.x - D.pp.x) < 1.7 && Math.abs(pl.z - D.pp.z) < 1.3; D.o += ((near ? 1 : 0) - D.o) * ez(dt, 5); D.m.position.z = D.pp.z + D.o * (D.pp.w - .05) * (D.pp.z > 0 ? -1 : 1); }
     if (I.crew) { const D = I.crew, near = Math.abs(pl.x - D.q.x) < 1.15 && Math.abs(pl.z - D.q.z) < .95; D.o += ((near ? 1 : 0) - D.o) * ez(dt, 5); D.m.position.z = D.q.z + D.o * (D.q.w - .03) * (D.q.z > 0 ? -1 : 1);
       if (CAB.ser !== cs.key) buildCab(cs.key); cabHome(I, I.nose, cs.key); CAB.G.visible = true; cabOnFoot = true; }
