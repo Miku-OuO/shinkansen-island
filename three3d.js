@@ -1,7 +1,7 @@
 // 3D follow view: real terrain, track structures and procedurally modelled trains.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=15';
-import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=15';
+import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=16';
+import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=16';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -246,7 +246,40 @@ const fromW = (x, z) => [origin.lat - z / ky, origin.lon + x / KXF];
 const tileF = (lat, lon, z) => { const n = 2 ** z, r = lat * R2; return [(lon + 180) / 360 * n, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n]; };
 const CH = new Map(), upQ = []; let WK = null, cid = 0;
 const M = {}; // shared materials / geometries
-function shared() { if (M.ok) return; M.ok = 1;
+function shared() { if (M.ok) return; shared0(); M.ok = 1; wxPatch(M.bld); wxPatch(M.treeM2, 'tree'); wxPatch(M.treeB, 'tree'); wxPatch(M.road, 'road'); for (const k of ['bed', 'slab', 'deck']) wxPatch(M[k], 'trk'); for (const k of ['bar', 'stM', 'hoodM', 'pierM']) if (M[k]) wxPatch(M[k]); }
+// trees seen from the side are pictures on two crossed boards: cedars, and bare trees in the cold months. Red marks where snow sits, green is light and shade, so one picture serves with snow and without
+let TBB = false;
+function treeTex() { const CW = 256, H = 512, c = document.createElement('canvas'); c.width = CW * 4; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); let sd = 7; const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, col = (sn, v) => `rgb(${sn},${v | 0},0)`;
+  for (const k of [0, 1]) { g.save(); g.beginPath(); g.rect(k * CW, 0, CW, H); g.clip(); const X = k * CW + CW / 2, base = H - 4, top = 14, N = k ? 40 : 34, WM = k ? 74 : 88; g.fillStyle = col(0, 70); g.fillRect(X - 5, base - 90, 10, 90);
+    for (let i = 0; i < N; i++) { const t = i / (N - 1), y = base - 52 - (base - 52 - top) * t, w = (WM * Math.pow(1 - t, .72) + 4) * (.78 + .34 * R()) * (t < .12 ? .7 + t * 2.5 : 1), nb = Math.max(3, Math.round(11 * (1 - t) + 3)); // from the bottom up, so upper whorls hang over lower ones
+      for (let b = 0; b < nb; b++) { const u = nb === 1 ? 0 : (b / (nb - 1) * 2 - 1) * (.85 + .3 * R()), ex = X + u * w, dr = 10 + 16 * (1 - t) * Math.abs(u) + R() * 6, ey = y + dr, sh = 60 + 70 * R() + 40 * (1 - Math.abs(u)) * 0;
+        g.strokeStyle = col(0, sh); g.lineWidth = 7 * (1 - t) + 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(X + u * w * .15, y); g.quadraticCurveTo(X + u * w * .6, y + dr * .25, ex, ey); g.stroke();
+        for (let q = 0; q < 9; q++) { const f = .25 + .75 * R(), px = X + u * w * f, py = y + dr * f * f + 2; g.strokeStyle = col(0, 45 + 90 * R()); g.lineWidth = 1.6; g.beginPath(); g.moveTo(px, py); g.lineTo(px + (R() - .5) * 12, py + 5 + R() * 9); g.stroke(); }
+        if (R() < .86) { const v = 205 + 50 * R(), f0 = .2 + R() * .25; g.strokeStyle = col(255, v); g.lineWidth = (5.5 * (1 - t) + 2.6) * (.6 + .6 * R()); g.beginPath(); g.moveTo(X + u * w * f0, y - 2 + dr * f0 * f0 * .5); g.quadraticCurveTo(X + u * w * .65, y + dr * .22 - 3, X + u * w * .96, ey - 5); g.stroke(); } } }
+    g.strokeStyle = col(255, 245); g.lineWidth = 3; g.beginPath(); g.moveTo(X, top - 8); g.lineTo(X, top + 16); g.stroke(); g.restore(); }
+  for (const k of [2, 3]) { g.save(); g.beginPath(); g.rect(k * CW, 0, CW, H); g.clip(); const X = k * CW + CW / 2, lines = [];
+    const br = (x, y, a, L, w, d) => { const n = 4; let px = x, py = y; for (let i = 0; i < n; i++) { a += (R() - .5) * .22; const nx = px + Math.sin(a) * L / n, ny = py - Math.cos(a) * L / n; lines.push([px, py, nx, ny, w * (1 - i / n * .3)]); px = nx; py = ny; if (d > 0 && i > 0 && R() < .5) br(px, py, a + (R() < .5 ? -1 : 1) * (.45 + R() * .5), L * .55, w * .5, d - 1); }
+      if (d > 0) for (const s of [-1, 1]) br(px, py, a + s * (.22 + R() * .42), L * (.66 + R() * .16), w * .66, d - 1); };
+    br(X, H - 2, (R() - .5) * .1, k === 2 ? 138 : 120, k === 2 ? 11 : 9, 6);
+    for (const [a, b, c1, d, w] of lines) { g.strokeStyle = col(0, 75 + 60 * R()); g.lineWidth = Math.max(1.15, w); g.lineCap = 'round'; g.beginPath(); g.moveTo(a, b); g.lineTo(c1, d); g.stroke(); }
+    for (const [a, b, c1, d, w] of lines) { const flat = Math.abs(c1 - a) / (Math.hypot(c1 - a, d - b) || 1); if (flat < .28 || R() < .18) continue; g.strokeStyle = col(255, 225 + 30 * R()); g.lineWidth = Math.max(1, Math.min(3.2, w * .55)); g.beginPath(); g.moveTo(a, b - w * .4); g.lineTo(c1, d - w * .4); g.stroke(); }
+    g.restore(); }
+  const im = g.getImageData(0, 0, c.width, H), D = im.data, n = c.width * H; // spread the colours into the clear parts, so no dark rim shows from afar
+  for (let pass = 0; pass < 4; pass++) { const S = D.slice(); for (let i = 0; i < n; i++) if (!S[i * 4 + 3] && !S[i * 4 + 1]) { let a = 0, b = 0, m = 0; for (const o of [-1, 1, -c.width, c.width]) { const j = i + o; if (j >= 0 && j < n && S[j * 4 + 1]) { a += S[j * 4]; b += S[j * 4 + 1]; m++; } } if (m) { D[i * 4] = a / m; D[i * 4 + 1] = b / m; } } }
+  const t = new THREE.DataTexture(new Uint8Array(D.buffer), c.width, H, THREE.RGBAFormat); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; }
+function bbMat(tex, col, cell) { const m = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, alphaTest: .5 }); m.onBeforeCompile = s => { bindWX(s); s.uniforms.uBk = { value: new THREE.Color(...col) };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_INSTANCING\nvMapUv.x = (vMapUv.x + step(.5, fract(instanceMatrix[3].x * .713 + instanceMatrix[3].z * .37)) + ${cell.toFixed(1)}) * .25;\nvWY = (modelMatrix * instanceMatrix[3]).y;\n#endif`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + SNF + 'uniform vec3 uBk; varying float vWY;').replace('#include <map_fragment>', `vec4 tx = texture2D(map, vMapUv); vec2 mp = vMapUv * vec2(1024., 512.); float ml = max(0., .5 * log2(max(dot(dFdx(mp), dFdx(mp)), dot(dFdy(mp), dFdy(mp)))));
+      diffuseColor.a = tx.a * (1. + ml * .32); float sk = tx.r * smoothstep(.0, .22, snDep(vWY)); diffuseColor.rgb = mix(uBk * (.3 + 1.7 * tx.g), vec3(.86, .89, .94) * uGain * (.25 + .75 * tx.g), sk);`).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(mat3(viewMatrix) * vec3(0., 1., 0.));').replace('#include <alphatest_fragment>', 'if (diffuseColor.a < .5) discard; diffuseColor.a = 1.;'); };
+  m.customProgramCacheKey = () => 'bb' + cell; return m; }
+function shared0() {
+  { const tx = treeTex(), G = new THREE.BufferGeometry(), P = [], U = [], I = [], hw = 3.35, ht = 13.4; for (const a of [0, Math.PI / 2]) { const c = Math.cos(a) * hw, q = Math.sin(a) * hw, o = P.length / 3; P.push(-c, -.2, -q, c, -.2, q, c, ht, q, -c, ht, -q); U.push(0, 1, 1, 1, 1, 0, 0, 0); I.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+    G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); G.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); G.setIndex(I); M.bbG = G; M.bbGc = G.clone().scale(1.28, 1.42, 1.28); M.bbC = bbMat(tx, [.036, .05, .037], 0); M.bbB = bbMat(tx, [.105, .092, .083], 2); }
+  // the snow shapes made in the worker, lifted by the depth of the day
+  M.cap = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }); M.cap.onBeforeCompile = s => { bindWX(s); s.uniforms.uDet = { value: DET_T };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + SNF + 'attribute float sw; varying vec3 vWP; varying float vD;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vWP = (modelMatrix * vec4(transformed, 1.)).xyz; vD = snDep(vWP.y); transformed.y += vD < .03 ? -.6 : sw * 1.6 * min(vD, 1.7) * (vD < 1. ? 1. : mix(1., .8, vD - 1.));`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + SNF + 'uniform sampler2D uDet; varying vec3 vWP; varying float vD;').replace('#include <map_fragment>', 'if (vD < .03) discard; { float d1 = texture2D(uDet, vWP.xz / 6.3).r, d2 = texture2D(uDet, vWP.xz / 1.1).r; diffuseColor.rgb = vec3(.905, .925, .955) * uGain * (.955 + .05 * d1 + .03 * d2); }'); }; M.cap.customProgramCacheKey = () => 'cap';
   M.vc = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   M.bld = new THREE.MeshLambertMaterial({ vertexColors: true });
   M.fac = [...Array(10).keys()].map(t => facPatch(new THREE.MeshLambertMaterial({ map: facadeTex(t), emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true }), t === 6 ? 2 : t === 5 || t === 7 || t === 8 ? 1 : 0));
@@ -299,6 +332,7 @@ function shared() { if (M.ok) return; M.ok = 1;
     const blob = new THREE.IcosahedronGeometry(2.6, 1), p = blob.attributes.position; for (let i = 0; i < p.count; i++) { const f = .85 + .3 * Math.sin(p.getX(i) * 3.1 + p.getZ(i) * 2.3); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * .85, p.getZ(i) * f); } blob.computeVertexNormals(); const bl = blob.toNonIndexed(); bl.setIndex([...Array(bl.attributes.position.count).keys()]);
     const tr2 = tr.clone(); M.broadG = mergeG([[tr2, 0x5d4733, new THREE.Matrix4()], [bl, 0x557f3f, Mx(0, 4.4, 0)], [bl, 0x5c8744, Mx(1.3, 3.6, .6, 0, .7, .7, .7)], [bl, 0x4f783b, Mx(-1.1, 3.8, -.7, 0, .65, .65, .65)]]);
     M.treeM2 = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    M.treeB = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }); M.treeB.onBeforeCompile = s => { s.uniforms.uBare = WXU.uBare; s.uniforms.uAut = WXU.uAut; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uBare, uAut;').replace('#include <color_fragment>', '#include <color_fragment>\n{ float gl = dot(diffuseColor.rgb, vec3(.3, .59, .11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(2.3, 1.05, .28) * gl, uAut * .8); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.15, 1., .9) * gl * .9, uBare * .85); }'); }; M.treeB.customProgramCacheKey = () => 'broad';
     // the same trees with fewer corners, for chunks so far off that a tree is a few pixels
     const l1 = new THREE.ConeGeometry(2.6, 5.5, 5), l2 = new THREE.ConeGeometry(1.9, 4.6, 5), l3 = new THREE.ConeGeometry(1.2, 3.4, 5); M.coniferL = mergeG([[l1, 0x3a6634, Mx(0, 5.2, 0)], [l2, 0x3f6d37, Mx(0, 7.6, 0)], [l3, 0x46763c, Mx(0, 9.8, 0)]]);
     const lb = new THREE.IcosahedronGeometry(2.75, 0); lb.setIndex([...Array(lb.attributes.position.count).keys()]); M.broadL = mergeG([[lb, 0x557f3f, Mx(0, 4.4, 0, 0, 1, .85, 1)], [lb, 0x5c8744, Mx(1.3, 3.6, .6, 0, .7, .6, .7)], [lb, 0x4f783b, Mx(-1.1, 3.8, -.7, 0, .65, .55, .65)]]); }
@@ -399,7 +433,7 @@ function facPatch(m, kind = 0) { const prev = m.onBeforeCompile, arr = kind === 
       totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=13', import.meta.url), { type: 'module' });
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=16', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
@@ -407,9 +441,10 @@ function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.j
 const keyOf = (z, x, y) => z + '/' + x + '/' + y;
 // lod: 1 full buildings (pitched roofs, doors, footings), 0 far away (same walls, flat roofs from the aerial photo, no sheds). A chunk
 // that should change level is built again in the background and swapped in when ready, so nothing disappears meanwhile.
-function request(z, x, y, lod = 1) { const key = keyOf(z, x, y); let c = CH.get(key); if (c && c.state === 'err' && performance.now() - c.t >= 8000) { dropChunk(c); c = null; }
-  if (c) { if (c.lod !== lod && c.state === 'ok') { c.id = ++cid; c.lod = lod; c.nco = { ...origin }; wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.nco, kx: KXF, lod }); } return c; }
-  c = { key, z, x, y, id: ++cid, state: 'q', lod, co: { ...origin } }; CH.set(key, c); wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.co, kx: KXF, lod }); return c; }
+// sn: with the shapes of deep snow (roof caps, banks along roads and track); changes with the date and place like the level of detail does
+let SNON = false; function request(z, x, y, lod = 1) { const key = keyOf(z, x, y), sn = z === 15 && SNON; let c = CH.get(key); if (c && c.state === 'err' && performance.now() - c.t >= 8000) { dropChunk(c); c = null; }
+  if (c) { if ((c.lod !== lod || c.sn !== sn) && c.state === 'ok') { c.id = ++cid; c.lod = lod; c.sn = sn; c.nco = { ...origin }; wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.nco, kx: KXF, lod, sn }); } return c; }
+  c = { key, z, x, y, id: ++cid, state: 'q', lod, sn, co: { ...origin } }; CH.set(key, c); wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.co, kx: KXF, lod, sn }); return c; }
 function freeGrp(grp) { grp.parent && grp.parent.remove(grp); grp.traverse(o => { if (o.geometry && !o.userData.sh) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.userData.own) { o.material.map && o.material.map.dispose(); o.material.dispose(); } }); }
 function dropChunk(c) { CH.delete(c.key); if (c.state === 'q' || c.state === 'built') WK.postMessage({ type: 'cancel', key: c.key }); if (c.grp) freeGrp(c.grp); }
 // a chunk never moves by itself: its matrices are worked out when it is put in place and left alone after that
@@ -419,24 +454,81 @@ const place = c => { if (!c.grp) return; c.grp.position.set((c.co.lon - origin.l
 const _bx = new THREE.Box3();
 function cullChunks() { const T = sun.target.position; for (const c of CH.values()) { if (!c.grp || !c.bb) continue; const p = c.grp.position; _bx.copy(c.bb); _bx.min.x += p.x; _bx.max.x += p.x; _bx.min.z += p.z; _bx.max.z += p.z;
     c.grp.visible = _fr.intersectsBox(_bx) || (c.z === 15 && Math.max(_bx.min.x - T.x, T.x - _bx.max.x, _bx.min.z - T.z, T.z - _bx.max.z) < 385);
-    if (c.grp.visible && c.tr && c.tr.length) { const q = camera.position, d = Math.hypot(Math.max(_bx.min.x - q.x, 0, q.x - _bx.max.x), Math.max(_bx.min.z - q.z, 0, q.z - _bx.max.z)), lo = d > (c.tlo ? 420 : 520) * QL().lod; if (lo !== !!c.tlo) { c.tlo = lo; for (const im of c.tr) im.geometry = im.userData.ty ? (lo ? M.broadL : M.broadG) : (lo ? M.coniferL : M.coniferG); } } } }
+    if (c.grp.visible && c.tr && c.tr.length) { const q = camera.position, lo0 = c.tl1, d = Math.hypot(Math.max(_bx.min.x - q.x, 0, q.x - _bx.max.x), Math.max(_bx.min.z - q.z, 0, q.z - _bx.max.z)), lo = d > (lo0 ? 420 : 520) * QL().lod; const bb = TBB ? 2 | (WXU.uBare.value > .55 ? 1 : 0) : 0, kq = Math.min(1, QL().lod), st = bb * 2 + (lo ? 1 : 0) + kq * 16; if (st !== c.tlo) { c.tlo = st; c.tl1 = lo; for (const im of c.tr) { im.count = Math.ceil(im.userData.n * (kq < 1 ? .35 + .65 * kq : 1)); const ty = im.userData.ty, b = bb && (!ty || bb & 1); im.geometry = b ? (ty ? M.bbG : M.bbGc) : ty ? (lo ? M.broadL : M.broadG) : (lo ? M.coniferL : M.coniferG); im.material = b ? (ty ? M.bbB : M.bbC) : ty ? M.treeB : M.treeM2; im.castShadow = !b; } } } } }
 // the far scene has its own lights, so it needs its own copy of each shared material: one copy lit by two scenes in turn made
 // three.js look up every program again on every frame
 const FARM = new WeakMap(); function farMat(m) { let c = FARM.get(m); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; for (const q of ['color', 'emissive']) if (m[q]) c[q] = m[q]; FARM.set(m, c); } return c; }
 const BA = (a, n) => new THREE.BufferAttribute(a, n);
 const BQ = (a, n) => new THREE.BufferAttribute(a, n, !(a instanceof Float32Array)); // building layers come as bytes (normalised)
 const FREE = function () { this.array = null; }; // static building geometry: once on the GPU the copy in memory is not needed
-function geom(L) { const g = new THREE.BufferGeometry(); g.setAttribute('position', BA(L.p, 3)); g.setAttribute('normal', BQ(L.n, 3)); if (L.c) g.setAttribute('color', BQ(L.c, 3)); if (L.uv) g.setAttribute('uv', BA(L.uv, 2)); if (L.lay) g.setAttribute('lay', BA(L.lay, 1)); g.setIndex(BA(L.i, 1)); if (L.bs) { g.boundingSphere = new THREE.Sphere(new THREE.Vector3(L.bs[0], L.bs[1], L.bs[2]), L.bs[3]); g.boundingBox = new THREE.Box3(new THREE.Vector3(L.bb[0], L.bb[1], L.bb[2]), new THREE.Vector3(L.bb[3], L.bb[4], L.bb[5])); } else { g.computeBoundingBox(); g.computeBoundingSphere(); } return g; }
+function geom(L) { const g = new THREE.BufferGeometry(); g.setAttribute('position', BA(L.p, 3)); g.setAttribute('normal', BQ(L.n, 3)); if (L.c) g.setAttribute('color', BQ(L.c, 3)); if (L.uv) g.setAttribute('uv', BA(L.uv, 2)); if (L.sw) g.setAttribute('sw', new THREE.BufferAttribute(L.sw, 1, true)); if (L.lay) g.setAttribute('lay', BA(L.lay, 1)); g.setIndex(BA(L.i, 1)); if (L.bs) { g.boundingSphere = new THREE.Sphere(new THREE.Vector3(L.bs[0], L.bs[1], L.bs[2]), L.bs[3]); g.boundingBox = new THREE.Box3(new THREE.Vector3(L.bb[0], L.bb[1], L.bb[2]), new THREE.Vector3(L.bb[3], L.bb[4], L.bb[5])); } else { g.computeBoundingBox(); g.computeBoundingSphere(); } return g; }
 const dummy = new THREE.Object3D();
 function inst(geo, mat, list, fn, shadow) { if (!list || !list.length) return null; const im = new THREE.InstancedMesh(geo, mat, list.length); im.userData.sh = 1; list.forEach((q, i) => { fn(q, i, im); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); im.computeBoundingSphere(); im.castShadow = !!shadow; im.receiveShadow = true; return im; }
 
-// ---------- weather on surfaces: snow settles on upward faces, rain darkens and wets them ----------
-const WXU = { uSnow: { value: 0 }, uWet: { value: 0 } };
-function wxPatch(m) { if (!m || m.userData.wx) return m; m.userData.wx = 1; const prev = m.onBeforeCompile;
-  m.onBeforeCompile = (s, r) => { if (prev) prev(s, r); s.uniforms.uSnow = WXU.uSnow; s.uniforms.uWet = WXU.uWet;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow, uWet; varying float vUp;').replace('#include <map_fragment>', '#include <map_fragment>\nfloat lum = dot(diffuseColor.rgb, vec3(.3, .59, .11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .92, .95) * (.82 + .25 * lum), uSnow * smoothstep(.6, .92, vUp) * (.55 + .45 * smoothstep(.15, .6, lum)));\ndiffuseColor.rgb *= 1.0 - uWet * .3 * (1.0 - uSnow);'); };
-  const pk = m.customProgramCacheKey(); m.customProgramCacheKey = () => 'wx' + m.type + (pk.length < 9 ? pk : ''); m.needsUpdate = true; return m; }
+// ---------- the season on surfaces: snow lies on whatever faces up, by the depth at that height; rain darkens; fields and woods change with the date ----------
+// depth of snow (m) at height y = uDep + (y - uY0) * uDg, below 0 there is none. uGain: how bright snow is drawn, since eyes and cameras settle on it
+const WXU = { uDep: { value: -1 }, uY0: { value: 0 }, uDg: { value: .0004 }, uGain: { value: 1.25 }, uWet: { value: 0 }, uFld: { value: new THREE.Vector4(0, 0, 0, 0) }, uBare: { value: 0 }, uAut: { value: 0 }, uTrk: { value: 0 } };
+const SNF = 'uniform float uDep, uY0, uDg, uGain, uWet;\nfloat snDep(float y) { return uDep + (y - uY0) * uDg; }\n', bindWX = s => { for (const k in WXU) s.uniforms[k] = WXU[k]; };
+function wxPatch(m, kind = '') { if (!m || m.userData.wx) return m; m.userData.wx = 1; const prev = m.onBeforeCompile; // kind: '' roofs and buildings, 'tree', 'road' (ploughed), 'trk' (slab, ballast and deck beside the rails)
+  m.onBeforeCompile = (s, r) => { if (prev) prev(s, r); bindWX(s);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp; varying vec3 vWP;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      { vec4 wq = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+      wq = instanceMatrix * wq;
+      #endif
+      vWP = (modelMatrix * wq).xyz; }`);
+    const f = { '': 'vec3 sc = vec3(.9, .92, .95) * uGain * (.86 + .22 * min(lum, .6)); float sk = smoothstep(.0, .05, sd + (lum - .3) * .05) * smoothstep(.45, .8, vUp);',
+      tree: 'vec3 sc = vec3(.88, .91, .95) * uGain; float sk = smoothstep(.0, .12, sd) * smoothstep(.12, .8, vUp) * .85;',
+      road: 'float rn = texture2D(uDet, vWP.xz / 7.0).r, r2 = texture2D(uDet, vWP.xz / 1.3).r; vec3 sc = mix(vec3(.55, .56, .58), vec3(.86, .88, .91), rn) * uGain; float sk = smoothstep(.0, .5, sd) * smoothstep(.28, .72, rn * .6 + r2 * .4 + min(sd, 1.) * .12) * .85; diffuseColor.rgb *= 1. - .45 * smoothstep(.0, .1, sd);',
+      trk: 'vec3 sc = vec3(.88, .91, .95) * uGain; float sk = smoothstep(.0, .2, sd) * smoothstep(.6, .9, vUp) * uTrk * smoothstep(.12, .42, lum + texture2D(uDet, vWP.xz / 1.7).r * .25);' }[kind];
+    if (kind === 'road' || kind === 'trk') s.uniforms.uDet = { value: DET_T };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + SNF + 'varying float vUp; varying vec3 vWP; uniform float uTrk;' + (kind === 'road' || kind === 'trk' ? 'uniform sampler2D uDet;' : '')).replace('#include <color_fragment>', `#include <color_fragment>
+      { float lum = dot(diffuseColor.rgb, vec3(.3, .59, .11)), sd = snDep(vWP.y); ${f}
+        diffuseColor.rgb *= 1.0 - uWet * .35 * (1.0 - sk); diffuseColor.rgb = mix(diffuseColor.rgb, sc, sk); }`); };
+  const pk = m.customProgramCacheKey(); m.customProgramCacheKey = () => 'wx' + kind + m.type + (pk.length < 9 ? pk : ''); m.needsUpdate = true; return m; }
+// the ground: the aerial photo in season colours, then snow. The photo tells woods (dark, or on a slope) from open fields: under snow the
+// fields go smooth and white, woods stay dark with white between the crowns, and rivers stay dark
+function groundPatch(m) { const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => { if (prev) prev(s, r); bindWX(s); s.uniforms.uDet = { value: DET_T }; s.uniforms.uDtN = { value: DET_N };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; varying vec3 vGN;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvGN = objectNormal;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + SNF + `uniform vec4 uFld; uniform float uBare, uAut; uniform sampler2D uDet, uDtN; varying vec3 vDW; varying vec3 vGN;`).replace('#include <map_fragment>', `
+      vec3 mn = vec3(.2), mw = vec3(.2);
+      #ifdef USE_MAP
+      mn = texture2D(map, vMapUv, 3.0).rgb; if (dot(mn, vec3(.3, .59, .11)) < .16) mw = texture2D(map, vMapUv, 5.0).rgb;
+      #endif
+      #include <map_fragment>
+      { const vec3 LW = vec3(.3, .59, .11); float cd = distance(vDW, cameraPosition), dF = 1.0 - smoothstep(80.0, 700.0, cd), mF = 1.0 - smoothstep(700.0, 3500.0, cd);
+        float d1 = texture2D(uDet, vDW.xz / 24.0).r, d2 = .5, d3 = .5; if (dF > 0.) { d2 = texture2D(uDet, vDW.xz / 3.1 + .37).r; d3 = texture2D(uDet, vDW.xz / .9).g; }
+        float L = dot(diffuseColor.rgb, LW), Lm = dot(mn, LW), ny = normalize(vGN).y, slope = smoothstep(.02, .1, 1.0 - ny), grn = mn.g / max(.001, mn.r);
+        float wood = (1.0 - smoothstep(.07 + .1 * slope, .13 + .16 * slope, Lm)) * smoothstep(.72, .9, grn), water = (1.0 - smoothstep(.1, .15, max(Lm, dot(mw, LW)))) * smoothstep(1.02, 1.14, mw.b / max(.001, mw.g)) * (1.0 - slope); // only where it is dark and blue over a wide patch, so a dark roof or a shadow in the photo is no pond
+        wood *= 1. - .85 * smoothstep(.075, .125, dot(mw, LW)) * (1. - slope); // a small dark spot on open ground (a shed's shadow, a hedge) is not a wood
+        // the season: fields take the colour of the rice at that date, leaf-dropping woods turn and go bare (cedar stays green)
+        float field = (1.0 - wood) * (1.0 - slope) * (1.0 - water) * smoothstep(.02, .1, max(mn.g, mn.r) - mn.b) * (1.0 - smoothstep(.4, .55, Lm));
+        diffuseColor.rgb = mix(diffuseColor.rgb, uFld.rgb * (.35 + .65 * L / max(Lm, .02)), uFld.a * field);
+        float decid = wood * smoothstep(.035, .085, Lm + (d1 - .5) * .07);
+        vec3 autc = mix(vec3(.3, .13, .03), vec3(.34, .22, .05), d2) * (.3 + 1.6 * L / max(Lm, .02) * .4); diffuseColor.rgb = mix(diffuseColor.rgb, autc, decid * uAut * .75); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.135, .115, .1) * (.5 + .5 * L / max(Lm, .02)), decid * uBare * .8);
+        diffuseColor.rgb *= mix(1.0, .74 + .3 * d1 + .16 * d2 + .08 * d3, dF);
+        float sd = snDep(vDW.y);
+        #ifndef FLAT_WET
+        diffuseColor.rgb *= 1.0 - uWet * .3;
+        #endif
+        if (sd > -.05) {
+          float hf = clamp(L / max(Lm, .01), 0., 2.) - 1.0; // what the photo shows at this spot against its surroundings: ridges, ditches, single crowns
+          float nz = d1 * .65 + d2 * .35 - .5, cov = smoothstep(.0, .035 + .05 * sd, sd + nz * .07 + hf * .02 - .012); // thin snow lies in patches
+          // open ground: smooth, its ridges showing less the deeper it is; drifts and wind marks close by
+          vec3 sn = vec3(.905, .925, .955) * (.965 + .05 * d1) * (1.0 + hf * .17 * (.3 + .7 * exp(-sd * 2.2))); sn *= mix(1.0, .985 + .03 * d2, dF);
+          // woods: trunks and dark crowns seen from the side, snow on top and on the floor between them
+          float spk = .5; if (mF > 0. && wood > .01) spk = mix(.5, texture2D(uDet, vDW.xz / 9.0 + .21).r * .5 + d1 * .5, mF);
+          float evg = 1.0 - decid / max(wood, .01), wf = mix(.5, .24, evg) * (.55 + .9 * smoothstep(.3, .75, spk + hf * .3)) * smoothstep(0., .3, sd + .1) + .0;
+          vec3 fl = mix(vec3(.105, .098, .092), vec3(.02, .028, .024), evg); vec3 wd = mix(fl, vec3(.8, .84, .9), clamp(wf + .62 * (1. - smoothstep(60., 420., cd)) * smoothstep(0., .3, sd), 0., 1.)); // close by, the trees themselves stand on it and the floor is mostly snow
+          vec3 c = mix(sn, wd, wood); c = mix(c, vec3(.05, .075, .09), water * .92);
+          diffuseColor.rgb = mix(diffuseColor.rgb, c * uGain, cov); } }`);
+  };
+  const pv = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { pv(s, r); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      { float cd = distance(vDW, cameraPosition), am = smoothstep(.05, .3, snDep(vDW.y)) * (1. - smoothstep(500., 2200., cd)); if (am > .01) { // drifts
+          vec2 gr = (texture2D(uDtN, vDW.xz / 61.0).rg - .502) * .34; if (cd < 500.) gr += (texture2D(uDtN, vDW.xz / 13.0).rg - .502) * .07 * (1. - smoothstep(100., 500., cd));
+          normal = normalize(normal - mat3(viewMatrix) * vec3(gr.x, 0., gr.y) * am); } }`); };
+  m.customProgramCacheKey = () => 'grd' + m.type; m.needsUpdate = true; return m; }
 // the ground is cut away inside a tunnel tube where it could not be shaped round it (the first metres behind a headwall, whose
 // triangle must stay low for the track in front): up to 24 stretches per chunk, [a.xyz, radius] [b.xyz, wall height], chunk frame
 function cutPatch(m, cut) { const n = Math.min(24, cut.length / 8), A = [], B = []; for (let q = 0; q < 24; q++) { const o = q * 8; A.push(q < n ? new THREE.Vector4(cut[o], cut[o + 1], cut[o + 2], cut[o + 3]) : new THREE.Vector4()); B.push(q < n ? new THREE.Vector4(cut[o + 4], cut[o + 5], cut[o + 6], cut[o + 7]) : new THREE.Vector4()); }
@@ -446,27 +538,25 @@ function cutPatch(m, cut) { const n = Math.min(24, cut.length / 8), A = [], B = 
       for (int i = 0; i < 24; i++) { if (i >= uCutN) break; vec4 A = uCutA[i], B = uCutB[i]; vec2 ab = B.xz - A.xz; float L2 = max(dot(ab, ab), 1e-4), t0 = dot(vCutP.xz - A.xz, ab) / L2, ex = 4.0 / sqrt(L2);
         if (t0 < -ex || t0 > 1.0 + ex) continue; float t = clamp(t0, 0.0, 1.0); float w = length(vCutP.xz - A.xz - ab * t), hg = vCutP.y - mix(A.y, B.y, t), R = A.w + .25;
         if (w < R && hg > -.6 && (hg < B.w || length(vec2(w, hg - B.w)) < R)) discard; }`); };
-  m.customProgramCacheKey = () => 'wxcut' + m.type; m.needsUpdate = true; }
-const DET_T = (() => { const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), im = g.createImageData(S, S), v = new Float32Array(S * S);
+  m.customProgramCacheKey = () => 'grdcut' + m.type; m.needsUpdate = true; }
+let DET_V = null; const DET_T = (() => { const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), im = g.createImageData(S, S), v = new Float32Array(S * S);
   for (const [n, a] of [[8, .5], [32, .3], [96, .2]]) { const G = []; for (let i = 0; i <= n; i++) { G.push([]); for (let j = 0; j <= n; j++) G[i].push(Math.random()); } for (let i = 0; i <= n; i++) G[i][n] = G[i][0]; G[n] = G[0];
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const fx = x / S * n, fy = y / S * n, i = fx | 0, j = fy | 0, u = fx - i, w = fy - j, s = q => q * q * (3 - 2 * q); v[y * S + x] += a * ((G[j][i] * (1 - s(u)) + G[j][i + 1] * s(u)) * (1 - s(w)) + (G[j + 1][i] * (1 - s(u)) + G[j + 1][i + 1] * s(u)) * s(w)); } }
-  for (let k = 0; k < S * S; k++) { const q = Math.max(0, Math.min(255, (v[k] - .5) * 2.4 * 128 + 128)), r = Math.random() * 255; im.data.set([q, r, q, 255], k * 4); } g.putImageData(im, 0, 0);
+  for (let k = 0; k < S * S; k++) { const q = Math.max(0, Math.min(255, (v[k] - .5) * 2.4 * 128 + 128)), r = Math.random() * 255; im.data.set([q, r, q, 255], k * 4); } g.putImageData(im, 0, 0); DET_V = v;
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; })();
-function detailPatch(m) { if (m.userData.det) return m; m.userData.det = 1; const prev = m.onBeforeCompile;
-  m.onBeforeCompile = (s, r) => { if (prev) prev(s, r); s.uniforms.uDet = { value: DET_T };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uDet; varying vec3 vDW;').replace('#include <map_fragment>', '#include <map_fragment>\n{ float dF = 1.0 - smoothstep(80.0, 700.0, distance(vDW, cameraPosition)); float d1 = texture2D(uDet, vDW.xz / 24.0).r, d2 = texture2D(uDet, vDW.xz / 3.1 + .37).r, d3 = texture2D(uDet, vDW.xz / .9).g; diffuseColor.rgb *= mix(1.0, .74 + .3 * d1 + .16 * d2 + .08 * d3, dF); }'); };
-  m.customProgramCacheKey = () => 'wxd' + m.type; m.needsUpdate = true; return m; }
+// slopes of the same noise (red: along x, green: along z), for drifts in the snow: one look-up instead of three
+const DET_N = (() => { const S = 256, D = new Uint8Array(S * S * 4), v = DET_V; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = y * S + x, c = q => Math.max(0, Math.min(255, Math.round(128 + q * 900))); D[k * 4] = c(v[y * S + (x + 3) % S] - v[y * S + (x + S - 3) % S]); D[k * 4 + 1] = c(v[((y + 3) % S) * S + x] - v[((y + S - 3) % S) * S + x]); D[k * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(D, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
 function mount(r) { // turn a worker result into scene objects (cheap: buffers are ready)
-  const c = CH.get(r.key); if (!c) return; shared(); const g = new THREE.Group(), near = r.z === 15, winter = SK.winter();
+  const c = CH.get(r.key); if (!c) return; shared(); const g = new THREE.Group(), near = r.z === 15;
   if (c.grp) { freeGrp(c.grp); c.grp = null; } if (c.nco) { c.co = c.nco; c.nco = null; } // a rebuilt chunk (other level of detail) replaces the old one
   const tg = geom(r.terrain); let tx = null;
   if (r.photo) { tx = new THREE.Texture(r.photo); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; tx.generateMipmaps = true; tx.needsUpdate = true; renderer.initTexture(tx); }
-  const snow = SK.wxState(wxNow(), c.co.lat, c.co.lon).cover; const tm = detailPatch(wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: tx ? 0xdcdcdc : 0x6b8a5c })));
-  for (const k of ['bed', 'bld', 'treeM2']) wxPatch(M[k]); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
+  const tm = groundPatch(new THREE.MeshLambertMaterial({ map: tx, color: tx ? 0xdcdcdc : 0x6b8a5c }));
+  const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   c.hs = r.terrain.p; c.G = r.terrain.G || 33; // keep heights for ground queries
   if (r.cut) cutPatch(tm, r.cut);
-  for (const L of r.layers) { if (L.kind === 'roof' || L.kind === 'fac' || L.kind === 'rf') { const ge = geom(L), many = L.kind === 'rf' ? M.rfA || M.rf : M.facA || M.fac; if (L.grp && Array.isArray(many)) for (const [t, a, n] of L.grp) ge.addGroup(a, n, t); const m = new THREE.Mesh(ge, L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : many); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; }
+  for (const L of r.layers) { if (L.kind === 'cap') { const m = new THREE.Mesh(geom(L), M.cap); m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; } if (L.kind === 'roof' || L.kind === 'fac' || L.kind === 'rf') { const ge = geom(L), many = L.kind === 'rf' ? M.rfA || M.rf : M.facA || M.fac; if (L.grp && Array.isArray(many)) for (const [t, a, n] of L.grp) ge.addGroup(a, n, t); const m = new THREE.Mesh(ge, L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : many); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; }
     const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bar' ? M.bar : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; if (L.kind === 'bld' || L.kind === 'road') m.userData.bk = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
   const I = r.inst, add = o => o && g.add(o);
   add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
@@ -475,7 +565,7 @@ function mount(r) { // turn a worker result into scene objects (cheap: buffers a
   add(inst(M.colG, M.colM, I.rcol, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, 0, 0); dummy.scale.set(1.3, Math.max(.2, q[3] / 4), 1.3); }, true));
   add(inst(M.colG, M.colM, I.cols, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); }, false));
   add(inst(M.boxG, M.stM, I.station, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(q[4], q[5], q[6]); }, true));
-  const tc = new THREE.Color(); c.tr = []; for (const ty of [0, 1]) { const im = inst(ty ? M.broadG : M.coniferG, M.treeM2, (I.trees || []).filter(q => (q[7] || 0) === ty), (q, i, im) => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, q[4], 0); dummy.scale.set(q[3], q[3] * (.85 + q[6] * .4), q[3]); im.setColorAt(i, snow ? tc.setRGB(1.6, 1.65, 1.7) : tc.setRGB(.8 + q[6] * .3, .85 + q[6] * .25, .75 + q[6] * .2)); }, true); if (im) { im.userData.ty = ty; c.tr.push(im); g.add(im); } }
+  const tc = new THREE.Color(); c.tr = []; c.tlo = undefined; for (const ty of [0, 1]) { const im = inst(ty ? M.broadG : M.coniferG, ty ? M.treeB : M.treeM2, (I.trees || []).filter(q => (q[7] || 0) === ty), (q, i, im) => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, q[4], 0); dummy.scale.set(q[3], q[3] * (.85 + q[6] * .4), q[3]); im.setColorAt(i, tc.setRGB(.8 + q[6] * .3, .85 + q[6] * .25, .75 + q[6] * .2)); }, true); if (im) { im.userData.ty = ty; im.userData.n = im.count; c.tr.push(im); g.add(im); } }
   add(inst(M.portalG, M.portalM, I.portal, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3] + Math.PI / 2, 0); dummy.scale.set(q[4], 1, 1); }, true));
   add(inst(M.hangG, M.portalM, I.hang, q => { dummy.position.set(q[0], q[1] + (q[4] ? -.3 : 0), q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, false));
   for (const q of r.portals) { for (const [G, Mt] of [[M.hoodG, M.hoodM], [M.holeG, M.holeM]]) { const m = new THREE.Mesh(G, Mt); m.userData.sh = 1; m.position.set(q[0], q[1] - .2, q[2]); m.rotation.y = -q[3]; if (q[4]) m.scale.set(1, .7, .6); m.castShadow = true; m.receiveShadow = true; g.add(m); } }
@@ -520,7 +610,7 @@ async function loadPL(n, s) { const e = { s }; PLL.set(n, e);
         shared(); let ge = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; ge.computeVertexNormals(); const P = ge.attributes.position, N = ge.attributes.normal, uv = new Float32Array(P.count * 2);
         for (let i = 0; i < P.count; i++) { const nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); if (Math.abs(ny) < .5) { const L = Math.hypot(nx, nz) || 1; uv[i * 2] = (P.getX(i) * -nz / L + P.getZ(i) * nx / L) / 3.2; uv[i * 2 + 1] = P.getY(i) / 3.6; } else { uv[i * 2] = .02; uv[i * 2 + 1] = .5; } }
         ge.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (ge !== o.geometry) o.geometry.dispose(); o.geometry = ge; o.material.dispose(); o.material = facPatch(new THREE.MeshLambertMaterial({ map: M.fac[5].map, emissiveMap: M.fac[5].emissiveMap, emissive: 0 }), 1); o.userData.fac = 1; o.castShadow = true; o.receiveShadow = true; return; }
-      if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.castShadow = true; o.receiveShadow = true; const m = o.material; o.material = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.map ? 0xffffff : 0xd6d4ce }); if (m.map) { m.map.anisotropy = 4; m.map.colorSpace = THREE.SRGBColorSpace; } m.dispose(); } }); grp.add(g.scene); }
+      if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.castShadow = true; o.receiveShadow = true; const m = o.material; o.material = wxPatch(new THREE.MeshLambertMaterial({ map: m.map || null, color: m.map ? 0xffffff : 0xd6d4ce })); if (m.map) { m.map.anisotropy = 4; m.map.colorSpace = THREE.SRGBColorSpace; } m.dispose(); } }); grp.add(g.scene); }
     if (!PLL.has(n)) return; e.grp = grp; e.smp = smp; root.add(grp); placePL(); } catch (err) { console.warn('PLATEAU', n, err); } }
 function placePL() { for (const [n, e] of PLL) { if (!e.grp) continue; const ck = origin.lat + '|' + [...CH.values()].reduce((a, c) => a + (c.hs ? c.id : 0), 0); if (e.ck === ck) continue; e.ck = ck; const s = e.s, [x, z] = toW(s.lat, s.lon), kx0 = 111320 * Math.cos(s.lat * R2), d = [];
     for (const q of e.smp) { const g = groundOpt(s.lat - q[1] / ky, s.lon + q[0] / kx0); if (g != null) d.push(Math.max(0, g) - q[2]); }
@@ -541,6 +631,7 @@ function stream(lat, lon, tr, p) {
   // full buildings only within reach (less on a phone, whose memory and GPU fill up first); a little slack before a chunk goes back to far
   const fine = matchMedia('(pointer: coarse)').matches ? .5 : 1, lodOf = (X, Y) => { const ex = Math.max(X - cx, 0, cx - X - 1), ey = Math.max(Y - cy, 0, cy - Y - 1), d = Math.hypot(ex, ey), o = CH.get(keyOf(15, X, Y));
     return d < fine || (o && o.lod === 1 && d < fine + .25) ? 1 : 0; };
+  { const a = SK.seaAt(lat, lon, Math.max(0, groundAt(lat, lon) || 0)), d = p && p.z != null ? SK.seaAt(lat, lon, Math.max(0, p.z - 6)).d : a.d; SNON = d > (SNON ? .07 : .1); }
   const order = {}; for (const [k, v] of [...want].sort((a, b) => a[1][3] - b[1][3])) { request(v[0], v[1], v[2], v[0] === 15 ? lodOf(v[1], v[2]) : 1); order[k] = v[3]; }
   WK && WK.postMessage({ type: 'prio', order });
   plateauNear(lat, lon);
@@ -548,13 +639,13 @@ function stream(lat, lon, tr, p) {
   if (nearWater) { const [wx, wz] = toW(lat, lon); nearWater.position.set(wx, -1, wz); }
 }
 const ready = (lat, lon) => { const [a, b] = tileF(lat, lon, 15), [c, d] = tileF(lat, lon, 13), n = CH.get(keyOf(15, Math.floor(a), Math.floor(b))), f = CH.get(keyOf(13, Math.floor(c), Math.floor(d))); return n && n.state === 'ok' && (!f || f.state === 'ok' || f.state === 'err'); };
-let WX = null, wxAt = 0, wxKey = ''; const WXT = { inTun: false };
+let WX = null, wxAt = 0, wxChk = 0, wxKey = ''; const WXT = { inTun: false };
 // weather mode: 'live' follows Open-Meteo at the train; the others let you pick sunshine, rain or snow yourself
 const WXL = { live: '即時天氣', sun: '☀️ 晴天', rain: '🌧️ 下雨', snow: '❄️ 下雪' };
-const wxLive = () => (followTr && SK.wxOf && SK.wxOf(followTr)) || WX;
+const wxLive = () => (followTr && SK.wxOf && SK.wxOf(followTr)) || SK.wxVal(WX);
 const wxNow = () => SK.wxEff(wxLive());
-let layT = 0; const wxShort = () => { const m = SK.wxMode(), L = wxLive(), t = m !== 'live' ? WXL[m] : L ? SK.wxText(L) : ''; return t ? '｜' + t : ''; };
-function wxLabel() { const m = SK.wxMode(), L = wxLive(); if (m !== 'live') return WXL[m] + '（手動）▾'; return (L ? '即時：' + SK.wxText(L) : '即時天氣讀取中') + ' ▾'; }
+let layT = 0; const wxShort = () => { const m = SK.wxMode(), L = wxLive(), t = SK.wxView() ? '' : m !== 'live' ? WXL[m] : L ? SK.wxText(L) : ''; return t ? '｜' + t : ''; };
+function wxLabel() { const m = SK.wxMode(), L = wxLive(); if (SK.wxView()) return SK.wxTag(SK.wxView()) + ' ▾'; if (m !== 'live') return WXL[m] + '（手動）▾'; return (L ? SK.wxTag(L) + (L.pd || L.norm ? '（非即時）' : '') : '天氣讀取中') + ' ▾'; }
 // ---------- falling rain and snow: particles fixed in the world that wrap around a moving box, so the train runs through them instead of dragging them along ----------
 function precipPts(snow, n, box, size) {
   const P = new Float32Array(n * 3), Rr = new Float32Array(n); for (let i = 0; i < n; i++) { P[i * 3] = Math.random() * box[0]; P[i * 3 + 1] = Math.random() * box[1]; P[i * 3 + 2] = Math.random() * box[2]; Rr[i] = Math.random(); }
@@ -585,6 +676,78 @@ function precipPts(snow, n, box, size) {
 }
 // near layer wraps around the camera (drops streak past the lens), far layer around the followed train (rain seen falling on it from the air)
 function makePrecip(snow) { const G = new THREE.Group(); G.near = precipPts(snow, snow ? 6000 : 9000, snow ? [120, 70, 120] : [110, 60, 110], snow ? .22 : 1.1); G.far = precipPts(snow, snow ? 9000 : 12000, snow ? [520, 260, 520] : [520, 260, 520], snow ? 1.8 : 4.2); G.add(G.near, G.far); G.visible = false; return G; }
+// falling snow: every flake is a small quad drawn from where it was to where it is during the exposure, seen from the moving camera, so at
+// speed it streaks past the way it does outside a train window, close ones long and soft, far ones short; the longer the streak the fainter
+function snowLayer(n, box, size) { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  const O = new Float32Array(n * 4); for (let i = 0; i < n; i++) { O[i * 4] = Math.random() * box[0]; O[i * 4 + 1] = Math.random() * box[1]; O[i * 4 + 2] = Math.random() * box[2]; O[i * 4 + 3] = Math.random(); } g.setAttribute('o', new THREE.InstancedBufferAttribute(O, 4)); g.instanceCount = n;
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    uniforms: { uT: { value: 0 }, uC: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3(...box) }, uV: { value: new THREE.Vector3() }, uW: { value: new THREE.Vector3() }, uSz: { value: size }, uRes: { value: new THREE.Vector2(1, 1) }, uA: { value: 1 }, uCol: { value: new THREE.Color(1, 1, 1) }, uCarInv: { value: new THREE.Matrix4() }, uCarOn: { value: 0 } },
+    vertexShader: `uniform float uT, uSz, uCarOn, uA; uniform vec3 uC, uB, uV, uW; uniform vec2 uRes; uniform mat4 uCarInv; attribute vec4 o; varying float vA; varying vec2 vQ; varying float vL;
+      void main() { float r = o.w, r2 = fract(r * 57.31), tu = uT * (.6 + r2 * .8) + r * 40.;
+        vec3 fall = vec3(uW.x + .35 * sin(tu), -(.9 + r * .9), uW.z + .35 * cos(tu * .8));
+        vec3 p = o.xyz + vec3(uW.x * uT, -(.9 + r * .9) * uT, uW.z * uT) + vec3(.4 * sin(tu), .12 * sin(tu * 1.7), .4 * cos(tu * .8));
+        vec3 w = mod(p - uC + .5 * uB, uB) - .5 * uB + uC, e = abs(w - uC) / uB; vA = uA * (1. - smoothstep(.4, .5, max(max(e.x, e.z), e.y)));
+        if (uCarOn > .5) { vec3 c = (uCarInv * vec4(w, 1.)).xyz; if (abs(c.z) < 1.75 && c.y < 5. && c.y > -3. && abs(c.x) < 220.) vA = 0.; }
+        vec3 mv = (fall - uV) * (1. / 200.); vec4 a = viewMatrix * vec4(w - .5 * mv, 1.), b = viewMatrix * vec4(w + .5 * mv, 1.); vA *= smoothstep(.5, 1.6, -(a.z + b.z) * .5);
+        if (a.z > -.3 || b.z > -.3) vA = 0.; vec4 A = projectionMatrix * a, B = projectionMatrix * b; vec2 sa = A.xy / A.w * uRes * .5, sb = B.xy / B.w * uRes * .5, d = sb - sa; float L = length(d); d = L > .01 ? d / L : vec2(1., 0.);
+        vec4 q = position.x < .5 ? A : B; float px = uSz * (.55 + r2 * .9) * projectionMatrix[1][1] * uRes.y * .5 / q.w, hw = max(px, .75); vA *= min(1., px / hw) * pow((2. * hw) / (2. * hw + L), .42);
+        if (vA < .012) { gl_Position = vec4(2., 2., 2., 1.); return; }
+        vec2 off = d * (position.x < .5 ? -hw : hw) + vec2(-d.y, d.x) * position.y * hw; vL = L / hw * .5 + 1.; vQ = vec2((position.x * 2. - 1.) * vL, position.y); q.xy += off / uRes * 2. * q.w; gl_Position = q; }`,
+    fragmentShader: `uniform vec3 uCol; varying float vA; varying vec2 vQ; varying float vL; void main() { float t = length(vec2(max(0., abs(vQ.x) - vL + 1.), vQ.y)), a = vA * (1. - smoothstep(.25, 1., t)); if (a < .006) discard; gl_FragColor = vec4(uCol, a); }` });
+  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 5; o.userData.n = n; return o; }
+function makeSnow() { const G = new THREE.Group(); G.L = [snowLayer(2600, [26, 16, 26], .009), snowLayer(6000, [90, 44, 90], .02), snowLayer(6000, [360, 150, 360], .075)]; G.add(...G.L); G.visible = false; return G; }
+const _dbs = new THREE.Vector2();
+// k: how hard it snows, 0..1; light: colour of the daylight on a flake
+// coming out of a tunnel the eye is still set for the dark: the white outside is blinding for a moment, then settles
+function flashFrame(dt, tun, day) { MB.tn = tun; if (tun) { MB.dk = Math.min(1, (MB.dk || 0) + dt / 2.5); MB.fl = 1; } else { MB.dk = (MB.dk || 0) * (1 - ez(dt, 2.1)); MB.fl = 1 + MB.dk * day * (1.1 + 1.9 * Math.min(1, Math.max(0, WXU.uDep.value) / .1)); } }
+function snowFrame(G, on, dt, carH, k, light, inside) { G.visible = on; if (!on) return; renderer.getDrawingBufferSize(_dbs).multiplyScalar(MB.ok ? QL().s : 1); const far = camera.position.distanceTo(tgt) > 140 && !inside;
+  if (carH) _ci.copy(carH.matrixWorld).invert();
+  G.L.forEach((o, i) => { const u = o.material.uniforms; u.uT.value = (u.uT.value + dt * Math.min(1, Math.abs(SK.rate ? SK.rate() : 1) || 1)) % 3000; u.uRes.value.copy(_dbs); u.uA.value = [.95, .95, .8][i]; u.uCol.value.copy(light); u.uCarOn.value = carH ? 1 : 0; if (carH) u.uCarInv.value.copy(_ci); u.uV.value.copy(MB.d).multiplyScalar(1 / MB.sh).clampLength(0, 130); u.uW.value.set(.8 + k * 2.2, 0, .5 + k);
+    o.geometry.instanceCount = Math.round(o.userData.n * (.25 + .75 * k) * Math.min(1, .4 + .6 * QL().lod)); if (i < 2 || !far) u.uC.value.copy(camera.position); else u.uC.value.set(tgt.x, tgt.y + 50, tgt.z); u.uSz.value = [.013, .03, far ? .3 : .1][i]; }); }
+// ---------- the window glass from inside: droplets that sit, droplets the wind drives back along the pane, a breath of fog in the lower corners ----------
+// Each droplet is a small lens: it shows the scene behind it upside down. The glass itself is the faint tint it always was
+let GLM = null; const GLU = { uAmt: { value: 0 }, uFog: { value: 0 }, uRun: { value: 0 }, uDn: { value: 0 }, uV: { value: 0 }, uRain: { value: 0 }, tBg: { value: null }, uBg: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uL: { value: new THREE.Color(1, 1, 1) } };
+function glassMat() { return GLM || (GLM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: GLU, vertexShader: 'varying vec3 vP; varying vec2 vU; void main() { vU = uv; vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: `uniform float uAmt, uFog, uRun, uDn, uV, uBg, uRain; uniform sampler2D tBg; uniform vec2 uRes; uniform vec3 uL; varying vec3 vP; varying vec2 vU;
+    float h1(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } vec2 h2(vec2 p) { float n = h1(p); return vec2(n, h1(p + n + 3.1)); }
+    // one layer of still droplets: slope of the surface (xy) and how much of the point is covered (z)
+    vec3 beads(vec2 p, float c, float den, float r0, float r1) { vec2 g = p / c, i = floor(g), f = fract(g) - .5, r = h2(i), o = (r - .5) * .5; float k = h1(i + 17.); if (k > den) return vec3(0.); float R = mix(r0, r1, r.x * r.x) / c; vec2 d = (f - o) / R; d.x *= 1. + .25 * sin(k * 90.); d.y *= .92; float q = length(d); return q > 1. ? vec3(0.) : vec3(d * (.35 + .65 * q * q), smoothstep(1., .82, q)); }
+    // droplets on the move: heads with a thinning wet trail, blown back at speed, running down when the train is slow
+    vec3 runs(vec2 p, float rowH, float len, float sp, float den) { float row = floor(p.y / rowH), rr = h1(vec2(row, 7.)); vec2 q = vec2(p.x / len + uRun * sp * (.6 + .8 * rr) / len + rr * 13., 0.); float id = floor(q.x), fx = fract(q.x), k = h1(vec2(id, row)); if (k > den) return vec3(0.);
+      float cy = (row + .5 + .28 * sin(id * 3. + fx * 5. + rr * 20.)) * rowH, dy = (p.y - cy), R = rowH * (.1 + .12 * k), x = fx * len, xh = .012; if (x < xh) { vec2 d = vec2((x - R * 1.2) / (R * 1.25), dy / R); float l = length(d); return l > 1. ? vec3(0.) : vec3(d * (.35 + .65 * l * l), smoothstep(1., .8, l)); }
+      float w = R * .55 * (1. - fx) ; float t = abs(dy) / max(w, 1e-5), br = step(.35, h1(vec2(floor(x / .006), row + id * 7.))); return t > 1. ? vec3(0.) : vec3(0., dy / max(w, 1e-5) * .7, (1. - t * t) * .75 * br * (1. - fx)); }
+    void main() { vec3 col = vec3(.35, .47, .57); float al = .1;
+      if (uAmt > .01) { vec2 p = vP.xy; p.y += uDn * .02; vec3 b = beads(p, .034, .30 * uAmt, .0018, .0052); vec3 c = beads(p + 3.7, .013, .34 * uAmt, .0007, .0018); if (c.z > b.z) b = c; c = beads(p * 1.0 + 9.1, .0062, .22 * uAmt, .0004, .0009); c.z *= .7; if (c.z > b.z) b = c;
+        c = runs(vP.xy, .043, .62, 1., (.16 + .2 * uRain) * uAmt * uV); if (c.z > b.z) b = c; c = runs(vP.xy + 5.3, .027, .37, .7, .14 * uAmt * uV); if (c.z > b.z) b = c;
+        if (b.z > .02) { vec2 n = b.xy; vec3 g = mix(uL * .42, uL * 1.05, smoothstep(.75, -.85, n.y)); if (uBg > .5) { vec2 q = gl_FragCoord.xy / uRes - n * vec2(.2, .17); g = mix(texture2D(tBg, clamp(q, .003, .997)).rgb, g, .22); } float e = dot(n, n); g *= 1. - .5 * smoothstep(.35, 1., e); g += uL * .8 * smoothstep(.2, 0., length(n - vec2(-.25, .5))); col = g; al = max(al, b.z * .9); } }
+      if (uFog > .01) { vec2 e = min(vU, 1. - vU); float n = h1(floor(vP.xy * 900.)) * .1, f = exp(-vU.y * 5.5) * .75 + exp(-e.x * 16.) * exp(-vU.y * 2.2) * .5 + exp(-(1. - vU.y) * 22.) * .18; f = clamp(f * uFog * (.94 + n), 0., .5) * (1. - step(.3, al)); col = mix(col, uL * .82, f / max(f + al, .001)); al = al + f * (1. - al); }
+      gl_FragColor = vec4(col, al);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` })); }
+function glassFrame(dt, on, snowing, raining, W, kmh, light, snap) { const w = raining ? 1 : snowing ? .72 : W && W.precipitation > 0 ? .5 : 0, u = GLU; u.uAmt.value = snap ? w * .9 : u.uAmt.value + (w - u.uAmt.value) * ez(dt, w > u.uAmt.value ? .12 : .035); if (!on) return; const v = Math.min(1, Math.max(0, kmh - 25) / 110), rt = Math.min(1, Math.abs(SK.rate ? SK.rate() : 1));
+  u.uV.value = v; u.uRun.value = (u.uRun.value + dt * rt * v * (.12 + kmh * .0022)) % 1e3; u.uDn.value += dt * 0; u.uRain.value = raining ? 1 : 0; const T = SK.seaAt(origin.lat, origin.lon).t, fg = Math.max(0, Math.min(1, (9 - T) / 10)) * (snowing || raining ? 1 : .55); u.uFog.value += (fg - u.uFog.value) * (snap ? 1 : ez(dt, .3)); u.uL.value.copy(light); const bg = MB.ok && MB.rt && (MB.cs || followSt) && QL().lod > .55; u.uBg.value = bg ? 1 : 0; if (bg) u.tBg.value = MB.rt.texture; renderer.getDrawingBufferSize(u.uRes.value); }
+// ---------- loose snow whirled up by a train on lines where snow lies beside the rails ----------
+let DUST = null; function makeDust() { const n = 150, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const O = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) O[i] = Math.random(); g.setAttribute('o', new THREE.InstancedBufferAttribute(O, 4)); g.instanceCount = n;
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uD: { value: 0 }, uT: { value: 0 }, uLen: { value: 100 }, uA: { value: 0 }, uP: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(1, 0, 0) }, uCol: { value: new THREE.Color(1, 1, 1) }, uDet: { value: DET_T } },
+    vertexShader: `uniform float uD, uT, uLen, uA; uniform vec3 uP, uDir; attribute vec4 o; varying vec2 vQ; varying float vA, vR; void main() { const float TR = 130.; float tot = uLen + TR, x = fract(o.x - uD / tot * (.75 + .25 * o.w)) * tot - 0.; x = tot - x; float b = max(0., x - uLen) / TR, a = min(1., x / 25.);
+        float sz = mix(.7, 1.1, o.z) + b * 4.5, y = .15 + o.z * .7 + b * 3.4 * o.y, w = (o.y < .5 ? -1. : 1.) * mix(1.75, 2.1, o.w) * (1. - b) + (o.w - .5) * 7. * b; vec3 sd = vec3(-uDir.z, 0., uDir.x), p = uP - uDir * x + sd * w + vec3(0., y, 0.);
+        vA = uA * a * (1. - b) * (1. - b) * mix(.5, 1., smoothstep(0., .08, b)); vQ = position.xy; vR = o.w * 7.; vec4 mv = viewMatrix * vec4(p, 1.); vA *= smoothstep(2., 9., -mv.z); mv.xy += position.xy * sz * vec2(1.7, 1.); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 uCol; uniform sampler2D uDet; varying vec2 vQ; varying float vA, vR; void main() { float r = dot(vQ, vQ); if (r > 1.) discard; float n = texture2D(uDet, vQ * .13 + vR).r; float a = vA * (1. - r) * (1. - r) * smoothstep(.25, .8, n); if (a < .004) discard; gl_FragColor = vec4(uCol, a); }` });
+  DUST = new THREE.Mesh(g, m); DUST.frustumCulled = false; DUST.renderOrder = 6; DUST.visible = false; scene.add(DUST); }
+function dustFrame(cs, p, dt, light) { if (!DUST) return; const v = p && !followSt ? p.kmh || 0 : 0, dp = WXU.uDep.value, k = cs && cs.head && cs.len && !cs.tun && v > 70 && dp > .05 && WXU.uTrk.value ? Math.min(1, (v - 70) / 130) * Math.min(1, dp / .25) : 0; DUST.visible = k > .02 && !(cabOn && camState.mode === 5); if (!DUST.visible) return; const u = DUST.material.uniforms;
+  u.uD.value = (u.uD.value + v / 3.6 * dt * (SK.rate ? SK.rate() : 1)) % 1e6; u.uLen.value = cs.len; u.uA.value = .34 * k; u.uP.value.set(...cs.head); u.uDir.value.set(Math.cos(cs.heading), 0, Math.sin(cs.heading)); u.uCol.value.copy(light); }
+// ---------- the sky: one big dome, pale at the horizon where the haze is, deeper overhead; even grey under cloud ----------
+let SKYD = null; function makeSky() { const m = new THREE.ShaderMaterial({ depthWrite: false, depthTest: false, side: THREE.BackSide, uniforms: { uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color(0, 0, 0) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uCl: { value: 0 }, uDet: { value: DET_T }, uT: { value: 0 } },
+    vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; }',
+    fragmentShader: `uniform vec3 uTop, uHor, uGlow, uSun; uniform float uCl, uT; uniform sampler2D uDet; varying vec3 vD;
+      void main() { vec3 d = normalize(vD); float h = max(d.y, 0.); vec3 c = mix(uHor, uTop, 1. - exp(-h * 3.6)); float s = max(dot(d, uSun), 0.); c += uGlow * (pow(s, 6.) * .5 + pow(s, 40.) * .8) * exp(-h * 2.);
+        if (uCl > .02) { vec2 q = d.xz / (h + .16) * .055; float n = texture2D(uDet, q + uT).r * .6 + texture2D(uDet, q * 2.7 - uT).r * .4; c *= 1. + (n - .5) * .22 * uCl * smoothstep(.0, .25, h); }
+        gl_FragColor = vec4(c, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+  SKYD = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), m); SKYD.frustumCulled = false; SKYD.renderOrder = -100; farScene.add(SKYD); }
 const _ci = new THREE.Matrix4(), _sd = new THREE.Vector3();
 function precipFrame(G, on, dt, carH, alpha) { G.visible = on; if (!on) return; const sc = renderer.domElement.height * QL().s / 2 / Math.tan(camera.fov * R2 / 2), far = camera.position.distanceTo(tgt) > 140;
   if (carH) { carH.updateMatrixWorld(true); _ci.copy(carH.matrixWorld).invert(); }
@@ -597,12 +760,12 @@ function makeSun() { const c = document.createElement('canvas'); c.width = c.hei
   g.fillStyle = gr; g.fillRect(0, 0, 256, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   SUNSP = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending })); SUNSP.renderOrder = 10; SUNSP.visible = false; farScene.add(SUNSP); }
 // direction to the sun (x east, y up, z south), same date and solar time as the map's sun altitude
-function sunDir(lat, lon) { const now = new Date(Date.now() + 9 * 3600e3), N = Math.floor((now - new Date(Date.UTC(now.getUTCFullYear(), 0, 0))) / 864e5), dec = 23.44 * Math.sin((360 / 365 * (284 + N)) * R2) * R2,
+function sunDir(lat, lon) { const dec = SKSEA.dec(SK.ds()),
     H = ((SK.simSec() / 3600 + (lon - 135) / 15) - 12) * 15 * R2, la = lat * R2;
   return _sd.set(-Math.cos(dec) * Math.sin(H), Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H), -(Math.cos(la) * Math.sin(dec) - Math.sin(la) * Math.cos(dec) * Math.cos(H))).normalize(); }
 async function weather(lat, lon) {
-  const key = lat.toFixed(1) + ',' + lon.toFixed(1); if (key === wxKey && Date.now() - wxAt < 6e5) return; wxKey = key; wxAt = Date.now();
-  try { const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover`)).json(); WX = d.current; } catch (e) { }
+  const key = lat.toFixed(1) + ',' + lon.toFixed(1) + SK.ds(); if (key === wxKey && Date.now() - wxAt < 6e5) return; wxKey = key; wxAt = Date.now();
+  try { const R = await SK.wxGet(lat, lon); if (key === wxKey) WX = R; } catch (e) { }
 }
 // ---------- train placement ----------
 function pathMap(tr, kmv, P) { // position on train path (or an empty-run path) -> lat,lon,line,lineKm
@@ -1112,7 +1275,7 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
   const o = { pE, nE, vend: f.vend ? (nose === 1 ? -1 : 1) : 0, ab2: f.ab2, seat: f.seat, alt: f.alt, fab: f.fab, head: f.head, gHead: f.gHead, carpet: f.carpet, wheel: pE === 'mp' ? 1 : nE === 'mp' ? -1 : 0 }; for (const k in o) if (!o[k]) delete o[k];
   const v = saloon(cs.key, nose, carClass(cs.key, n, no), o), g = new THREE.Group();
   g.add(new THREE.Mesh(v.geo, INM)); if (v.lgeo) g.add(new THREE.Mesh(v.lgeo, INL)); for (const [k, fg] of v.fab) g.add(new THREE.Mesh(fg, fabMat(k))); if (v.chr) g.add(new THREE.Mesh(v.chr, washMats().chrome)); if (v.cer) g.add(new THREE.Mesh(v.cer, washMats().ceramic));
-  for (const [x, y, z, w, hh, s] of v.gl) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), ING); m.position.set(x, y, z); m.rotation.y = s > 0 ? Math.PI : 0; g.add(m); }
+  for (const [x, y, z, w, hh, s] of v.gl) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), glassMat()); m.position.set(x, y, z); m.rotation.y = s > 0 ? Math.PI : 0; g.add(m); }
   const gd = v.parts.map(pp => { const m = new THREE.Group(), fr = new THREE.Mesh(BOXG0, new THREE.MeshStandardMaterial({ color: 0xaeb3b9, roughness: .4, metalness: .5 })); fr.scale.set(.05, pp.h, .04); fr.position.set(0, pp.h / 2, -pp.w / 2 + .02);
     const gls = new THREE.Mesh(new THREE.PlaneGeometry(pp.w - .06, pp.h - .1), INGD); gls.rotation.y = Math.PI / 2; gls.position.set(0, pp.h / 2, 0); m.add(fr, gls); m.position.set(pp.x - pp.s * .08, IFY, pp.z); g.add(m); return { m, pp, o: 0 }; });
   const sign = carNoSign(no + '号車'), led = ledBoard(tr);
@@ -1236,6 +1399,9 @@ function carNoOf(tr, n, i) { const cs = consists.get(tr), west = cs && /^(tokaid
 function inBlocked(v, x, z, r, I) { if (Math.abs(z) > v.WI - r) return true; for (const b of v.solid) if (x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) return true;
   if (v.dsol) for (const b of v.dsol) if ((!I || !I.rd || I.rd[b[4]].o < .8) && x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) return true; return false; }
 function sitAt(S, k) { const s = S.I.v.seats[k]; S.seat = k; if (s.room != null) { S.p.set(s.px, IFY + 1.17, s.pz); S.yaw = s.yaw; S.pitch = -.1; return; } S.p.set(s.x - .12, IFY + 1.17, s.z + (s.win ? (s.z < 0 ? .08 : -.08) : 0)); S.yaw = s.win ? (s.z < 0 ? .85 : -.85) : 0; S.pitch = -.04; }
+// the window seat with the clearest view on one side of the train (1 right, -1 left, looking the way it runs), turned to the glass
+function viewSeat(side) { const S = IN_.st; if (!S || !S.I) return; const v = S.I.v; let b = null; v.seats.forEach((s, k) => { if (!s.win || s.room != null || Math.sign(s.z) !== side) return; const ex = s.x - .12; for (const g of v.gl) { if (Math.sign(g[2]) !== side || g[3] < .4) continue; const c = Math.abs(g[0] - ex - .38) + Math.abs(s.x) * .02; if (!b || c < b.c) b = { c, k, g, s }; } }); if (!b) return;
+  sitAt(S, b.k); const dx = b.g[0] - S.p.x, dz = Math.abs(b.g[2] - S.p.z), hw = b.g[3] / 2 - .05; S.yaw = -side * (Math.atan2(dz, dx - hw) + Math.atan2(dz, dx + hw)) / 2; S.pitch = -.05; updInsideUI(); }
 function standUp(S) { if (S.seat == null) return; const s = S.I.v.seats[S.seat], v = S.I.v; S.seat = null; if (s.room != null) { S.p.set(s.ux, IFY + 1.6, s.uz); S.pitch = -.05; return; } S.p.set(s.x + .1, IFY + 1.6, v.zAis); S.yaw = 0; S.pitch = -.05; }
 function updInsideUI() { if (!hud) return; const S = IN_.st, on = camState.mode === 5 && !followSt, sb = hud.querySelector('.sit'), jy = hud.querySelector('.joy'), ht = hud.querySelector('.ih');
   if (sb && ht && !sb.ro && window.ResizeObserver) { sb.ro = new ResizeObserver(() => { if (sb.offsetWidth) ht.style.maxWidth = `calc(100% - ${Math.max(130, sb.offsetWidth + 38)}px)`; }); sb.ro.observe(sb); } // the hint keeps clear of the button beside it in every language
@@ -1249,7 +1415,7 @@ function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
   if (S && S.tr === tr && S.cs === cs && !camState.car) { camState.car = carNoOf(tr, n, S.ci); updCarUI(); } // "全編成" means nothing inside a car: stay where you are
   const want = camState.car ? carIndex(tr, n, camState.car) : Math.ceil(n / 2) - 1;
   if (!S || S.tr !== tr || S.cs !== cs || (camState.car && want !== S.ci)) { const ci = Math.max(0, Math.min(n - 1, want)), I = saloonInst(cs, ci, tr); S = IN_.st = { tr, cs, ci, I, p: new THREE.Vector3(), yaw: 0, pitch: 0, seat: null, ph: 0, eyeY: IFY + 1.17 };
-    const ws = I.v.seats.map((s, k) => [s, k]).filter(([s]) => s.win && s.z < 0); sitAt(S, (ws[Math.floor(ws.length / 2)] || [0, 0])[1]); camState.car = carNoOf(tr, n, ci); IN_.hintT = performance.now() + 9000; updCarUI(); updInsideUI(); }
+    const ws = I.v.seats.map((s, k) => [s, k]).filter(([s]) => s.win && s.z < 0); sitAt(S, (ws[Math.floor(ws.length / 2)] || [0, 0])[1]); viewSeat(IN_.want || -1); IN_.want = 0; camState.car = carNoOf(tr, n, ci); IN_.hintT = performance.now() + 9000; updCarUI(); updInsideUI(); }
   // walking: keys (WASD / arrows, Shift to hurry) and the on-screen stick
   const K = IN_.keys, f = (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0) - IN_.joy[1], st = (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0) + IN_.joy[0];
   S.yaw += ((K.has('arrowleft') ? 1 : 0) - (K.has('arrowright') ? 1 : 0)) * dt * 1.8 * (SETV().sens || 100) / 100;
@@ -1638,6 +1804,7 @@ const ez = (dt, k) => 1 - Math.pow(1 - Math.min(.95, k / 60), dt * 60); // how f
 const FOL = { p: new THREE.Vector3(), k: '' }, _fv = new THREE.Vector3();
 const txt = (e, s) => { if (e && e.__s !== s) { e.__s = s; e.textContent = s; } }, att = (e, k, v) => { if (e && e.getAttribute(k) !== String(v)) e.setAttribute(k, v); }; // the page is touched only when something changes
 const NEAR = { run: null, org: null, list: [] };
+const SEAS = { ds: '', key: '', m: '' }, _c1 = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color(), _sky1 = new THREE.Color(); // the season at the train, glided
 function frame(t) {
   raf = SKRAF(frame); const dt = Math.max(0, Math.min(.1, (t - last) / 1000)); last = t;
   MB.cs = null; // set again below once the followed train is placed; until then nothing is blurred
@@ -1659,18 +1826,29 @@ function frame(t) {
   const cs = followSt ? stSubject() : consists.get(tr); if (!cs || !cs.head) { draw(); return; }
   // lighting by sun
   const sa = SK.sunAlt(p.ll[0], p.ll[1]), day = Math.max(0, Math.min(1, (sa + 5) / 14)), night = 1 - day;
-  const sky = new THREE.Color().setHSL(.6, .45, .26 + .38 * day); if (sa > -6 && sa < 6) sky.lerp(new THREE.Color(0xf0a070), .35 * (1 - Math.abs(sa) / 6));
-  scene.background = sky; scene.fog.color.copy(sky); scene.fog.density = 0.00016 + 0.00006 * night;
-  const sd = sunDir(p.ll[0], p.ll[1]), sh = Math.hypot(sd.x, sd.z) || 1; sun.position.set(cs.head[0] + sd.x / sh * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + sd.z / sh * 400); sun.target.position.set(...cs.head); sun.intensity = .8 + 1.25 * day; sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
-  hemi.intensity = .95; hemi.color.set(day > .3 ? 0xdfefff : 0x9db2d8); hemi.groundColor.set(day > .3 ? 0x3a4a30 : 0x2a3448);
+  const W = wxNow(), WS = SK.wxState(W, p.ll[0], p.ll[1]), snowing = WS.snowing, raining = WS.raining, cl = W ? (W.cloud_cover || 0) / 100 : .3;
+  // snow, season: the place's own values glide in, so nothing jumps from one kilometre to the next
+  const A = SK.seaAt(p.ll[0], p.ll[1], Math.max(0, cs.head[1] - 6)), VG = SK.veg(p.ll[0], p.ll[1], Math.max(0, cs.head[1] - 6)), snapS = SEAS.ds !== SK.ds() || SEAS.key !== (tr ? tr.kana + tr.no : followSt.name) || SEAS.m !== SK.wxMode(), kS = snapS ? 1 : ez(dt, .8); SEAS.ds = SK.ds(); SEAS.key = tr ? tr.kana + tr.no : followSt.name; SEAS.m = SK.wxMode();
+  for (const [u, v] of [['uDep', A.d], ['uY0', A.y0], ['uDg', A.dg], ['uBare', VG.bare], ['uAut', VG.aut], ['uWet', raining ? 1 : W && W.precipitation > 0 && !snowing ? .6 : 0]]) WXU[u].value += (v - WXU[u].value) * (u === 'uWet' ? ez(dt, .5) : kS); { const f = WXU.uFld.value, q = VG.fld; f.x += (q[0] - f.x) * kS; f.y += (q[1] - f.y) * kS; f.z += (q[2] - f.z) * kS; f.w += (VG.fa - f.w) * kS; }
+  const ovc = Math.max(0, Math.min(1, (cl - .6) / .35)), cov = Math.max(0, Math.min(1, WXU.uDep.value / .06)), sfk = snowing ? Math.max(.12, Math.min(1, (W.snowfall || .3) / 2.5)) : 0, dusk = sa > -9 && sa < 7 ? 1 - Math.abs(sa + 1) / 8 : 0;
+  WXU.uTrk.value = /^(joetsu|hokuriku)$/.test(cs.line || '') ? 0 : 1; // sprinklers keep these two lines clear and wet; elsewhere snow lies beside the rails
+  // sky and haze (linear light): clear blue, or flat pale grey about as bright as the snow under it
+  const hor = _c1.setRGB(.40, .57, .78).lerp(_c2.setRGB(.60, .635, .68), Math.max(ovc, cl * .45)), top = _c3.setRGB(.085, .2, .47).lerp(_c2.setRGB(.44, .475, .53), Math.max(ovc, cl * .35)); if (raining) { hor.multiplyScalar(.62); top.multiplyScalar(.6); }
+  if (snowing) { hor.lerp(_c2.setRGB(.60, .625, .66), .8); top.lerp(_c2.setRGB(.53, .555, .60), .8); }
+  const dl1 = Math.pow(day, 1.35); hor.multiplyScalar(dl1).add(_c2.setRGB(.014, .02, .042).multiplyScalar(night * (1 + cl * .8))); top.multiplyScalar(dl1 * dl1).add(_c2.setRGB(.006, .01, .026).multiplyScalar(night * (1 + cl)));
+  if (dusk > 0) { hor.lerp(_c2.setRGB(.34, .2, .15), .5 * dusk * (1 - ovc) * Math.min(1, (sa + 9) / 6)); hor.lerp(_c2.setRGB(.075, .115, .22), .45 * dusk * ovc); top.lerp(_c2.setRGB(.05, .095, .24), .4 * dusk); }
+  scene.background = _sky1.copy(hor); scene.fog.color.copy(hor);
+  let fogD = .00013 + .00005 * night + .00004 * cl + .0001 * cov * ovc; if (raining) fogD *= 1.7; if (sfk) fogD = Math.max(fogD, .00026 + .0021 * Math.pow(sfk, 1.2)); if (WS.fog) fogD = Math.max(fogD, .0011); scene.fog.density += (fogD - scene.fog.density) * (snapS ? 1 : ez(dt, .6));
+  if (WS.fog) { hor.lerp(_c2.setRGB(.5, .52, .55).multiplyScalar(dl1), .6); scene.fog.color.copy(hor); scene.background.copy(hor); }
+  const sd = sunDir(p.ll[0], p.ll[1]), sh = Math.hypot(sd.x, sd.z) || 1; sun.position.set(cs.head[0] + sd.x / sh * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + sd.z / sh * 400); sun.target.position.set(...cs.head); sun.intensity = (.8 + 1.25 * day) * (1 - .35 * cl - .55 * ovc) * (sfk ? .6 : 1); sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
+  hemi.intensity = .95 + (.55 * ovc + .3 * cl + .35 * cov) * day; hemi.color.set(0x9db2d8).lerp(_c2.set(0xdfefff), Math.min(1, day * 2.4)).lerp(_c2.set(0xf4f6fa), ovc * day); if (dusk > 0) hemi.color.lerp(_c2.set(0x7d9ae0), .55 * dusk);
+  hemi.groundColor.set(0x2a3448).lerp(_c2.set(0x3a4a30), Math.min(1, day * 2.4)).lerp(_c2.set(0xa9b6c8), cov * .85 * (.25 + .75 * day)); // light thrown back up by the snow
+  WXU.uGain.value = 1.12 + .5 * ovc * day + .1 * day; if (night > .4) hemi.intensity *= 1 - .45 * cov * (night - .4); // the eye takes the snow as white: under cloud it is lifted so it stays as bright as the sky
+  if (SKYD) { const u = SKYD.material.uniforms; u.uHor.value.copy(hor); u.uTop.value.copy(top).lerp(hor, Math.min(1, scene.fog.density / .0016)); u.uSun.value.copy(sd); u.uCl.value = Math.max(cl, .15) * (1 - sfk) * day; u.uT.value = (performance.now() / 1e6) % 1; u.uGlow.value.setRGB(1, .62, .32).multiplyScalar((1 - ovc) * (1 - sfk) * Math.max(0, Math.min(1, (sa + 7) / 8)) * (sa > 14 ? .12 : .12 + .5 * (1 - Math.max(0, sa) / 14))); }
   { const nk = Math.round(night * 1e3) + '|' + Object.keys(MAT).length + '|' + !!M.fac + '|' + [...PLL.values()].filter(e => e.grp).length; if (nk !== NEAR.nk) { NEAR.nk = nk; // only when the light has changed, or something new has loaded
   for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } DETM.envMapIntensity = .25 * (1 - night * .85);
   if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setScalar(night * .85); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setScalar(night * .85); }); } } // the colour of each window comes from facPatch
-  // snow
-  const W = wxNow(), WS = SK.wxState(W, p.ll[0], p.ll[1]), snowing = WS.snowing, raining = WS.raining;
-  if (W) { const cl = (W.cloud_cover || 0) / 100; scene.background.lerp(new THREE.Color(0x8a9099).multiplyScalar(.35 + .65 * day), cl * .55 + (raining ? .25 : 0)); scene.fog.color.copy(scene.background); if (raining) scene.fog.density *= 1.6; sun.intensity *= 1 - cl * .55; }
-  { const W2 = W, fogC = WS.fog, snowReg = WS.cover; WXU.uSnow.value += ((snowing ? .6 : snowReg ? .42 : 0) - WXU.uSnow.value) * ez(dt, 1); WXU.uWet.value += ((raining ? 1 : W2 && W2.precipitation > 0 ? .6 : 0) - WXU.uWet.value) * ez(dt, .5);
-    if (fogC) { scene.fog.density = Math.max(scene.fog.density, .0011); scene.fog.color.lerp(new THREE.Color(0xb7bcc2).multiplyScalar(.4 + .6 * day), .7); scene.background = scene.fog.color.clone(); }
+  {
     // night: the lead car's headlights light the track ahead; stations nearby glow with platform lighting
     const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[0].holder : null;
     if (HL) { if (hc && (nt > 0 || cs.tun)) { hc.updateMatrixWorld(true); HL.position.set((CL - .5) / 2, 1.2, 0).applyMatrix4(hc.matrixWorld); HL.target.position.set((CL - .5) / 2 + 120, -2, 0).applyMatrix4(hc.matrixWorld); HL.intensity = 4 * Math.max(nt, cs.tun ? 1 : 0); } else HL.intensity = 0; }
@@ -1709,7 +1887,7 @@ function frame(t) {
     fv = seatV ? (camera.aspect < 1 ? 78 : 66) : (camera.aspect < 1 ? CABV.fP - CABV.fzP * cabZoom() : CABV.fL - CABV.fzL * cabZoom()) * (1 - LEV.k) + (camera.aspect < 1 ? CABV.dfP - CABV.dfzP * cabZoom() : CABV.dfL - CABV.dfzL * cabZoom()) * LEV.k;
     // tunnel lining around the train, darkness inside, daylight back near the portal ahead
     if (!p.dead && (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5)) buildTunnel(tr, p.km, cs.n * CL / 1000 + (pr ? (cars(pr.mate) * CL + CPL) / 1000 : 0));
-    const kmE = rear ? cs.tk - xk : cs.hk + xk, R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
+    const kmE = seatV && IN_.st ? cs.hk - (IN_.st.ci + .5) * CL / 1000 : rear ? cs.tk - xk : cs.hk + xk, /* from a seat, dark and light come when your own car reaches the portal */ R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
     root.visible = froot.visible = !(R && (ahead > 380 || !open)); WXT.inTun = !!R; if (R) { sun.intensity *= lf; hemi.intensity *= lf; rainSeg.visible = false; snowPts.visible = false; }
     const hh = seatV ? cs.list[0].holder : h, fw = new THREE.Vector3(rear ? -1 : 1, -.04, 0).transformDirection(hh.matrixWorld); TUNMAT.uniforms.hlP.value.set(rear ? -(CL - .5) / 2 : (CL - .5) / 2, 1.1, 0).applyMatrix4(hh.matrixWorld); TUNMAT.uniforms.hlD.value.copy(fw);
     TUNMAT.uniforms.hlC.value.setRGB(rear ? .5 : 1, rear ? .03 : 1, rear ? .02 : .97); TUNMAT.uniforms.uDay.value = .15 + .85 * day;
@@ -1723,16 +1901,17 @@ function frame(t) {
   if (cabOn && camState.mode === 5) crInside(tr);
   crashFrame(dt); speedFx(cs, p);
   // rain, snow and the sun, now that the camera is placed (they hide inside tunnels)
-  { const tun = cabOn && WXT.inTun, carH = cabOn && camState.mode === 5 && IN_.st && IN_.st.cs === cs && cs.list[IN_.st.ci] ? cs.list[IN_.st.ci].holder : null, dl = .35 + .65 * day;
+  { const nt0 = night; const tun = cabOn && WXT.inTun, carH = cabOn && camState.mode === 5 && IN_.st && IN_.st.cs === cs && cs.list[IN_.st.ci] ? cs.list[IN_.st.ci].holder : null, dl = .35 + .65 * day;
     precipFrame(rainSeg, !!raining && !tun, dt, carH, Math.min(.85, .42 + ((W && W.precipitation) || 1) * .1) * dl);
-    precipFrame(snowPts, !!snowing && !tun, dt, carH, .92 * (.45 + .55 * dl));
-    const cl = W ? (W.cloud_cover || 0) / 100 : .3, clear = !raining && !snowing && !(W && (W.weather_code === 45 || W.weather_code === 48)) ? Math.max(0, 1 - cl * 1.15) : 0, sdir = sunDir(p.ll[0], p.ll[1]);
+    if (carH) carH.updateMatrixWorld(true); snowFrame(snowPts, !!snowing && !tun, dt, carH, sfk, _c1.copy(hor).multiplyScalar(1.5).addScalar(.02 + .05 * nt0), cabOn);
+    if (cabOn && camState.mode === 5) glassFrame(dt, true, snowing, raining, W, p.kmh || 0, _c2.copy(_c1).multiplyScalar(tun ? .12 : 1), snapS); dustFrame(cs, p, dt, _c1.multiplyScalar(.8)); flashFrame(dt, tun, day);
+    const clear = !raining && !snowing && !(W && (W.weather_code === 45 || W.weather_code === 48)) ? Math.max(0, 1 - cl * 1.15) : 0, sdir = sunDir(p.ll[0], p.ll[1]);
     if (SUNSP) { const vis = clear * Math.max(0, Math.min(1, (sa + 1.5) / 4)) * (tun ? 0 : 1); SUNSP.visible = vis > .02;
       if (SUNSP.visible) { SUNSP.position.copy(camera.position).addScaledVector(sdir, 15000); SUNSP.scale.setScalar(15000 * (sa < 10 ? .42 : .34)); SUNSP.material.opacity = vis; SUNSP.material.color.set(sa < 6 ? 0xffc890 : sa < 14 ? 0xffe6c0 : 0xffffff); } }
     WXT.inTun = false; }
   // HUD
   txt(hud.querySelector('.st'), followSt ? `附近列車 ${near.length} 班｜單指旋轉／雙指縮放、移動、轉向` : p.dead ? (p.svc === 'park' ? `停放中｜${p.dn}` : `${p.kmh} km/h｜回送｜${p.svc === 'in' ? '往 ' : '從 '}${p.dn}`) : `${p.kmh} km/h｜${p.stop ? '停靠 ' + p.stop : '開往 ' + (p.ni != null ? tr.st[p.ni][0] : '')}${cs.tun ? '｜隧道中' : wxShort()}`); if (performance.now() - layT > 250) { layT = performance.now(); layTop(); }
-  txt(hud.querySelector('.tm'), SK.hm(SK.simSec())); updTB(); sndFrame(followSt ? null : cs, followSt ? null : p, near, raining); txt(hud.querySelector('.wx'), wxLabel());
+  txt(hud.querySelector('.tm'), SK.hm(SK.simSec())); updTB(); sndFrame(followSt ? null : cs, followSt ? null : p, near, raining); txt(hud.querySelector('.wx'), wxLabel()); if (performance.now() - wxChk > 1000) { wxChk = performance.now(); if (origin) weather(p.ll[0], p.ll[1]); }
   draw(); SKPERF.drawn(t, true);
 }
 function onResize() { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); layTop(); }
@@ -1743,9 +1922,10 @@ function carIndex(tr, n, no) { const cs = consists.get(tr), west = cs && /^(toka
   const headIsOne = west ? down : !down; return headIsOne ? no - 1 : n - no; }
 function updCarUI() { const c = hud.querySelector('.cars'); if (!c) return; c.hidden = !!followSt || camState.mode === 3 || camState.mode === 4; const n = followTr && consists.get(followTr) ? consists.get(followTr).list.length : 0; hud.querySelector('.cn').textContent = camState.car ? `${camState.car} 號車（共 ${n} 節）` : '全編成'; }
 function stepCar(d) { const cs = followTr && consists.get(followTr); if (!cs) return; const n = cs.list.length; let c = (camState.car || 0) + d; if (c > n) c = 0; if (c < 0) c = n; if (camState.mode === 5) { if (c < 1) c = d > 0 ? 1 : n; } camState.car = c; if (c && camState.mode < 3) { camState.dist = Math.min(camState.dist, 70); } updCarUI(); }
-function updTB() { if (!SK.rate) return; const r = SK.rate(), lv = SK.isLive(), k = r + '|' + lv; if (updTB.k === k) return; updTB.k = k; const tb = hud.querySelector('.tb3'); setIco(tb.querySelector('.pp'), r === 0 ? 'play' : 'pause'); tb.querySelector('.pp').setAttribute('aria-label', r === 0 ? '繼續' : '暫停');
+const md8 = ds => ds.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$1/$2/$3');
+function updTB() { if (!SK.rate) return; const r = SK.rate(), lv = SK.isLive(), dy = SK.dayOff(), k = r + '|' + lv + '|' + SK.ds() + dy; if (updTB.k === k) return; updTB.k = k; const tb = hud.querySelector('.tb3'); setIco(tb.querySelector('.pp'), r === 0 ? 'play' : 'pause'); tb.querySelector('.pp').setAttribute('aria-label', r === 0 ? '繼續' : '暫停');
   tb.children[0].setAttribute('aria-pressed', r < 0); tb.children[2].setAttribute('aria-pressed', r > 1);
-  const md = hud.querySelector('.md'); md.classList.toggle('x', !lv); md.textContent = lv ? 'LIVE' : r === 0 ? '暫停' : r < 0 ? '倒轉 ' + (-r) + '×' : r === 1 ? '指定時間' : r + '× 快轉'; }
+  const md = hud.querySelector('.md'); md.classList.toggle('x', !lv); md.textContent = lv ? 'LIVE' : r === 0 ? '暫停' : r < 0 ? '倒轉 ' + (-r) + '×' : r === 1 ? (dy ? md8(SK.ds()) : '指定時間') : r + '× 快轉'; txt(tb.querySelector('.dt'), '日期 ' + md8(SK.ds())); }
 function setMode(m) { camState.mode = m; [camState.yaw, camState.pitch, camState.dist] = PRE[m]; if (camState.car && m < 3) camState.dist = Math.min(camState.dist, 70); hud.querySelector('.cam').textContent = '視角：' + MODES[m]; if (m === 5) { IN_.st = null; IN_.keys.clear(); } updCarUI(); updInsideUI(); if (CRX.cam) { CRX.cam.mode = -1; } }
 // icons drawn as lines in the text colour, so every button in the 3D view looks like one set
 const ico = (d, f = '') => `<svg viewBox="0 0 24 24" aria-hidden="true">${d ? `<path d="${d}"/>` : ''}${f ? `<path class="f" d="${f}"/>` : ''}</svg>`;
@@ -1764,8 +1944,8 @@ function layTop() { if (!hud || !el.classList.contains('on')) return; const W = 
 window.__3dLay = layTop;
 function init() {
   if (!GLOK) throw new Error('WebGL 無法使用');
-  el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><div class="tl"><div class="l1"><b class="nm"></b><small class="sr"></small></div><div class="st"></div></div><button class="tc" aria-label="時間、天氣、音效和設定"><b class="tm"></b><span class="md"></span></button><button class="mo" aria-label="時間、天氣、音效和設定" aria-expanded="false">${ICO.more}</button></div><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">${ICO.rew}</button><button class="pp" aria-label="暫停">${ICO.pause}</button><button data-r="60" aria-label="快轉">${ICO.ff}</button><button class="lv">現在</button><button class="wx" aria-label="切換天氣"></button><button class="snd" aria-label="音效"></button><button class="set" aria-label="設定">${ICO.set}</button></div>
-  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><button class="lk" hidden>上鎖</button><div class="wcp" hidden><button data-a="oshiri">おしり</button><button data-a="bidet">ビデ</button><button data-a="stop">止</button><button data-a="flush">沖水</button><button data-a="sos">非常按鈕</button></div><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="drv" hidden></button><button class="cl">回到地圖</button></div><div class="nt" role="button" aria-label="資料來源"><span class="ns">© OpenStreetMap・國土地理院・PLATEAU ⓘ</span><span class="nl">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</span></div></div>`;
+  el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><div class="tl"><div class="l1"><b class="nm"></b><small class="sr"></small></div><div class="st"></div></div><button class="tc" aria-label="時間、天氣、音效和設定"><b class="tm"></b><span class="md"></span></button><button class="mo" aria-label="時間、天氣、音效和設定" aria-expanded="false">${ICO.more}</button></div><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">${ICO.rew}</button><button class="pp" aria-label="暫停">${ICO.pause}</button><button data-r="60" aria-label="快轉">${ICO.ff}</button><button class="lv">現在</button><button class="dt" aria-label="日期和時間"></button><button class="sv snb">看雪景</button><button class="wx" aria-label="切換天氣"></button><button class="snd" aria-label="音效"></button><button class="set" aria-label="設定">${ICO.set}</button></div>
+  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><button class="lk" hidden>上鎖</button><div class="wcp" hidden><button data-a="oshiri">おしり</button><button data-a="bidet">ビデ</button><button data-a="stop">止</button><button data-a="flush">沖水</button><button data-a="sos">非常按鈕</button></div><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="drv" hidden></button><button class="cl">回到地圖</button></div><div class="nt" role="button" aria-label="資料來源"><span class="ns">© OpenStreetMap・國土地理院・PLATEAU ⓘ</span><span class="nl">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜積雪、氣溫：氣象廳 1991–2020 年平均與AMeDAS 觀測（站間為推估）｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</span></div></div>`;
   document.body.appendChild(el); cv3 = el.querySelector('canvas'); hud = el.querySelector('.h3');
   let cvo = cv3; if (SKCLK.want()) try { cvo = cv3.transferControlToOffscreen(); cvo.style = {}; SKCLK.off = true; SKCLK.busy = gpuBusy; } catch (e) { cvo = cv3; SKCLK.off = false; }
   renderer = new THREE.WebGLRenderer({ canvas: cvo, antialias: true }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); hwShadows(); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1777,9 +1957,9 @@ function init() {
   hemi = new THREE.HemisphereLight(0xdfefff, 0x3a4a30, .9); scene.add(hemi); fhemi = hemi.clone(); fsun = new THREE.DirectionalLight(0xffffff, 2); farScene.add(fhemi, fsun, fsun.target);
   sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -260; sc.right = 260; sc.top = 260; sc.bottom = -260; sc.near = 10; sc.far = 1600; sunShadow(2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.8; scene.add(sun, sun.target);
   waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshPhongMaterial({ color: 0x2a6497, shininess: 80, specular: 0x6688aa, transparent: true, opacity: .92 })); waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -1; farScene.add(waterMesh); nearWater = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200), waterMesh.material); nearWater.rotation.x = -Math.PI / 2; root.add(nearWater);
-  rainSeg = makePrecip(false); snowPts = makePrecip(true); scene.add(rainSeg, snowPts); makeSun();
+  rainSeg = makePrecip(false); snowPts = makeSnow(); scene.add(rainSeg, snowPts); makeSun(); makeSky(); makeDust();
   hud.querySelector('.wx').onclick = () => { const M = SK.WXM; SK.setWxMode(M[(M.indexOf(SK.wxMode()) + 1) % M.length]); hud.querySelector('.wx').textContent = wxLabel(); };
-  const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { try { localStorage.setItem('si_snd', SND.on ? '0' : '1'); } catch (er) { } sndToggle(!SND.on); return; } if (b && b.classList.contains('set')) { IN_.keys.clear(); IN_.joy = [0, 0]; if (window.openSettings) window.openSettings(); return; } if (!b || !SK.setRate) return; const r = SK.rate();
+  const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { try { localStorage.setItem('si_snd', SND.on ? '0' : '1'); } catch (er) { } sndToggle(!SND.on); return; } if (b && b.classList.contains('dt')) { IN_.keys.clear(); IN_.joy = [0, 0]; window.openDate && window.openDate(); return; } if (b && b.classList.contains('sv')) { window.snowView && window.snowView(); return; } if (b && b.classList.contains('set')) { IN_.keys.clear(); IN_.joy = [0, 0]; if (window.openSettings) window.openSettings(); return; } if (!b || !SK.setRate) return; const r = SK.rate();
     if (b.classList.contains('pp')) SK.setRate(r === 0 ? 1 : 0); else if (b.classList.contains('lv')) SK.goLive(); else { const d = +b.dataset.r, seq = d < 0 ? [-60, -300] : [10, 60, 300], i = seq.indexOf(r); SK.setRate(seq[(i + 1) % seq.length]); } updTB(); };
   hud.querySelector('.cl').onclick = close3D; hud.querySelector('.drv').onclick = toggleDrive; hud.querySelector('.nt').onclick = e => e.currentTarget.classList.toggle('open'); setIco(hud.querySelector('.snd'), SND.on ? 'snd' : 'mute'); hud.querySelector('.mo').onclick = hud.querySelector('.tc').onclick = () => { trayOn = !trayOn; if (!trayOn) { const m = hud.querySelector('.crm'); if (m) m.hidden = true; const c = hud.querySelector('.crb'); if (c) c.setAttribute('aria-expanded', 'false'); } layTop(); }; hud.querySelector('.cp').onclick = () => stepCar(-1); hud.querySelector('.cx').onclick = () => stepCar(1); hud.querySelector('.cn').onclick = () => { camState.car = 0; updCarUI(); }; hud.querySelector('.cam').onclick = () => { if (followSt) { const P = [[2.2, .55, 420, '空拍'], [1.6, .12, 160, '月台'], [2.6, .9, 1100, '全景']], i = ((camState.si || 0) + 1) % 3; camState.si = i; [camState.yaw, camState.pitch, camState.dist] = P[i]; hud.querySelector('.cam').textContent = '視角：' + P[i][3]; } else setMode((camState.mode + 1) % MODES.length); };
   addEventListener('resize', () => { if (el.classList.contains('on')) { onResize(); layTop(); } });
@@ -1817,7 +1997,9 @@ function toggleDrive() { const D = window.SKDRV; if (!D || !followTr) return;
   if (D.player() && D.get(followTr) === D.player()) { D.release(followTr); D.toast('已結束駕駛，列車回到時刻表上的位置'); }
   else { const c = D.take(followTr, { player: true }); if (c && c.err) D.toast(c.err, 'bad'); else if (camState.mode !== 3) setMode(3); else camState.yaw = camState.pitch = 0; } // face the handles
   drvUI(); }
-window.__3d = { cam: () => camState, setMode: m => setMode(m), tone, drvUI };
+window.__3d = { cam: () => camState, setMode: m => setMode(m), tone, drvUI, train: () => followTr, tun: () => [!!MB.tn, MB.fl || 1], seat: side => { setMode(5); IN_.want = side; },
+  // resolves once the ground round the train is there (or after ms)
+  settled: ms => new Promise(res => { const t0 = Date.now(), k = () => { const p = followTr && SK.posOf(followTr); const ok = p && !upQ.length && [...CH.values()].length > 20 && ![...CH.values()].some(c => c.state === 'q' && Math.hypot((c.z === 15 ? c.x + .5 - tileF(p.ll[0], p.ll[1], 15)[0] : 0), (c.z === 15 ? c.y + .5 - tileF(p.ll[0], p.ll[1], 15)[1] : 0)) < 2.6); if (ok || Date.now() - t0 > ms || !window.__3don) res(); else setTimeout(k, 120); }; setTimeout(k, 400); }), swap: (a, b) => { if (followTr === a && window.__3don) { if (!b.path) SK.build(b); followTr = b; IN_.st = null; const c = camState.car; tgtInit = false; hud.querySelector('.nm').textContent = `${b.kana} ${b.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[b.ser] || SK.SERIES.N700S).label + `・${cars(b)} 節`; camState.car = Math.min(c || 0, cars(b)); updCarUI(); drvUI(); } } };
 function close3D() { const DR = window.SKDRV; if (DR && DR.player()) DR.release(DR.player().tr); if (SND.ctx) SND.ctx.suspend(); window.__3don = false; anim = null; window.on3DClose && window.on3DClose(); el.classList.remove('on'); SKCAF(raf); followTr = null; followSt = null; setMode(0); }
 // ---------- station view: orbit around a station ----------
 let followSt = null;
@@ -1849,7 +2031,7 @@ function draw() { const bg = scene.background; scene.background = null; renderer
   const q = QL(); if (sun.shadow.mapSize.x !== q.sh) sunShadow(q.sh);
   if (cabOn && cabScene) washMirror();
   const rt = MB.ok !== false && (MB.cs || followSt) && mbInit(); // the world goes through a texture, sharp when nothing moves, so starting and stopping never switches shaders
-  camera.updateMatrixWorld(); trainInst(rt && MB.cs ? [MB.cs, MB.mate] : []); cullChunks(); scene.updateMatrixWorld(); farScene.updateMatrixWorld();
+  TBB = !followSt && camState.mode > 0 && camera.position.distanceTo(tgt) < 260 || cabOn; camera.updateMatrixWorld(); trainInst(rt && MB.cs ? [MB.cs, MB.mate] : []); cullChunks(); scene.updateMatrixWorld(); farScene.updateMatrixWorld();
   if (rt) renderer.setRenderTarget(MB.rt); renderer.clear();
   renderer.render(farScene, camera); renderer.clearDepth(); renderer.render(scene, camera);
   if (!cabOn && CRX.fx.some(f => f.tun && SKCOL.crashes.includes(f.C))) { const sm = renderer.shadowMap.autoUpdate; if (!CRX.lit) { CRX.lit = 1; scene.traverse(o => { if (o.isLight) o.layers.enable(CRL); }); } renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); camera.layers.set(CRL); renderer.render(scene, camera); camera.layers.set(0); renderer.shadowMap.autoUpdate = sm; } // a wreck inside a tunnel: draw it once more on top of the hill
@@ -1917,16 +2099,16 @@ function mbInit() { if (MB.ok) return mbSize(), true;
   try { if (!renderer.capabilities.isWebGL2) throw 0; const ex = renderer.extensions, hf = ex.has('EXT_color_buffer_float') || ex.has('EXT_color_buffer_half_float');
     MB.rt = new THREE.WebGLRenderTarget(4, 4, { type: hf ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: Math.min(4, renderer.capabilities.maxSamples || 0), depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     MB.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
-      uniforms: { tCol: { value: MB.rt.texture }, tDep: { value: MB.rt.depthTexture }, pInv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, dV: { value: new THREE.Vector3() }, res: { value: new THREE.Vector2() } },
+      uniforms: { tCol: { value: MB.rt.texture }, tDep: { value: MB.rt.depthTexture }, pInv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, dV: { value: new THREE.Vector3() }, res: { value: new THREE.Vector2() }, uFl: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: `uniform sampler2D tCol; uniform sampler2D tDep; uniform mat4 pInv; uniform mat4 proj; uniform vec3 dV; uniform vec2 res; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tCol; uniform sampler2D tDep; uniform mat4 pInv; uniform mat4 proj; uniform vec3 dV; uniform vec2 res; uniform float uFl; varying vec2 vUv;
         void main() { vec4 c0 = texture2D(tCol, vUv); vec2 vel = vec2(0.); float z = texture2D(tDep, vUv).x;
           if (c0.a > .5 && z < 1.) { vec4 v = pInv * vec4(vUv * 2. - 1., z * 2. - 1., 1.); v.xyz /= v.w; vec4 q = proj * vec4(v.xyz + dV, 1.);
             if (q.w > .05) vel = vUv - (q.xy / q.w * .5 + .5); float L = length(vel * res), mx = .07 * res.x; if (L > mx) vel *= mx / L; }
           vec3 acc = c0.rgb; float w = 1.;
           if (dot(vel * res, vel * res) > .6) { float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
             for (int i = 0; i < 12; i++) { float t = (float(i) + n) / 12. - .5; vec4 s = texture2D(tCol, vUv + vel * t); if (s.a > .5) { acc += s.rgb; w += 1.; } } }
-          gl_FragColor = vec4(acc / w, 1.);
+          gl_FragColor = vec4(acc / w * uFl, 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }` });
@@ -1935,6 +2117,6 @@ function mbInit() { if (MB.ok) return mbSize(), true;
 function mbSize() { const v = renderer.getDrawingBufferSize(_mv), q = QL(), w = Math.max(4, Math.round(v.x * q.s)), h = Math.max(4, Math.round(v.y * q.s)), n = Math.min(q.smp, renderer.capabilities.maxSamples || 0); if (MB.rt.samples !== n) { MB.rt.dispose(); MB.rt.samples = n; } if (MB.rt.width !== w || MB.rt.height !== h) MB.rt.setSize(w, h); MB.mat.uniforms.res.value.copy(v); }
 // the followed train (both halves of a coupled set) is left out of the blur, since it moves with the camera: its materials write alpha 0, see instMat
 function mbPass() { const U = MB.mat.uniforms; camera.updateMatrixWorld(); U.proj.value.copy(camera.projectionMatrix); U.pInv.value.copy(camera.projectionMatrixInverse);
-  U.dV.value.copy(MB.d).applyMatrix3(new THREE.Matrix3().setFromMatrix4(camera.matrixWorldInverse)); renderer.render(MB.scene, MB.cam);
+  U.dV.value.copy(MB.d).applyMatrix3(new THREE.Matrix3().setFromMatrix4(camera.matrixWorldInverse)); U.uFl.value = MB.fl || 1; renderer.render(MB.scene, MB.cam);
   if (MB.ok === true) { MB.ok = 'checked'; const pr = renderer.properties.get(MB.mat).currentProgram, d = pr && pr.diagnostics, e = renderer.getContext().getError(); if (!pr || (d && d.runnable === false) || e) { console.warn('speed blur off', e); MB.ok = false; } } }
 window.__three_ok = true;

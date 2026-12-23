@@ -314,7 +314,30 @@ function insetP(P, d) { const s = Math.sign(areaP(P)) || 1, n = P.length, N = []
   for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], c = Q[i], e = Q[(i + 1) % n], ex = b[0] - a[0], ez = b[1] - a[1], fx = e[0] - c[0], fz = e[1] - c[1]; if (ex * fx + ez * fz < .05 * (ex * ex + ez * ez)) return null; }
   return Q; }
 // a convex polygon, its normal turned toward dir; uv (optional) from a plane basis: u along e1, v across it, 1 unit per sc metres
-function polyF(g, P, col, dir, e1, sc) { let nx = 0, ny = 0, nz = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
+// ---------- snow lying on roofs, wall tops and road sides ----------
+// Shapes are made once with a share of the snow depth at every corner (sw); the picture card lifts them by the depth of the day, so the
+// snow on a roof is as thick as it should be at that height and date. Edges are rounded and bulge a little over the eaves
+class Snow { constructor() { this.p = []; this.i = []; this.w = []; this.f = []; } // f: height used only to work out the shading
+  v(x, y, z, w) { this.p.push(x, y, z); this.w.push(w); return this.w.length - 1; }
+  tri(a, b, c, dx, dy, dz) { const p = this.p, w = this.w, q = k => [p[k * 3], p[k * 3 + 1] + w[k] * .8, p[k * 3 + 2]], A = q(a), B = q(b), C = q(c), ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+    if ((uy * vz - uz * vy) * dx + (uz * vx - ux * vz) * dy + (ux * vy - uy * vx) * dz < 0) this.i.push(a, c, b); else this.i.push(a, b, c); }
+  quad(a, b, c, d, dx, dy, dz) { this.tri(a, b, c, dx, dy, dz); this.tri(a, c, d, dx, dy, dz); }
+  out() { const n = this.w.length, d = new Float32Array(this.p), g = { p: [], c: [], i: this.i, u: [] }; for (let k = 0; k < n; k++) d[k * 3 + 1] += this.w[k] * .8; const G = new Geo(); G.p = Array.from(d); G.i = this.i; const o = G.out(), N = new Int8Array(n * 3), W = new Uint8Array(n); for (let k = 0; k < n * 3; k++) N[k] = Math.round(o.n[k] * 127); for (let k = 0; k < n; k++) W[k] = Math.max(0, Math.min(255, Math.round(this.w[k] / 1.6 * 255)));
+    o.bb[4] += 1; o.bs[3] += 1.5; return { p: new Float32Array(this.p), n: N, sw: W, i: n < 65536 ? Uint16Array.from(this.i) : new Uint32Array(this.i), bb: o.bb, bs: o.bs }; } }
+// caps on the roof polygons of one building; an edge that belongs to one polygon only is a free edge (eaves, gable), the others are ridges and hips
+function capRoof(SG, polys, w0) { const K = p => Math.round(p[0] * 20) + ',' + Math.round(p[1] * 20) + ',' + Math.round(p[2] * 20), cnt = new Map(), ek = (a, b) => { const x = K(a), y = K(b); return x < y ? x + '|' + y : y + '|' + x; };
+  for (const P of polys) for (let i = 0; i < P.length; i++) { const k = ek(P[i], P[(i + 1) % P.length]); cnt.set(k, (cnt.get(k) || 0) + 1); }
+  for (const P of polys) { const n = P.length; let nx = 0, ny = 0, nz = 0, ar = 0; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); ar += a[0] * b[2] - b[0] * a[2]; } const l = Math.hypot(nx, ny, nz); if (l < .5) continue; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; } if (ny / l < .4) continue;
+    const s = Math.sign(ar) || 1, free = P.map((a, i) => cnt.get(ek(a, P[(i + 1) % n])) === 1), mx = Math.min(1, Math.sqrt(Math.abs(ar) / 2) * .22 / .5), Y = (x, z) => P[0][1] - (nx * (x - P[0][0]) + nz * (z - P[0][2])) / ny;
+    const ring = e => P.map((a, i) => { const h = P[(i + n - 1) % n], b = P[(i + 1) % n], e0 = free[(i + n - 1) % n] ? e : 0, e1 = free[i] ? e : 0; if (!e0 && !e1) return [a[0], a[2]]; let ax = a[0] - h[0], az = a[2] - h[2], bx = b[0] - a[0], bz = b[2] - a[2]; const la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1; ax /= la; az /= la; bx /= lb; bz /= lb; // inward normal of an edge (dx,dz): (-dz,dx)*s
+      const D = ax * bz - az * bx; if (Math.abs(D) < .08) return [a[0] - az * s * Math.max(e0, e1), a[2] + ax * s * Math.max(e0, e1)]; const px = a[0] - az * s * e0, pz = a[2] + ax * s * e0, qx = a[0] - bz * s * e1, qz = a[2] + bx * s * e1, t = ((qx - px) * bz - (qz - pz) * bx) / D; return Math.abs(t) > 3 ? [a[0], a[2]] : [px + ax * t, pz + az * t]; });
+    const touch = P.map((_, i) => free[i] || free[(i + n - 1) % n]), R = [[-.05, 0, -.03], [-.09, .6, 0], [.14 * mx, .9, 0], [.5 * mx, 1, 0]].map(([e, w, dy]) => ring(e).map((q, i) => SG.v(q[0], Y(q[0], q[1]) + dy, q[1], (touch[i] ? w : 1) * w0)));
+    for (let i = 0; i < n; i++) if (free[i]) { const j = (i + 1) % n, ex = P[j][0] - P[i][0], ez = P[j][2] - P[i][2], ox = ez * s, oz = -ex * s; for (let k = 0; k < 3; k++) SG.quad(R[k][i], R[k][j], R[k + 1][j], R[k + 1][i], ox, k ? Math.hypot(ox, oz) * k : 0, oz); }
+    const T = earcut(R[3].map(k => [SG.p[k * 3], SG.p[k * 3 + 2]])); for (let i = 0; i < T.length; i += 3) SG.tri(R[3][T[i]], R[3][T[i + 1]], R[3][T[i + 2]], 0, 1, 0); } }
+// a ridge of snow along a line: prof = [across m, height m added, share of the depth]; at(j) gives centre, unit across, height of station j
+function capLine(SG, n, at, prof, wf) { let prev = null; for (let j = 0; j <= n; j++) { const q = at(j); if (!q) { prev = null; continue; } const row = prof.map((v, m) => { const x = q[0] + q[3] * v[0], z = q[2] + q[4] * v[0]; return SG.v(x, q[1] + v[1], z, v[2] * (wf ? wf(x, z, j, m) : 1)); }); if (prev) for (let m = 0; m < prof.length - 1; m++) SG.quad(prev[m], row[m], row[m + 1], prev[m + 1], 0, 1, 0); prev = row; } }
+const RGC = []; // roof polygons set aside before the ridge tiles are added
+function polyF(g, P, col, dir, e1, sc) { if (g.cap) g.cap.push(P); let nx = 0, ny = 0, nz = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
   if (nx * dir[0] + ny * dir[1] + nz * dir[2] > 0) P = P.slice().reverse(); // the fan below faces against Newell's normal of the order given
   const s = g.p.length / 3; for (const p of P) { g.p.push(p[0], p[1], p[2]); g.c.push(col[0], col[1], col[2]); }
   if (e1) { const l = Math.hypot(nx, ny, nz) || 1, Nn = [nx / l, ny / l, nz / l]; let e2 = [Nn[1] * e1[2] - Nn[2] * e1[1], Nn[2] * e1[0] - Nn[0] * e1[2], Nn[0] * e1[1] - Nn[1] * e1[0]]; if (e2[1] < 0) e2 = e2.map(v => -v);
@@ -366,7 +389,7 @@ function jpWalls(FG, BG, P, y0, fb, ye, st, h, plinth) { const sa = Math.sign(ar
 function jpRoof(RG, BG, O, ye, st, h) { const g = RG[st.rt], p = st.pitch, ov = st.kind === 'farm' ? .8 : st.kind === 'fac' ? .3 : .5, hl = O.L / 2, hw = O.W / 2, X = hl + ov, Z = hw + ov, yl = ye - ov * p,
     W3 = (x, z, y) => [O.cx + O.ux * x - O.uz * z, y, O.cz + O.uz * x + O.ux * z], U = [O.ux, 0, O.uz], Vv = [-O.uz, 0, O.ux], dirS = s => [Vv[0] * s, 1, Vv[2] * s], dirE = s => [O.ux * s, 1, O.uz * s], rc = st.rc,
     gc = st.kind === 'farm' ? [.36, .28, .21] : st.wc.map(v => v * .96), yr = yl + Z * p;
-  const ridge = (x0, x1, y) => { if (st.rt !== 0 || st.kind !== 'farm') return; /* the tiled ridge (棟) only where it shows: big farmhouse roofs */ const k = .22, t = .14; for (const s of [-1, 1]) polyF(g, [W3(x0, 0, y + t), W3(x1, 0, y + t), W3(x1, k * s, y - k * p + .02), W3(x0, k * s, y - k * p + .02)], rc.map(v => v * .8), dirS(s), U, 2); };
+  const ridge = (x0, x1, y) => { if (g.cap) { RGC.push(...g.cap); g.cap = null; } if (st.rt !== 0 || st.kind !== 'farm') return; /* the tiled ridge (棟) only where it shows: big farmhouse roofs */ const k = .22, t = .14; for (const s of [-1, 1]) polyF(g, [W3(x0, 0, y + t), W3(x1, 0, y + t), W3(x1, k * s, y - k * p + .02), W3(x0, k * s, y - k * p + .02)], rc.map(v => v * .8), dirS(s), U, 2); };
   if (st.roof === 'shed') { const yh = ye + O.W * p, yt = yh + ov * p; // low side at -z, high at +z
     polyF(g, [W3(-X, -Z, yl), W3(X, -Z, yl), W3(X, Z, yt), W3(-X, Z, yt)], rc, [0, 1, 0], U, 2);
     for (const s of [-1, 1]) polyF(BG, [W3(hl * s, -hw, ye), W3(hl * s, hw, ye), W3(hl * s, hw, yh)], gc, dirE(s));
@@ -392,11 +415,11 @@ function jpHipAny(RG, P, ye, st) { const g = RG[st.rt], p = st.pitch, ov = .45, 
   const yl = ye - ov * p, yt = ye + d * p, sa = Math.sign(areaP(P)) || 1;
   for (let i = 0; i < P.length; i++) { const j = (i + 1) % P.length, ex = P[j][0] - P[i][0], ez = P[j][1] - P[i][1], L = Math.hypot(ex, ez) || 1;
     polyF(g, [[outer[i][0], yl, outer[i][1]], [outer[j][0], yl, outer[j][1]], [inner[j][0], yt, inner[j][1]], [inner[i][0], yt, inner[i][1]]], st.rc, [ez * sa, 1, -ex * sa], [ex / L, 0, ez / L], 2); }
-  const tri = earcut(inner), s0 = g.p.length / 3; for (const q of inner) { g.p.push(q[0], yt, q[1]); g.c.push(...st.rc); g.u.push(q[0] / 2, q[1] / 2); }
+  if (g.cap) g.cap.push(inner.map(q => [q[0], yt, q[1]])); const tri = earcut(inner), s0 = g.p.length / 3; for (const q of inner) { g.p.push(q[0], yt, q[1]); g.c.push(...st.rc); g.u.push(q[0] / 2, q[1] / 2); }
   for (let i = 0; i < tri.length; i += 3) g.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]); return true; }
 // ---------- chunk builder ----------
 async function buildChunk(m) {
-  const { z, x, y, o } = m, near = z === 15, det = m.lod !== 0, KX = m.kx, TW = (lat, lon) => [(lon - o.lon) * KX, -(lat - o.lat) * ky];
+  const { z, x, y, o } = m, near = z === 15, det = m.lod !== 0, SNG = m.sn && near ? new Snow() : null, KX = m.kx, TW = (lat, lon) => [(lon - o.lon) * KX, -(lat - o.lat) * ky];
   const span = 2 ** (12 - z) * 256, X0 = x * span, Y0 = y * span; // z12 pixels
   await ensureDem(Math.floor(X0) - 1, Math.floor(Y0) - 1, Math.ceil(X0 + span) + 1, Math.ceil(Y0 + span) + 1);
   const photoP = photo(z, x, y, true), vtP = near ? vtile(x >> 1, y >> 1) : null;
@@ -497,6 +520,13 @@ async function buildChunk(m) {
       for (const c of [.7175, -.7175]) { rail.quad(off(A, c + .036, .34), off(B, c + .036, .34), off(B, c - .036, .34), off(A, c - .036, .34), [.78, .79, .8]); for (const sd of [1, -1]) rail.quad(off(A, c + .036 * sd, .2), off(B, c + .036 * sd, .2), off(B, c + .036 * sd, .34), off(A, c + .036 * sd, .34), [.32, .27, .23]); }
       const ha = a[2] - a[3], hb = b[2] - b[3]; if (Math.max(ha, hb) > 1.2) for (const sd of [1, -1]) wall.quad(off(A, 2.05 * sd, 0), off(B, 2.05 * sd, 0), off(B, 2.6 * sd, -hb - .3), off(A, 2.6 * sd, -ha - .3), [.62, .6, .55]);
       else DTR.push([ax, az, bx, bz, Math.min(a[2], b[2])]); } }
+  if (SNG && L15) for (const [k, list] of L15) { const T = TRACK[k], S = SAMP[k], mini = RAIL[k].mini, clear = k === 'joetsu' || k === 'hokuriku', lo = Math.max(0, list[0] - 1), hi = Math.min(T.n - 1, list[list.length - 1] + 1);
+    const P = i => { if (T.t[i] === 2 || stInfl(k, i)) return null; const [wx, wz] = TW(S.la[i], S.lo[i]), a = Math.max(0, i - 1), b = Math.min(T.n - 1, i + 1), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1; return [wx, T.z[i] / 10, wz, -dz / L, dx / L]; };
+    const n = hi - lo, lump = (x, z, j) => .8 + .4 * HSH(j * 7 + 3, 5);
+    if (!mini) for (const sd of [1, -1]) { capLine(SNG, n, j => { const q = P(lo + j); return q && [q[0] + q[3] * 6 * sd, q[1] + 1.8, q[2] + q[4] * 6 * sd, q[3], q[4]]; }, [[-.13, 0, 0], [-.12, 0, .16], [0, 0, .24], [.12, 0, .16], [.13, 0, 0]]);
+      if (!clear) capLine(SNG, n, j => { const q = P(lo + j); return q && [q[0], q[1], q[2], q[3] * sd, q[4] * sd]; }, [[3.9, .02, 0], [4.35, .02, .3], [5.2, .02, .5], [5.95, .02, .56]], lump); }
+    if (!mini && !clear) capLine(SNG, n, j => P(lo + j), [[-.95, .02, 0], [-.55, .02, .3], [0, .02, .38], [.55, .02, .3], [.95, .02, 0]], lump);
+    if (mini) for (const sd of [1, -1]) capLine(SNG, n, j => { const q = P(lo + j); return q && [q[0], q[1], q[2], q[3] * sd, q[4] * sd]; }, [[1.55, .03, 0], [2, .02, .45], [2.7, -.05, .8], [3.6, -.3, .95], [5.2, -.7, .4], [6.4, -1, 0]], lump); }
   // ground-level / cutting sections: lower the terrain mesh so it never covers the track
   if (DTR.length) for (let v = 0; v < G * G; v++) { const vx = pos[v * 3], vz = pos[v * 3 + 2]; let best = 1e9; // yard tracks: keep the ground just under the ballast
     for (const q of DTR) { const dx = q[2] - q[0], dz = q[3] - q[1], L2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((vx - q[0]) * dx + (vz - q[1]) * dz) / L2)), d = Math.hypot(vx - q[0] - u * dx, vz - q[1] - u * dz); if (d < 9) best = Math.min(best, q[4] - .25); }
@@ -521,7 +551,7 @@ async function buildChunk(m) {
   // OSM buildings and roads (near chunks)
   const ph = await photoP;
   if (near) { const V = await vtP; if (V) { const [la0, lo0] = tileLL(x, y, 15), [la1, lo1] = tileLL(x + 1, y + 1, 15), inC = (la, lo) => la <= la0 && la > la1 && lo >= lo0 && lo < lo1;
-      const bg = new Geo(), rg = new Geo(), FG = [...Array(10)].map(() => new Geo()), RG = [...Array(3)].map(() => new Geo()), roof = new Geo(); bg.noUV = true;
+      const bg = new Geo(), rg = new Geo(), FG = [...Array(10)].map(() => new Geo()), RG = [...Array(3)].map(() => new Geo()), roof = new Geo(); bg.noUV = true; const SG = m.sn && det ? SNG : null;
       const [cla, clo] = tileLL(x + .5, y + .5, 15), reg = regionOf(cla, clo), WP = (wx, wz) => mercPx(o.lat - wz / ky, o.lon + wx / KX);
       const SP = STP.get(x + ',' + y) || [];
       // buildings left out here (our own station buildings, PLATEAU areas, the track corridor, water): a building:part that stood on one
@@ -544,11 +574,13 @@ async function buildChunk(m) {
         // on a slope the ground floor stands on a concrete footing; on flat ground the wall runs into the ground (the strip seen below
         // the floor line is the plain top of the facade tile)
         const y0 = base + b.mh, home = st.kind === 'house' || st.kind === 'house2' || st.kind === 'farm', pl = det && b.mh < .5 && gmax - gmin > .45, fb = b.mh > .5 ? y0 : pl ? Math.min(gmax, gmin + 3) + (home ? .45 : .12) : gmax + .1;
-        let ye = low ? fb + st.n * st.fh + (home ? .2 : 0) : Math.max(base + b.h, fb + 2.4), done = false;
+        if (SG) for (const g of RG) g.cap = []; let ye = low ? fb + st.n * st.fh + (home ? .2 : 0) : Math.max(base + b.h, fb + 2.4), done = false;
         if (st.roof !== 'flat') { const O = obbOf(P0);
           if (O && A / O.ar > .86 && O.W > 2.4 && O.W < (st.kind === 'fac' ? 70 : 26)) { const hl = O.L / 2, hw = O.W / 2, R = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([a, c]) => [O.cx + O.ux * a - O.uz * c, O.cz + O.uz * a + O.ux * c]);
             jpWalls(FG, bg, R, y0, fb, ye, st, hh, pl); jpRoof(RG, bg, O, ye, st, hh); done = true; }
           else if (st.kind !== 'fac' && jpHipAny(RG, P0, ye, { ...st, pitch: Math.min(st.pitch, .45) })) { jpWalls(FG, bg, P0, y0, fb, ye, st, hh, pl); done = true; } }
+        const wS = .5 + .12 * ((hh >> 3) % 5) / 4;
+        if (SG) { const L = []; for (const g of RG) { if (g.cap) L.push(...g.cap); g.cap = null; } if (done && RGC.length) L.push(...RGC); RGC.length = 0; if (!done) L.length = 0, L.push(P0.map(p => [p[0], ye + .05, p[1]])); if (L.length) try { capRoof(SG, L, wS); } catch (e) { } }
         if (!done) { jpWalls(FG, bg, P0, y0, fb, ye, st, hh, pl); const tri = earcut(P0), s0 = roof.p.length / 3;
           for (const p of P0) { const [mx, my] = WP(p[0], p[1]); roof.p.push(p[0], ye + .05, p[1]); roof.c.push(1, 1, 1); roof.u.push((mx - X0) / span, (my - Y0) / span); }
           for (let i = 0; i < tri.length; i += 3) roof.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]); }
@@ -558,18 +590,25 @@ async function buildChunk(m) {
           for (let s = 0; s < n; s++) { const u0 = s / n, u1 = (s + 1) / n, x0 = ax + (bx - ax) * u0, z0 = az + (bz - az) * u0, x1 = ax + (bx - ax) * u1, z1 = az + (bz - az) * u1, la_0 = pa[0] + (pb[0] - pa[0]) * u0, lo_0 = pa[1] + (pb[1] - pa[1]) * u0, la_1 = pa[0] + (pb[0] - pa[0]) * u1, lo_1 = pa[1] + (pb[1] - pa[1]) * u1;
             const g0 = meshH(x0, z0), g1 = meshH(x1, z1), y0 = Math.max(.3, g0 == null ? hLL(la_0, lo_0) : g0) + (r.br ? 1.5 : .45), y1 = Math.max(.3, g1 == null ? hLL(la_1, lo_1) : g1) + (r.br ? 1.5 : .45);
             rg.quad([x0 + nx, y0, z0 + nz], [x1 + nx, y1, z1 + nz], [x1 - nx, y1, z1 - nz], [x0 - nx, y0, z0 - nz], [c, c, c * 1.01]); mark(x0, z0, 0); } } }
+      if (SG) { // what the ploughs leave: walls of snow along both sides of a road, open where another road comes in
+        const RC = new Map(), ck = (x, z) => Math.floor(x / 3) + ',' + Math.floor(z / 3), segs = []; V.Rd.forEach((r, id) => { if (r.br) return; const P2 = r.pts.map(p => TW(p[0], p[1])); for (let i = 0; i < P2.length - 1; i++) { const [ax, az] = P2[i], [bx, bz] = P2[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .5) continue; const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (mx < pos[0] - 60 || mx > pos[NG * 3] + 60) continue;
+            for (let d = 0; d <= L; d += 2) for (let w = -r.w / 2; w <= r.w / 2; w += 2) { const u = d / L, k = ck(ax + (bx - ax) * u - (bz - az) / L * w, az + (bz - az) * u + (bx - ax) / L * w), q = RC.get(k); if (q === undefined) RC.set(k, id); else if (q !== id) RC.set(k, -1); }
+            segs.push([ax, az, bx, bz, L, r.w, id]); } });
+        let left = 900; for (const [ax, az, bx, bz, L, w, id] of segs) { if (left <= 0) break; const n = Math.max(1, Math.round(L / 7)), ux = (bx - ax) / L, uz = (bz - az) / L; left -= n; for (const sd of [1, -1]) capLine(SG, n, j => { const u = j / n, X = ax + (bx - ax) * u, Z = az + (bz - az) * u, h = meshH(X, Z); return h == null ? null : [X - uz * sd * w / 2, Math.max(.3, h) + .4, Z + ux * sd * w / 2, -uz * sd, ux * sd]; },
+            [[-.15, 0, 0], [.1, 0, .55], [.55, -.05, 1.02], [1.3, -.2, .95], [2.6, -.42, .4], [4.2, -.6, 0]], (x, z) => { const q = RC.get(ck(x, z)); return q !== undefined && q !== id ? 0 : .8 + .45 * HSH(Math.abs(Math.round(x * 1.7) * 31 + Math.round(z * 1.7) * 17), 3); }); } }
       if (bg.i.length) res.layers.push({ kind: 'bld', ...bg.out(1) }); for (const [k, L] of [['fac', FG], ['rf', RG]]) { const j = joined(L, 1); if (j) res.layers.push({ kind: k, ...j }); } if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out(1) }); res.lod = det ? 1 : 0; if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
     // trees where the aerial photo is forest-green
     const tr = []; let sd = (x * 73856093 ^ y * 19349663) & 0x7fffffff || 1; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd & 0xffffff) / 0xffffff; };
-    for (let n = 0; n < 2200 && tr.length < 420; n++) { const fi = rnd() * NG, fj = rnd() * NG, i0 = Math.floor(fi), j0 = Math.floor(fj), k = j0 * G + i0, wx = pos[k * 3] + (pos[(k + 1) * 3] - pos[k * 3]) * (fi - i0), wz = pos[k * 3 + 2] + (pos[(k + G) * 3 + 2] - pos[k * 3 + 2]) * (fj - j0);
+    const TMAX = m.sn ? (L15 ? 2000 : 800) : 420; for (let n = 0; n < TMAX * 5.3 && tr.length < TMAX; n++) { const fi = rnd() * NG, fj = rnd() * NG, i0 = Math.floor(fi), j0 = Math.floor(fj), k = j0 * G + i0, wx = pos[k * 3] + (pos[(k + 1) * 3] - pos[k * 3]) * (fi - i0), wz = pos[k * 3 + 2] + (pos[(k + G) * 3 + 2] - pos[k * 3 + 2]) * (fj - j0);
       if (occ.has(Math.floor(wx / cell) + ',' + Math.floor(wz / cell))) continue; const h = meshH(wx, wz); if (h == null || h < 1) continue;
       // slope from the cell's corners over a fixed ~30 m, so finer grids keep the same forest/field split
       const sp = Math.max(1, Math.round(NG / 32)), i1 = Math.min(NG, i0 + sp), j1 = Math.min(NG, j0 + sp), h0 = hs[k], dh = Math.max(Math.abs(hs[j0 * G + i1] - h0), Math.abs(hs[j1 * G + i0] - h0)) / Math.max(1, Math.abs(pos[(j0 * G + i1) * 3] - pos[k * 3]) || 30);
-      if (dh < .07 && h < 120) continue; // flat ground (fields, towns): no forest trees
+      const flat = dh < .07 && h < 120; if (flat && !m.sn) continue; // flat ground (fields, towns): no forest trees
       let green = h > 150 && !ph;
-      if (ph) { const u = Math.floor(fi / NG * ph.S), v = Math.floor(fj / NG * ph.S), q = (v * ph.S + u) * 4, r = ph.data[q], g = ph.data[q + 1], b = ph.data[q + 2]; green = g > r * 1.04 && g >= b * .95 && r + g + b < 330; }
+      if (ph) { const u = Math.floor(fi / NG * ph.S), v = Math.floor(fj / NG * ph.S), q = (v * ph.S + u) * 4, r = ph.data[q], g = ph.data[q + 1], b = ph.data[q + 2]; green = g > r * 1.04 && g >= b * .95 && r + g + b < (flat ? 235 : 330); if (m.sn && !green && dh > .16 && r + g + b < 300 && g > r * .9) green = true; }
       if (green) tr.push([wx, h - .6, wz, .7 + rnd() * .7, rnd() * 6, .26 + rnd() * .08, rnd(), h > 350 || rnd() < .45 ? 0 : 1]); }
     res.inst.trees = tr; }
+  if (SNG && SNG.i.length) res.layers.push({ kind: 'cap', ...SNG.out() });
   if (ph) res.photo = ph.bitmap;
   return res;
 }
@@ -579,5 +618,5 @@ self.onmessage = async e => { const m = e.data;
   if (m.type === 'chunk') { queue.push(m); pump(); }
   if (m.type === 'cancel') { const i = queue.findIndex(q => q.key === m.key); if (i >= 0) queue.splice(i, 1); }
   if (m.type === 'prio') { queue.sort((a, b) => (m.order[a.key] ?? 1e9) - (m.order[b.key] ?? 1e9)); } };
-async function pump() { while (busy < 6 && queue.length) { const m = queue.shift(); busy++; buildChunk(m).then(r => { const tr = [r.terrain.p.buffer, r.terrain.n.buffer, r.terrain.uv.buffer, r.terrain.i.buffer]; for (const l of r.layers) tr.push(l.p.buffer, l.n.buffer, l.c.buffer, l.i.buffer); if (r.photo) tr.push(r.photo); self.postMessage(r, tr); })
+async function pump() { while (busy < 6 && queue.length) { const m = queue.shift(); busy++; buildChunk(m).then(r => { const tr = [r.terrain.p.buffer, r.terrain.n.buffer, r.terrain.uv.buffer, r.terrain.i.buffer]; for (const l of r.layers) { tr.push(l.p.buffer, l.n.buffer, l.i.buffer); if (l.c) tr.push(l.c.buffer); } if (r.photo) tr.push(r.photo); self.postMessage(r, tr); })
     .catch(err => self.postMessage({ id: m.id, key: m.key, err: String(err) })).finally(() => { busy--; pump(); }); } }
