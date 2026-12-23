@@ -15,7 +15,7 @@ const LOOK = {
   N700S: N7, N700A: N7, N700KM: { ...N7, cloth: 'leaf' }, N700K: { ...N7, light: 'bars', cloth: 'check', cup: 1, pillar: 0x7a4a2c },
   500: { kind: 's5', ht: .8, dc: .43, bulge: .035, bw: 9, cz: .245, hw: .19, hf: .125, hb: .115, nf: 2.2, nb: 2.2, wall: 0xe4e1cf, counter: 0x3a3c41, cab: 0xc9c6b6, plinth: 0x24262b, light: 'cells', cloth: 'violet', side: 1 },
   800: { kind: 's8', ht: .8, dc: .43, bulge: .03, bw: 9, cz: .25, hw: .185, hf: .14, hb: .125, nf: 2, nb: 2, wall: 0xf4f2ec, counter: 0x9c6640, bowl: 0xf8f7f3, cab: 0xf1efe8, plinth: 0x2a2320, light: 'lattice', noren: 1 },
-  E5: { ...ES, wall: 0xe9dcc6 }, E7: { ...ES, cloth: 'brown' }, E6: { ...ES, wall: 0xe6dcc8, ledge: 0xb4b8bc, steel: 1, cloth: 'grey' }, E8: { ...ES, wall: 0xe6dcc8, cloth: 'wine' } };
+  E5: { ...ES, wall: 0xe9dcc6 }, E7: { ...ES, cloth: 'brown', pleat: 1 }, E6: { ...ES, wall: 0xe6dcc8, ledge: 0xb4b8bc, steel: 1, cloth: 'grey' }, E8: { ...ES, wall: 0xe6dcc8, cloth: 'wine' } };
 export const washLook = key => LOOK[{ H5: 'E5', E2: 'E5', W7: 'E7', E3: 'E6' }[key] || key] || LOOK.E5;
 
 // ---------- shapes ----------
