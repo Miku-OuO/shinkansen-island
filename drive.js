@@ -180,34 +180,39 @@
     if (D) return;
     const css = document.createElement('style');
     css.textContent = `#drv{position:fixed;inset:0;z-index:24;pointer-events:none;font-variant-numeric:tabular-nums}#drv:not(.on) :is(.dp,.lv,.gg,.door,.sum){display:none!important}
-#drv .dp{position:absolute;top:146px;left:10px;width:196px;background:#0b1626e6;color:#fff;border-radius:14px;padding:8px 10px;box-shadow:0 6px 18px #0007}
-#drv .r1{display:flex;align-items:baseline;gap:6px}#drv .v{font-size:38px;font-weight:900;line-height:1}#drv .r1 small{color:#9fc1e8;font-size:12px}
-#drv .nt{margin-left:auto;font-size:22px;font-weight:900;padding:0 8px;border-radius:8px;background:#243650}#drv .nt.p{background:#1f7a46}#drv .nt.b{background:#9a6a07}#drv .nt.e{background:#b3261e}
-#drv .atc{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:13px;color:#9fc1e8}#drv .atc b{font-size:18px;color:#ffb21e}#drv .atc .z{color:#ff6b5a}#drv .atc i{margin-left:auto;font-style:normal;font-size:11px;padding:1px 6px;border-radius:6px;background:#b3261e;display:none}#drv .atc i.on{display:inline}
-#drv .nx{margin-top:4px;font-size:13px;color:#c9d6e6}#drv .nx b{color:#fff;font-size:15px}#drv .tt{font-size:12px;color:#9fc1e8}#drv .tt .ok{color:#3ddc84}#drv .tt .lt{color:#ff9f6b}
-#drv .sc{font-size:12px;color:#ffe08a;margin-top:2px}
-#drv .lv{position:absolute;right:10px;bottom:136px;width:62px;display:flex;flex-direction:column;gap:4px;align-items:stretch;pointer-events:auto;touch-action:none}
-#drv.l .lv{right:auto;left:10px}#drv.hl .lv :is(.up,.ns,.dn,.dir){display:none}#drv.hl .lv{bottom:92px}#drv.hl .gg{bottom:88px}#drv.hl .door{bottom:92px;height:42px}#drv.hl .gg.on~.tst{bottom:146px}#drv.l .dp{left:auto;right:10px}#drv.l .gg{left:82px;right:10px}
-#drv .lv button{height:38px;border-radius:12px;background:var(--card);color:var(--cardink);font-weight:900;font-size:18px;box-shadow:0 3px 10px #0007}
-#drv .lv .eb{background:#b3261e;color:#fff;font-size:14px}#drv .lv .dir{font-size:13px;height:34px}#drv .lv .dir.r{background:#ffb21e}
-#drv .ns{list-style:none;margin:0;padding:3px;background:#0b1626e6;border-radius:12px;display:flex;flex-direction:column;gap:1px}
+#drv .dp{position:absolute;top:var(--dpt,44px);left:var(--dpl,8px);right:8px;background:var(--g);color:var(--tx);border:1px solid var(--ln);border-radius:0 0 14px 14px;padding:5px 12px 6px;box-shadow:var(--gs);display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;line-height:1.2;white-space:nowrap}
+.h3.dv .t3{border-radius:14px 14px 0 0;border-bottom-color:transparent}.h3.dv .st{display:none}
+.dvw #drv .dp{right:auto;border-radius:14px;min-height:var(--dph)}.wd .h3.dv .t3{border-radius:14px;border-color:var(--ln)}
+#drv .r1{display:flex;align-items:baseline;gap:3px}#drv .v{font-size:30px;font-weight:900;line-height:1.1;min-width:52px;text-align:right}#drv .r1 small{color:var(--tx2);font-size:10.5px}
+#drv .nt{font-size:17px;line-height:28px;min-width:38px;text-align:center;font-weight:900;padding:0 6px;border-radius:8px;background:#ffffff1f}#drv .nt.p{background:#1f8a4d}#drv .nt.b{background:#a86f06}#drv .nt.e{background:#d0342a}
+#drv .atc{position:relative;display:flex;flex-direction:column;align-items:center;font-size:10px;font-weight:700;color:var(--tx2)}#drv .atc b{font-size:16px;line-height:1.15;color:#ffc02e}#drv .atc .z{color:#ff7565}#drv .atc i{position:absolute;top:-1px;font-style:normal;font-size:10px;line-height:14px;padding:0 5px;border-radius:5px;background:#d0342a;color:#fff;display:none}#drv .atc i.on{display:block}
+#drv .r2{flex:1;border-left:1px solid var(--ln);padding-left:10px;overflow:hidden}#drv .r2>*{overflow:hidden;text-overflow:ellipsis}
+#drv .nx{font-size:13px;color:#d5e0ed}#drv .nx b{color:#fff;font-size:15px;margin-right:5px}#drv .tt{font-size:11.5px;color:var(--tx2)}#drv .ok{color:#4fe08f}#drv .lt{color:#ffa06e}#drv .sc{color:#ffdc85;margin-left:6px}
+#drv .cv{order:9;flex:1 0 100%;margin-top:4px;padding-top:4px;border-top:1px solid var(--ln);font-size:12.5px;color:#d5e0ed}
+#drv .lv{position:absolute;right:8px;bottom:calc(var(--bb) + 44px);width:60px;display:flex;flex-direction:column;gap:4px;align-items:stretch;pointer-events:auto;touch-action:none}
+#drv.l .lv{right:auto;left:8px}#drv.l .gg{left:80px;right:8px}
+#drv .lv button{height:38px;padding:0;font-size:15px}
+#drv .lv .eb{background:#d0342a;border-color:#ffffff40;font-size:14px;font-weight:800}#drv .lv .dir{font-size:13px;height:34px}#drv .lv .dir.r{background:#a86f06}
+#drv .ns{list-style:none;margin:0;padding:3px;background:var(--g);border:1px solid var(--ln);border-radius:12px;display:flex;flex-direction:column;gap:1px}
 #drv .ns li{height:14px;line-height:14px;font-size:11px;font-weight:800;text-align:center;color:#8aa0bb;border-radius:5px;cursor:pointer}
 #drv.np13 .ns li{height:10.5px;line-height:10.5px;font-size:9.5px}#drv .ns li.p{color:#7fe0a6}#drv .ns li.b{color:#ffd57a}#drv .ns li.e{color:#ff8a80}#drv .ns li.on{background:#fff;color:#0b1626}
-#drv .gg{position:absolute;left:10px;right:84px;bottom:140px;max-width:420px;margin:0 auto;background:#0b1626e6;color:#fff;border-radius:12px;padding:6px 10px;display:none}#drv .gg.on{display:block}
-#drv .gg .gt{font-size:13px;display:flex}#drv .gg .gt b{margin-left:auto;font-size:16px}
-#drv .gg .bar{position:relative;height:12px;margin-top:5px;border-radius:6px;background:#243650;overflow:hidden}#drv .gg .bar i{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#ffb21e}#drv .gg .bar s{position:absolute;top:1px;bottom:1px;width:22px;margin-left:-11px;border-radius:4px;background:#3ddc84}
-#drv .door{position:absolute;left:50%;bottom:140px;transform:translateX(-50%);height:48px;padding:0 22px;border-radius:999px;background:#1d5bc4;color:#fff;font-weight:900;font-size:16px;box-shadow:0 6px 18px #0008;pointer-events:auto;display:none}#drv .door.on{display:block}#drv .door:disabled{opacity:.55}
-#drv .tst{position:absolute;left:10px;right:84px;bottom:88px;margin:0 auto;width:fit-content;max-width:440px;box-sizing:border-box;background:#000c;color:#fff;border-radius:12px;padding:6px 12px;font-size:13.5px;line-height:1.4;font-weight:700;text-align:center;opacity:0;transition:opacity .25s}#drv.l .tst{left:84px;right:10px}#drv .tst.on{opacity:1}#drv .tst.good{background:#0f5a32ee}#drv .tst.bad{background:#7a1a14ee}
+#drv .gg{position:absolute;left:8px;right:76px;bottom:calc(var(--bb) + 46px);max-width:420px;margin:0 auto;background:var(--g);color:var(--tx);border:1px solid var(--ln);border-radius:12px;padding:5px 10px 8px;display:none}#drv .gg.on{display:block}
+#drv .gg .gt{font-size:12.5px;display:flex;align-items:baseline}#drv .gg .gt b{margin-left:auto;font-size:15px}
+#drv .gg .bar{position:relative;height:10px;margin-top:4px;border-radius:5px;background:#ffffff24;overflow:hidden}#drv .gg .bar i{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#ffc02e}#drv .gg .bar s{position:absolute;top:1px;bottom:1px;width:22px;margin-left:-11px;border-radius:4px;background:#3ddc84}
+#drv .door{position:absolute;left:50%;bottom:calc(var(--bb) + 46px);transform:translateX(-50%);height:42px;padding:0 20px;background:var(--blue);font-size:15px;font-weight:800;pointer-events:auto;display:none}#drv .door.on{display:block}#drv .door:disabled{opacity:.6}
+#drv .tst{position:absolute;left:8px;right:76px;bottom:calc(var(--bb) + 46px);margin:0 auto;width:fit-content;max-width:440px;box-sizing:border-box;background:#0b1728ec;color:#fff;border:1px solid var(--ln);border-radius:12px;padding:6px 12px;font-size:13px;line-height:1.45;font-weight:600;text-align:center;opacity:0;transition:opacity .25s}#drv.l .tst{left:76px;right:8px}#drv .tst.on{opacity:1}#drv .tst.good{background:#0f5a32ee}#drv .tst.bad{background:#8a1f17ee}#drv .gg.on~.tst,#drv .door.on~.tst{bottom:calc(var(--bb) + 102px)}
+/* in the cab the handles do the work: only 緊急 stays, in the bottom row, and messages move up against the sky, clear of the handles and the track */
+#drv.hl .lv :is(.up,.ns,.dn,.dir){display:none}#drv.hl .lv{bottom:22px;width:66px}#drv.hl .lv .eb{height:44px}
+#drv.hl :is(.gg,.door,.tst){bottom:auto;top:calc(var(--th) + 8px)}#drv.hl :is(.gg,.tst),#drv.hl.l :is(.gg,.tst){left:8px;right:108px}#drv.hl .door{height:38px}.dvw #drv .cv{flex:0 0 auto;margin:0;padding:0 0 0 10px;border:0;border-left:1px solid var(--ln)}.dvw #drv.hl .gg{left:auto;right:108px;width:240px}#drv.hl .gg.on~.tst,#drv.hl .door.on~.tst{bottom:auto;top:calc(var(--th) + 62px)}
 #drv .sum{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0007;pointer-events:auto;padding:12px}#drv .sum.on{display:flex}
 #drv .sum .bx{width:100%;max-width:380px;max-height:100%;overflow:auto;background:var(--card);color:var(--cardink);border-radius:16px;padding:14px 16px;box-shadow:0 8px 30px #000a}
 #drv .sum h2{margin:0;font-size:18px}#drv .sum .rk{display:flex;align-items:center;gap:12px;margin:8px 0}#drv .sum .rk b{font-size:54px;line-height:1;color:var(--red)}#drv .sum .rk span{font-weight:800}
 #drv .sum table{width:100%;border-collapse:collapse;font-size:13px}#drv .sum td,#drv .sum th{padding:4px 2px;border-top:1px solid #e1d8c2;text-align:right}#drv .sum td:first-child,#drv .sum th:first-child{text-align:left}
 #drv .sum .ft{display:flex;gap:8px;margin-top:12px}#drv .sum .ft button{flex:1;height:42px;border-radius:12px;font-weight:800;background:#e4dcc8;color:#444}#drv .sum .ft .x{background:var(--red);color:#fff}
-@media (max-height:620px){#drv .dp{width:176px;padding:6px 8px}#drv .v{font-size:30px}#drv .lv,#drv.hl .lv{bottom:88px}#drv .lv button{height:32px}#drv .ns li{height:11px;line-height:11px;font-size:9.5px}#drv .gg,#drv .door{bottom:136px}#drv.hl :is(.gg,.door){bottom:84px}}`;
+@media (max-width:380px){#drv .dp{gap:0 8px;padding:5px 10px 6px}#drv .r1 small{display:none}#drv .sc{margin-left:4px}}@media (max-height:620px){#drv .lv button{height:32px}#drv .ns li{height:11px;line-height:11px;font-size:9.5px}}@media (max-height:520px){#drv .ns{display:none}}`;
     document.head.appendChild(css);
     D = document.createElement('div'); D.id = 'drv';
-    D.innerHTML = `<div class="dp" aria-live="off"><div class="r1"><b class="v">0</b><small>km/h</small><span class="nt">N</span></div>
-<div class="atc">ATC <b class="ac">0</b><i class="ab">自動煞車</i></div><div class="nx"></div><div class="tt"></div><div class="sc"></div></div>
+    D.innerHTML = `<div class="dp" aria-live="off"><div class="r1"><b class="v">0</b><small>km/h</small></div><span class="nt">N</span><div class="atc"><span>ATC</span><b class="ac">0</b><i class="ab">自動煞車</i></div><div class="r2"><div class="nx"></div><div class="tt"></div></div></div>
 <div class="lv" role="group" aria-label="操作桿"><button class="up" aria-label="操作桿往加速">▲</button><ol class="ns"></ol><button class="dn" aria-label="操作桿往煞車">▼</button><button class="eb" aria-label="緊急煞車">緊急</button><button class="dir" aria-label="切換前進後退">前進</button></div>
 <div class="gg"><div class="gt"><span class="gl">停止位置</span><b class="gd"></b></div><div class="bar"><i></i><s></s></div></div>
 <button class="door">關門發車</button><div class="tst" role="status"></div>
@@ -230,7 +235,7 @@
       if (used) { e.preventDefault(); e.stopPropagation(); } }, true);
     (window.SISET_HOOKS = window.SISET_HOOKS || []).push(() => D.classList.toggle('l', !!SET().drvL)); D.classList.toggle('l', !!SET().drvL);
   }
-  function hud(on) { if (!D) return; const v3 = document.getElementById('v3d'); D.classList.toggle('on', !!on && !!v3 && v3.classList.contains('on')); }
+  function hud(on) { if (!D) return; const v3 = document.getElementById('v3d'); D.classList.toggle('on', !!on && !!v3 && v3.classList.contains('on')); if (window.__3dLay) window.__3dLay(); }
   let tT = 0;
   function toast(t, kind = '', ms) { if (!D) mkHud(); const e = D.querySelector('.tst'); e.textContent = t; e.className = 'tst on ' + (kind || ''); clearTimeout(tT); tT = setTimeout(() => e.classList.remove('on'), ms || Math.max(2600, t.length * 110)); if (kind === 'bad') sfx('bad'); }
   function updHud() {
@@ -240,11 +245,11 @@
     D.querySelectorAll('.ns li').forEach(li => li.classList.toggle('on', +li.dataset.n === c.notch));
     const dir = q('.dir'); dir.textContent = c.dir > 0 ? '前進' : '後退'; dir.classList.toggle('r', c.dir < 0);
     const j = c.state === 'run' ? c.next() : c.cur, e = j >= 0 ? c.ev[j] : null, nm = e ? c.tr.st[e.i][0] : '';
-    if (c.state === 'end') { q('.nx').innerHTML = `終點 <b>${nm}</b> 到了`; q('.tt').textContent = ''; }
-    else if (c.state === 'dwell') { const left = wrap(c.sched - sim); q('.nx').innerHTML = `停靠 <b>${nm}</b>`; q('.tt').innerHTML = `發車 ${SK.hm(c.sched)}　${left > 0 ? '還有 ' + mmss(left) : '<span class="ok">可以發車</span>'}`; }
-    else if (e) { const d = (e.km - c.km), dl = wrap(sim - e.a); q('.nx').innerHTML = `下一站 <b>${nm}</b>　${d >= 1 ? d.toFixed(1) + ' km' : Math.round(d * 1000) + ' m'}`; q('.tt').innerHTML = `預定 ${SK.hm(e.a)} 到　<span class="${dl > 60 ? 'lt' : 'ok'}">${dl > 60 ? '晚 ' + mmss(dl) : '準點'}</span>`; }
-    else { q('.nx').textContent = ''; q('.tt').textContent = ''; }
-    q('.sc').textContent = `得分 ${c.score}${c.pen.length ? '（扣分 ' + c.pen.length + ' 次）' : ''}`;
+    const sc = `<span class="sc">得分 ${c.score}</span>`;
+    if (c.state === 'end') { q('.nx').innerHTML = `終點 <b>${nm}</b> 到了`; q('.tt').innerHTML = sc; }
+    else if (c.state === 'dwell') { const left = wrap(c.sched - sim); q('.nx').innerHTML = `停靠 <b>${nm}</b>`; q('.tt').innerHTML = `發車 ${SK.hm(c.sched)}　${left > 0 ? '還有 ' + mmss(left) : '<span class="ok">可以發車</span>'}${sc}`; }
+    else if (e) { const d = (e.km - c.km), dl = wrap(sim - e.a); q('.nx').innerHTML = `<b>${nm}</b>${d >= 1 ? d.toFixed(1) + ' km' : Math.round(d * 1000) + ' m'}`; q('.tt').innerHTML = `${SK.hm(e.a)} 到　<span class="${dl > 60 ? 'lt' : 'ok'}">${dl > 60 ? '晚 ' + mmss(dl) : '準點'}</span>${sc}`; }
+    else { q('.nx').textContent = ''; q('.tt').innerHTML = sc; }
     // stopping gauge over the last stretch: green block is the train, yellow line the stop marker; ±50 m across
     const gg = q('.gg'), dm = e && c.state === 'run' ? (e.km - c.km) * 1000 : null;
     if (dm != null && dm < 800 && dm > -300) { gg.classList.add('on'); const a = Math.abs(dm); q('.gd').textContent = a < .05 ? '剛好' : (dm > 0 ? '還有 ' : '超過 ') + (a < 10 ? a.toFixed(2) : a.toFixed(0)) + ' m'; q('.gd').style.color = a <= 1 ? '#3ddc84' : a <= 30 ? '#ffe08a' : '#fff'; q('.bar s').style.left = (50 - Math.max(-50, Math.min(50, dm)) ) + '%'; }

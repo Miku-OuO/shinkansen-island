@@ -74,13 +74,13 @@
   let hudEl = null, last = 0;
   function hud() {
     const pl = DRV.player(), dp = document.querySelector('#drv .dp'); if (!dp) return;
-    if (!hudEl || !dp.contains(hudEl)) { hudEl = document.createElement('div'); hudEl.className = 'cv'; hudEl.style.cssText = 'margin-top:4px;font-size:13px;color:#c9d6e6;display:none';
+    if (!hudEl || !dp.contains(hudEl)) { hudEl = document.createElement('div'); hudEl.className = 'cv'; hudEl.style.cssText = 'display:none';
       const atc = dp.querySelector('.atc'); dp.insertBefore(hudEl, atc ? atc.nextSibling : null); }
     const c = pl && pl.state === 'run' && pl.dir > 0 ? ahead(pl.tr, pl.km + pl.len / 2, 2) : null;
     if (!c) { hudEl.style.display = 'none'; return; }
     const danger = pl.v > c.der - 8, fast = pl.v > c.lim + 2;
     hudEl.style.display = ''; hudEl.innerHTML = `${c.dist < .05 ? '彎道中' : '前方 ' + (c.dist >= 1 ? c.dist.toFixed(1) + ' km' : Math.round(c.dist * 1000) + ' m') + ' 彎道'}　限速 <b style="font-size:16px;color:${danger ? '#ff6b5a' : fast ? '#ffb21e' : '#fff'}">${c.lim}</b>`
-      + `<span style="font-size:11px;color:#9fc1e8">（半徑 ${c.R} m）</span>${danger ? '<br><b style="color:#ff6b5a">太快了，會出軌！</b>' : ''}`;
+      + `${danger ? '　<b style="color:#ff6b5a">太快了，會出軌！</b>' : ''}`;
     const at0 = pl.km + pl.len / 2 + c.dist;
     if (c.dist < .9 && pl.v > c.lim + 15 && fresh(pl.tr, at0)) { DRV.toast(pl.v > c.der - 8 ? `彎道限速 ${c.lim} km/h，這個速度會出軌` : `前方彎道限速 ${c.lim} km/h`, 'bad'); }
   }
