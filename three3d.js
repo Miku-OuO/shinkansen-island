@@ -1367,9 +1367,13 @@ const CRX = { fx: [], seen: new Set(), shake: 0, warnT: 0, beepT: 0, hudId: 0 };
 function crRnd(seed) { let s = Math.floor(seed) % 2147483647; if (s <= 0) s += 2147483646; return () => (s = s * 16807 % 2147483647) / 2147483647; }
 const G9 = 9.8; // real gravity
 function crashPlan(cs, C, tr) { if (C.derail && C.a === tr) return derailPlan(cs, C);
-  const hit = C.a === tr ? C.hitA : C.b === tr ? C.hitB : 'front', R = crRnd(C.id * 7919 + (tr.rogue ? 17 : 3) + cs.n * 31), S = Math.max(.5, Math.min(1.6, C.closing / 300)), cars = [];
-  for (let i = 0; i < cs.n; i++) { const d = hit === 'front' ? i : cs.n - 1 - i, A = Math.pow(.62, d) * S, sg = (d % 2 ? -1 : 1) * (R() < .5 ? -1 : 1);
-    cars.push({ vy: (d === 0 ? 5 : 3) * A + R() * A, flip: d === 0 && S > .8 ? (R() < .5 ? 1 : -1) : 0, roll: (R() - .5) * 1.4 * A, ry: sg * (.25 + .3 * R()) * Math.min(1, A * 1.4), dz: sg * (1.5 + 2.5 * R()) * A, dx: (hit === 'front' ? -1 : 1) * 7 * A, tl: (R() - .5) * .5 * A }); }
+  const hit = C.a === tr ? C.hitA : C.b === tr ? C.hitB : 'front', R = crRnd(C.id * 7919 + (tr.rogue ? 17 : 3) + cs.n * 31), S = Math.max(.5, Math.min(1.6, C.closing / 300)), cars = [], end = hit === 'front' ? 1 : -1;
+  for (let i = 0; i < cs.n; i++) { const d = hit === 'front' ? i : cs.n - 1 - i, sg = (d % 2 ? -1 : 1) * (R() < .5 ? -1 : 1);
+    if (d === 0) { cars.push({ vy: 3.5 * S, up: (1.6 + 1.4 * R()) * Math.min(1, S), tl: end * (.22 + .2 * R()) * Math.min(1.2, S), ry: sg * (.08 + .15 * R()), dz: sg * (.6 + R()) * S, dx: -end * 3 * S, roll: sg * (.1 + .15 * R()), sx: 1 - .2 * Math.min(1, S), flip: 0 }); continue; } // the impact car crumples and rides up onto the other train
+    if (d <= 5) { const A = S * Math.pow(.82, d - 1), over = A > .65 && R() < .45; // the next cars are shoved off the track and fold in a zigzag, some tip over
+      cars.push({ vy: 2.2 * A, ry: sg * (.3 + .45 * R()) * Math.min(1.1, A), dz: sg * (2.5 + 4 * R()) * A, dx: -end * (3.5 - .5 * d) * Math.min(1, A), roll: over ? sg * (1.25 + .3 * R()) : sg * (.08 + .2 * R()) * A, lift: over ? 1.7 : 0, tl: (R() - .5) * .12 * A, flip: 0 }); continue; }
+    const A = S * Math.pow(.85, d - 6); // the rest are knocked off the rails: a slight lean and sideways step
+    cars.push({ vy: .8 * A, ry: sg * (.03 + .06 * R()) * A, dz: sg * (.4 + .8 * R()) * A, dx: 0, roll: sg * (.03 + .06 * R()) * A, tl: 0, flip: 0 }); }
   return { hit, cars }; }
 // a derailment on a curve: the train runs on, the lead car is thrown to the outside of the curve and rolls over, the cars behind fold in a zigzag
 function derailPlan(cs, C) { const R = crRnd(C.id * 7919 + cs.n * 31), S = Math.max(.6, Math.min(1.6, C.kmh / C.lim - .3)), out = C.side > 0 ? 1 : -1, cars = [];
@@ -1377,13 +1381,13 @@ function derailPlan(cs, C) { const R = crRnd(C.id * 7919 + cs.n * 31), S = Math.
     cars.push({ vy: (i === 0 ? 3 : 1.8) * A + R() * A * .5, flip: 0, roll: i === 0 ? out * Math.min(Math.PI / 2, 1.3 * A) : sg * (.15 + .25 * R()) * A, ry: sg * (.2 + .25 * R()) * Math.min(1, A * 1.4), dz: sg * (i === 0 ? 5 + 3 * R() : 1.5 + 2.5 * R()) * A, dx: 6 * A, tl: (R() - .5) * .3 * A, lift: 1.7 }); } // lift: a car on its side rests on its flank, half its width up
   return { hit: 'front', cars }; }
 function crashPose(cs, tr) { const C = window.SKCOL && SKCOL.crashOf(tr);
-  if (!C) { if (cs.crId) { cs.crId = 0; if (cs.links) cs.links.forEach(l => { l.visible = true; }); } return; }
-  if (cs.crId !== C.id) { cs.crId = C.id; cs.cr = crashPlan(cs, C, tr); if (cs.links) cs.links.forEach(l => { l.visible = false; }); crashFx(C, cs, tr); }
+  if (!C) { if (cs.crId) { cs.crId = 0; if (cs.links) cs.links.forEach(l => { l.visible = true; }); for (const c of cs.list) c.holder.scale.set(1, 1, 1); } return; }
+  if (cs.crId !== C.id) { cs.crId = C.id; cs.cr = crashPlan(cs, C, tr); if (cs.links) cs.links.forEach(l => { l.visible = false; }); crashFx(C, cs, tr); crDust(C, cs, tr); }
   const tau = (performance.now() - C.t) / 1000;
   for (let i = 0; i < cs.n; i++) { const q = cs.cr.cars[i], h = cs.list[i].holder, first = 2 * q.vy / G9; let y = 0, t = tau, v = q.vy;
     for (let b = 0; b < 4; b++) { const tf = 2 * v / G9; if (t < tf) { y = v * t - G9 * t * t / 2; break; } t -= tf; v *= .25; }
     const e = sstep(Math.min(1, tau / Math.max(.35, first)));
-    h.translateX(q.dx * e); h.translateZ(q.dz * e); h.position.y += y + (q.lift ? q.lift * Math.abs(Math.sin(q.roll * e)) : 0); h.rotateY(q.ry * e); h.rotateZ(q.flip * .35 * e + q.tl * e); h.rotateX(q.roll * e); } }
+    h.translateX(q.dx * e); h.translateZ(q.dz * e); h.position.y += y + (q.up || 0) * e + (q.lift ? q.lift * Math.abs(Math.sin(q.roll * e)) : 0); h.scale.x = 1 - (1 - (q.sx || 1)) * e; h.rotateY(q.ry * e); h.rotateZ(q.flip * .35 * e + q.tl * e); h.rotateX(q.roll * e); } }
 function crTex(k, draw) { CRX[k] = CRX[k] || (() => { const c = document.createElement('canvas'); c.width = c.height = 512; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(); return CRX[k]; }
 // textures for a real-looking fire: soft blotchy smoke, a hot flame core, and tiny embers
 const smokeTex = () => crTex('sm', g => { const R = crRnd(911); for (let k = 0; k < 26; k++) { const x = 256 + (R() - .5) * 220, y = 256 + (R() - .5) * 220, r = 70 + R() * 110, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(255,255,255,${.16 + R() * .12})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 512, 512); }
@@ -1406,8 +1410,18 @@ function crashFx(C, cs, tr) { if (CRX.seen.has(C.id + '|' + cs.crId + '|' + (tr.
   for (let i = 0; i < 12; i++) f.parts.push({ s: crSprite(fireTex(), 0xffffff, 1, 1), fire: 1, o: [(R() - .5) * 6, R() * 2, (R() - .5) * 6], v: [(R() - .5) * 16, 3 + R() * 7, (R() - .5) * 16], g: 0, life: .7 + R() * .6, sz: 6 + R() * 5, grow: 16, op: .95 });
   for (let i = 0; i < 12; i++) { const v = .22 + R() * .18; f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v * .96, v * .92), .8), o: [0, 0, 0], v: [(R() - .5) * 22, 2 + R() * 6, (R() - .5) * 22], g: 0, drag: 1.4, life: 4 + R() * 2, sz: 7 + R() * 5, grow: 6, op: .75 }); }
   for (let i = 0; i < 24; i++) f.parts.push({ s: crSprite(emberTex(), 0xffffff, 1, 1), fire: 1, ember: 1, o: [0, 1, 0], v: [(R() - .5) * 30, 6 + R() * 16, (R() - .5) * 30], g: 18, life: .9 + R() * 1.1, sz: .35 + R() * .4, grow: 0, op: 1 });
-  CRX.fx.push(f); const d = camera.position.distanceTo(w); CRX.shake = Math.max(CRX.shake, 1.6 * Math.max(0, 1 - d / 1500));
-  if (tr === followTr || C.a === followTr || C.b === followTr) crHud(C); }
+  const DG = CRX.dg || (CRX.dg = new THREE.BoxGeometry(1, 1, 1)), DM = CRX.dm || (CRX.dm = [0xe8ebee, 0x9aa1a8, 0x3a3f45, 0x1d5bc4].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: .7, metalness: .3 }))); f.deb = [];
+  for (let i = 0; i < 46; i++) { const m = new THREE.Mesh(DG, DM[i % 9 === 0 ? 3 : i % 3]); const sz = .25 + R() * (i < 8 ? 1.6 : .6); m.scale.set(sz * (1 + R() * 2), sz * (.2 + R() * .5), sz * (.6 + R())); m.castShadow = true; scene.add(m);
+    f.deb.push({ m, o: [(R() - .5) * 4, R() * 2, (R() - .5) * 4], v: [(R() - .5) * 34, 5 + R() * 14, (R() - .5) * 34], w: [(R() - .5) * 14, (R() - .5) * 14, (R() - .5) * 14], r0: [R() * 6, R() * 6, R() * 6], fl: -2.4 + R() * .3 }); }
+  CRX.fx.push(f); const d = camera.position.distanceTo(w), mine = crMine(C); CRX.shake = Math.max(CRX.shake, mine ? 1.4 : 1.6 * Math.max(0, 1 - d / 1500));
+  if (mine) crJolt(); if (tr === followTr || C.a === followTr || C.b === followTr) crHud(C); }
+// is the train being watched part of this crash (either train, or the other half of a coupled set)?
+const crMine = C => !!followTr && (C.a === followTr || C.b === followTr || C.pile === followTr || (C.mates || []).includes(followTr));
+function crJolt() { CRX.kick = 1; const fl = hud && hud.querySelector('.crf'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
+// dust and smoke thrown up along every car that left the rails, so the wreck reads from far away too
+function crDust(C, cs, tr) { const f = CRX.fx.find(q => q.C === C); if (!f || !cs.cr || C.derail) return; const [fx, fz] = toW(f.ll[0], f.ll[1]), age = (performance.now() - f.t0) / 1000, R = crRnd(C.id * 31 + cs.n + (tr.rogue ? 5 : 0));
+  cs.cr.cars.forEach((q, i) => { if (Math.abs(q.dz) < 1.5) return; const h = cs.list[i].holder; for (let k = 0; k < 2; k++) { const v = .38 + R() * .14;
+    f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v * .92, v * .8), .7), o: [h.position.x - fx + (R() - .5) * 14, h.position.y - f.y + 1, h.position.z - fz + (R() - .5) * 14], v: [(R() - .5) * 8, 1.5 + R() * 3, (R() - .5) * 8], g: 0, drag: 1, life: 5 + R() * 3, sz: 8 + R() * 6, grow: 4, op: .6, born: age }); } }); }
 const CRC = new THREE.Color();
 function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? SKCOL.crashes : [];
   if (!CRX.light) { CRX.light = new THREE.PointLight(0xff7a2a, 0, 140, 1.6); scene.add(CRX.light); } let lit = null;
@@ -1423,10 +1437,13 @@ function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? S
       q.s.position.set(x + px, f.y + py, z + pz); q.s.scale.setScalar(q.sz + q.grow * a);
       if (q.fire) { q.s.material.color.copy(fireCol(CRC, q.ember ? u * .8 : u)); q.s.material.opacity = q.op * (1 - u * u); }
       else q.s.material.opacity = q.op * Math.min(1, a * 3) * (1 - u); }
-    if (!on && !f.parts.length) CRX.fx.splice(k, 1); }
+    if (f.deb) for (const q of f.deb) { const tl = (q.v[1] + Math.sqrt(q.v[1] * q.v[1] + 2 * 9.8 * Math.max(0, q.o[1] - q.fl))) / 9.8, a = Math.min(age, tl), fr = age > tl ? 1 : 0;
+      q.m.position.set(x + q.o[0] + q.v[0] * a, f.y + Math.max(q.fl, q.o[1] + q.v[1] * a - 4.9 * a * a), z + q.o[2] + q.v[2] * a); q.m.rotation.set(q.r0[0] + q.w[0] * a, q.r0[1] + q.w[1] * a, fr ? 0 : q.r0[2] + q.w[2] * a); q.m.visible = on || age < 6; }
+    if (!on && !f.parts.length) { if (f.deb) for (const q of f.deb) scene.remove(q.m); CRX.fx.splice(k, 1); } }
   // a flickering orange glow from the fire on the wreck and the ground around it
   if (lit) { CRX.light.position.set(...lit); CRX.light.intensity = 40 * (.75 + .25 * Math.sin(now / 47) * Math.sin(now / 83)); } else CRX.light.intensity = 0;
   if (CRX.shake > .01) { camera.position.x += (Math.random() - .5) * CRX.shake; camera.position.y += (Math.random() - .5) * CRX.shake; camera.position.z += (Math.random() - .5) * CRX.shake; CRX.shake *= Math.exp(-dt * 4); }
+  if (CRX.kick > .01) { const k = CRX.kick, rz = Math.sin(now / 31) * .1 * k, rx = Math.sin(now / 43) * .06 * k; camera.rotateZ(rz); camera.rotateX(rx); if (cabOn && cabCam) { cabCam.rotateZ(rz); cabCam.rotateX(rx); } CRX.kick *= Math.exp(-dt * 2.2); }
   // banner and warning for the followed train
   const w = hud.querySelector('.crw'), x = hud.querySelector('.crx'), b = hud.querySelector('.crb');
   if (w && now > CRX.warnT) w.hidden = true; if (b) b.hidden = !!followSt;
@@ -1434,8 +1451,8 @@ function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? S
 function crHud(C) { const x = hud.querySelector('.crx'); if (!x) return; CRX.hudId = C.id; x.querySelector('h4').textContent = C.derail ? '列車出軌' : '列車相撞'; x.querySelector('.k').textContent = C.derail ? `時速 ${C.kmh} km/h，彎道限速 ${C.lim} km/h（半徑 ${C.R} m）` : `相對時速 ${C.closing} km/h`; x.classList.toggle('dr', !!document.querySelector('#drv.on')); x.hidden = false; hud.querySelector('.crw').hidden = true; }
 function crWarn(t) { const w = hud.querySelector('.crw'); if (!w) return; w.textContent = t; w.hidden = false; CRX.warnT = performance.now() + 2600; }
 function crInit() { if (!window.SKCOL) return;
-  const css = document.createElement('style'); css.textContent = `.h3 .crb{position:absolute;right:10px;top:146px;width:50px;height:50px;border-radius:50%;background:#ff3b1f;color:#fff;font-size:24px;box-shadow:0 4px 14px #0008;pointer-events:auto;border:3px solid #ffd23f}
-.h3 .crm{position:absolute;right:10px;top:202px;z-index:6;display:flex;flex-direction:column;gap:6px;pointer-events:auto;background:var(--card);border-radius:14px;padding:8px;box-shadow:0 6px 18px #0008;color:var(--cardink)}
+  const css = document.createElement('style'); css.textContent = `.h3 .tb3 .crb{font-size:16px;min-width:36px}.h3 .tb3 .crb[aria-expanded=true]{background:#ff3b1f}.h3 .crf{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4}.h3 .crf.on{animation:crf .9s ease-out}@keyframes crf{0%{opacity:.85}100%{opacity:0}}
+.h3 .crm{position:absolute;left:10px;top:142px;z-index:6;display:flex;flex-direction:column;gap:6px;pointer-events:auto;background:var(--card);border-radius:14px;padding:8px;box-shadow:0 6px 18px #0008;color:var(--cardink)}
 .h3 .crm b{font-size:13px;padding:0 4px}.h3 .crm button{height:42px;padding:0 14px;border-radius:10px;background:#ffe9b0;color:#5a1800;font-weight:800;font-size:15px;text-align:left}
 .h3 .crw{position:absolute;z-index:5;top:146px;left:50%;transform:translateX(-50%);background:#d11;color:#fff;font-weight:900;font-size:17px;border-radius:12px;padding:8px 16px;box-shadow:0 4px 18px #000a;animation:crw .5s steps(2) infinite;white-space:nowrap}
 @keyframes crw{50%{background:#ffd23f;color:#5a0000}}
@@ -1443,10 +1460,10 @@ function crInit() { if (!window.SKCOL) return;
 .h3 .crx.dr{right:84px;bottom:192px}.h3 .crx h4{margin:0;font-size:15px;font-weight:800;white-space:nowrap}.h3 .crx .k{font-size:12px;color:#c9d6e6;white-space:nowrap}
 .h3 .crx button{height:34px;padding:0 12px;border-radius:9px;background:#1d5bc4;color:#fff;font-weight:800;font-size:13px;white-space:nowrap}`; document.head.appendChild(css);
   const add = h => { const d = document.createElement('div'); d.innerHTML = h; const e = d.firstElementChild; hud.appendChild(e); return e; };
-  const b = add('<button class="crb" aria-label="叫暴走列車來撞" title="叫暴走列車來撞">💥</button>'), m = add('<div class="crm" hidden><b>叫一班暴走列車來撞</b><button data-k="head">🚄💥🚄 正面對撞</button><button data-k="rear">🚄🚄💥 從後面追撞</button></div>');
+  const tb = hud.querySelector('.tb3'), b = document.createElement('button'); b.className = 'crb'; b.setAttribute('aria-label', '叫暴走列車來撞'); b.setAttribute('aria-expanded', 'false'); b.title = '叫暴走列車來撞'; b.textContent = '💥'; tb.insertBefore(b, tb.querySelector('.set') || null); add('<div class="crf"></div>'); const m = add('<div class="crm" hidden><b>叫一班暴走列車來撞</b><button data-k="head">🚄💥🚄 正面對撞</button><button data-k="rear">🚄🚄💥 從後面追撞</button></div>');
   add('<div class="crw" hidden></div>'); const x = add('<div class="crx" hidden role="status"><h4>列車相撞</h4><span class="k"></span><button>回到時刻表</button></div>');
-  b.onclick = () => { m.hidden = !m.hidden; };
-  m.onclick = e => { const k = e.target.closest('button'); if (!k) return; m.hidden = true; const r = SKCOL.summon(followTr, k.dataset.k);
+  b.onclick = e => { e.stopPropagation(); m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); };
+  m.onclick = e => { const k = e.target.closest('button'); if (!k) return; m.hidden = true; b.setAttribute('aria-expanded', 'false'); const r = SKCOL.summon(followTr, k.dataset.k);
     if (!r.ok) crWarn(r.why); else crWarn(r.kind === 'head' ? '⚠ 前方有暴走列車衝過來了！' : '⚠ 後面有暴走列車追上來了！'); };
   x.querySelector('button').onclick = () => { SKCOL.clear(CRX.hudId || undefined); x.hidden = true; };
   SKCOL.on('near', n => { if (!el || !el.classList.contains('on') || !followTr || (n.a !== followTr && n.b !== followTr)) return; const o = n.a === followTr ? n.b : n.a;
