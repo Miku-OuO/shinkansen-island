@@ -1,5 +1,6 @@
 // 3D follow view: real terrain, track structures and procedurally modelled trains.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=14';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -868,15 +869,7 @@ function carFac(key, n, no) { const odd = no % 2 === 1, f = { hi: null, lo: null
   else if (key === 'E8') { if (no === 2) f.lo = 'mp'; if (no === 4 || no === 5) f.lo = 'wc'; if (no === 6) f.hi = 'wc'; }
   else if (odd) f.hi = 'wc'; // 500 V sets: toilets in the odd cars
   return f; }
-// round toilet parts, shared by every car: one-piece elongated bowl (outside, rim and inside from one turned profile), seat ring,
-// lid, washlet housing, rounded cover top, wall-hung urinal (a deep turned dish tilted to face the room)
-let TGEO = null;
-function toiletGeo() { if (TGEO) return TGEO; const V = (r, y) => new THREE.Vector2(r, y);
-  const bowl = new THREE.LatheGeometry([V(.13, 0), V(.14, .03), V(.115, .13), V(.13, .24), V(.175, .32), V(.2, .37), V(.205, .395), V(.19, .41), V(.165, .405), V(.15, .385), V(.12, .33), V(.08, .28), V(.045, .25), V(.001, .245)], 26); bowl.scale(1.28, 1, 1);
-  const seat = new THREE.TorusGeometry(.16, .022, 8, 30); seat.rotateX(Math.PI / 2); seat.scale(1.28, .55, 1);
-  const lid = new THREE.CylinderGeometry(.175, .175, .022, 30); lid.scale(1.3, 1, 1);
-  const uri = new THREE.LatheGeometry([V(.001, 0), V(.08, .005), V(.15, .05), V(.18, .15), V(.185, .25), V(.17, .285), V(.155, .275), V(.14, .2), V(.1, .1), V(.05, .06), V(.001, .05)], 24); uri.scale(1, 1, 1.7); uri.rotateX(70 * Math.PI / 180);
-  return (TGEO = { bowl, seat, lid, uri, hinge: new THREE.CapsuleGeometry(.055, .3, 4, 10), cap: new THREE.CylinderGeometry(.1, .1, .5, 12, 1, false, Math.PI / 2, Math.PI) }); }
+const BOXG0 = new THREE.BoxGeometry(1, 1, 1);
 const IFY = 1.35; // saloon floor height in the car frame (the side doors start here)
 const IN_ = { G: null, cache: new Map(), st: null, keys: new Set(), joy: [0, 0], hintT: 0 };
 // one saloon variant: geometry plus what the walking needs (solid boxes, seats, door positions)
@@ -953,7 +946,7 @@ function saloon(key, nose, cls, o = {}) {
     const pc = GR ? wood : pal.part; box(.1, yc - F, z0 + WI, pc, xp, (F + yc) / 2, (-WI + z0) / 2); box(.1, yc - F, WI - z1, pc, xp, (F + yc) / 2, (z1 + WI) / 2); box(.1, yc - dh, dw, pc, xp, (dh + yc) / 2, zAis);
     solid.push([xp - .06, xp + .06, -WI - 1, z0], [xp - .06, xp + .06, z1, WI + 1]); parts.push({ x: xp, z: zAis, w: dw, h: 1.95, s: toward });
     disp.push({ x: xp + toward * .06, y: F + 2.06, z: zAis, s: toward }); };
-  const rooms = [], dsol = [], fx = [], bowls = [], urinals = [], taps = [];
+  const rooms = [], dsol = [], fx = [], bowls = [], urinals = [], taps = [], pfix = [], plit = [], pstyle = /^(N700|800|500)/.test(key) ? 'c' : 'e';
   // deck facilities between the saloon partition (x0 or x1) and the doors: rooms you can open and walk into on both sides of a central passage.
   // Toilet rooms, the multipurpose toilet and the 多目的室 each get a sliding door, their own walls, light and fittings; the washroom alcove gets a curtain.
   // rooms[]: one entry per door or curtain; dsol[]: the closed door leaves (block only while shut); seats[] also gets the toilets and the 多目的室 couch.
@@ -968,17 +961,20 @@ function saloon(key, nose, cls, o = {}) {
       for (const e of [r0, r1]) wbox(.06, yc - F, dep, wcol, e, (F + yc) / 2, zc); wbox(r1 - r0, yc - F, .06, wcol, rm, (F + yc) / 2, sd * (WI + .03)); // side walls, the car's outer wall at the back
       box(r1 - r0 - .06, .012, dep - .06, o2.floor || 0xbdb7ab, rm, F + .006, zc); lamp(Math.min(.7, r1 - r0 - .3), .02, .3, 0xfffaf0, rm, yc - .07, zc); // non-slip floor, ceiling light
       const fb = zband(pz, pz + .06); solid.push([r0 - .04, d0, ...fb], [d1, r1 + .04, ...fb]); for (const e of [r0, r1]) solid.push([e - .04, e + .04, ...zband(pz, WI + 1)]);
-      const k = rooms.length; rooms.push({ t, r0, r1, sd, dw, dX, d0, d1, zf: sd * pz, sl: (d0 - r0) >= (r1 - d1) ? -1 : 1, lock: !!o2.lock, auto: !!o2.auto, k }); dsol.push([d0, d1, ...fb, k]);
+      const k = rooms.length; rooms.push({ t, r0, r1, sd, dw, dX, d0, d1, zf: sd * pz, sl: (d0 - r0) >= (r1 - d1) ? -1 : 1, lock: !!o2.lock, auto: !!o2.auto, el: !o2.lock, k }); dsol.push([d0, d1, ...fb, k]);
       marks.push({ x: dX, y: F + 2.06, z: sd * (pz - .02), ry: sd > 0 ? Math.PI : 0, t });
+      if (!o2.lock) { const sl = rooms[k].sl, xp = (sl < 0 ? d1 : d0) - sl * .1; for (const ins of [false, true]) { const q = panel(pstyle, ins), py = F + (ins ? 1.13 : 1.15), m = MX(xp, py, sd * (ins ? pz + .06 : pz), 0, (sd > 0) !== ins ? Math.PI : 0), w = new THREE.Vector3(); // electric door: buttons outside and inside
+          for (const [g2, c2, m2] of q.parts) P.push([g2, c2, m.clone().multiply(m2)]); for (const a of q.fix) pfix.push({ ...a, m }); for (const a of q.lit) plit.push({ ...a, m, room: k, out: !ins });
+          for (const a of q.hit) { w.set(a.x, a.y, a.z).applyMatrix4(m); fx.push({ k, t: 'd' + a.k, door: true, out: !ins, x: w.x, y: w.y, z: w.z, r: a.r }); } } }
       const sign = (t2, x, y, w = .34) => marks.push({ x, y, z: Z(.006), ry: sd > 0 ? Math.PI : 0, t: t2, w }); // label on the back wall
       return { r0, r1, rm, zc, Z, zband: (a, b) => zband(WI - a, WI - b), sign, k, dep, d0, d1 }; }; // zband here: from the back wall
     // a toilet against a side wall of the room at x=e, facing along the car (dir = +1 / -1): open bowl with rim and seat rings, washlet with a nozzle,
     // wall remote (おしり / ビデ / 止 / 流す), flush plate, paper, grab bars, call button; the remote buttons, the flush plate and the call button can be pressed
     const toilet = (R, e, dir, sd) => { const x = v => e + dir * v, zc = R.zc, bk = bowls.length;
-      const TG = toiletGeo(), ry = dir > 0 ? 0 : Math.PI, part = (g2, col, px, py, pzz, rx = 0, ry2 = 0, rz = 0) => P.push([g2, col, MX(px, py, pzz, rx, ry2, rz)]);
+      const TG = fixtures(), ry = dir > 0 ? 0 : Math.PI, part = (g2, col, px, py, pzz, rx = 0, ry2 = 0, rz = 0) => P.push([g2, col, MX(px, py, pzz, rx, ry2, rz)]);
       box(.2, .62, .5, ceramic, x(.1), F + .31, zc); part(TG.cap, ceramic, x(.1), F + .62, zc, Math.PI / 2); // vacuum unit cover against the wall, rounded top
       box(.03, .14, .26, 0xb3b8bf, x(.205), F + .5, zc); box(.032, .05, .1, 0x7d838b, x(.207), F + .5, zc); // flush plate and its button
-      part(TG.bowl, ceramic, x(.45), F, zc, 0, ry); // one-piece elongated bowl: pedestal, rim and the inside, all round
+      part(TG.outer, ceramic, x(.45), F, zc, 0, ry); part(TG.inner, 0x6b7076, x(.45), F, zc, 0, ry); part(TG.flap, 0x17181b, x(.45), F + .183, zc, 0, ry); // elongated bowl; the inside has the dark non-stick coating of the train toilets, with a small drain and no standing water
       part(TG.seat, 0xf1efea, x(.46), F + .425, zc, 0, ry); part(TG.hinge, 0xe6e4df, x(.22), F + .45, zc, Math.PI / 2); // heated seat ring, washlet unit across the back
       box(.18, .05, .06, 0xdcdde0, x(.3), F + .47, zc - sd * .24); // washlet side arm
       const rz = R.Z(.02), rx = x(.6); box(.16, .22, .03, 0xe9eaec, rx, F + .88, rz); // wall remote
@@ -989,27 +985,27 @@ function saloon(key, nose, cls, o = {}) {
       box(.6, .035, .035, chrome, x(.45), F + .74, R.Z(.08)); box(.035, .6, .035, chrome, x(.92), F + 1.05, R.Z(.08)); // L grab bar
       box(.09, .09, .02, 0xd8352a, x(.75), F + 1.1, R.Z(.012)); R.sign('非常ボタン', x(.75), F + 1.21, .22); fx.push({ k: R.k, t: 'sos', x: x(.75), y: F + 1.1, z: R.Z(.02), r: .07 });
       solid.push([Math.min(x(0), x(.7)) - .02, Math.max(x(0), x(.7)) + .02, ...R.zband(0, R.dep - .05)]);
-      bowls.push({ k: R.k, x: x(.45), z: zc, dir, y: F + .3, hx: x(.22), hy: F + .46 });
+      bowls.push({ k: R.k, x: x(.45), z: zc, dir, y: F + .3, m: MX(x(.45), F, zc, 0, ry), lamp: [R.rm, yc - .07, zc], hx: x(.22), hy: F + .46 });
       seats.push({ x: x(.42), z: zc, room: R.k, px: x(.4), pz: zc, yaw: dir > 0 ? 0 : Math.PI, ux: x(.98), uz: R.Z(R.dep - .3), bb: [Math.min(x(.15), x(.66)), Math.max(x(.15), x(.66)), zc - .25, zc + .25, .9] }); };
     // one western toilet room (shared, or women only) with the toilet at the far end from its door
-    const wRoom = (t, a, b, toEnd, o2 = {}) => { const dw = .62, sd = -1, R = room(t, a, b, sd, dw, toEnd > 0 ? b - dw / 2 - .07 : a + dw / 2 + .07, o2), e = toEnd > 0 ? a : b, dir = toEnd > 0 ? 1 : -1;
+    const wRoom = (t, a, b, toEnd, o2 = {}) => { const dw = .6, sd = -1, R = room(t, a, b, sd, dw, toEnd > 0 ? b - dw / 2 - .19 : a + dw / 2 + .19, o2), e = toEnd > 0 ? a : b, dir = toEnd > 0 ? 1 : -1;
       toilet(R, e, dir, sd); const xb2 = toEnd > 0 ? b - .16 : a + .16; box(.18, .3, .14, 0xdcdad4, xb2, F + .15, R.Z(.09)); solid.push([xb2 - .1, xb2 + .1, ...R.zband(0, .18)]); // sanitary bin
       if (o2.women) { const xc = toEnd > 0 ? b - .5 : a + .5; box(.34, .4, .12, 0xf2e6e8, xc, F + 1.05, R.Z(.06)); box(.24, .04, .18, 0xe8a1b6, xc, F + .89, R.Z(.12)); R.sign('ベビーチェア', xc, F + 1.37, .3); solid.push([xc - .2, xc + .2, ...R.zband(0, .2)]); // baby chair
         box(.32, .44, .012, 0xdde5ea, toEnd > 0 ? a + .98 : b - .98, F + 1.5, R.Z(.006)); box(.3, .02, .1, 0xd9d4c8, toEnd > 0 ? a + .98 : b - .98, F + 1.22, R.Z(.05)); } // small mirror and shelf
       return R; };
     // men's room: wall-hung urinal with its sensor (flushes when you step away, or tap it), grab bars, call button
-    const mRoom = (a, b, sd) => { const dw = .62, M = room('男性用トイレ', a, b, sd, dw, (a + b) / 2), um = M.rm;
-      P.push([toiletGeo().uri, ceramic, MX(um, F + .68, sd * (WI - .03), 0, sd > 0 ? Math.PI : 0, 0)]); // wall-hung urinal, round, its basin facing the room
-      box(.12, .07, .05, 0xc4c8cd, um, F + 1.12, M.Z(.03)); box(.03, .015, .01, 0xd8352a, um, F + 1.12, M.Z(.06)); fx.push({ k: M.k, u: urinals.length, t: 'uflush', x: um, y: F + 1.12, z: M.Z(.05), r: .07 }); // flush sensor
+    const mRoom = (a, b, sd) => { const dw = .6, M = room('男性用トイレ', a, b, sd, dw, s > 0 ? a + .86 : b - .86), um = M.rm, UG = fixtures(), um4 = MX(um, F + .38, sd * WI, 0, sd > 0 ? Math.PI : 0), part = (g2, col, m2) => P.push([g2, col, m2 ? um4.clone().multiply(m2) : um4]);
+part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1] + .004, UDR[2])); part(UG.hole, 0x1c1e21, MX(0, UDR[1] + .006, UDR[2], 0, 0, 0, .7, 1, .7)); part(BOXG0, 0xc4c8cd, MX(0, .635, .07, 0, 0, 0, .07, .022, .05)); // wall-hung urinal with a leaning oval rim, drain and the water spreader at the top
+      box(.12, .07, .04, 0xc4c8cd, um, F + 1.2, M.Z(.02)); box(.05, .025, .006, 0x24262a, um, F + 1.2, M.Z(.042)); box(.01, .01, .006, 0xd8352a, um + .018, F + 1.2, M.Z(.044)); fx.push({ k: M.k, u: urinals.length, t: 'uflush', x: um, y: F + 1.2, z: M.Z(.05), r: .07 }); // flush sensor
       box(.55, .035, .035, chrome, um, F + 1.3, M.Z(.08)); for (const g of [-1, 1]) box(.035, .7, .035, chrome, um + g * .3, F + 1.0, M.Z(.12)); // grab bars round the urinal
       box(.4, .02, .14, 0xd9d4c8, um, F + 1.42, M.Z(.07)); box(.6, .004, .4, 0x9ea2a8, um, F + .012, M.Z(.3)); // shelf, drip tray
       box(.09, .09, .02, 0xd8352a, um + .42, F + 1.1, M.Z(.012)); M.sign('非常ボタン', um + .42, F + 1.21, .22); fx.push({ k: M.k, t: 'sos', x: um + .42, y: F + 1.1, z: M.Z(.02), r: .07 });
-      urinals.push({ k: M.k, x: um, z: M.Z(.305), sd, y: F + .7 }); solid.push([um - .36, um + .36, ...M.zband(0, .36)]); };
+      urinals.push({ k: M.k, x: um, z: M.Z(.305), sd, y: F + .7, m: um4, lamp: [um, yc - .07, M.zc] }); solid.push([um - .36, um + .36, ...M.zband(0, .36)]); };
     // toilets on the passage side opposite the washroom: shared western toilet by the partition end, men's room by the doors (and on the Tokaido 16-car
     // sets, E5 and E7 a women-only toilet too: western toilets on one side, the men's room beside the washroom on the other)
     const wc = (women) => { const sd = -1, half = Lb / 2, pE = s > 0 ? x0 : x1, toward = s > 0 ? 1 : -1; // pE: partition end
       const A = s > 0 ? [x0, x0 + half] : [x1 - half, x1], B = s > 0 ? [x0 + half, x1] : [x0, x1 - half];
-      wRoom('洋式トイレ', A[0], A[1], toward); if (women) { wRoom('女性専用トイレ', B[0], B[1], toward, { women: true }); const mL = 1.2, mA = s > 0 ? [x1 - mL, x1] : [x0, x0 + mL]; mRoom(mA[0], mA[1], 1); washroom(s > 0 ? x0 : x0 + mL, s > 0 ? x1 - mL : x1, 2, false); }
+      wRoom('洋式トイレ', A[0], A[1], toward); if (women) { wRoom('女性専用トイレ', B[0], B[1], toward, { women: true }); const mL = 1.4, mA = s > 0 ? [x1 - mL, x1] : [x0, x0 + mL]; mRoom(mA[0], mA[1], 1); washroom(s > 0 ? x0 : x0 + mL, s > 0 ? x1 - mL : x1, 2, false); }
       else { mRoom(B[0], B[1], sd); washroom(x0, x1, 2, true); } void pE; };
     // washroom alcove: basins, mirror, curtain across the front (tap or F to draw it)
     const washroom = (a, b, nb, endWall = true) => { const am = (a + b) / 2, L2 = b - a, wE = Math.abs(dE - a) < Math.abs(dE - b) ? a : b; wbox(L2, yc - F, .06, wcol, am, (F + yc) / 2, WI + .03); box(L2 - .06, .82, .5, 0xd9d4c8, am, F + .41, WI - .25); box(L2 - .04, .03, .52, 0xbfb8aa, am, F + .835, WI - .25);
@@ -1030,9 +1026,6 @@ function saloon(key, nose, cls, o = {}) {
       box(.5, .7, .012, 0xdde5ea, xs, F + 1.35, R.Z(.006), .12); solid.push([xs - .28, xs + .28, ...R.zband(0, .46)]); // tilted mirror
       const xe = s > 0 ? b - .075 : a + .075, zz = sd * (pz + .38); box(.08, .5, .6, 0xe8e2d4, xe, F + 1.05, zz); box(.02, .3, .4, 0xc9b88f, xe - dir * .045, F + 1.05, zz); // nappy table, folded up on the end wall
       marks.push({ x: xe - dir * .06, y: F + 1.42, z: zz, ry: -dir * Math.PI / 2, t: 'おむつ交換台', w: .34 }); solid.push([Math.min(xe + dir * .05, xe - dir * .06), Math.max(xe + dir * .05, xe - dir * .06), sd * (pz + .7), -pz]);
-      box(.14, .3, .02, 0x2b5aa6, s > 0 ? R.d0 - .16 : R.d1 + .16, F + 1.05, sd * (pz + .07)); // door panel inside: 開 / 閉 / 鍵
-      for (let i = 0; i < 3; i++) box(.06, .05, .01, [0x6fd38a, 0xf2f2f0, 0xf3b23a][i], s > 0 ? R.d0 - .16 : R.d1 + .16, F + 1.14 - i * .085, sd * (pz + .085));
-      box(.12, .24, .02, 0x2b5aa6, s > 0 ? R.d1 + .14 : R.d0 - .14, F + 1.05, -pz + .005); box(.07, .07, .01, 0x6fd38a, s > 0 ? R.d1 + .14 : R.d0 - .14, F + 1.08, -pz + .016); // 開 button outside
       box(.09, .09, .02, 0xd8352a, x(.7), F + .45, R.Z(.012)); R.sign('呼出ボタン', x(.7), F + .57, .22); fx.push({ k: R.k, t: 'sos', x: x(.7), y: F + .45, z: R.Z(.02), r: .07 }); }; // low call button you can reach from the floor
     // 多目的室: a small lockable room with a couch that folds out into a bed, mirror and a folding seat for a helper; normally locked, the conductor opens it
     const mpRoom = (a, b) => { const sd = 1, dw = .9, R = room('多目的室', a, b, sd, dw, (a + b) / 2, { lock: true, floor: 0x8f939a }), L2 = b - a - .16, xm2 = (a + b) / 2, dc = .5;
@@ -1072,12 +1065,11 @@ function saloon(key, nose, cls, o = {}) {
     disp.push({ x: xw - t * .01, y: F + 2.06, z: zAis, s: -t }); marks.push({ x: xw - t * .012, y: F + 1.5, z: zAis + (zAis > 0 ? -1 : 1) * .62, ry: -t * Math.PI / 2, t: '乗務員室', w: .4 }); }
   // the saloon ends, sealed between ceiling and racks above the partitions and between floor and seats below: nothing of the world shows through
   const geo = merge(P), lgeo = L.length ? merge(L) : null, fab = Object.entries(FPk).map(([k, parts]) => [k, mergeUV(parts, k)]);
-  const v = { geo, lgeo, fab, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, rooms, dsol, pz, fx, bowls, urinals, taps, crew };
+  const v = { geo, lgeo, fab, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, rooms, dsol, pz, fx, bowls, urinals, taps, crew, pfix: pfix.length ? quads(pfix) : null, plit };
   IN_.cache.set(ck, v); return v; }
-const BOXG0 = new THREE.BoxGeometry(1, 1, 1);
 const INM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: .03 }), INL = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   ING = new THREE.MeshBasicMaterial({ color: 0x9fb6c6, transparent: true, opacity: .1, depthWrite: false }), INDR = new THREE.MeshStandardMaterial({ color: 0xc4c9d0, roughness: .55, metalness: .15 }), INDR2 = new THREE.MeshStandardMaterial({ color: 0xa9b4c2, roughness: .55, metalness: .15 }),
-  INCH = new THREE.MeshStandardMaterial({ color: 0xd2d5da, roughness: .3, metalness: .7 }), INCU = new THREE.MeshStandardMaterial({ color: 0x5f6f86, roughness: .95 }), INGD = new THREE.MeshStandardMaterial({ color: 0xc9d7df, transparent: true, opacity: .22, roughness: .1, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
+  INCH = new THREE.MeshStandardMaterial({ color: 0xd2d5da, roughness: .3, metalness: .7 }), INCU = new THREE.MeshStandardMaterial({ color: 0x5f6f86, roughness: .95 }), INGR = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: .7 }), INGD = new THREE.MeshStandardMaterial({ color: 0xc9d7df, transparent: true, opacity: .22, roughness: .1, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
 // doors of the deck rooms: plain metal, or per series (E7: black toilet doors, the 多目的室 in white woodgrain)
 const DDM = {}; function deckDoorMat(pal, R) { if (!pal.wcDoor) return R.lock ? INDR2 : INDR; const k = R.lock ? 'grain' : 'wc' + pal.wcDoor;
   return DDM[k] || (DDM[k] = R.lock ? new THREE.MeshStandardMaterial({ color: 0xffffff, map: fabTex('grain'), roughness: .6 }) : new THREE.MeshStandardMaterial({ color: pal.wcDoor, roughness: .45, metalness: .1 })); }
@@ -1121,76 +1113,104 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
     for (const [w2, h2, y2, z2] of [[pw, 1.0, .5, 0], [pw, .25, ph - .125, 0], [.12, ph, ph / 2, -1], [.12, ph, ph / 2, 1]]) { const b = new THREE.Mesh(BOXG0, mt); b.scale.set(z2 ? .12 : w2, h2, .04); b.position.set(z2 * (pw / 2 - .06), y2, 0); m.add(b); }
     const gp = new THREE.Mesh(new THREE.PlaneGeometry(pw - .24, .7), ING); gp.position.set(0, 1.35, s * -.022); gp.rotation.y = s > 0 ? Math.PI : 0; m.add(gp); m.position.set(d.x, IFY, s * (v.WI + .1)); g.add(m); sd.push({ m, d, s }); }
   // doors of the toilets and rooms (slide along the wall), the washroom curtain, and the 空き / 使用中 lamp by each door
-  const rd = v.rooms.map(R => { const st = { R, o: 0, open: false, unl: false };
+  const rd = v.rooms.map(R => { const st = { R, o: 0, q: 0, open: false, unl: false, ot: 0, pr: null };
     if (R.curtain) { const m = new THREE.Mesh(BOXG0, INCU); m.position.set(0, IFY + 1.15, R.z); g.add(m); st.m = m; roomPose(st); return st; }
     const m = new THREE.Group(), leaf = new THREE.Mesh(BOXG0, deckDoorMat(v.pal, R)); leaf.scale.set(R.dw - .02, 1.93, .035); leaf.position.y = .965; m.add(leaf);
-    const hd = new THREE.Mesh(BOXG0, INCH); hd.scale.set(.03, .32, .05); hd.position.set(-R.sl * (R.dw / 2 - .09), 1.0, 0); m.add(hd);
-    if (R.auto) { const w = new THREE.Mesh(new THREE.PlaneGeometry(.36, .36 * .24), new THREE.MeshBasicMaterial({ map: facSign('♿ 自動ドア'), toneMapped: false })); w.position.set(0, 1.5, -R.sd * .02); w.rotation.y = R.sd > 0 ? Math.PI : 0; m.add(w); }
+    const hd = new THREE.Mesh(BOXG0, R.el ? INGR : INCH); hd.scale.set(R.el ? .05 : .03, R.el ? .2 : .32, R.el ? .037 : .05); hd.position.set(-R.sl * (R.dw / 2 - .09), 1.0, 0); m.add(hd); // an electric leaf only has a recessed grip, for a power cut
+    if (R.el) { const w = new THREE.Mesh(new THREE.PlaneGeometry(.36, .36 * .24), new THREE.MeshBasicMaterial({ map: facSign(R.auto ? '♿ 自動ドア' : '自動ドア'), toneMapped: false })); w.position.set(0, 1.5, -R.sd * .02); w.rotation.y = R.sd > 0 ? Math.PI : 0; m.add(w); }
     m.position.set(R.dX, IFY, R.zf - R.sd * .025); g.add(m); st.m = m;
-    const lm = new THREE.MeshBasicMaterial({ color: 0x3fbf6a, toneMapped: false }), lp = new THREE.Mesh(BOXG0, lm); lp.scale.set(.1, .05, .02); lp.position.set(R.dX - R.sl * (R.dw / 2 + .13), IFY + 1.8, R.zf - R.sd * .005); g.add(lp); st.lm = lm; return st; });
+    return st; });
+  let pl = null; if (v.pfix) { const M = panelMats(), a = new THREE.Mesh(v.pfix, M.fix), geo = quads(v.plit), b = new THREE.Mesh(geo, M.glow); a.renderOrder = 1; b.renderOrder = 2; g.add(a, b); pl = { geo, c: v.plit.map(q => q.c) }; } // printed labels in one draw, everything that lights up in another
   let crew = null; if (v.crew) { const q = v.crew, m = new THREE.Group(), lf = new THREE.Mesh(BOXG0, new THREE.MeshStandardMaterial({ color: 0xb4b8be, roughness: .55, metalness: .15 })), hd = new THREE.Mesh(BOXG0, INCH), wn = new THREE.Mesh(BOXG0, new THREE.MeshStandardMaterial({ color: 0x2b3138, roughness: .2 }));
     lf.scale.set(.035, 1.94, q.w); lf.position.y = .97; hd.scale.set(.07, .22, .03); hd.position.set(0, 1.0, -q.w / 2 + .09); wn.scale.set(.04, .3, .22); wn.position.set(0, 1.55, 0); m.add(lf, hd, wn); m.position.set(q.x, IFY, q.z); g.add(m); crew = { m, q, o: 0 }; }
   const M = wcMats();
-  const bw = v.bowls.map(b => { const wm = new THREE.Mesh(M.disc, M.water); wm.rotation.x = -Math.PI / 2; wm.position.set(b.x, b.y, b.z); g.add(wm);
+  const bw = v.bowls.map(b => {
     const nz = new THREE.Mesh(BOXG0, INCH); nz.scale.set(.001, .014, .022); nz.position.set(b.x - b.dir * .13, b.y + .03, b.z); nz.visible = false; g.add(nz);
     const pts = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(WCN * 3), 3)), M.drop); pts.frustumCulled = false; pts.visible = false; g.add(pts);
-    const lg = new THREE.Group(), lid = new THREE.Mesh(toiletGeo().lid, M.lid); lid.position.set(.23, -.012, 0); lg.add(lid); lg.position.set(b.hx, b.hy, b.z); lg.rotation.set(0, b.dir > 0 ? 0 : Math.PI, Math.PI / 2 + .12); g.add(lg);
-    return { b, wm, nz, pts, ft: -1, jet: null, jt: 0, snd: null, lg, lidUp: true, la: 1 }; });
-  const ur = v.urinals.map(u => { const m = new THREE.Mesh(BOXG0, M.film); m.scale.set(.24, .38, .004); m.position.set(u.x, u.y - .04, u.z + u.sd * .17); /* water running down the back of the basin */ m.visible = false; g.add(m); return { u, m, ft: -1, nearT: 0 }; });
+    const lg = new THREE.Group(), lid = new THREE.Mesh(fixtures().lid, M.lid); lid.position.set(.23, -.012, 0); lg.add(lid); lg.position.set(b.hx, b.hy, b.z); lg.rotation.set(0, b.dir > 0 ? 0 : Math.PI, Math.PI / 2 + .12); g.add(lg);
+    return { b, w: null, nz, pts, jet: null, jt: 0, snd: null, lg, lidUp: true, la: 1 }; });
+  const ur = v.urinals.map(u => ({ u, w: null, nearT: 0 }));
   const tp = v.taps.map(t => { const m = new THREE.Mesh(M.stream, M.water); m.position.set(t.x, t.y - .05, t.z); m.visible = false; g.add(m); return { t, m, snd: null }; });
-  const I = { g, v, gd, sd, no, nose, rd, bw, ur, tp, crew }; cs.ins[i] = I; return I; }
+  const I = { g, v, gd, sd, no, nose, rd, bw, ur, tp, crew, pl }; cs.ins[i] = I; return I; }
 // ---------- toilets you can use: flush, washlet spray, urinal sensor, auto faucets, call button, door lock ----------
 const WCN = 70; let WCM = null;
-function wcMats() { if (WCM) return WCM; const c = document.createElement('canvas'); c.width = c.height = 64; const g2 = c.getContext('2d'); g2.fillStyle = '#a7d3ea'; g2.fillRect(0, 0, 64, 64);
-  g2.strokeStyle = 'rgba(255,255,255,.75)'; g2.lineWidth = 3; for (let k = 0; k < 4; k++) { g2.beginPath(); for (let a = 0; a < 5.5; a += .2) { const r = 4 + a * 4.5; g2.lineTo(32 + r * Math.cos(a + k * Math.PI / 2), 32 + r * Math.sin(a + k * Math.PI / 2)); } g2.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const disc = new THREE.CircleGeometry(.12, 20); disc.scale(1.02, .8, 1);
-  return (WCM = { disc, stream: new THREE.CylinderGeometry(.007, .009, .1, 6), water: new THREE.MeshBasicMaterial({ map: t, color: 0xdff3ff, transparent: true, opacity: .9, depthWrite: false }),
-    lid: new THREE.MeshStandardMaterial({ color: 0xf4f2ed, roughness: .35, metalness: .02 }), drop: new THREE.PointsMaterial({ color: 0xcfeeff, size: .016, transparent: true, opacity: .9, depthWrite: false }), film: new THREE.MeshBasicMaterial({ color: 0xbfe4f5, transparent: true, opacity: 0, depthWrite: false }) }); }
+function wcMats() { return WCM || (WCM = { stream: new THREE.CylinderGeometry(.007, .009, .1, 6), water: new THREE.MeshBasicMaterial({ color: 0xc4dbe6, transparent: true, opacity: .75, depthWrite: false }),
+  lid: new THREE.MeshStandardMaterial({ color: 0xf4f2ed, roughness: .35, metalness: .02 }), drop: new THREE.PointsMaterial({ color: 0xcfeeff, size: .016, transparent: true, opacity: .9, depthWrite: false }) }); }
+// start the water of one bowl or urinal (its meshes are made when you first come in, so pressing never waits for them)
+const wcWater = (I, q, kind) => q.w || (q.w = water(kind, I.g, (q.b || q.u).m, new THREE.Vector3(...(q.b || q.u).lamp))), wcFlush = (I, q, kind) => { const w = wcWater(I, q, kind); w.t = 0; w.ph = 0; };
 let WCB = null;
 function wcSound(kind) { if (!SND.on || !SND.ctx || !SND.out) return null; const C = SND.ctx, t = C.currentTime, src = C.createBufferSource(), f = C.createBiquadFilter(), g2 = C.createGain();
   src.buffer = WCB || (WCB = noiseBuf(C, false)); src.loop = true; g2.gain.value = 0; src.connect(f).connect(g2).connect(SND.out);
-  if (kind === 'flush') { f.type = 'bandpass'; f.Q.value = .6; f.frequency.setValueAtTime(600, t); f.frequency.linearRampToValueAtTime(1500, t + .3); g2.gain.linearRampToValueAtTime(.9, t + .06); g2.gain.setTargetAtTime(.22, t + .55, .15); g2.gain.setTargetAtTime(0, t + 2, .3); src.start(t); src.stop(t + 3.4); return null; }
-  if (kind === 'uflush') { f.type = 'lowpass'; f.frequency.value = 2000; g2.gain.setTargetAtTime(.28, t, .1); g2.gain.setTargetAtTime(0, t + 2.6, .3); src.start(t); src.stop(t + 4); return null; }
+  if (kind === 'flush') { // the rinse, then the valve opens with the loud pull of the vacuum
+    f.type = 'bandpass'; f.Q.value = .5; f.frequency.setValueAtTime(2600, t); g2.gain.setTargetAtTime(.2, t, .06); g2.gain.setValueAtTime(.2, t + 1.42); g2.gain.linearRampToValueAtTime(1, t + 1.5); f.frequency.setValueAtTime(2600, t + 1.42); f.frequency.exponentialRampToValueAtTime(520, t + 1.52); f.frequency.linearRampToValueAtTime(1500, t + 1.95);
+    g2.gain.setTargetAtTime(.1, t + 1.95, .1); g2.gain.setTargetAtTime(0, t + 2.5, .25); src.start(t); src.stop(t + 4); return null; }
+  if (kind === 'uflush') { f.type = 'lowpass'; f.frequency.value = 2400; g2.gain.setTargetAtTime(.24, t, .12); g2.gain.setTargetAtTime(0, t + 2.7, .45); src.start(t); src.stop(t + 5); return null; }
+  if (kind === 'btn' || kind === 'latch') { f.type = 'bandpass'; f.Q.value = 2; f.frequency.value = kind === 'btn' ? 2100 : 900; g2.gain.linearRampToValueAtTime(kind === 'btn' ? .5 : .9, t + .004); g2.gain.setTargetAtTime(0, t + .012, .012); src.start(t); src.stop(t + .12); return null; }
+  if (kind === 'door') { f.type = 'lowpass'; f.frequency.setValueAtTime(260, t); f.frequency.linearRampToValueAtTime(520, t + .4); g2.gain.setTargetAtTime(.5, t, .08); g2.gain.setTargetAtTime(0, t + 1.2, .14); src.start(t); src.stop(t + 2.2); return null; } // the small door motor
   if (kind === 'beep') { src.disconnect(); for (let k = 0; k < 3; k++) { const o = C.createOscillator(), og = C.createGain(); o.frequency.value = k % 2 ? 660 : 880; og.gain.setValueAtTime(0, t + k * .35); og.gain.linearRampToValueAtTime(.25, t + k * .35 + .02); og.gain.linearRampToValueAtTime(0, t + k * .35 + .3); o.connect(og).connect(SND.out); o.start(t + k * .35); o.stop(t + k * .35 + .32); } return null; }
   f.type = 'highpass'; f.frequency.value = kind === 'jet' ? 2600 : 1700; g2.gain.setTargetAtTime(kind === 'jet' ? .16 : .1, t, .08); src.start(t);
   return { stop: () => { const n = C.currentTime; g2.gain.setTargetAtTime(0, n, .06); src.stop(n + .4); } }; }
 const curRoom = S => S && S.I.rd ? S.I.rd.find(st => inRoom(st.R, S.p.x, S.p.z)) : null;
 // what a press does: a remote button, the flush plate, the urinal sensor or a call button (from a tap in 3D or the panel on screen)
-function wcAct(a, f) { const S = IN_.st; if (!S || !S.I.bw) return; const rin = f ? S.I.rd[f.k] : curRoom(S); if (!rin) return; const k = rin.R.k, now = performance.now();
+function wcAct(a, f) { const S = IN_.st; if (!S || !S.I.bw) return; const rin = f ? S.I.rd[f.k] : curRoom(S); if (!rin) return; if (f && f.door) { doorPress(rin, a.slice(1)); return; } const k = rin.R.k, now = performance.now();
   if (a === 'sos') { if (rin.sos) { rin.sos = 0; inMsg('非常通報已取消'); } else { rin.sos = now; rin.sosStep = 0; wcSound('beep'); inMsg('已按下非常通報按鈕，正在呼叫乘務員'); } return; }
-  const u = S.I.ur.find(q => q.u.k === k); if (u && (a === 'flush' || a === 'uflush')) { u.ft = now; wcSound('uflush'); return; }
+  const u = S.I.ur.find(q => q.u.k === k); if (u && (a === 'flush' || a === 'uflush')) { if (!u.w || u.w.t < 0 || u.w.t > 2.4) { wcFlush(S.I, u, 'ur'); wcSound('uflush'); } return; }
   const B = S.I.bw.find(q => q.b.k === k); if (!B) return;
   if (a === 'lid') { B.lidUp = !B.lidUp; return; }
-  if (a === 'flush') { if (B.jet) wcJet(B, null); B.ft = now; wcSound('flush'); return; }
+  if (a === 'flush') { if (B.w && B.w.t >= 0 && B.w.t < 2.2) return; if (B.jet) wcJet(B, null); wcFlush(S.I, B, 'wc'); wcSound('flush'); return; }
   if (a === 'stop') { if (B.jet) { wcJet(B, null); inMsg('已停止'); } return; }
   if (a === 'oshiri' || a === 'bidet') { wcJet(B, B.jet === a ? null : a); if (B.jet) inMsg(a === 'oshiri' ? 'おしり洗淨中（按「止」停止）' : 'ビデ洗淨中（按「止」停止）'); } }
 function wcJet(B, kind) { B.jet = kind; B.jt = performance.now(); B.pts.visible = B.nz.visible = !!kind; if (kind && !B.snd) B.snd = wcSound('jet'); if (!kind && B.snd) { B.snd.stop(); B.snd = null; } }
-function toggleLock() { const S = IN_.st, rin = curRoom(S); if (!rin || rin.R.curtain || rin.open || rin.o > .05) return; rin.locked = !rin.locked; inMsg(rin.locked ? '已上鎖，門外顯示「使用中」' : '已開鎖'); updInsideUI(); }
+function toggleLock() { const S = IN_.st, rin = curRoom(S); if (rin && !rin.R.curtain) doorPress(rin, 'lock'); }
 // per frame, the car you are in: water in the bowls, the spray, urinal film, faucets, call buttons
-function wcFrame(I, S, dt) { const now = performance.now(), tS = now / 1000;
+function wcFrame(I, S, dt) { const now = performance.now(), tS = now / 1000, lit = Math.min(1, .35 + .6 * CAB.amb.intensity), rin = curRoom(S);
+  if (rin && !rin.warm) { rin.warm = true; const q = I.bw.find(q => q.b.k === rin.R.k) || I.ur.find(q => q.u.k === rin.R.k); if (q) { const w = wcWater(I, q, q.b ? 'wc' : 'ur'); for (const m of w.ms) m.visible = true; try { renderer.compileAsync ? renderer.compileAsync(I.g, cabCam, cabScene).catch(() => { }) : 0; } catch (e) { } for (const m of w.ms) m.visible = false; } }
   for (const B of I.bw || []) { const b = B.b; const lt = B.lidUp ? 1 : 0; if (Math.abs(lt - B.la) > .001) { B.la += (lt - B.la) * ez(dt, 6); B.lg.rotation.z = B.la * (Math.PI / 2 + .12); }
-    if (B.ft >= 0) { const e = (now - B.ft) / 2600; if (e >= 1) { B.ft = -1; B.wm.scale.set(1, 1, 1); B.wm.position.y = b.y; } else { B.wm.rotation.z += dt * (e < .35 ? 16 : 6); const sc = e < .3 ? 1 - e / .3 * .75 : .25 + (e - .3) / .7 * .75; B.wm.scale.set(sc, sc, 1); B.wm.position.y = b.y - (1 - sc) * .04; } }
+    if (B.w) waterStep(B.w, dt, lit);
     if (B.jet) { if (now - B.jt > 30000) wcJet(B, null); else { const bid = B.jet === 'bidet', ext = Math.min(1, (now - B.jt) / 600), nx = b.x - b.dir * (.13 - (bid ? .1 : .07) * ext);
         B.nz.scale.x = .02 + .12 * ext; B.nz.position.x = b.x - b.dir * (.19 - .06 * ext - (bid ? .03 : 0) * ext);
         const P = B.pts.geometry.attributes.position, A = P.array, T = .4, vy = 1.9 * ext, vx = b.dir * (bid ? .22 : -.12);
         for (let k = 0; k < WCN; k++) { const tt = ((tS / T + k / WCN) % 1) * T, j = hsh(k * 3.7) - .5; A[k * 3] = nx + vx * tt + j * .01; A[k * 3 + 1] = b.y + .04 + vy * tt - 4.9 * tt * tt; A[k * 3 + 2] = b.z + j * .02 * tt * 6; }
         P.needsUpdate = true; } } }
   for (const U of I.ur || []) { const u = U.u, d = Math.hypot(S.p.x - u.x, S.p.z - u.z);
-    if (d < .8 && S.seat == null) U.nearT += dt; else { if (U.nearT > 1.5) { U.ft = now; wcSound('uflush'); } U.nearT = 0; } // the sensor flushes once you step away
-    if (U.ft >= 0) { const e = (now - U.ft) / 3200; U.m.visible = e < 1; U.m.material.opacity = e < 1 ? .55 * Math.sin(Math.PI * Math.min(1, e * 1.3)) : 0; if (e >= 1) U.ft = -1; } }
+    if (d < .8 && S.seat == null) U.nearT += dt; else { if (U.nearT > 1.5) { wcFlush(I, U, 'ur'); wcSound('uflush'); } U.nearT = 0; } // the sensor flushes once you step away
+    if (U.w) waterStep(U.w, dt, lit); }
   for (const Tp of I.tp || []) { const t = Tp.t, on = S.seat == null && Math.abs(S.p.x - t.x) < .32 && Math.abs(S.p.z - t.z) < .7; if (on !== Tp.m.visible) { Tp.m.visible = on; if (on) Tp.snd = wcSound('tap'); else if (Tp.snd) { Tp.snd.stop(); Tp.snd = null; } } }
   for (const st of I.rd || []) if (st.sos) { const e = now - st.sos; if (st.sosStep === 0 && e > 3500) { st.sosStep = 1; inMsg('乘務員：「どうされましたか？」（非常通話中，再按一次按鈕結束）'); } if (e > 20000) { st.sos = 0; inMsg('非常通話已結束'); } } }
 function roomPose(st) { const R = st.R; if (R.curtain) { const L2 = R.b - R.a - .06, w = .22 + (L2 - .22) * st.o; st.m.scale.set(w, 1.6, .02); st.m.position.x = R.end > 0 ? R.b - .03 - w / 2 : R.a + .03 + w / 2; return; }
   st.m.position.x = R.dX + st.o * R.sl * (R.dw - .06); }
 const inRoom = (R, x, z) => !R.curtain && x > R.r0 && x < R.r1 && R.sd * z > Math.abs(R.zf) + .03;
 // the door or curtain you are at: the one of the room you are in, else the nearest within reach
-function doorNear(S) { if (!S || S.seat != null || !S.I.rd) return null; let best = null, bd = 1.3;
-  for (const st of S.I.rd) { const R = st.R; if (inRoom(R, S.p.x, S.p.z)) return st; const d = R.curtain ? Math.hypot(Math.max(0, Math.abs(S.p.x - (R.a + R.b) / 2) - (R.b - R.a) / 2 + .2), S.p.z - R.z) : Math.hypot(S.p.x - R.dX, S.p.z - R.zf); if (d < bd) { bd = d; best = st; } }
+function doorNear(S) { if (!S || S.seat != null || !S.I.rd) return null; let best = null, bd = 9;
+  for (const st of S.I.rd) { const R = st.R; if (inRoom(R, S.p.x, S.p.z)) return st; const c = R.curtain ? (R.a + R.b) / 2 : R.el ? R.dX - R.sl * .1 : R.dX, w = R.curtain ? (R.b - R.a) / 2 - .2 : R.el ? .3 : 0, dx = Math.sign(c - S.p.x) * Math.max(0, Math.abs(S.p.x - c) - w), dz = (R.curtain ? R.z : R.zf) - S.p.z,
+      l = Math.hypot(dx, dz), d = l * (1.5 - .9 * (Math.cos(S.yaw) * dx - Math.sin(S.yaw) * dz) / (l || 1)); if (l < 1.3 && d < bd) { bd = d; best = st; } } // the one you look at counts as nearer
   return best; }
 function inMsg(t) { IN_.msg = { t, until: performance.now() + 3500 }; updInsideUI(); }
-function toggleDoor(st) { const S = IN_.st; if (!st || !S) return; const R = st.R;
+const inDoorway = (R, x, z, e = 0) => x > R.d0 - e && x < R.d1 + e && Math.abs(z - R.zf - R.sd * .03) < .18; // standing in the opening itself
+// the electric toilet doors: the green button opens, the red one closes; closed from inside it also locks (as on the Tokaido cars), and the lock button locks or unlocks a shut door.
+// A door nobody closes shuts by itself after a while but stays unlocked, and it opens again if someone is in the way.
+const DOOR_AUTO = 10000;
+function doorPress(st, a) { const S = IN_.st; if (!S || !st) return; const R = st.R, ins = inRoom(R, S.p.x, S.p.z), now = performance.now(); st.pr = { a, out: !ins, t: now }; wcSound('btn');
+  const move = o => { st.open = o; if (o) st.ot = now; wcSound('door'); };
+  if (a === 'open') { if (st.locked && !ins) inMsg('使用中（裡面有人上鎖）'); else { if (st.locked) { st.locked = false; wcSound('latch'); } st.want = false; if (!st.open) move(true); else st.ot = now; } }
+  else if (a === 'lock' && !ins) { }
+  else if (a === 'lock' && st.locked) { st.locked = false; wcSound('latch'); inMsg('已開鎖'); }
+  else { if (st.open) { if (inDoorway(R, S.p.x, S.p.z)) { inMsg('站在門口關不了門，往裡面或外面走一步'); return; } move(false); } if (ins) { st.want = true; doorShut(st); } }
+  updInsideUI(); }
+function doorShut(st) { if (st.want && !st.open && st.q === 0 && !st.locked) { st.want = false; st.locked = true; wcSound('latch'); inMsg('門關好了，已上鎖，門外亮「使用中」'); updInsideUI(); } }
+// each frame: the leaf slides at an even pace with a soft start and stop, the same at any frame rate
+function doorStep(st, dt, x, z, here, inside) { const R = st.R, now = performance.now(), T = .75 + (R.dw - .06) * 1.45;
+  if (st.open && here && now - st.ot > DOOR_AUTO) { if (inDoorway(R, x, z, .05)) st.ot = now - DOOR_AUTO + 2500; else { st.open = false; wcSound('door'); if (inside) inMsg('門自動關上了，還沒上鎖（按「閉」或「鍵」上鎖）'); } }
+  if (!st.open && st.q > 0 && here && inDoorway(R, x, z)) { st.open = true; st.ot = now; st.want = false; wcSound('door'); inMsg('感應到門口有人，門重新打開'); }
+  const q = Math.max(0, Math.min(1, st.q + (st.open ? dt : -dt) / T)); if (q !== st.q) { st.q = q; st.o = q * q * (3 - 2 * q); roomPose(st); if (q === 0) doorShut(st); } }
+// which buttons and lamps are lit
+function doorLights(I) { const now = performance.now(); I.v.plit.forEach((q, i) => { const st = I.rd[q.room], shut = !st.open && st.q === 0, hint = st.hint > now && Math.floor(now / 220) % 2 === 0; let c;
+    if (q.k === 'lamp') c = st.sos && Math.floor(now / 400) % 2 ? 'call' : st.locked || st.sos ? 'busy' : 'free';
+    else if (st.pr && st.pr.a === q.k && st.pr.out === q.out && now - st.pr.t < 260) c = 'hit';
+    else { const on = q.k === 'open' ? !st.open && !(q.out && st.locked) : q.k === 'close' ? st.open : !!st.locked; c = q.k + (on && !hint ? '1' : '0'); }
+    if (c !== I.pl.c[i]) { I.pl.c[i] = c; setCell(I.pl.geo, i, c); } }); }
+function toggleDoor(st) { const S = IN_.st; if (!st || !S) return; const R = st.R; if (R.el) { doorPress(st, st.open ? 'close' : 'open'); return; }
   if (!R.curtain && st.open && S.p.x > R.d0 - .18 && S.p.x < R.d1 + .18 && Math.abs(S.p.z - R.zf) < .26) { inMsg('站在門口關不了門，往裡面或外面走一步'); return; }
-  if (!R.curtain && st.locked) { if (!inRoom(R, S.p.x, S.p.z)) { inMsg('使用中（裡面有人上鎖）'); return; } st.locked = false; }
   if (!R.curtain && R.lock && !st.unl) { st.unl = true; inMsg('多目的室平常是鎖著的，車掌幫你開鎖了'); }
   st.open = !st.open; updInsideUI(); }
 function doorLabel(st) { const R = st.R; return R.curtain ? (st.open ? '拉開簾子' : '拉上簾子') : st.open ? '關門' : st.locked ? (inRoom(R, IN_.st.p.x, IN_.st.p.z) ? '開鎖開門' : '使用中') : R.lock && !st.unl ? '請車掌開門' : '開門'; }
@@ -1203,9 +1223,9 @@ function sitAt(S, k) { const s = S.I.v.seats[k]; S.seat = k; if (s.room != null)
 function standUp(S) { if (S.seat == null) return; const s = S.I.v.seats[S.seat], v = S.I.v; S.seat = null; if (s.room != null) { S.p.set(s.ux, IFY + 1.6, s.uz); S.pitch = -.05; return; } S.p.set(s.x + .1, IFY + 1.6, v.zAis); S.yaw = 0; S.pitch = -.05; }
 function updInsideUI() { if (!hud) return; const S = IN_.st, on = camState.mode === 5 && !followSt, sb = hud.querySelector('.sit'), jy = hud.querySelector('.joy'), ht = hud.querySelector('.ih');
   const rin = on && S && S.I ? curRoom(S) : null, lk = hud.querySelector('.lk'), wp = hud.querySelector('.wcp');
-  if (lk) { lk.hidden = !(rin && !rin.R.curtain && !rin.open && rin.o < .05); lk.textContent = rin && rin.locked ? '開鎖' : '上鎖'; }
+  if (lk) { lk.hidden = !(rin && rin.R.el && !rin.open && rin.q === 0); lk.textContent = rin && rin.locked ? '開鎖' : '上鎖'; }
   if (wp) { const hasB = rin && S.I.bw && S.I.bw.some(q => q.b.k === rin.R.k), hasU = rin && S.I.ur && S.I.ur.some(q => q.u.k === rin.R.k); wp.hidden = !(hasB || hasU); for (const b of wp.querySelectorAll('button')) b.hidden = !hasB && !/flush|sos/.test(b.dataset.a); }
-  const nd = on ? doorNear(S) : null, cv = (camState.mode === 3 || camState.mode === 4) && !followSt, cb = on && S ? cabAt(S) : null; if (sb) { sb.hidden = !on && !cv; sb.textContent = cv ? '離開座位' : cb && cb.in ? '坐上駕駛座' : S && S.seat != null ? '起身走動' : nd ? doorLabel(nd) : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { const msg = IN_.msg && performance.now() < IN_.msg.until; ht.hidden = !on || (!msg && performance.now() > IN_.hintT); ht.textContent = msg ? IN_.msg.t : IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・點門開關・右上 ⋯ 設定可改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・右上 ⋯ 設定可改方向與速度'; } }
+  const nd = on ? doorNear(S) : null, cv = (camState.mode === 3 || camState.mode === 4) && !followSt, cb = on && S ? cabAt(S) : null; if (sb) { sb.hidden = !on && !cv; sb.textContent = cv ? '離開座位' : cb && cb.in ? '坐上駕駛座' : S && S.seat != null ? '起身走動' : nd ? doorLabel(nd) : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { const msg = IN_.msg && performance.now() < IN_.msg.until; ht.hidden = !on || (!msg && performance.now() > IN_.hintT); ht.textContent = msg ? IN_.msg.t : IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・按門邊的按鈕開關門・右上 ⋯ 設定可改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・右上 ⋯ 設定可改方向與速度'; } }
 let cabOnFoot = false; // the cab model is in view behind the bulkhead of the car you walk in
 function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
   const n = cs.list.length; let S = IN_.st;
@@ -1239,29 +1259,32 @@ function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
     if (I.crew) { const D = I.crew, near = Math.abs(pl.x - D.q.x) < 1.15 && Math.abs(pl.z - D.q.z) < .95; D.o += ((near ? 1 : 0) - D.o) * ez(dt, 5); D.m.position.z = D.q.z + D.o * (D.q.w - .03) * (D.q.z > 0 ? -1 : 1);
       if (CAB.ser !== cs.key) buildCab(cs.key); cabHome(I, I.nose, cs.key); CAB.G.visible = true; cabOnFoot = true; }
     for (const st of I.rd || []) { const R = st.R, inside = j === S.ci && inRoom(R, pl.x, pl.z);
+      if (R.el) { if (j !== S.ci) st.open = false; doorStep(st, dt, pl.x, pl.z, j === S.ci, inside); if (st.locked && !inside) st.locked = false; continue; } // nobody left inside: the lock is free again
       if (!R.curtain && st.open && j === S.ci && !inside && Math.hypot(pl.x - R.dX, pl.z - R.zf) > 2.6) st.open = false; // doors left open close behind you
       if (!R.curtain && st.open && j !== S.ci) st.open = false;
-      const to = st.open ? 1 : 0; if (Math.abs(to - st.o) > .001) { st.o += (to - st.o) * ez(dt, (R.auto ? 2.6 : 4.5)); roomPose(st); }
-      if (st.locked && !inside) st.locked = false; // nobody left inside: the lock is free again
-      if (st.lm) st.lm.color.setHex(st.sos && Math.floor(performance.now() / 400) % 2 ? 0xf3b23a : st.locked || st.sos ? 0xe0412f : 0x3fbf6a); }
+      const to = st.open ? 1 : 0; if (Math.abs(to - st.o) > .001) { st.o += (to - st.o) * ez(dt, 4.5); roomPose(st); }
+    }
+    if (I.pl) doorLights(I);
     if (j === S.ci) wcFrame(I, S, dt);
     const tail = car.tail; for (const sd of I.sd) { const dd = car.doors.find(x => (tail ? -x.d.xc : x.d.xc) === sd.d.x && (tail ? -x.d.side : x.d.side) === sd.s), o = dd ? dd.o || 0 : 0, e2 = cl01((o - .25) / .75); sd.m.position.x = sd.d.x + sd.d.sl * sd.d.w * .98 * e2; } }
   ledText(tr, p); if (IN_.led) IN_.led.t.offset.x = (IN_.led.t.offset.x + dt * .07) % 1;
   if (performance.now() > Math.max(IN_.hintT, IN_.msg ? IN_.msg.until : 0) && hud.querySelector('.ih') && !hud.querySelector('.ih').hidden) { IN_.msg = null; updInsideUI(); }
-  { const nd = doorNear(S), rin = curRoom(S), key = (inC && inC.in ? 'c' : '') + (nd ? nd.R.k + ':' + doorLabel(nd) : '') + '|' + (rin ? rin.R.k + ':' + rin.open + ':' + (rin.o < .05) + ':' + !!rin.locked : '') + (S.seat != null); if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
+  { const nd = doorNear(S), rin = curRoom(S), key = (inC && inC.in ? 'c' : '') + (nd ? nd.R.k + ':' + doorLabel(nd) : '') + '|' + (rin ? rin.R.k + ':' + rin.open + ':' + (rin.o < .05 && rin.q === 0) + ':' + !!rin.locked : '') + (S.seat != null); if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
   const ql = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2 + S.yaw).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(S.pitch, 0, 0)));
   cabCam.position.copy(S.p); cabCam.quaternion.copy(ql);
   return { h, inCab: !!(inC && inC.z < 1.2), eye: S.p.clone().applyMatrix4(h.matrixWorld), tq: h.getWorldQuaternion(new THREE.Quaternion()).multiply(ql) }; }
 // tap on a seat to sit down
 function insideTap(cx, cy) { const S = IN_.st; if (!S || !cabCam) return; const r = cv3.getBoundingClientRect(), nd = new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1), rc = new THREE.Raycaster(); rc.setFromCamera(nd, cabCam);
-  let fbd = 2.5, fbest = null; for (const f of S.I.v.fx || []) { const hit = rc.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(f.x, f.y, f.z), f.r), new THREE.Vector3()); if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < fbd) { fbd = d; fbest = f; } } }
+  // what the finger is on: the button whose centre is nearest to the ray, a little more forgiving from further away. Only what you can see from here: the outside panels, and a room's own things from inside it or through its open door
+  let fbd = 1, fbest = null; const rm = curRoom(S), v3 = new THREE.Vector3(); for (const f of S.I.v.fx || []) { const st = S.I.rd[f.k]; if (rm ? f.k !== rm.R.k || f.out : !f.out && st && !st.R.curtain && st.o < .5) continue; if (f.door && !f.out && !rm) continue;
+    v3.set(f.x, f.y, f.z); const d = v3.distanceTo(rc.ray.origin); if (d > (f.door ? 2.2 : 2.5)) continue; const e = rc.ray.distanceToPoint(v3) / Math.max(f.r, d * .05); if (e < fbd) { fbd = e; fbest = f; } }
   if (fbest) { wcAct(fbest.t === 'uflush' ? 'flush' : fbest.t, fbest); return; }
   let bdd = 3, bst = null; for (const st of S.I.rd || []) { const R = st.R, xc = R.curtain ? null : R.dX + st.o * R.sl * (R.dw - .06),
       bx = R.curtain ? new THREE.Box3(new THREE.Vector3(R.a, IFY + .3, R.z - .1), new THREE.Vector3(R.b, IFY + 1.95, R.z + .1)) : new THREE.Box3(new THREE.Vector3(xc - R.dw / 2, IFY, R.zf - .12), new THREE.Vector3(xc + R.dw / 2, IFY + 1.95, R.zf + .12)), hit = rc.ray.intersectBox(bx, new THREE.Vector3());
     if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bdd) { bdd = d; bst = st; } } }
   { const cb = cabAt(S); if (cb) { const c = new THREE.Vector3(cb.t * (cabEx(S.cs.key) - .2), CABY - .55, -cb.t * CABX), hit = rc.ray.intersectBox(new THREE.Box3(c.clone().addScalar(-.55), c.clone().addScalar(.55)), new THREE.Vector3()); if (hit && hit.distanceTo(rc.ray.origin) < (cb.in ? 4 : 2.2)) { takeSeat(); return; } } } // the driver's seat
   let best = null, bd = 6; S.I.v.seats.forEach((s, k) => { const bb = s.bb, bx = bb ? new THREE.Box3(new THREE.Vector3(bb[0], IFY, bb[2]), new THREE.Vector3(bb[1], IFY + bb[4], bb[3])) : new THREE.Box3(new THREE.Vector3(s.x - .45, IFY, s.z - .24), new THREE.Vector3(s.x + .32, IFY + 1.3, s.z + .24)), hit = rc.ray.intersectBox(bx, new THREE.Vector3()); if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bd) { bd = d; best = k; } } });
-  if (bst && (best == null || bdd < bd)) { if (S.seat == null) toggleDoor(bst); return; }
+  if (bst && (best == null || bdd < bd)) { if (S.seat == null) { if (bst.R.el) { bst.hint = performance.now() + 1800; inMsg(bst.open ? '請按門邊的「閉」按鈕關門' : '請按門邊的「開」按鈕開門'); } else toggleDoor(bst); } return; }
   if (best != null) { sitAt(S, best); updInsideUI(); } }
 function toggleSit() { const S = IN_.st; if (!S) return; if (S.seat != null) standUp(S); else { const rin = (S.I.rd || []).find(st => inRoom(st.R, S.p.x, S.p.z)), rk = rin ? rin.R.k : null; let best = null, bd = 1e9; S.I.v.seats.forEach((s, k) => { if ((s.room ?? null) !== rk) return; const d = Math.hypot(s.x - S.p.x, s.z - S.p.z); if (d < bd) { bd = d; best = k; } }); if (best != null) sitAt(S, best); } updInsideUI(); }
 const ATCcolor = '#ffb21e';
