@@ -161,7 +161,7 @@ function partsFor(key) {
   if (!GEO[key]) { const Hb = (DIM[key] || DIM.N700S)[1]; GEO[key] = { lead: carGeo(key, true), mid: carGeo(key, false), dl: detailGeo(key, true), dm: detailGeo(key, false), panto: pantoGeo(Hb) };
     const env = envMap(); const mat = ([t, e, r]) => new THREE.MeshStandardMaterial({ map: t, emissiveMap: e, emissive: 0xffffff, emissiveIntensity: 0, roughnessMap: r, roughness: 1, metalness: .25, envMap: env, envMapIntensity: 1 });
     MAT[key] = { lead: mat(texFor(key, true)), mid: mat(texFor(key, false)) };
-    MATX[key] = { lead: MAT[key].lead.clone(), mid: MAT[key].mid.clone() }; for (const m of Object.values(MATX[key])) { m.depthTest = false; m.transparent = true; m.opacity = .55; }
+    MAT[key].burnt = MAT[key].lead.clone(); MAT[key].burnt.color.set(0x6d665f); MAT[key].burnt.emissiveMap = null; MAT[key].burnt.emissive.set(0); MATX[key] = { lead: MAT[key].lead.clone(), mid: MAT[key].mid.clone() }; for (const m of Object.values(MATX[key])) { m.depthTest = false; m.transparent = true; m.opacity = .55; }
   }
   return GEO[key];
 }
@@ -1342,24 +1342,43 @@ function sndFrame(cs, p, near, raining) { if (!SND.on || !SND.ctx) return; const
 const CRX = { fx: [], seen: new Set(), shake: 0, warnT: 0, beepT: 0, hudId: 0 };
 function crRnd(seed) { let s = Math.floor(seed) % 2147483647; if (s <= 0) s += 2147483646; return () => (s = s * 16807 % 2147483647) / 2147483647; }
 const G9 = 9.8; // real gravity
+// where every car ends up: the cars stay joined end to end and fold like a real pile-up. d counts cars from the impact, u runs from the
+// impact back along the track, L[d] is how far sideways the joint behind car d ends up. The cars behind slide forward into the room the fold frees.
+const crHalf = (C, tr) => (C.mates || []).includes(tr) ? [C.a, C.b].find(t => t && SK.mateOf && SK.mateOf(tr) === t) || C.a : tr; // the half of a coupled set that was hit
 function crashPlan(cs, C, tr) { if (C.derail && C.a === tr) return derailPlan(cs, C);
-  const hit = C.a === tr ? C.hitA : C.b === tr ? C.hitB : 'front', R = crRnd(C.id * 7919 + (tr.rogue ? 17 : 3) + cs.n * 31), S = Math.max(.5, Math.min(1.6, C.closing / 300)), cars = [];
-  for (let i = 0; i < cs.n; i++) { const d = hit === 'front' ? i : cs.n - 1 - i, A = Math.pow(.62, d) * S, sg = (d % 2 ? -1 : 1) * (R() < .5 ? -1 : 1);
-    cars.push({ vy: (d === 0 ? 5 : 3) * A + R() * A, flip: d === 0 && S > .8 ? (R() < .5 ? 1 : -1) : 0, roll: (R() - .5) * 1.4 * A, ry: sg * (.25 + .3 * R()) * Math.min(1, A * 1.4), dz: sg * (1.5 + 2.5 * R()) * A, dx: (hit === 'front' ? -1 : 1) * 7 * A, tl: (R() - .5) * .5 * A }); }
-  return { hit, cars }; }
+  const mate = !C.derail && (C.mates || []).includes(tr), T = crHalf(C, tr), d0 = mate ? cars(T) : 0; // the other half of a coupled set folds on from where the first half ends
+  const hit = C.a === T ? C.hitA : C.b === T ? C.hitB : 'front', R = crRnd(C.id * 7919 + (T.rogue ? 17 : 3)), S = Math.max(.5, Math.min(1.6, C.closing / 300)), end = hit === 'front' ? 1 : -1, K = Math.min(1, .55 + .4 * S), nT = d0 + cs.n, out = [];
+  const ci = d => end > 0 ? d - d0 : cs.n - 1 - (d - d0), at = d => cs.list[Math.max(0, Math.min(cs.n - 1, ci(d)))], o = (cs.lat0 || 2.3) > 0 ? -1 : 1; // o: the side of the track away from the other track
+  const c1 = d0 ? null : at(1), h1 = c1 && !c1.tun && cs.n > 2 ? c1.holder.position : null, drop = h1 ? h1.y - .34 - groundAt(...fromW(h1.x, h1.z)) : 0, hang = drop > 3.5 && S > .7; // on a viaduct the second car swings out over the edge
+  const A = [3, -5.2, 3.1, -4, 2, -1.1], L = [], tilt = [], over = []; for (let d = 0; d < nT; d++) { const r = R(), r2 = R(), tn = d >= d0 && at(d).tun ? .22 : 1; L.push(o * (d < 6 ? A[d] : (d % 2 ? -1 : 1) * .55) * (.85 + .3 * r) * K * tn); tilt.push((d % 2 ? -1 : 1) * (.1 + .09 * r2) * K * (tn < 1 ? .5 : 1)); over.push(!d0 && S > .9 && tn === 1 && d === 3); }
+  if (hang) { L[0] = o * 1.2; L[1] = -o * 1.5; }
+  let u = -2.5 * Math.min(1, S), prev = 0; for (let d = 0; d < nT; d++) { const dl = prev - L[d], len = CL * (d ? 1 : .86), du = Math.sqrt(len * len - dl * dl), uc = u + du / 2, first = !d, q = { d, dz: (prev + L[d]) / 2, dx: end * (CL * (d + .5) - uc), ry: -end * Math.asin(dl / len), sx: first ? .86 : 1, roll: over[d] ? Math.sign(L[d]) * 1.45 : first ? tilt[d] * .8 : tilt[d], lift: over[d] ? 1.7 : 0, up: 0, tl: 0, vy: first ? 3 * S : d < 4 ? 1.6 * K : .5 * K, dl: d * .09, hard: d < 6 };
+    if (first) { const tn = at(d).tun; q.up = (tn ? .4 : 1.9) * K; q.tl = end * (tn ? .05 : .2) * K; } // the impact car crumples and rides up over the other train
+    if (hang && d === 1) { const ps = .62, pt = Math.min(.5, Math.asin(Math.min(.9, drop / 17.5))), e = 3.7 / Math.sin(ps), r = CL / 2 - e; // pivots on the edge of the deck, the far end down toward the ground
+      q.dx = end * (CL * 1.5 - (u + CL - e * Math.cos(ps)) + r * Math.cos(ps) * Math.cos(pt)); q.dz = o * (3.7 + r * Math.sin(ps) * Math.cos(pt)); q.up = -r * Math.sin(pt); q.ry = -end * o * ps; q.tl = -end * pt; q.roll = o * .12; q.lift = 0; q.vy = 2.5; }
+    u += du; prev = L[d]; if (d >= d0) out[ci(d)] = q; }
+  return { hit, end, cars: out }; }
 // a derailment on a curve: the train runs on, the lead car is thrown to the outside of the curve and rolls over, the cars behind fold in a zigzag
 function derailPlan(cs, C) { const R = crRnd(C.id * 7919 + cs.n * 31), S = Math.max(.6, Math.min(1.6, C.kmh / C.lim - .3)), out = C.side > 0 ? 1 : -1, cars = [];
   for (let i = 0; i < cs.n; i++) { const A = Math.pow(.7, i) * S, sg = i === 0 ? out : (i % 2 ? -out : out) * (R() < .8 ? 1 : -1);
     cars.push({ vy: (i === 0 ? 3 : 1.8) * A + R() * A * .5, flip: 0, roll: i === 0 ? out * Math.min(Math.PI / 2, 1.3 * A) : sg * (.15 + .25 * R()) * A, ry: sg * (.2 + .25 * R()) * Math.min(1, A * 1.4), dz: sg * (i === 0 ? 5 + 3 * R() : 1.5 + 2.5 * R()) * A, dx: 6 * A, tl: (R() - .5) * .3 * A, lift: 1.7 }); } // lift: a car on its side rests on its flank, half its width up
   return { hit: 'front', cars }; }
+const CRL = 3; // render layer for a wreck in a tunnel: drawn again over the hill, so outside views still show it
+function crSet(cs, on) { if (cs.links) cs.links.forEach(l => { l.visible = !on; }); if (!on) { for (const c of cs.list) { c.holder.scale.set(1, 1, 1); if (c.caps) c.holder.remove(c.caps); c.caps = null; c.burnt = false; } cs.grp.traverse(m => m.layers.disable(CRL)); for (const I of cs.ins || []) if (I && I.wr) { I.g.remove(I.wr); I.wr = null; } return; }
+  cs.list.forEach((c, i) => { c.caps = crCaps(cs.key, i === 0 ? 1 : i === cs.n - 1 ? -1 : 0); c.holder.add(c.caps); }); }
+// the end walls of the cars, seen once the train has come apart: a dark gangway opening in a grey wall
+function crCaps(key, lead) { const g = GEO[key], [Wd, Hb] = DIM[key] || DIM.N700S; if (!g.capW) { const sh = tube(key, .97, .02), p = sh.attributes.position, P = [0, .95 + Hb / 2, 0], I = [], M = 44; for (let j = 0; j <= M; j++) P.push(0, p.getY(j), p.getZ(j)); for (let j = 0; j < M; j++) I.push(0, j + 1, j + 2); g.capW = new THREE.BufferGeometry(); g.capW.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.capW.setIndex(I); g.capW.computeVertexNormals(); g.capD = new THREE.PlaneGeometry(1.05, 2.05); g.capD.rotateY(Math.PI / 2); }
+  const W = CRX.capM || (CRX.capM = new THREE.MeshStandardMaterial({ color: 0x8b9096, roughness: .9, side: THREE.DoubleSide })), D = CRX.capK || (CRX.capK = new THREE.MeshBasicMaterial({ color: 0x0b0c0e, side: THREE.DoubleSide })), G = new THREE.Group();
+  for (const s of [1, -1]) { if (s === lead) continue; const w = new THREE.Mesh(g.capW, W), k = new THREE.Mesh(g.capD, D); w.position.x = s * ((CL - .5) / 2 + .03); k.position.set(s * ((CL - .5) / 2 + .06), 2.25, 0); G.add(w, k); } return G; }
 function crashPose(cs, tr) { const C = window.SKCOL && SKCOL.crashOf(tr);
-  if (!C) { if (cs.crId) { cs.crId = 0; if (cs.links) cs.links.forEach(l => { l.visible = true; }); } return; }
-  if (cs.crId !== C.id) { cs.crId = C.id; cs.cr = crashPlan(cs, C, tr); if (cs.links) cs.links.forEach(l => { l.visible = false; }); crashFx(C, cs, tr); }
+  if (!C) { if (cs.crId) { cs.crId = 0; cs.cr = null; crSet(cs, false); } return; }
+  if (cs.crId !== C.id) { if (cs.crId) crSet(cs, false); cs.crId = C.id; cs.cr = crashPlan(cs, C, tr); crSet(cs, true); if (C.a === tr || C.b === tr) crashFx(C, cs, tr); crDust(C, cs, tr);
+    if (!C.derail) cs.list.forEach((c, i) => { c.burnt = cs.cr.cars[i].d === 0; }); if (CRX.fx.some(f => f.C === C && f.tun)) cs.grp.traverse(m => m.layers.enable(CRL)); }
   const tau = (performance.now() - C.t) / 1000;
-  for (let i = 0; i < cs.n; i++) { const q = cs.cr.cars[i], h = cs.list[i].holder, first = 2 * q.vy / G9; let y = 0, t = tau, v = q.vy;
+  for (let i = 0; i < cs.n; i++) { const q = cs.cr.cars[i], h = cs.list[i].holder, tq = Math.max(0, tau - (q.dl || 0)), first = 2 * q.vy / G9; let y = 0, t = tq, v = q.vy;
     for (let b = 0; b < 4; b++) { const tf = 2 * v / G9; if (t < tf) { y = v * t - G9 * t * t / 2; break; } t -= tf; v *= .25; }
-    const e = sstep(Math.min(1, tau / Math.max(.35, first)));
-    h.translateX(q.dx * e); h.translateZ(q.dz * e); h.position.y += y + (q.lift ? q.lift * Math.abs(Math.sin(q.roll * e)) : 0); h.rotateY(q.ry * e); h.rotateZ(q.flip * .35 * e + q.tl * e); h.rotateX(q.roll * e); } }
+    const e = sstep(Math.min(1, tq / Math.max(q.d == null ? .35 : .8, first)));
+    h.translateX(q.dx * e); h.translateZ(q.dz * e); h.position.y += y + (q.up || 0) * e + (q.lift ? q.lift * Math.abs(Math.sin(q.roll * e)) : 0); h.scale.x = 1 - (1 - (q.sx || 1)) * e; h.rotateY(q.ry * e); h.rotateZ(q.tl * e); h.rotateX(q.roll * e); } }
 function crTex(k, draw) { CRX[k] = CRX[k] || (() => { const c = document.createElement('canvas'); c.width = c.height = 512; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(); return CRX[k]; }
 // textures for a real-looking fire: soft blotchy smoke, a hot flame core, and tiny embers
 const smokeTex = () => crTex('sm', g => { const R = crRnd(911); for (let k = 0; k < 26; k++) { const x = 256 + (R() - .5) * 220, y = 256 + (R() - .5) * 220, r = 70 + R() * 110, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(255,255,255,${.16 + R() * .12})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 512, 512); }
@@ -1367,42 +1386,90 @@ const smokeTex = () => crTex('sm', g => { const R = crRnd(911); for (let k = 0; 
 const fireTex = () => crTex('fi', g => { const R = crRnd(377); for (let k = 0; k < 18; k++) { const x = 256 + (R() - .5) * 150, y = 270 + (R() - .5) * 170, r = 60 + R() * 90, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,240,200,.55)'); q.addColorStop(.35, 'rgba(255,170,60,.35)'); q.addColorStop(1, 'rgba(255,80,10,0)'); g.fillStyle = q; g.fillRect(0, 0, 512, 512); }
   const m = g.createRadialGradient(256, 256, 110, 256, 256, 256); m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(1, 'rgba(0,0,0,1)'); g.globalCompositeOperation = 'destination-out'; g.fillStyle = m; g.fillRect(0, 0, 512, 512); });
 const emberTex = () => crTex('em', g => { const q = g.createRadialGradient(256, 256, 0, 256, 256, 256); q.addColorStop(0, 'rgba(255,250,220,1)'); q.addColorStop(.25, 'rgba(255,190,90,.8)'); q.addColorStop(1, 'rgba(255,90,0,0)'); g.fillStyle = q; g.fillRect(0, 0, 512, 512); });
-function crSprite(tex, col, op, add) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: col, transparent: true, opacity: op, depthWrite: false, fog: !add, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending })); s.material.rotation = Math.random() * 6.28; scene.add(s); return s; }
+function crSprite(tex, col, op, add) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: col, transparent: true, opacity: op, depthWrite: false, fog: !add, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending })); s.material.rotation = Math.random() * 6.28; s.layers.enable(CRL); scene.add(s); return s; }
 const FIRE_C = [new THREE.Color(1, .95, .8), new THREE.Color(1, .62, .22), new THREE.Color(.85, .22, .05), new THREE.Color(.2, .05, .02)];
 function fireCol(c, u) { u = Math.max(0, Math.min(.999, u)) * 3; const i = Math.floor(u); return c.copy(FIRE_C[i]).lerp(FIRE_C[i + 1], u - i); }
 function crashFx(C, cs, tr) { if (CRX.seen.has(C.id + '|' + cs.crId + '|' + (tr.rogue ? 'r' : 't'))) return; const first = !CRX.fx.some(f => f.C.id === C.id); CRX.seen.add(C.id + '|' + cs.crId + '|' + (tr.rogue ? 'r' : 't'));
   const front = cs.cr.hit === 'front', h = cs.list[front ? 0 : cs.n - 1].holder; h.updateMatrixWorld(true); const w = new THREE.Vector3((front ? 1 : -1) * CL / 2, 2.5, 0).applyMatrix4(h.matrixWorld), ll = fromW(w.x, w.z);
   if (!first) return; // one fire per crash, started by whichever of the two trains is drawn first
-  const R = crRnd(C.id * 104729), f = { C, ll, y: w.y, t0: performance.now(), parts: [], fireT: 0, smokeT: 0 };
+  const R = crRnd(C.id * 104729), f = { C, ll, y: w.y, tun: cs.list.some(c => c.tun), t0: performance.now(), parts: [], fireT: 0, smokeT: 0 };
   if (C.derail) { // a derailment doesn't burn: a cloud of dust and ballast thrown up along the curve
     for (let i = 0; i < 16; i++) { const v = .42 + R() * .15; f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v * .9, v * .76), .8), o: [(R() - .5) * 10, 0, (R() - .5) * 10], v: [(R() - .5) * 18, 1.5 + R() * 4, (R() - .5) * 18], g: 0, drag: 1.4, life: 4 + R() * 2.5, sz: 7 + R() * 6, grow: 5, op: .7 }); }
     f.dust = 1; CRX.fx.push(f); const d = camera.position.distanceTo(w); CRX.shake = Math.max(CRX.shake, 1.1 * Math.max(0, 1 - d / 1500));
-    if (tr === followTr || C.a === followTr) crHud(C); return; }
+    if (crMine(C)) { crJolt(); crHud(C); } return; }
   // the impact: a short fireball, a ring of dust and smoke thrown out, and embers
-  for (let i = 0; i < 12; i++) f.parts.push({ s: crSprite(fireTex(), 0xffffff, 1, 1), fire: 1, o: [(R() - .5) * 6, R() * 2, (R() - .5) * 6], v: [(R() - .5) * 16, 3 + R() * 7, (R() - .5) * 16], g: 0, life: .7 + R() * .6, sz: 6 + R() * 5, grow: 16, op: .95 });
+  for (let i = 0; i < 12; i++) f.parts.push({ s: crSprite(fireTex(), 0xffffff, 1, 1), fire: 1, o: [(R() - .5) * 6, R() * 2, (R() - .5) * 6], v: [(R() - .5) * 16, 3 + R() * 7, (R() - .5) * 16], g: 0, life: .9 + R() * .7, sz: 9 + R() * 7, grow: 20, op: .95 });
   for (let i = 0; i < 12; i++) { const v = .22 + R() * .18; f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v * .96, v * .92), .8), o: [0, 0, 0], v: [(R() - .5) * 22, 2 + R() * 6, (R() - .5) * 22], g: 0, drag: 1.4, life: 4 + R() * 2, sz: 7 + R() * 5, grow: 6, op: .75 }); }
   for (let i = 0; i < 24; i++) f.parts.push({ s: crSprite(emberTex(), 0xffffff, 1, 1), fire: 1, ember: 1, o: [0, 1, 0], v: [(R() - .5) * 30, 6 + R() * 16, (R() - .5) * 30], g: 18, life: .9 + R() * 1.1, sz: .35 + R() * .4, grow: 0, op: 1 });
-  CRX.fx.push(f); const d = camera.position.distanceTo(w); CRX.shake = Math.max(CRX.shake, 1.6 * Math.max(0, 1 - d / 1500));
-  if (tr === followTr || C.a === followTr || C.b === followTr) crHud(C); }
+  // panels and splinters thrown out: they land on the deck, or fall to the ground beside it
+  const DG = CRX.dg || (CRX.dg = new THREE.BoxGeometry(1, 1, 1)), DM = CRX.dm || (CRX.dm = [0xe8ebee, 0x9aa1a8, 0x3a3f45].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: .7, metalness: .3 }))), nx = -Math.sin(cs.heading), nz = Math.cos(cs.heading), lat = cs.lat0 || 0, tk = f.tun ? .25 : 1, SP = Math.min(1.2, C.closing / 300 + .3); f.deb = [];
+  for (let i = 0; i < 46; i++) { const m = new THREE.Mesh(DG, DM[i % 3]), sz = .25 + R() * (i < 8 ? 1.6 : .6); m.scale.set(sz * (1 + R() * 2), sz * (.15 + R() * .3), sz * (.6 + R())); m.castShadow = true; m.layers.enable(CRL); scene.add(m);
+    const o = [(R() - .5) * 4, R() * 2, (R() - .5) * 4], v = [(R() - .5) * 34 * tk * SP, (5 + R() * 11) * (f.tun ? .4 : 1), (R() - .5) * 34 * tk * SP], land = fl => (v[1] + Math.sqrt(v[1] * v[1] + 2 * G9 * Math.max(0, o[1] - fl))) / G9; let fl = -2.75, tl = land(fl); const gx = o[0] + v[0] * tl, gz = o[2] + v[2] * tl;
+    if (!f.tun && Math.abs(gx * nx + gz * nz - lat) > 5.8) { fl = Math.min(fl, groundAt(...fromW(w.x + gx, w.z + gz)) + .15 - w.y); tl = land(fl); }
+    f.deb.push({ m, o, v, w: [(R() - .5) * 14, (R() - .5) * 14, (R() - .5) * 14], r0: [R() * 6, R() * 6, R() * 6], fl, tl }); }
+  CRX.fx.push(f); const d = camera.position.distanceTo(w), mine = crMine(C); CRX.shake = Math.max(CRX.shake, mine ? 1.4 : 1.6 * Math.max(0, 1 - d / 1500)); f.end = front ? 1 : -1; f.of = tr;
+  if (mine) { crJolt(); crHud(C); } }
+// is the train being watched part of this crash (either train, or the other half of a coupled set)?
+const crMine = C => !!followTr && (C.a === followTr || C.b === followTr || C.pile === followTr || (C.mates || []).includes(followTr));
+function crJolt() { CRX.kick = 1; const fl = hud && hud.querySelector('.crf'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
+// dust and smoke thrown up along every car that left the rails, so the wreck reads from far away too
+function crDust(C, cs, tr) { const f = CRX.fx.find(q => q.C === C); if (!f || !cs.cr || C.derail) return; const [fx, fz] = toW(f.ll[0], f.ll[1]), age = (performance.now() - f.t0) / 1000, R = crRnd(C.id * 31 + cs.n + (tr.rogue ? 5 : 0));
+  cs.cr.cars.forEach((q, i) => { if (Math.abs(q.dz) < 1.5) return; const h = cs.list[i].holder; for (let k = 0; k < 2; k++) { const v = .38 + R() * .14;
+    f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v * .92, v * .8), .7), o: [h.position.x - fx + (R() - .5) * 14, h.position.y - f.y + 1, h.position.z - fz + (R() - .5) * 14], v: [(R() - .5) * 8, 1.5 + R() * 3, (R() - .5) * 8], g: 0, drag: 1, life: 5 + R() * 3, sz: 8 + R() * 6, grow: 4, op: .6, born: age }); } }); }
+// outside views turn to the end of the train that is hit, just before the impact, so the crash is never off screen; a drag or a picked car takes over again
+const crEnd = (cs, o) => { const q = consists.get(o); if (!q || !q.head) return 1; const m = [0, 2].map(k => (cs.list[0].holder.position.getComponent(k) + cs.list[cs.n - 1].holder.position.getComponent(k)) / 2); return (q.head[0] - m[0]) * Math.cos(cs.heading) + (q.head[2] - m[1]) * Math.sin(cs.heading) > 0 ? 1 : -1; };
+function crCam(cs, dt) { const now = performance.now(), C = !followSt && followTr && window.SKCOL ? SKCOL.crashOf(followTr) : null, f = C && CRX.fx.find(q => q.C === C), live = !followSt && followTr && ((C && f) || (CRX.pre && CRX.pre.tr === followTr && now < CRX.pre.until)); let V = CRX.cam;
+  if (V && V.tr !== followTr) V = CRX.cam = null;
+  if (!live) { if (V) { if (camState.mode < 3) { V.to = V.mode === camState.mode && V.was ? V.was : PRE[camState.mode]; if (V.car && !camState.car) { camState.car = V.car; updCarUI(); } CRX.back = { to: V.to, t: now, mode: camState.mode }; } CRX.cam = null; }
+    const B = CRX.back; if (B) { if (ptrs.size || B.mode !== camState.mode || now - B.t > 8000 || Math.abs(Math.log(camState.dist / B.to[2])) < .01) CRX.back = null; else crEase(B.to, dt); } return null; }
+  if (!V) { V = CRX.cam = { tr: followTr, mode: -2, car: camState.car, was: null, end: 1 }; if (camState.car && camState.mode < 3) { camState.car = 0; updCarUI(); } CRX.back = null; }
+  V.end = f ? ((crHalf(C, followTr) === C.b ? C.hitB : C.hitA) === 'front' ? 1 : -1) : CRX.pre.end;
+  if (camState.mode >= 3) { V.mode = camState.mode; return null; }
+  if (V.mode !== camState.mode) { const quick = V.mode !== -2; V.was = quick ? null : [camState.yaw, camState.pitch, camState.dist]; V.mode = camState.mode; V.ease = quick ? 0 : now + 1800; const wide = camera.aspect < 1 ? 1 : .6;
+    V.go = [[2.5, .5, 215 * wide], [V.end > 0 ? Math.PI - .5 : .5, .3, 105 * wide], [Math.PI / 2, .16, 95 * wide]][V.mode]; if (quick) [camState.yaw, camState.pitch, camState.dist] = V.go; }
+  if (now < V.ease) { if (ptrs.size) V.ease = 0; else crEase(V.go, dt); }
+  if (camState.car) return null;
+  if (f) { const [x, z] = toW(f.ll[0], f.ll[1]); return new THREE.Vector3(x, f.y, z); }
+  const h = cs.list[V.end > 0 ? 0 : cs.n - 1].holder.position; return new THREE.Vector3(h.x, h.y + 2.5, h.z); }
+function crEase(to, dt) { const k = Math.min(1, dt * 3.5); camState.yaw += Math.atan2(Math.sin(to[0] - camState.yaw), Math.cos(to[0] - camState.yaw)) * k; camState.pitch += (to[1] - camState.pitch) * k; camState.dist *= Math.exp(Math.log(to[2] / camState.dist) * k); }
+// sitting in a car: the car stays tilted off the rails while your head stays upright, and the lights flicker, then only the emergency lights stay on
+function crInside(tr) { const C = window.SKCOL && SKCOL.crashOf(tr), S = IN_.st; if (!C || !S || !S.cs.cr) { if (CRX.dim) { CRX.dim = 0; INL.color.copy(CRX.inl); } return; }
+  const age = (performance.now() - C.t) / 1000, k = .8 * Math.min(1, age / .8), rt = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), a = -Math.asin(Math.max(-1, Math.min(1, rt.y))) * k; camera.rotateZ(a); cabCam.rotateZ(a);
+  const L = age < 2.6 ? (Math.sin(age * 41) * Math.sin(age * 17) > -.1 ? 1 : .15) : .5; CAB.amb.intensity *= L; CAB.key.intensity *= L; if (!CRX.dim) { CRX.dim = 1; CRX.inl = INL.color.clone(); } INL.color.copy(CRX.inl).multiplyScalar(L * L);
+  for (const j of [S.ci - 1, S.ci, S.ci + 1]) { const I = S.cs.ins[j]; if (I && !I.wr && age > .25) I.g.add(I.wr = crMess(I, C.id * 131 + j)); } }
+// inside after a crash: cracked windows, and bags, papers and pieces of trim on the floor
+const crackTex = () => crTex('ck', g => { const R = crRnd(4177); for (const [cx, cy, n] of [[190, 210, 17], [380, 360, 9]]) { g.lineCap = 'round'; const A = []; for (let i = 0; i < n; i++) { const a = (i + R() * .7) / n * 6.283; let x = cx, y = cy; const P = [[x, y]], len = 6 + R() * 12; for (let k = 0; k < len; k++) { const aa = a + (R() - .5) * .7, st = 14 + R() * 20; x += Math.cos(aa) * st; y += Math.sin(aa) * st; P.push([x, y]); } A.push(P); const lw = 1.2 + R() * 1.8; for (const [c, w] of [['rgba(18,26,34,.6)', lw + 3], ['rgba(248,252,255,.95)', lw]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); P.forEach((p, k) => k ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); } }
+    for (const q of [1, 2, 4]) for (let i = 0; i < n; i++) { const p = A[i][q], r = A[(i + 1) % n][q]; if (!p || !r || R() < .25) continue; g.strokeStyle = 'rgba(240,247,255,.5)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(...p); g.lineTo(...r); g.stroke(); }
+    const q = g.createRadialGradient(cx, cy, 0, cx, cy, 60); q.addColorStop(0, 'rgba(255,255,255,.75)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(cx - 60, cy - 60, 120, 120); } });
+function crMess(I, seed) { const G = new THREE.Group(), R = crRnd(seed), v = I.v, CM = CRX.ckm || (CRX.ckm = new THREE.MeshBasicMaterial({ map: crackTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide })), CG = CRX.ckg || (CRX.ckg = new THREE.PlaneGeometry(1, 1)),
+    BM = CRX.bm || (CRX.bm = [0x23364f, 0x7a2430, 0x2b2d31, 0x5d6a4a, 0xd9d6cc].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: .8 }))), PM = CRX.pm || (CRX.pm = new THREE.MeshStandardMaterial({ color: 0xf0efe9, roughness: .9, side: THREE.DoubleSide }));
+  for (const [x, y, z, w, hh, s] of v.gl) { if (R() * 7 % 1 < .1) continue; const m = new THREE.Mesh(CG, CM); m.position.set(x, y, z + (s > 0 ? -.012 : .012)); m.scale.set(w * (R() < .5 ? -1 : 1), hh * (R() < .5 ? -1 : 1), 1); G.add(m); }
+  const xs = v.seats.filter(q => q.room == null).map(q => q.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(BOXG0, BM[Math.floor(R() * 5)]), w = .4 + R() * .25, h = .2 + R() * .06, d = .3 + R() * .12; m.scale.set(w, h, d); m.position.set(x0 + (x1 - x0) * (i + R()) / 9, IFY + h / 2 + .01, v.zAis + (R() - .5) * .3); m.rotation.y = R() * 3; G.add(m); }
+  for (let i = 0; i < 26; i++) { const m = new THREE.Mesh(CG, PM); m.scale.set(.21, .29, 1); m.position.set(x0 + (x1 - x0) * R(), IFY + .012 + i * .0004, v.zAis + (R() - .5) * .8); m.rotation.set(-Math.PI / 2, 0, R() * 6); G.add(m); } return G; }
 const CRC = new THREE.Color();
 function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? SKCOL.crashes : [];
   if (!CRX.light) { CRX.light = new THREE.PointLight(0xff7a2a, 0, 140, 1.6); scene.add(CRX.light); } let lit = null;
   for (let k = CRX.fx.length - 1; k >= 0; k--) { const f = CRX.fx[k], age = (now - f.t0) / 1000, on = live.includes(f.C), [x, z] = toW(f.ll[0], f.ll[1]), r = Math.random;
     if (on && f.dust) { f.smokeT -= dt; if (age < 5 && f.smokeT <= 0 && f.parts.length < 60) { f.smokeT = .35; const v = .4 + r() * .15; f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v * .9, v * .76), .55), o: [(r() - .5) * 12, 1, (r() - .5) * 12], v: [(r() - .5) * 2, 1.5 + r() * 2, (r() - .5) * 2], g: -.2, life: 4 + r() * 2, sz: 6 + r() * 3, grow: 3.5, op: .5, born: age }); } }
     else if (on) { // the wreck keeps burning: flames licking up and a column of dark smoke drifting off
-      f.fireT -= dt; f.smokeT -= dt;
-      if (f.fireT <= 0 && f.parts.length < 110) { f.fireT = .07; f.parts.push({ s: crSprite(fireTex(), 0xffffff, 1, 1), fire: 1, o: [(r() - .5) * 9, r() * 1.5, (r() - .5) * 9], v: [(r() - .5) * 1.5, 2.5 + r() * 3, (r() - .5) * 1.5], g: -1, life: .6 + r() * .6, sz: 2.5 + r() * 3.5, grow: 2.5, op: .9, born: age }); }
-      if (f.smokeT <= 0 && f.parts.length < 110) { f.smokeT = .22; const v = .1 + r() * .12; f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v, v * .97), .7), o: [(r() - .5) * 8, 3 + r() * 2, (r() - .5) * 8], v: [1.2 + (r() - .5) * 1.5, 4 + r() * 3, .6 + (r() - .5) * 1.5], g: -.3, life: 6 + r() * 3, sz: 5 + r() * 3, grow: 4.5, op: .62, born: age }); }
+      // (by the clock, not per frame, so a slow phone shows the same fire as a fast one)
+      f.fireT = Math.max(f.fireT, age - 1); f.smokeT = Math.max(f.smokeT, age - 9);
+      while (f.fireT <= age) { const q = f.fireT; f.fireT += .07; f.parts.push({ s: crSprite(fireTex(), 0xffffff, 1, 1), fire: 1, o: [(r() - .5) * 11, r() * 1.5, (r() - .5) * 11], v: [(r() - .5) * 1.5, 3 + r() * 4, (r() - .5) * 1.5], g: -1, life: .7 + r() * .7, sz: 3.5 + r() * 4.5, grow: 3, op: .9, born: q }); }
+      while (f.smokeT <= age) { const q = f.smokeT, v = .07 + r() * .12; f.smokeT += .3; f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v, v * .97), 0), o: [(r() - .5) * 8, 4 + r() * 2, (r() - .5) * 8], v: [1.6 + (r() - .5) * 1.5, 6 + r() * 3.5, .8 + (r() - .5) * 1.5], g: -.3, life: 6 + r() * 2.5, sz: 8 + r() * 5, grow: 5.5, op: .85, born: q }); }
       if (!lit) lit = [x, f.y + 3, z]; }
     for (let i = f.parts.length - 1; i >= 0; i--) { const q = f.parts[i], a = age - (q.born || 0); if (a > q.life) { scene.remove(q.s); q.s.material.dispose(); f.parts.splice(i, 1); continue; }
       const u = a / q.life, dr = q.drag ? (1 - Math.exp(-q.drag * a)) / q.drag : a; const px = q.o[0] + q.v[0] * dr, py = Math.max(0, q.o[1] + q.v[1] * dr - q.g * a * a / 2), pz = q.o[2] + q.v[2] * dr;
       q.s.position.set(x + px, f.y + py, z + pz); q.s.scale.setScalar(q.sz + q.grow * a);
-      if (q.fire) { q.s.material.color.copy(fireCol(CRC, q.ember ? u * .8 : u)); q.s.material.opacity = q.op * (1 - u * u); }
+      if (q.fire) { q.s.material.color.copy(fireCol(CRC, q.ember ? u * .8 : u)); q.s.material.opacity = q.op * (1 - u * u) * Math.max(.1, Math.min(1, (q.s.position.distanceTo(camera.position) - 5) / 16)); } // flames right against the cab window would hide everything
       else q.s.material.opacity = q.op * Math.min(1, a * 3) * (1 - u); }
-    if (!on && !f.parts.length) CRX.fx.splice(k, 1); }
+    if (f.deb) for (const q of f.deb) { const a = Math.min(age, q.tl), fr = age > q.tl;
+      q.m.position.set(x + q.o[0] + q.v[0] * a, f.y + Math.max(q.fl, q.o[1] + q.v[1] * a - 4.9 * a * a), z + q.o[2] + q.v[2] * a); q.m.rotation.set(fr ? 0 : q.r0[0] + q.w[0] * a, q.r0[1] + q.w[1] * a, fr ? 0 : q.r0[2] + q.w[2] * a); q.m.visible = on; }
+    if (!on && !f.parts.length) { if (f.deb) for (const q of f.deb) scene.remove(q.m); CRX.fx.splice(k, 1); } }
   // a flickering orange glow from the fire on the wreck and the ground around it
   if (lit) { CRX.light.position.set(...lit); CRX.light.intensity = 40 * (.75 + .25 * Math.sin(now / 47) * Math.sin(now / 83)); } else CRX.light.intensity = 0;
   if (CRX.shake > .01) { camera.position.x += (Math.random() - .5) * CRX.shake; camera.position.y += (Math.random() - .5) * CRX.shake; camera.position.z += (Math.random() - .5) * CRX.shake; CRX.shake *= Math.exp(-dt * 4); }
+  if (CRX.kick > .01) { const k = CRX.kick, rz = Math.sin(now / 31) * .1 * k, rx = Math.sin(now / 43) * .06 * k; camera.rotateZ(rz); camera.rotateX(rx); if (cabOn && cabCam) { cabCam.rotateZ(rz); cabCam.rotateX(rx); } CRX.kick *= Math.exp(-dt * (camState.mode === 5 ? 1.2 : 2.2)); }
   // banner and warning for the followed train
   const w = hud.querySelector('.crw'), x = hud.querySelector('.crx'), b = hud.querySelector('.crb');
   if (w && now > CRX.warnT) w.hidden = true; if (b) b.hidden = !!followSt;
@@ -1410,22 +1477,23 @@ function crashFrame(dt) { const now = performance.now(), live = window.SKCOL ? S
 function crHud(C) { const x = hud.querySelector('.crx'); if (!x) return; CRX.hudId = C.id; x.querySelector('h4').textContent = C.derail ? '列車出軌' : '列車相撞'; x.querySelector('.k').textContent = C.derail ? `時速 ${C.kmh} km/h，彎道限速 ${C.lim} km/h（半徑 ${C.R} m）` : `相對時速 ${C.closing} km/h`; x.classList.toggle('dr', !!document.querySelector('#drv.on')); x.hidden = false; hud.querySelector('.crw').hidden = true; }
 function crWarn(t) { const w = hud.querySelector('.crw'); if (!w) return; w.textContent = t; w.hidden = false; CRX.warnT = performance.now() + 2600; }
 function crInit() { if (!window.SKCOL) return;
-  const css = document.createElement('style'); css.textContent = `.h3 .crb{position:absolute;right:10px;top:146px;width:50px;height:50px;border-radius:50%;background:#ff3b1f;color:#fff;font-size:24px;box-shadow:0 4px 14px #0008;pointer-events:auto;border:3px solid #ffd23f}
-.h3 .crm{position:absolute;right:10px;top:202px;z-index:6;display:flex;flex-direction:column;gap:6px;pointer-events:auto;background:var(--card);border-radius:14px;padding:8px;box-shadow:0 6px 18px #0008;color:var(--cardink)}
+  const css = document.createElement('style'); css.textContent = `#v3d .tb3{max-width:calc(100% - 20px);box-sizing:border-box}#v3d .tb3 .md{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}#v3d .tb3 button{flex:none}#v3d .tb3 .crb{font-size:16px;min-width:36px}@media(max-width:430px){#v3d .tb3{gap:1px}#v3d .tb3 button,#v3d .tb3 .crb{min-width:33px;padding:0 4px}#v3d .tb3 .md{font-size:11px;padding:0 3px 0 2px}}.h3 .tb3 .crb[aria-expanded=true]{background:#ff3b1f}.h3 .crf{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4}.h3 .crf.on{animation:crf .9s ease-out}@keyframes crf{0%{opacity:.6}100%{opacity:0}}
+.h3 .crm{position:absolute;left:10px;top:142px;z-index:6;display:flex;flex-direction:column;gap:6px;pointer-events:auto;background:var(--card);border-radius:14px;padding:8px;box-shadow:0 6px 18px #0008;color:var(--cardink)}
 .h3 .crm b{font-size:13px;padding:0 4px}.h3 .crm button{height:42px;padding:0 14px;border-radius:10px;background:#ffe9b0;color:#5a1800;font-weight:800;font-size:15px;text-align:left}
 .h3 .crw{position:absolute;z-index:5;top:146px;left:50%;transform:translateX(-50%);background:#d11;color:#fff;font-weight:900;font-size:17px;border-radius:12px;padding:8px 16px;box-shadow:0 4px 18px #000a;animation:crw .5s steps(2) infinite;white-space:nowrap}
 @keyframes crw{50%{background:#ffd23f;color:#5a0000}}
 .h3 .crx{position:absolute;z-index:7;left:10px;right:10px;bottom:136px;margin:0 auto;width:fit-content;max-width:calc(100% - 20px);box-sizing:border-box;display:flex;align-items:center;gap:10px;pointer-events:auto;background:#0b1626e6;color:#fff;border-left:4px solid #e0241a;border-radius:12px;padding:5px 6px 5px 12px;box-shadow:0 4px 14px #0007;font-size:14px}
-.h3 .crx.dr{right:84px;bottom:192px}.h3 .crx h4{margin:0;font-size:15px;font-weight:800;white-space:nowrap}.h3 .crx .k{font-size:12px;color:#c9d6e6;white-space:nowrap}
-.h3 .crx button{height:34px;padding:0 12px;border-radius:9px;background:#1d5bc4;color:#fff;font-weight:800;font-size:13px;white-space:nowrap}`; document.head.appendChild(css);
+.h3 .crx.dr{right:84px;bottom:192px}.h3 .crx h4{margin:0;flex:none;font-size:15px;font-weight:800;white-space:nowrap}.h3 .crx .k{font-size:12px;color:#c9d6e6;min-width:0;line-height:1.3}
+.h3 .crx button{flex:none;height:34px;padding:0 12px;border-radius:9px;background:#1d5bc4;color:#fff;font-weight:800;font-size:13px;white-space:nowrap}`; document.head.appendChild(css);
   const add = h => { const d = document.createElement('div'); d.innerHTML = h; const e = d.firstElementChild; hud.appendChild(e); return e; };
-  const b = add('<button class="crb" aria-label="叫暴走列車來撞" title="叫暴走列車來撞">💥</button>'), m = add('<div class="crm" hidden><b>叫一班暴走列車來撞</b><button data-k="head">🚄💥🚄 正面對撞</button><button data-k="rear">🚄🚄💥 從後面追撞</button></div>');
+  const tb = hud.querySelector('.tb3'), b = document.createElement('button'); b.className = 'crb'; b.setAttribute('aria-label', '叫暴走列車來撞'); b.setAttribute('aria-expanded', 'false'); b.title = '叫暴走列車來撞'; b.textContent = '💥'; tb.insertBefore(b, tb.querySelector('.set') || null); add('<div class="crf"></div>'); const m = add('<div class="crm" hidden><b>叫一班暴走列車來撞</b><button data-k="head">🚄💥🚄 正面對撞</button><button data-k="rear">🚄🚄💥 從後面追撞</button></div>');
   add('<div class="crw" hidden></div>'); const x = add('<div class="crx" hidden role="status"><h4>列車相撞</h4><span class="k"></span><button>回到時刻表</button></div>');
-  b.onclick = () => { m.hidden = !m.hidden; };
-  m.onclick = e => { const k = e.target.closest('button'); if (!k) return; m.hidden = true; const r = SKCOL.summon(followTr, k.dataset.k);
+  b.onclick = e => { e.stopPropagation(); m.hidden = !m.hidden; if (!m.hidden) { const B = b.getBoundingClientRect(), H = hud.getBoundingClientRect(); m.style.left = Math.max(10, Math.min(H.width - m.offsetWidth - 10, B.left - H.left + B.width / 2 - m.offsetWidth / 2)) + 'px'; } // opens right under the button
+    b.setAttribute('aria-expanded', String(!m.hidden)); };
+  m.onclick = e => { const k = e.target.closest('button'); if (!k) return; m.hidden = true; b.setAttribute('aria-expanded', 'false'); const r = SKCOL.summon(followTr, k.dataset.k);
     if (!r.ok) crWarn(r.why); else crWarn(r.kind === 'head' ? '⚠ 前方有暴走列車衝過來了！' : '⚠ 後面有暴走列車追上來了！'); };
   x.querySelector('button').onclick = () => { SKCOL.clear(CRX.hudId || undefined); x.hidden = true; };
-  SKCOL.on('near', n => { if (!el || !el.classList.contains('on') || !followTr || (n.a !== followTr && n.b !== followTr)) return; const o = n.a === followTr ? n.b : n.a;
+  SKCOL.on('near', n => { if (!el || !el.classList.contains('on') || !followTr || (n.a !== followTr && n.b !== followTr)) return; const o = n.a === followTr ? n.b : n.a; if (n.ttc < 4) { const c0 = consists.get(followTr); if (c0) CRX.pre = { tr: followTr, end: crEnd(c0, o), until: performance.now() + 1000 * n.ttc + 2500 }; }
     crWarn(`⚠ ${o.rogue ? '暴走列車' : (o.kana || '列車')}${n.ttc < 6 ? '就要撞上了！' : '快撞上了！'}還有 ${Math.max(0, Math.ceil(n.ttc))} 秒`);
     if (SND.on && performance.now() - CRX.beepT > 900) { CRX.beepT = performance.now(); tone([960, 720], .14, 'square', .05, .18); } });
   SKCOL.on('clear', c => { if (c.id === CRX.hudId) { const x2 = hud.querySelector('.crx'); if (x2) x2.hidden = true; if (c.auto) crWarn('列車已回到時刻表'); } }); }
@@ -1446,14 +1514,14 @@ function frame(t) {
   // trains near
   const near = SK.running().filter(r => { const d = Math.hypot((r.p.ll[1] - origin.lon) * 91, (r.p.ll[0] - origin.lat) * 111); return d < 7; });
   const seen = new Set(); peopleMeshes(); pn = 0;
-  const fpr = tr && !followSt && SK.pairNow ? SK.pairNow(tr, p) : null, isF = t => t === tr || (fpr && t === fpr.mate); // the followed train, both halves of a coupled set
+  const fpr = tr && !followSt && SK.pairNow ? SK.pairNow(tr, p) : null, isF = t => t === tr || (fpr && t === fpr.mate) || (t.rogue && t.rg.target === tr); // the followed train, both halves of a coupled set
   for (const r0 of near) { const r = { tr: r0.tr, p: r0.tr === tr ? p : (SK.posOf(r0.tr) || r0.p) }; if (!r.tr.path) continue; seen.add(r.tr); let cs = consists.get(r.tr); if (!cs) { cs = makeConsist(r.tr); consists.set(r.tr, cs); root.add(cs.grp); }
     // a coupled set (はやぶさ+こまち, やまびこ+つばさ) is one train: the two halves sit nose to nose with no gap, centred where the
     // timetable puts the train, the mini on the Tokyo side (in front going to Tokyo, behind going away from it)
     let off = 0; const pr = SK.pairNow ? SK.pairNow(r.tr, r.p) : null;
     if (pr && near.some(o => o.tr === pr.mate)) { const lm = (cars(pr.mate) * CL + CPL) / 1000; off = pr.lead ? -lm / 2 : lm / 2; }
-    const tun = placeConsist(cs, r.tr, r.p, off); crashPose(cs, r.tr); cs.tun = tun; stopScene(cs, r); cs.grp.visible = !(tun && !isF(r.tr));
-    const xr0 = isF(r.tr) && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const xr = xr0 && c.tun, want = c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } if (cs.links) cs.links.forEach((l, i) => { const x = xr0 && cs.list[i].tun && cs.list[i + 1].tun; l.material = x ? LINKMX : LINKM; l.renderOrder = x ? 5 : 0; }); }
+    const tun = placeConsist(cs, r.tr, r.p, off); crashPose(cs, r.tr); cs.tun = tun; stopScene(cs, r); cs.grp.visible = !(tun && !isF(r.tr) && !cs.crId);
+    const xr0 = isF(r.tr) && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const xr = xr0 && c.tun && !cs.crId, want = c.burnt && c.lead ? MAT[cs.key].burnt : c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } if (cs.links) cs.links.forEach((l, i) => { const x = xr0 && cs.list[i].tun && cs.list[i + 1].tun; l.material = x ? LINKMX : LINKM; l.renderOrder = x ? 5 : 0; }); }
   for (const [k, cs] of consists) if (!seen.has(k)) { root.remove(cs.grp); consists.delete(k); }
   PB.count = PH.count = pn; PB.instanceMatrix.needsUpdate = PH.instanceMatrix.needsUpdate = true; if (PB.instanceColor) PB.instanceColor.needsUpdate = true;
   const cs = followSt ? stSubject() : consists.get(tr); if (!cs || !cs.head) { draw(); return; }
@@ -1480,6 +1548,7 @@ function frame(t) {
   const head = new THREE.Vector3(...cs.head), back = new THREE.Vector3(-Math.cos(cs.heading), 0, -Math.sin(cs.heading));
   let focus = head.clone().addScaledVector(back, camState.mode >= 3 ? -40 : (window.__fo ?? Math.min(cs.len * .25, 120))); focus.y += 3;
   if (camState.car && camState.mode < 3 && !followSt && cs.list) { const n = cs.list.length, i = carIndex(tr, n, camState.car); if (cs.list[i]) { focus = cs.list[i].holder.position.clone(); focus.y += 2.5; } }
+  { const w = crCam(cs, dt); if (w) focus = w; }
   if (!tgtInit) { tgt.copy(focus); tgtInit = true; } tgt.lerp(focus, Math.min(1, dt * 4)); heading += (Math.atan2(Math.sin(cs.heading - heading), Math.cos(cs.heading - heading))) * Math.min(1, dt * 1.5);
   let yaw = heading + camState.yaw, pitch = camState.pitch, dist = camState.dist;
   if (anim) { if (!anim.h0) { anim.h0 = 1; heading = cs.heading; tgt.copy(head); } const u = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
@@ -1515,6 +1584,7 @@ function frame(t) {
   if (cabOn) { }
   else { const cp = new THREE.Vector3(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist);
     const [gl, go] = fromW(cp.x, cp.z), gh = Math.max(0, groundAt(gl, go)) + 6; if (cp.y < gh) cp.y = gh; camera.position.copy(cp); camera.lookAt(tgt); }
+  if (cabOn && camState.mode === 5) crInside(tr);
   crashFrame(dt); speedFx(cs, p);
   // rain, snow and the sun, now that the camera is placed (they hide inside tunnels)
   { const tun = cabOn && WXT.inTun, carH = cabOn && camState.mode === 5 && IN_.st && IN_.st.cs === cs && cs.list[IN_.st.ci] ? cs.list[IN_.st.ci].holder : null, dl = .35 + .65 * day;
@@ -1541,7 +1611,7 @@ function stepCar(d) { const cs = followTr && consists.get(followTr); if (!cs) re
 function updTB() { if (!SK.rate) return; const r = SK.rate(), tb = hud.querySelector('.tb3'); tb.querySelector('.pp').textContent = r === 0 ? '▶' : '❚❚'; tb.querySelector('.pp').setAttribute('aria-label', r === 0 ? '繼續' : '暫停');
   const [bb, , ff] = tb.querySelectorAll('button[data-r], .pp'); tb.children[0].setAttribute('aria-pressed', r < 0); tb.children[2].setAttribute('aria-pressed', r > 1);
   tb.querySelector('.md').textContent = SK.isLive() ? 'LIVE' : r === 0 ? '暫停' : r < 0 ? '倒轉 ' + (-r) + '×' : r === 1 ? '指定時間' : r + '× 快轉'; }
-function setMode(m) { camState.mode = m; [camState.yaw, camState.pitch, camState.dist] = PRE[m]; if (camState.car && m < 3) camState.dist = Math.min(camState.dist, 70); hud.querySelector('.cam').textContent = '視角：' + MODES[m]; if (m === 5) { IN_.st = null; IN_.keys.clear(); } updCarUI(); updInsideUI(); }
+function setMode(m) { camState.mode = m; [camState.yaw, camState.pitch, camState.dist] = PRE[m]; if (camState.car && m < 3) camState.dist = Math.min(camState.dist, 70); hud.querySelector('.cam').textContent = '視角：' + MODES[m]; if (m === 5) { IN_.st = null; IN_.keys.clear(); } updCarUI(); updInsideUI(); if (CRX.cam) { CRX.cam.mode = -1; } }
 function init() {
   if (!GLOK) throw new Error('WebGL 無法使用');
   el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><b class="nm"></b><small class="sr"></small><span class="tm"></span></div><div class="st"></div><button class="wx" aria-label="切換天氣"></button><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">◀◀</button><button class="pp" aria-label="暫停">❚❚</button><button data-r="60" aria-label="快轉">▶▶</button><button class="lv">現在</button><span class="md"></span><button class="snd" aria-label="音效">🔇</button><button class="set" aria-label="設定">⚙</button></div>
@@ -1621,6 +1691,7 @@ function draw() { const bg = scene.background; scene.background = null; renderer
   const blur = MB.ok !== false && MB.cs && MB.d.lengthSq() > .01 && mbInit();
   if (blur) renderer.setRenderTarget(MB.rt); renderer.clear();
   renderer.render(farScene, camera); renderer.clearDepth(); renderer.render(scene, camera);
+  if (!cabOn && CRX.fx.some(f => f.tun && SKCOL.crashes.includes(f.C))) { const sm = renderer.shadowMap.autoUpdate; if (!CRX.lit) { CRX.lit = 1; scene.traverse(o => { if (o.isLight) o.layers.enable(CRL); }); } renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); camera.layers.set(CRL); renderer.render(scene, camera); camera.layers.set(0); renderer.shadowMap.autoUpdate = sm; } // a wreck inside a tunnel: draw it once more on top of the hill
   if (blur) { mbMask(); renderer.setRenderTarget(null); renderer.clear(); mbPass(); }
   if (cabOn && cabScene) { renderer.clearDepth(); renderer.render(cabScene, cabCam); } scene.background = bg; }
 // ---------- speed feel ----------

@@ -137,10 +137,17 @@
         const [x, y] = P(c.ll[0], c.ll[1]), age = (performance.now() - c.t) / 1000, s = Math.min(22, 6 + age * 30) * Math.min(1.4, rz || 1); cx.save(); cx.globalAlpha = .55; cx.fillStyle = '#8d8a80';
         for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + t / 900; cx.beginPath(); cx.arc(x + Math.cos(a) * s * .45, y + Math.sin(a) * s * .45, s * .55, 0, 7); cx.fill(); }
         cx.globalAlpha = 1; cx.strokeStyle = '#d11'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, s, 0, 7); cx.stroke(); cx.restore(); continue; }
-      const [x, y] = P(c.ll[0], c.ll[1]), k = Math.min(1.4, rz || 1), f = .85 + .15 * Math.sin(t / 70) * Math.sin(t / 113); // a glowing fire spot where the trains crashed
-      const g = cx.createRadialGradient(x, y, 0, x, y, 22 * k); g.addColorStop(0, `rgba(255,235,180,${.95 * f})`); g.addColorStop(.3, `rgba(255,140,40,${.8 * f})`); g.addColorStop(1, 'rgba(200,40,0,0)');
-      cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, 22 * k, 0, 7); cx.fill(); }
+      drawFire(cx, P(c.ll[0], c.ll[1]), t, Math.min(1.5, rz || 1), (performance.now() - c.t) / 1000); }
   }
+  // the crash on the map: a flash and two shock rings at the moment of impact, then flames, a smoke plume and a slow red pulse until it is cleared
+  function drawFire(cx, [x, y], t, k, age) { cx.save();
+    if (age < 2.4) for (const d of [0, .35]) { const u = (age - d) / 1.8; if (u <= 0 || u >= 1) continue; cx.globalAlpha = 1 - u; cx.strokeStyle = d ? '#ffb347' : '#ffffff'; cx.lineWidth = 5 * (1 - u) + 1; cx.beginPath(); cx.arc(x, y, 90 * k * Math.sqrt(u), 0, 7); cx.stroke(); }
+    if (age < .5) { cx.globalAlpha = 1 - age / .5; cx.fillStyle = '#fff3d0'; cx.beginPath(); cx.arc(x, y, 34 * k, 0, 7); cx.fill(); }
+    for (let i = 0; i < 9; i++) { const u = (t / 3600 + i / 9) % 1; if (u * 3.6 > age) continue; const r = (5 + 15 * u) * k; cx.globalAlpha = .6 * (1 - u) * Math.min(1, u * 6); cx.fillStyle = i % 2 ? '#8a857f' : '#b0aaa2'; cx.beginPath(); cx.arc(x + (26 * u * u + Math.sin(i * 2.4) * 3) * k, y - (8 + 58 * u) * k, r, 0, 7); cx.fill(); } // smoke drifting up
+    cx.globalAlpha = 1; const f = .85 + .15 * Math.sin(t / 70) * Math.sin(t / 113), R = 30 * k, g = cx.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `rgba(255,238,190,${.95 * f})`); g.addColorStop(.3, `rgba(255,140,40,${.85 * f})`); g.addColorStop(1, 'rgba(200,40,0,0)'); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, R, 0, 7); cx.fill();
+    const flame = (h, w, col) => { cx.fillStyle = col; cx.beginPath(); cx.moveTo(x, y - h); cx.bezierCurveTo(x + w * .35, y - h * .5, x + w, y - h * .25, x + w * .75, y + w * .45); cx.quadraticCurveTo(x, y + w * 1.05, x - w * .75, y + w * .45); cx.bezierCurveTo(x - w, y - h * .2, x - w * .15, y - h * .4, x, y - h); cx.fill(); };
+    const j = 1 + .12 * Math.sin(t / 90), j2 = 1 + .15 * Math.sin(t / 63 + 1); flame(20 * k * j, 10 * k, '#e8431a'); flame(14 * k * j2, 7 * k, '#ff9d2e'); flame(8 * k * j, 4 * k, '#fff0b0');
+    const u = (t / 1500) % 1; cx.globalAlpha = .8 * (1 - u); cx.strokeStyle = '#ff3a22'; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(x, y, (16 + 26 * u) * k, 0, 7); cx.stroke(); cx.restore(); }
 
   const line = () => ''; // kept for callers; the crash banner shows no extra line
 
