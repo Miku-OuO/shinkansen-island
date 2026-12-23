@@ -1307,7 +1307,7 @@ function stopScene(cs, r) {
 }
 
 
-// ---------- sound: synthesized in the browser (rolling noise, motor, wind, tunnels, passing trains, doors, station) ----------
+// ---------- sound: synthesized in the browser. Running sound (motor, wheels, wind, tunnels, passing trains) is in sound.js; chimes and switches are here ----------
 const SND = { on: false, ctx: null };
 try { SND.on = localStorage.getItem('si_snd') === '1'; } catch (e) { }
 // each visitor's own settings (settings.js): look direction, look speed, walk speed, sound volume
@@ -1315,26 +1315,17 @@ const SETV = () => window.SISET || {}, lookX = () => (SETV().invX ? -1 : 1) * (S
 function sndToggle(on) { SND.on = on; if (on) { sndInit(); SND.ctx.resume(); } else if (SND.ctx) SND.ctx.suspend(); const b = hud && hud.querySelector('.snd'); setIco(b, on ? 'snd' : 'mute'); }
 (window.SISET_HOOKS = window.SISET_HOOKS || []).push(() => { let on = SND.on; try { on = localStorage.getItem('si_snd') === '1'; } catch (e) { } if (on !== SND.on) { if (!el || !el.classList.contains('on')) { SND.on = on; const b = hud && hud.querySelector('.snd'); setIco(b, on ? 'snd' : 'mute'); } else sndToggle(on); } if (SND.out) SND.out.gain.value = sfxGain(); });
 function noiseBuf(ctx, brown) { const n = ctx.sampleRate * 2, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + .02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; } return b; }
-function sndInit() { if (SND.ctx) return; const C = SND.ctx = new (window.AudioContext || window.webkitAudioContext)(), out = C.createGain(); out.gain.value = sfxGain(); out.connect(C.destination); SND.out = out;
-  const loop = (buf, f, type, q) => { const s = C.createBufferSource(); s.buffer = buf; s.loop = true; const fl = C.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || .7; const g = C.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(out); s.start(); return { fl, g }; };
-  const W = noiseBuf(C, false), B = noiseBuf(C, true);
-  SND.roll = loop(B, 300, 'lowpass'); SND.wind = loop(W, 1200, 'bandpass', .5); SND.pass = loop(W, 700, 'bandpass', .8); SND.rain = loop(W, 4000, 'highpass'); SND.crowd = loop(B, 600, 'bandpass', 1.2);
-  const o = C.createOscillator(); o.type = 'sawtooth'; const of = C.createBiquadFilter(); of.type = 'bandpass'; of.Q.value = 6; const og = C.createGain(); og.gain.value = 0; o.connect(of).connect(og).connect(out); o.start(); SND.motor = { o, of, g: og };
-}
-function sndSet(p, v, k = .25) { if (!SND.ctx) return; p.setTargetAtTime(v, SND.ctx.currentTime, k); }
+function sndInit() { if (SND.ctx) return; const C = SND.ctx = new (window.AudioContext || window.webkitAudioContext)(), out = C.createGain(); out.gain.value = sfxGain(); out.connect(C.destination); SND.out = out; if (window.SISOUND) SND.eng = SISOUND.create(C, out); } // running sound: sound.js
 function tone(freqs, dur, type = 'sine', vol = .12, gap = 0) { if (!SND.on || !SND.ctx) return; const C = SND.ctx; let t0 = C.currentTime + .02;
   for (const f of freqs) { const o = C.createOscillator(), g = C.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + .02); g.gain.exponentialRampToValueAtTime(.0005, t0 + dur); o.connect(g).connect(SND.out); o.start(t0); o.stop(t0 + dur + .05); t0 += gap || dur * .8; } }
-function boom() { if (!SND.on || !SND.ctx) return; const C = SND.ctx, s = C.createBufferSource(); s.buffer = noiseBuf(C, true); const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 160; const g = C.createGain(), t0 = C.currentTime; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1.4, t0 + .05); g.gain.exponentialRampToValueAtTime(.001, t0 + 1.6); s.connect(f).connect(g).connect(SND.out); s.start(t0); s.stop(t0 + 1.8); }
-const SST = { tun: false, door: 0, dep: '', kmh: 0 };
-function sndFrame(cs, p, near, raining) { if (!SND.on || !SND.ctx) return; const kmh = p ? p.kmh : 0, v = kmh / 300, cab = camState.mode >= 3 && !followSt, inside = cab, tun = !!(cs && cs.tun) && !followSt;
-  if (tun && !SST.tun && kmh > 60) boom(); SST.tun = tun;
-  const roll = Math.min(1, v * 1.2) * (tun ? 1.9 : 1) * (inside ? .55 : 1); sndSet(SND.roll.g.gain, roll * .55); sndSet(SND.roll.fl.frequency, 120 + kmh * (tun ? 2.2 : 3.2));
-  sndSet(SND.wind.g.gain, (inside ? .06 : .35) * v * v * (tun ? 1.6 : 1)); sndSet(SND.wind.fl.frequency, 700 + kmh * 5);
-  const acc = SST.kmh ? kmh - SST.kmh : 0; SST.kmh = kmh; sndSet(SND.motor.o.frequency, 60 + kmh * 2.4, .1); sndSet(SND.motor.of.frequency, 300 + kmh * 9, .1); sndSet(SND.motor.g.gain, kmh > 1 && kmh < 200 ? (inside ? .05 : .03) * (1 - kmh / 200) * (Math.abs(acc) > .002 ? 1.6 : .6) : 0);
-  let pass = 0; if (camera) for (const r of near) { const c2 = consists.get(r.tr); if (!c2 || c2 === cs || !c2.head || !c2.grp.visible) continue; const d = camera.position.distanceTo(new THREE.Vector3(...c2.head)); if (r.p.kmh > 30 && d < 300) pass = Math.max(pass, (r.p.kmh / 300) * Math.exp(-d / 70)); }
-  sndSet(SND.pass.g.gain, pass * (inside ? .5 : 1.1), .08);
-  sndSet(SND.rain.g.gain, raining && !tun ? (inside ? .03 : .09) : 0, .8);
-  const atSt = p && p.stop && kmh === 0; sndSet(SND.crowd.g.gain, atSt && !inside ? .07 : atSt ? .025 : 0, .8);
+const SST = { door: 0, dep: '', pd: 0, pt: 0, ptr: null }, SV = new THREE.Vector3();
+const carDist = c => { let d = 1e9; if (c.list) for (const x of c.list) d = Math.min(d, camera.position.distanceTo(x.holder.position)); if (d === 1e9 && c.head) d = camera.position.distanceTo(SV.set(...c.head)); return d; }; // camera to the nearest car of a train
+function sndFrame(cs, p, near, raining) { if (!SND.on || !SND.ctx) return; const kmh = p ? Math.abs(p.kmh || 0) : 0, inn = camState.mode >= 3 && !followSt, now = performance.now();
+  if (SND.eng) { let pass = 0, best = null, bd = 0; if (camera) for (const r of near) { const c2 = consists.get(r.tr); if (!c2 || c2 === cs || !c2.head || !c2.grp.visible || !(r.p.kmh > 30) || (cs && SK.mateOf && SK.mateOf(r.tr) === followTr)) continue; const d = carDist(c2), q = r.p.kmh / 300 * Math.exp(-Math.max(0, d - 8) / 60); if (q > pass) { pass = q; best = r; bd = d; } }
+    const sec = (now - SST.pt) / 1000, rate = best && best.tr === SST.ptr && sec > 0 && sec < .5 ? (bd - SST.pd) / sec : 0; SST.pt = now; SST.pd = bd; SST.ptr = best && best.tr; // how fast the other train closes in: its pitch
+    const cars = cs && cs.list, me = !cars || !inn ? null : camState.mode === 5 && IN_.st ? cars[IN_.st.ci] : camState.mode === 4 ? cars[cars.length - 1] : cars[0], DR = window.SKDRV, ctl = followTr && !followSt && DR && DR.get ? DR.get(followTr) : null;
+    SND.eng.frame({ id: followTr, kmh, ser: followTr ? followTr.ser : '', view: !inn ? 'out' : camState.mode === 5 ? 'car' : 'cab', near: inn || !cs || !camera ? 1 : Math.max(.5, Math.min(.9, Math.pow(70 / Math.max(20, carDist(cs)), .4))), tun: !!(me ? me.tun : cs && cs.tun) && !followSt,
+      km: p ? p.km : 0, raining: !!raining, atStop: !!(p && p.stop && kmh === 0), pass, passRel: best ? best.p.kmh + kmh : 0, passDop: 343 / (343 + Math.max(-150, Math.min(150, rate))), rate: SK.rate ? SK.rate() : 1, ctl: ctl && ctl.a != null ? ctl : null }); }
   // door chime when the doors start to open or close, and a short original melody 30 s before departure
   if (p && p.stop && p.sa != null) { const t = SK.simSec() - p.sa, D = (p.sd - p.sa + 86400) % 86400, ph = t < 4 ? 1 : t > D - 8 ? 2 : 0; if (ph && ph !== SST.door) tone(ph === 1 ? [880, 698] : [698, 880, 698], .5, 'sine', .1, .35); SST.door = ph;
     const key = p.stop + p.sd; if (D > 50 && t > D - 32 && t < D - 25 && SST.dep !== key) { SST.dep = key; tone([784, 988, 1175, 1568, 1175, 1318], .45, 'triangle', .07, .3); } } else SST.door = 0;
@@ -1680,7 +1671,7 @@ function toggleDrive() { const D = window.SKDRV; if (!D || !followTr) return;
   if (D.player() && D.get(followTr) === D.player()) { D.release(followTr); D.toast('已結束駕駛，列車回到時刻表上的位置'); }
   else { const c = D.take(followTr, { player: true }); if (c && c.err) D.toast(c.err, 'bad'); else if (camState.mode !== 3) setMode(3); else camState.yaw = camState.pitch = 0; } // face the handles
   drvUI(); }
-window.__3d = { cam: () => camState, setMode: m => setMode(m), tone, boom, drvUI };
+window.__3d = { cam: () => camState, setMode: m => setMode(m), tone, drvUI };
 function close3D() { const DR = window.SKDRV; if (DR && DR.player()) DR.release(DR.player().tr); if (SND.ctx) SND.ctx.suspend(); window.__3don = false; anim = null; window.on3DClose && window.on3DClose(); el.classList.remove('on'); cancelAnimationFrame(raf); followTr = null; followSt = null; setMode(0); }
 // ---------- station view: orbit around a station ----------
 let followSt = null;
