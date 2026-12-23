@@ -103,7 +103,7 @@
       else if (this.v > sig + 5 && sig > 0) { this.ot = (this.ot || 0) + dt; if (this.ot > 10) { this.ot = 0; this.score -= 5; this.pen.push(['超速', -5]); this.say('超速（ATC 自動煞車已在設定裡關掉，扣 5 分）', 'bad'); } }
       const n = this.notch, v = this.v, aP = ACCP[this.tr.ser] || 2;
       const vc = ACCV[this.tr.ser] || 120; let tgt = n === EB ? -emgBrk(v) : n < 0 ? -svcBrk(v) * -n / 7 : n > 0 ? aP * n / this.np * Math.min(1, vc / Math.max(v, 1)) : 0; if (this.atcBrk) tgt = Math.min(tgt, -svcBrk(v));
-      this.a += (tgt - this.a) * Math.min(1, dt / (tgt < this.a ? .7 : .5)); // brakes and motors take a moment to build up
+      this.a += (tgt - this.a) * (1 - Math.exp(-dt / (tgt < this.a ? .7 : .5))); // brakes and motors take a moment to build up
       const res = v > 0 ? .04 + .0000055 * v * v : 0; let acc = this.a - res; if (v <= 0 && acc < 0) acc = 0; const was = v;
       this.v = Math.max(0, v + acc * dt); if (was > 0 && this.v === 0) this.a = 0; this.acc = this.v > 0 || acc > 0 ? acc : 0;
       const dk = this.dir * (was + this.v) / 2 / 3600 * dt; this.km += dk;
@@ -165,12 +165,13 @@
   function release(tr) { if (!CTL.has(tr) && RIDE.has(tr)) tr = RIDE.get(tr).c.tr; const c = CTL.get(tr); if (!c) return; CTL.delete(tr); dropRiders(c); if (c === player) { player = null; hud(false); } emit('release', c); }
   const ladder = np => { const ol = D.querySelector('.ns'); if (+ol.dataset.np === np) return; ol.dataset.np = np; const ns = []; for (let n = np; n >= NMIN; n--) ns.push(`<li data-n="${n}" class="${n > 0 ? 'p' : n === EB ? 'e' : n < 0 ? 'b' : ''}">${nLabel(n)}</li>`); ol.innerHTML = ns.join(''); D.classList.toggle('np13', np > 8); };
   function setPlayer(c) { player = c; c.player = true; mkHud(); ladder(c.np); hud(true); const R = SK.rate && SK.rate(); if (R < 0 && SK.setRate) SK.setRate(1); if (!seenHelp()) setTimeout(() => toast(HELP, '', 7000), 600); }
+  const RAF = f => (window.SKRAF || requestAnimationFrame)(f);
   function loop() { if (raf) return; lastT = performance.now(); const f = t => { const dt = Math.max(0, Math.min(.1, (t - lastT) / 1000)); lastT = t; const R = SK.rate ? SK.rate() : 1;
       if (player && R < 0 && SK.setRate) { SK.setRate(1); toast(T.ff); } // the train can't run its own physics backwards; fast-forward runs it faster
       if (R !== 0) { const ds = dt * Math.max(1, R); // with the clock fast-forwarded, the driven trains run that much faster too
         for (const c of CTL.values()) { // fine steps so a hard brake near the platform lands where it should
           const n = Math.max(1, Math.ceil(ds / (R > 1 ? .05 : .02))); for (let i = 0; i < n; i++) c.step(ds / n); dropRiders(c, true); } }
-      if (player) { hud(true); updHud(); } raf = CTL.size ? requestAnimationFrame(f) : 0; }; raf = requestAnimationFrame(f); }
+      if (player) { hud(true); updHud(); } raf = CTL.size ? RAF(f) : 0; }; raf = RAF(f); }
 
   // ---------- player HUD (messages sit low, under the cab's instrument screen, so they never cover the view ahead) ----------
   const HELP = '操作：左手的制動桿往外轉是煞車、轉回「運轉」放開；右手的主控桿往自己拉是加速，一格一格拉。鍵盤 ↑↓ 推拉，空白鍵緊急煞車，Enter 關門，R 前進／後退。停在月台中央的停止位置，誤差越小分數越高！';

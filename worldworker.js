@@ -48,10 +48,15 @@ class Geo { constructor() { this.p = []; this.c = []; this.i = []; this.u = []; 
     for (let k = 0; k < i.length; k += 3) { const a = i[k] * 3, b = i[k + 1] * 3, c = i[k + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       for (const q of [a, b, c]) { n[q] += nx; n[q + 1] += ny; n[q + 2] += nz; } }
     for (let k = 0; k < n.length; k += 3) { const l = Math.hypot(n[k], n[k + 1], n[k + 2]) || 1; n[k] /= l; n[k + 1] /= l; n[k + 2] /= l; }
-    const r = { p, n, c: new Float32Array(this.c), i }; if (this.u.length) r.uv = new Float32Array(this.u);
+    let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; for (let k = 0; k < p.length; k += 3) { const x = p[k], y = p[k + 1], z = p[k + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2; let r2 = 0; for (let k = 0; k < p.length; k += 3) r2 = Math.max(r2, (p[k] - cx) ** 2 + (p[k + 1] - cy) ** 2 + (p[k + 2] - cz) ** 2);
+    const r = { p, n, c: new Float32Array(this.c), i, bb: [x0, y0, z0, x1, y1, z1], bs: [cx, cy, cz, Math.sqrt(r2)] }; /* the size is worked out here, not on the main thread */ if (this.u.length) r.uv = new Float32Array(this.u);
     if (q) { const nq = new Int8Array(n.length), cq = new Uint8Array(this.c.length); for (let k = 0; k < n.length; k++) nq[k] = Math.round(n[k] * 127); for (let k = 0; k < cq.length; k++) cq[k] = Math.max(0, Math.min(255, Math.round(this.c[k] * 255)));
       r.n = nq; r.c = cq; if (p.length / 3 < 65536) r.i = Uint16Array.from(i); }
     return r; } }
+// several layers in one: lay says which picture each corner uses, grp where each picture's triangles are (for browsers without WebGL 2)
+function joined(list, q) { const G = new Geo(), lay = [], grp = []; list.forEach((g, t) => { if (!g.i.length) return; const o = G.p.length / 3; grp.push([t, G.i.length, g.i.length]); for (const k of ['p', 'c', 'u']) { const a = g[k], b = G[k]; for (let i = 0; i < a.length; i++) b.push(a[i]); } for (let i = 0; i < g.i.length; i++) G.i.push(g.i[i] + o); for (let i = g.p.length / 3; i > 0; i--) lay.push(t); });
+  if (!G.i.length) return null; return { ...G.out(q), lay: Uint8Array.from(lay), grp }; }
 function earcut(pts) { const ring = pts.map((_, i) => i); let area = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a[0] * b[1] - b[0] * a[1]; } if (area < 0) ring.reverse();
   const cr = (a, b, c) => (pts[b][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[c][0] - pts[a][0]), out = []; let g = 0;
   while (ring.length > 3 && g++ < 3000) { let cut = false; for (let i = 0; i < ring.length; i++) { const a = ring[(i + ring.length - 1) % ring.length], b = ring[i], c = ring[(i + 1) % ring.length]; if (cr(a, b, c) <= 0) continue; let ok = true;
@@ -510,7 +515,8 @@ async function buildChunk(m) {
   const di_ = (pos[NG * 3] - pos[0]) / NG, dj_ = (pos[NG * G * 3 + 2] - pos[2]) / NG, meshH = (wx, wz) => { const fi = (wx - pos[0]) / di_, fj = (wz - pos[2]) / dj_; if (!(fi >= 0 && fj >= 0 && fi <= NG && fj <= NG)) return null;
     const i = Math.min(NG - 1, Math.floor(fi)), j = Math.min(NG - 1, Math.floor(fj)), u = fi - i, v = fj - j, H = (a, b) => hs[(j + b) * G + i + a];
     return u + v <= 1 ? H(0, 0) + u * (H(1, 0) - H(0, 0)) + v * (H(0, 1) - H(0, 0)) : H(1, 1) + (1 - u) * (H(0, 1) - H(1, 1)) + (1 - v) * (H(1, 0) - H(1, 1)); };
-  for (const [g, kind] of [[deck, 'deck'], [wall, 'wall'], [bar, 'bar'], [bed, 'bed'], [slab, 'slab'], [rail, 'rail'], [tube, 'wall'], [wire, 'wire'], [stg, 'station'], [plat, 'plat']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
+  for (const [g, kind] of [[deck, 'deck'], [bar, 'bar'], [bed, 'bed'], [slab, 'slab'], [plat, 'plat']]) if (g.i.length) res.layers.push({ kind, ...g.out() });
+  { const j = joined([wall, rail, tube, wire, stg].map(g => { g.u = []; return g; })); if (j) { delete j.lay; res.layers.push({ kind: 'plain', ...j }); } } // everything in plain vertex colours is one draw
   res.inst.piers = piers; res.inst.poles = poles; res.inst.cols = cols;
   // OSM buildings and roads (near chunks)
   const ph = await photoP;
@@ -552,7 +558,7 @@ async function buildChunk(m) {
           for (let s = 0; s < n; s++) { const u0 = s / n, u1 = (s + 1) / n, x0 = ax + (bx - ax) * u0, z0 = az + (bz - az) * u0, x1 = ax + (bx - ax) * u1, z1 = az + (bz - az) * u1, la_0 = pa[0] + (pb[0] - pa[0]) * u0, lo_0 = pa[1] + (pb[1] - pa[1]) * u0, la_1 = pa[0] + (pb[0] - pa[0]) * u1, lo_1 = pa[1] + (pb[1] - pa[1]) * u1;
             const g0 = meshH(x0, z0), g1 = meshH(x1, z1), y0 = Math.max(.3, g0 == null ? hLL(la_0, lo_0) : g0) + (r.br ? 1.5 : .45), y1 = Math.max(.3, g1 == null ? hLL(la_1, lo_1) : g1) + (r.br ? 1.5 : .45);
             rg.quad([x0 + nx, y0, z0 + nz], [x1 + nx, y1, z1 + nz], [x1 - nx, y1, z1 - nz], [x0 - nx, y0, z0 - nz], [c, c, c * 1.01]); mark(x0, z0, 0); } } }
-      if (bg.i.length) res.layers.push({ kind: 'bld', ...bg.out(1) }); FG.forEach((g, t) => { if (g.i.length) res.layers.push({ kind: 'f' + t, ...g.out(1) }); }); RG.forEach((g, t) => { if (g.i.length) res.layers.push({ kind: 'r' + t, ...g.out(1) }); }); if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out(1) }); res.lod = det ? 1 : 0; if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
+      if (bg.i.length) res.layers.push({ kind: 'bld', ...bg.out(1) }); for (const [k, L] of [['fac', FG], ['rf', RG]]) { const j = joined(L, 1); if (j) res.layers.push({ kind: k, ...j }); } if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out(1) }); res.lod = det ? 1 : 0; if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
     // trees where the aerial photo is forest-green
     const tr = []; let sd = (x * 73856093 ^ y * 19349663) & 0x7fffffff || 1; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd & 0xffffff) / 0xffffff; };
     for (let n = 0; n < 2200 && tr.length < 420; n++) { const fi = rnd() * NG, fj = rnd() * NG, i0 = Math.floor(fi), j0 = Math.floor(fj), k = j0 * G + i0, wx = pos[k * 3] + (pos[(k + 1) * 3] - pos[k * 3]) * (fi - i0), wz = pos[k * 3 + 2] + (pos[(k + G) * 3 + 2] - pos[k * 3 + 2]) * (fj - j0);
