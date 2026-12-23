@@ -1,6 +1,7 @@
 // 3D follow view: real terrain, track structures and procedurally modelled trains.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=14';
+import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=15';
+import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=15';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -795,10 +796,12 @@ function fabTex(kind) { if (FABT[kind]) return FABT[kind]; const S = 256, c = do
     g.fillStyle = 'rgba(110,90,70,.5)'; for (let x = 0; x < S; x += 32) for (let y = 0; y < S; y += 32) { g.beginPath(); g.arc(x, y, 2.2, 0, Math.PI * 2); g.fill(); } }
   else if (kind === 'check') { g.fillStyle = '#4a2c26'; g.fillRect(0, 0, S, S); for (let k = 0; k < S; k += 32) { g.fillStyle = 'rgba(150,62,52,.75)'; g.fillRect(k, 0, 10, S); g.fillRect(0, k, S, 10); g.fillStyle = 'rgba(200,170,150,.35)'; g.fillRect(k + 18, 0, 2, S); g.fillRect(0, k + 18, S, 2); } dots(500, ['rgba(30,18,16,.35)', 'rgba(120,70,60,.3)'], .6, 1.4); }
   else if (kind === 'carpetK') { g.fillStyle = '#5a3a2c'; g.fillRect(0, 0, S, S); for (let x = 0; x < S; x += 32) for (let y = 0; y < S; y += 32) { g.fillStyle = (x + y) % 64 ? '#7a5238' : '#3e2820'; g.beginPath(); g.moveTo(x + 16, y + 3); g.lineTo(x + 29, y + 16); g.lineTo(x + 16, y + 29); g.lineTo(x + 3, y + 16); g.fill(); g.fillStyle = '#c9a26a'; g.fillRect(x + 14, y + 14, 4, 4); } }
-  else if (kind === 'grain') { g.fillStyle = '#eeebe6'; g.fillRect(0, 0, S, S); for (let i = 0; i < 160; i++) { const y = rn() * S; g.strokeStyle = `rgba(120,110,100,${.05 + rn() * .12})`; g.lineWidth = .6 + rn() * 1.4; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= S; x += 16) g.lineTo(x, y + Math.sin(x * .02 + i) * 1.2); g.stroke(); } }
+  else if (kind === 'grain') { g.fillStyle = '#eeebe6'; g.fillRect(0, 0, S, S); for (let i = 0; i < 280; i++) { const y = rn() * S; g.strokeStyle = `rgba(120,110,100,${.03 + rn() * .075})`; g.lineWidth = .5 + rn() * 1.1; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= S; x += 16) g.lineTo(x, y + Math.sin(x * .02 + i) * 1.2); g.stroke(); } }
+  else if (kind === 'steel') { g.fillStyle = '#eceae6'; g.fillRect(0, 0, S, S); for (let i = 0; i < 1100; i++) { const y = Math.floor(rn() * S), x = rn() * S, w = 60 + rn() * 190; g.fillStyle = `rgba(${rn() < .5 ? '90,88,84' : '255,255,255'},${.015 + rn() * .04})`; for (const dx of [-S, 0]) g.fillRect(x + dx, y, w, 1); } } // brushed metal
+  else if (kind === 'dot') { g.fillStyle = '#262238'; g.fillRect(0, 0, S, S); for (let r = 0; r < 16; r++) for (let q = 0; q < 16; q++) { g.fillStyle = '#c9c6d2'; g.beginPath(); g.arc(q * 16 + (r & 1 ? 12 : 4), r * 16 + 8, 1.5, 0, 7); g.fill(); } } // 800 decks: indigo with a fine dot pattern
   else { g.fillStyle = '#ececec'; g.fillRect(0, 0, S, S); dots(900, ['#d4d4d4', '#ffffff', '#c6c6c6'], .6, 1.6); for (let y = 0; y < S; y += 4) { g.fillStyle = 'rgba(0,0,0,.035)'; g.fillRect(0, y, S, 1); } } // moq
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; FABT_SET.add(t); return (FABT[kind] = t); }
-const FABS = { flora: 3.2, gold: 4, quilt: 4.2, check: 7, carpetK: 1.6, grain: 1.2, moq: 5 }; // texture repeats per metre
+const FABS = { flora: 3.2, gold: 4, quilt: 4.2, check: 7, carpetK: 1.6, grain: 1.2, dot: 1.6, steel: 1.9, moq: 5 }; // texture repeats per metre
 function fabMat(kind) { return FABM[kind] || (FABM[kind] = new THREE.MeshStandardMaterial({ vertexColors: true, map: fabTex(kind), roughness: kind === 'quilt' ? .55 : kind === 'grain' ? .6 : .92, metalness: .02 })); }
 // uv from the side a face looks to (box projection), in metres times the fabric's repeat
 function boxUV(P, N, s) { const uv = new Float32Array(P.length / 3 * 2); for (let i = 0, j = 0; i < P.length; i += 3, j += 2) { const ax = Math.abs(N[i]), ay = Math.abs(N[i + 1]), az = Math.abs(N[i + 2]);
@@ -845,7 +848,12 @@ const IPAL = {
   mini: { seat: 0x4e6a8a, g: 0x6b2f36, gCarpet: 0x4a2f33, gHead: 0xd9ccb5, gWood: 0x6e4c32,  head: 0xf1efe9, wall: 0xece7dd, ceil: 0xf4f2ee, floor: 0x83858a, aisle: 0x5d6470, part: 0xcdbb9c, arm: 0x63676e, frame: 0xbcbfc3 },
   gen: { seat: 0x3d5a8a, g: 0x6b4a3a, gCarpet: 0x45403a, gHead: 0x3b302a, gWood: 0x6e4c32,  head: 0xf1efe9, wall: 0xebe8e1, ceil: 0xf4f2ee, floor: 0x85878c, aisle: 0x5a6170, part: 0xd2c8b6, arm: 0x63676e, frame: 0xbcbfc3 }
 };
-const ipal = key => IPAL[{ N700A: 'N700S', N700K: 'N700S', N700KM: 'N700S', H5: 'E5', W7: 'E7', E6: 'mini', E8: 'mini', E3: 'mini' }[key] || key] || IPAL.gen;
+// what the deck walls look like on series that share a seat palette: warm grey metal (N700S and Kamome), brown woodgrain (N700-7000/8000), indigo with white dots (800), light beige wood (E5 family)
+const IDECK = {
+  N700S: { deckWall: 0xc2bfb6, deckFloor: 0x9da09e, deckTrim: 0x5c5d5b, wcDoor: 0xaba8a0, grain: 'steel' }, N700K: { deckWall: 0xb98a66, deckTrim: 0x3d2e25, wcDoor: 0x8f6446, grain: 1 }, '800': { deckWall: 0xffffff, deckFloor: 0x6d6448, deckTrim: 0x1d1a2a, wcDoor: 0x39345a, grain: 'dot' },
+  E5: { deckWall: 0xe3d3ba, grain: 1 }, E6: { deckWall: 0xd8c9ab, grain: 1 }, E8: { deckWall: 0xd8c9ab, deckTrim: 0x2a2624, grain: 1 } };
+IDECK.N700KM = { ...IDECK.N700S, deckFloor: 0xd8d2bd };
+const IPALC = {}, ipal = key => IPALC[key] || (IPALC[key] = { ...ipal0(key), ...(IDECK[key] || IDECK[{ N700A: 'N700S', H5: 'E5' }[key]]) }), ipal0 = key => IPAL[{ N700A: 'N700S', N700K: 'N700S', N700KM: 'N700S', H5: 'E5', W7: 'E7', E6: 'mini', E8: 'mini', E3: 'mini' }[key] || key] || IPAL.gen;
 // green cars and Gran Class by car number, as on the real sets
 function carClass(key, n, no) {
   if ((key === 'N700S' || key === 'N700A') && n === 16) return no >= 8 && no <= 10 ? 'g' : 'o';
@@ -869,7 +877,7 @@ function carFac(key, n, no) { const odd = no % 2 === 1, f = { hi: null, lo: null
   else if (key === 'E8') { if (no === 2) f.lo = 'mp'; if (no === 4 || no === 5) f.lo = 'wc'; if (no === 6) f.hi = 'wc'; }
   else if (odd) f.hi = 'wc'; // 500 V sets: toilets in the odd cars
   return f; }
-const BOXG0 = new THREE.BoxGeometry(1, 1, 1);
+const BOXG0 = new THREE.BoxGeometry(1, 1, 1), CYL0 = new THREE.CylinderGeometry(1, 1, 1, 18);
 const IFY = 1.35; // saloon floor height in the car frame (the side doors start here)
 const IN_ = { G: null, cache: new Map(), st: null, keys: new Set(), joy: [0, 0], hintT: 0 };
 // one saloon variant: geometry plus what the walking needs (solid boxes, seats, door positions)
@@ -880,7 +888,7 @@ function saloon(key, nose, cls, o = {}) {
   const lamp = (w, hh, d, col, x, y, z) => L.push([B, col, MX(x, y, z, 0, 0, 0, w, hh, d)]), rp = (g, col, x, y, z, rx = 0, ry = 0, rz = 0) => P.push([g, col, MX(x, y, z, rx, ry, rz)]);
   // textured parts (seat fabric, patterned carpet, woodgrain walls) go into one bucket per texture; full-colour textures take white so the picture shows as drawn
   const FPk = {}, fp = (kind, g, col, m) => (FPk[kind] = FPk[kind] || []).push([g, col, m]), FULL = { flora: 1, gold: 1, carpetK: 1 };
-  const gbox = (w, hh, d, col, x, y, z) => fp('grain', B, col, MX(x, y, z, 0, 0, 0, w, hh, d)), wbox = pal.grain ? gbox : box;
+  const gbox = (w, hh, d, col, x, y, z) => fp(pal.grain === 1 ? 'grain' : pal.grain, B, col, MX(x, y, z, 0, 0, 0, w, hh, d)), wbox = pal.grain ? gbox : box;
   const fabK = o.fab === 'none' ? null : o.fab || (cls === 'gran' && (key === 'E7' || key === 'W7') ? 'quilt' : 'moq'), sp = (g, col, x, y, z, rx = 0, ry = 0, rz = 0) => fabK ? fp(fabK, g, FULL[fabK] ? 0xffffff : col, MX(x, y, z, rx, ry, rz)) : rp(g, col, x, y, z, rx, ry, rz);
   // layout along the car: vestibule(s) with the side doors, partitions, the seating between them; the lead/tail end stops at a wall behind the cab
   const BL = { wc: 2.8, wcw: 2.8, mp: 2.7 }, lead = nose !== 0, xv = 9.6, xn = cabEx(key) - CABZ - .12, xvP = xv - (o.pE ? BL[o.pE] : 0), xvN = xv - (o.nE ? BL[o.nE] : 0);
@@ -946,9 +954,9 @@ function saloon(key, nose, cls, o = {}) {
     const pc = GR ? wood : pal.part; box(.1, yc - F, z0 + WI, pc, xp, (F + yc) / 2, (-WI + z0) / 2); box(.1, yc - F, WI - z1, pc, xp, (F + yc) / 2, (z1 + WI) / 2); box(.1, yc - dh, dw, pc, xp, (dh + yc) / 2, zAis);
     solid.push([xp - .06, xp + .06, -WI - 1, z0], [xp - .06, xp + .06, z1, WI + 1]); parts.push({ x: xp, z: zAis, w: dw, h: 1.95, s: toward });
     disp.push({ x: xp + toward * .06, y: F + 2.06, z: zAis, s: toward }); };
-  const rooms = [], dsol = [], fx = [], bowls = [], urinals = [], taps = [], pfix = [], plit = [], pstyle = /^(N700|800|500)/.test(key) ? 'c' : 'e';
+  const rooms = [], dsol = [], fx = [], bowls = [], urinals = [], taps = [], wash = [], CHR = [], CER = [], pfix = [], plit = [], pstyle = /^(N700|800|500)/.test(key) ? 'c' : 'e';
   // deck facilities between the saloon partition (x0 or x1) and the doors: rooms you can open and walk into on both sides of a central passage.
-  // Toilet rooms, the multipurpose toilet and the 多目的室 each get a sliding door, their own walls, light and fittings; the washroom alcove gets a curtain.
+  // Toilet rooms, the multipurpose toilet and the 多目的室 each get a sliding door, their own walls, light and fittings; the washrooms are open alcoves with a curtain.
   // rooms[]: one entry per door or curtain; dsol[]: the closed door leaves (block only while shut); seats[] also gets the toilets and the 多目的室 couch.
   const pz = mini ? .4 : .45, wcol = pal.deckWall || 0xe4e1da, dfl = pal.deckFloor || 0x6e7177, dtr = pal.deckTrim || pal.frame, chrome = 0xc9ccd1, ceramic = 0xf6f6f3;
   const facBlock = (x0, x1, s, kind) => { if (!kind) return; const Lb = x1 - x0, xm = (x0 + x1) / 2, dE = s > 0 ? x1 : x0;
@@ -990,8 +998,8 @@ function saloon(key, nose, cls, o = {}) {
     // one western toilet room (shared, or women only) with the toilet at the far end from its door
     const wRoom = (t, a, b, toEnd, o2 = {}) => { const dw = .6, sd = -1, R = room(t, a, b, sd, dw, toEnd > 0 ? b - dw / 2 - .19 : a + dw / 2 + .19, o2), e = toEnd > 0 ? a : b, dir = toEnd > 0 ? 1 : -1;
       toilet(R, e, dir, sd); const xb2 = toEnd > 0 ? b - .16 : a + .16; box(.18, .3, .14, 0xdcdad4, xb2, F + .15, R.Z(.09)); solid.push([xb2 - .1, xb2 + .1, ...R.zband(0, .18)]); // sanitary bin
-      if (o2.women) { const xc = toEnd > 0 ? b - .5 : a + .5; box(.34, .4, .12, 0xf2e6e8, xc, F + 1.05, R.Z(.06)); box(.24, .04, .18, 0xe8a1b6, xc, F + .89, R.Z(.12)); R.sign('ベビーチェア', xc, F + 1.37, .3); solid.push([xc - .2, xc + .2, ...R.zband(0, .2)]); // baby chair
-        box(.32, .44, .012, 0xdde5ea, toEnd > 0 ? a + .98 : b - .98, F + 1.5, R.Z(.006)); box(.3, .02, .1, 0xd9d4c8, toEnd > 0 ? a + .98 : b - .98, F + 1.22, R.Z(.05)); } // small mirror and shelf
+      if (o2.women) { const xc = toEnd > 0 ? b - .21 : a + .21, xm = e + dir * .48; box(.34, .4, .12, 0xf2e6e8, xc, F + 1.05, R.Z(.06)); box(.24, .04, .18, 0xe8a1b6, xc, F + .89, R.Z(.12)); R.sign('ベビーチェア', xc, F + 1.37, .3); solid.push([xc - .2, xc + .2, ...R.zband(0, .2)]); // baby chair, past the grab bar and the call button
+        box(.32, .44, .012, 0xdde5ea, xm, F + 1.57, R.Z(.006)); box(.3, .02, .1, 0xd9d4c8, xm, F + 1.31, R.Z(.05)); } // small mirror and shelf
       return R; };
     // men's room: wall-hung urinal with its sensor (flushes when you step away, or tap it), grab bars, call button
     const mRoom = (a, b, sd) => { const dw = .6, M = room('男性用トイレ', a, b, sd, dw, s > 0 ? a + .86 : b - .86), um = M.rm, UG = fixtures(), um4 = MX(um, F + .38, sd * WI, 0, sd > 0 ? Math.PI : 0), part = (g2, col, m2) => P.push([g2, col, m2 ? um4.clone().multiply(m2) : um4]);
@@ -1007,22 +1015,24 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
       const A = s > 0 ? [x0, x0 + half] : [x1 - half, x1], B = s > 0 ? [x0 + half, x1] : [x0, x1 - half];
       wRoom('洋式トイレ', A[0], A[1], toward); if (women) { wRoom('女性専用トイレ', B[0], B[1], toward, { women: true }); const mL = 1.4, mA = s > 0 ? [x1 - mL, x1] : [x0, x0 + mL]; mRoom(mA[0], mA[1], 1); washroom(s > 0 ? x0 : x0 + mL, s > 0 ? x1 - mL : x1, 2, false); }
       else { mRoom(B[0], B[1], sd); washroom(x0, x1, 2, true); } void pE; };
-    // washroom alcove: basins, mirror, curtain across the front (tap or F to draw it)
-    const washroom = (a, b, nb, endWall = true) => { const am = (a + b) / 2, L2 = b - a, wE = Math.abs(dE - a) < Math.abs(dE - b) ? a : b; wbox(L2, yc - F, .06, wcol, am, (F + yc) / 2, WI + .03); box(L2 - .06, .82, .5, 0xd9d4c8, am, F + .41, WI - .25); box(L2 - .04, .03, .52, 0xbfb8aa, am, F + .835, WI - .25);
-      for (let k2 = 0; k2 < nb; k2++) { const bx = a + L2 * (k2 + .5) / nb; box(.38, .05, .32, 0xf4f4f2, bx, F + .86, WI - .25); box(.04, .12, .04, 0xb9bcc0, bx, F + .93, WI - .06); box(.04, .03, .1, 0xb9bcc0, bx, F + .98, WI - .1); taps.push({ x: bx, z: WI - .14, y: F + .97 }); // basin, auto faucet (runs while you stand at it)
-        box(.08, .1, .05, 0xf2f2f0, bx + .2, F + 1.0, WI - .03); box(.16, .28, .12, 0xd7d9dc, bx, F + 1.25, WI - .06); } // soap, hand dryer
-      box(L2 - .14, .62, .012, 0xdde5ea, am, F + 1.48, WI - .005); lamp(L2 - .2, .03, .04, 0xfff6e0, am, F + 1.85, WI - .05);
-      if (endWall) { wbox(.06, yc - F, WI - pz, wcol, dE, (F + yc) / 2, (WI + pz) / 2); solid.push([dE - .04, dE + .04, pz, WI + 1]); } // wall on the vestibule side
-      box(L2, .02, .02, 0x9a9690, am, F + 1.97, pz + .08); // curtain rail
-      marks.push({ x: am, y: F + 2.06, z: pz + .02, ry: Math.PI, t: '洗面所' }); solid.push([a, b, WI - .52, WI + 1]);
-      rooms.push({ t: '洗面所', curtain: true, a, b, z: pz + .08, end: wE === b ? 1 : -1, k: rooms.length }); };
+    // washroom: one alcove per basin (washroom.js), open to the passage, with the curtain or the cords of its series; the walls between and beside the alcoves are closed
+    const washroom = (a, b, nb, endWall = true) => { const L2 = b - a, cell = L2 / nb, iw = Math.min(.98, cell - .072), D = WI - pz, x = []; for (let k = 0; k < nb; k++) x.push(a + cell * (k + .5));
+      const ed = [a, ...x.flatMap(c => [c - iw / 2, c + iw / 2]), b]; for (let k = 0; k < ed.length; k += 2) { const e0 = ed[k], e1 = ed[k + 1]; if (e1 - e0 > .004) wbox(e1 - e0, yc - F, .06, wcol, (e0 + e1) / 2, (F + yc) / 2, pz + .03); solid.push([e0 - (k ? 0 : .02), e1 + (k + 2 < ed.length ? 0 : .02), pz, WI + 1]); }
+      wbox(L2, yc - F, .06, wcol, (a + b) / 2, (F + yc) / 2, WI + .08); if (endWall) { wbox(.06, yc - F, D, wcol, dE, (F + yc) / 2, (WI + pz) / 2); solid.push([dE - .04, dE + .04, pz, WI + 1]); } // the car's outer wall, and the wall on the vestibule side
+      x.forEach(c => { const M = MX(c, F, WI, 0, Math.PI), O = alcove(key, iw, D, yc - F, { low: kind === 'mp' }), mul = m => M.clone().multiply(m); wbox(iw, yc - F - 1.95, .06, wcol, c, (F + 1.95 + yc) / 2, pz + .03);
+        for (const e of [-1, 1]) box(.03, 1.95, .08, dtr, c + e * (iw / 2 - .005), F + .975, pz + .03); box(iw, .03, .08, dtr, c, F + 1.945, pz + .03); box(iw, .012, .03, 0x3a3d41, c, F + 1.924, pz + .12); // frame of the opening, curtain rail
+        for (const [g2, c2, m2] of O.wall) P.push([g2, c2, mul(m2)]); for (const [g2, c2, m2] of O.grain) fp('grain', g2, c2, mul(m2)); for (const [g2, c2, m2] of O.lamps) L.push([g2, c2, mul(m2)]); for (const q of O.prints) pfix.push({ ...q, m: mul(q.m) });
+        for (const [g2, c2, m2] of O.chrome) CHR.push([g2, c2, mul(m2)]); for (const [g2, c2, m2] of O.ceramic) CER.push([g2, c2, mul(m2)]);
+        const sp = new THREE.Vector3(...O.spout).applyMatrix4(M), w = { M, O, c, iw, room: null }; taps.push({ x: sp.x, y: sp.y, z: sp.z, w }); solid.push([c - iw / 2, c + iw / 2, WI - O.solid - .01, WI + 1]);
+        if (!O.look.noren) { w.room = rooms.length; rooms.push({ t: '洗面所', curtain: true, a: c - iw / 2, b: c + iw / 2, z: pz + .12, w, k: rooms.length }); } wash.push(w); });
+      marks.push({ x: (a + b) / 2, y: F + 2.06, z: pz - .002, ry: Math.PI, t: '洗面所' }); };
     // multipurpose toilet: wheelchair size, automatic door, toilet with fold-up bar, ostomate sink, baby chair, nappy table, basin
     const mpToilet = (a, b) => { const sd = -1, dw = 1.0, R = room('多機能トイレ', a, b, sd, dw, (a + b) / 2 + (s > 0 ? .25 : -.25), { auto: true, floor: 0xb9b4a8 }), e = s > 0 ? a : b, dir = s > 0 ? 1 : -1, x = v => e + dir * v;
       toilet(R, e, dir, sd); box(.62, .035, .035, chrome, x(.42), F + .72, R.zc + .3); box(.035, .26, .035, chrome, x(.12), F + .6, R.zc + .3); // fold-up grab bar on the open side
       box(.42, .1, .34, ceramic, x(1.2), F + .74, R.Z(.19)); box(.3, .02, .24, 0xe3e3e0, x(1.2), F + .8, R.Z(.19)); box(.05, .6, .05, 0xc4c8cd, x(1.2), F + .4, R.Z(.06)); box(.03, .22, .03, chrome, x(1.32), F + 1.0, R.Z(.04)); // ostomate sink with its shower
       R.sign('オストメイト', x(1.2), F + 1.32, .3); solid.push([Math.min(x(.98), x(1.42)), Math.max(x(.98), x(1.42)), ...R.zband(0, .38)]);
       box(.34, .4, .12, 0xeee8d8, x(1.72), F + 1.02, R.Z(.06)); box(.24, .04, .18, 0xf3d36b, x(1.72), F + .86, R.Z(.12)); R.sign('ベビーチェア', x(1.72), F + 1.32, .3); solid.push([Math.min(x(1.54), x(1.9)), Math.max(x(1.54), x(1.9)), ...R.zband(0, .2)]);
-      const xs = x(b - a - .38); box(.52, .06, .44, 0xe9e6df, xs, F + .76, R.Z(.22)); box(.36, .04, .28, ceramic, xs, F + .79, R.Z(.22)); box(.04, .14, .04, 0xb9bcc0, xs, F + .86, R.Z(.05)); // basin at wheelchair height
+      const xs = x(b - a - .38), bl = basin({ ...washLook('N700S'), ht: .76, dc: .36, cz: .235, hf: .16, hb: .11 }, .54), BM = MX(xs, F, sd * WI, 0, sd > 0 ? Math.PI : 0), dz = bl.drain; for (const g2 of [bl.top, bl.bowl, bl.apron]) CER.push([g2, 0xf4f1ea, BM]); box(.5, .18, .3, 0xe4e0d6, xs, F + .5, R.Z(.15)); CHR.push([CYL0, 0xffffff, BM.clone().multiply(MX(0, .785, .075, 0, 0, 0, .017, .05, .017))], [CYL0, 0xffffff, BM.clone().multiply(MX(0, .815, .115, Math.PI / 2 + .1, 0, 0, .014, .1, .014))], [CYL0, 0xdfe2e5, BM.clone().multiply(MX(...dz, 0, 0, 0, .023, .004, .023))]); pfix.push({ c: 'drain', x: 0, y: 0, z: 0, w: .038, h: .038, m: BM.clone().multiply(MX(dz[0], dz[1] + .003, dz[2], -Math.PI / 2)) }); { const O = { spout: [0, .803, .162], throw: .015, b: bl, look: washLook('N700S') }, sp = new THREE.Vector3(...O.spout).applyMatrix4(BM); O.hit = floorAt(bl.bowl, 0, .177); taps.push({ x: sp.x, y: sp.y, z: sp.z, w: { M: BM, O } }); } // basin at wheelchair height
       box(.5, .7, .012, 0xdde5ea, xs, F + 1.35, R.Z(.006), .12); solid.push([xs - .28, xs + .28, ...R.zband(0, .46)]); // tilted mirror
       const xe = s > 0 ? b - .075 : a + .075, zz = sd * (pz + .38); box(.08, .5, .6, 0xe8e2d4, xe, F + 1.05, zz); box(.02, .3, .4, 0xc9b88f, xe - dir * .045, F + 1.05, zz); // nappy table, folded up on the end wall
       marks.push({ x: xe - dir * .06, y: F + 1.42, z: zz, ry: -dir * Math.PI / 2, t: 'おむつ交換台', w: .34 }); solid.push([Math.min(xe + dir * .05, xe - dir * .06), Math.max(xe + dir * .05, xe - dir * .06), sd * (pz + .7), -pz]);
@@ -1036,7 +1046,7 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
       box(.07, .42, .38, 0x4f545c, b - .06, F + .7, R.Z(.78)); // helper seat folded on the wall
       solid.push([a, b, ...R.zband(0, dc + .06)], [b - .12, b, ...R.zband(.55, 1.0)]);
       seats.push({ x: xm2, z: R.Z(.28), room: R.k, px: xm2, pz: R.Z(.26), yaw: Math.PI / 2, ux: xm2, uz: R.Z(dc + .3), bb: [a + .1, b - .1, ...R.zband(0, dc), .8] });
-      marks.push({ x: R.d1 + .26, y: F + 1.5, z: pz - .002, ry: Math.PI, t: 'ご利用は乗務員へ', w: .36 }); };
+      marks.push({ x: (R.d1 + b - .06) / 2, y: F + 1.5, z: pz - .002, ry: Math.PI, t: 'ご利用は乗務員へ', w: Math.min(.36, b - R.d1 - .15) }); }; // whole on the strip of wall beside the door
     if (kind === 'wc' || kind === 'wcw') wc(kind === 'wcw');
     else { mpToilet(x0, x1); const xr = s > 0 ? x0 + Lb * .55 : x1 - Lb * .55; if (s > 0) { mpRoom(x0, xr); washroom(xr, x1, 1); } else { washroom(x0, xr, 1); mpRoom(xr, x1); } } };
   // vestibule: floor, plain walls with the side door openings, a gangway opening in the end wall
@@ -1065,39 +1075,43 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
     disp.push({ x: xw - t * .01, y: F + 2.06, z: zAis, s: -t }); marks.push({ x: xw - t * .012, y: F + 1.5, z: zAis + (zAis > 0 ? -1 : 1) * .62, ry: -t * Math.PI / 2, t: '乗務員室', w: .4 }); }
   // the saloon ends, sealed between ceiling and racks above the partitions and between floor and seats below: nothing of the world shows through
   const geo = merge(P), lgeo = L.length ? merge(L) : null, fab = Object.entries(FPk).map(([k, parts]) => [k, mergeUV(parts, k)]);
-  const v = { geo, lgeo, fab, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, rooms, dsol, pz, fx, bowls, urinals, taps, crew, pfix: pfix.length ? quads(pfix) : null, plit };
+  for (const q of gsign) { const x = q.x + q.s * .16, inB = (b, z) => x > b[0] && x < b[1] && z + .2 > b[2] && z - .2 < b[3], hid = z => solid.some(b => inB(b, z)) || rooms.some(R => inB([R.r0, R.r1, R.sd > 0 ? pz : -9, R.sd > 0 ? 9 : -pz], z)) || wash.some(w => inB([w.c - w.iw / 2 - .06, w.c + w.iw / 2 + .06, pz, 9], z)); if (hid(q.z)) { const o = 2 * zAis - q.z; if (!hid(o)) q.z = o; else { q.z = zAis; q.top = 1; } } } // a room right behind the door would hide the sign: the other side, else above the door
+  const v = { geo, lgeo, fab, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, rooms, dsol, pz, fx, bowls, urinals, taps, wash, chr: CHR.length ? bake(CHR) : null, cer: CER.length ? bake(CER) : null, crew, pfix: pfix.length ? quads(pfix) : null, plit };
   IN_.cache.set(ck, v); return v; }
 const INM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: .03 }), INL = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   ING = new THREE.MeshBasicMaterial({ color: 0x9fb6c6, transparent: true, opacity: .1, depthWrite: false }), INDR = new THREE.MeshStandardMaterial({ color: 0xc4c9d0, roughness: .55, metalness: .15 }), INDR2 = new THREE.MeshStandardMaterial({ color: 0xa9b4c2, roughness: .55, metalness: .15 }),
-  INCH = new THREE.MeshStandardMaterial({ color: 0xd2d5da, roughness: .3, metalness: .7 }), INCU = new THREE.MeshStandardMaterial({ color: 0x5f6f86, roughness: .95 }), INGR = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: .7 }), INGD = new THREE.MeshStandardMaterial({ color: 0xc9d7df, transparent: true, opacity: .22, roughness: .1, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
+  INCH = new THREE.MeshStandardMaterial({ color: 0xd2d5da, roughness: .3, metalness: .7 }), INGR = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: .7 }), INGD = new THREE.MeshStandardMaterial({ color: 0xc9d7df, transparent: true, opacity: .22, roughness: .1, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
 // doors of the deck rooms: plain metal, or per series (E7: black toilet doors, the 多目的室 in white woodgrain)
-const DDM = {}; function deckDoorMat(pal, R) { if (!pal.wcDoor) return R.lock ? INDR2 : INDR; const k = R.lock ? 'grain' : 'wc' + pal.wcDoor;
-  return DDM[k] || (DDM[k] = R.lock ? new THREE.MeshStandardMaterial({ color: 0xffffff, map: fabTex('grain'), roughness: .6 }) : new THREE.MeshStandardMaterial({ color: pal.wcDoor, roughness: .45, metalness: .1 })); }
-// the scrolling LED destination board above the saloon doors (orange on black like the real ones)
-function ledBoard(tr) { if (IN_.led && IN_.led.tr === tr) return IN_.led; const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.x = .5;
+const DDM = {}; function deckDoorMat(pal, R) { if (!pal.wcDoor && !pal.deckWall) return R.lock ? INDR2 : INDR; const tx = R.lock && pal.deckWall && pal.grain ? pal.grain === 1 ? 'grain' : pal.grain : '', col = tx ? pal.deckWall : pal.wcDoor || 0xc4c9d0, k = tx + col;
+  return DDM[k] || (DDM[k] = new THREE.MeshStandardMaterial(tx ? { color: col, map: fabTex(tx), roughness: .6 } : { color: col, roughness: .5, metalness: .12 })); }
+// the LED board above the saloon doors (orange on black like the real ones): train and destination, then the next stop, then the time, each shown whole
+function ledBoard(tr) { if (IN_.led && IN_.led.tr === tr) return IN_.led; const c = document.createElement('canvas'); c.width = 512; c.height = 64; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   IN_.led = { tr, c, g: c.getContext('2d'), t, txt: '' }; return IN_.led; }
-function ledText(tr, p) { const L = ledBoard(tr), last = tr.st[tr.st.length - 1][0], nx = p && p.stop ? `ただいま ${p.stop}` : p && p.ni != null ? `次は ${tr.st[p.ni][0]}` : '', s = `${tr.kana} ${tr.no}号  ${last} 行   ${nx}   ${SK.hm(SK.simSec())}`;
-  if (s === L.txt) return; L.txt = s; const { g, c } = L; g.fillStyle = '#050505'; g.fillRect(0, 0, c.width, c.height); g.font = 'bold 40px sans-serif'; g.textBaseline = 'middle'; g.fillStyle = '#ffa21e'; g.fillText(s, 16, 34); L.t.needsUpdate = true; }
-function greenSign() { if (IN_.gs) return IN_.gs; const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 256, 128);
-  g.fillStyle = '#1e8a3c'; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { g.beginPath(); g.arc(64 + dx * 17, 64 + dy * 17, 17, 0, Math.PI * 2); g.fill(); } g.fillRect(62, 64, 4, 34);
-  g.fillStyle = '#1d2a3a'; g.font = 'bold 34px sans-serif'; g.textBaseline = 'middle'; g.fillText('グリーン車', 104, 54); g.font = '20px sans-serif'; g.fillText('Green Car', 108, 88);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (IN_.gs = t); }
+function ledText(tr, p) { const L = ledBoard(tr), last = tr.st[tr.st.length - 1][0], nx = p && p.stop ? `ただいま ${p.stop}` : p && p.ni != null ? `次は ${tr.st[p.ni][0]}` : '',
+    pages = [`${tr.kana} ${tr.no}号  ${last} 行`, nx, `ただいまの時刻 ${SK.hm(SK.simSec())}`].filter(Boolean), s = pages[Math.floor(performance.now() / 4500) % pages.length];
+  if (s === L.txt) return; L.txt = s; const { g, c } = L; g.fillStyle = '#050505'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffa21e'; fitText(g, s, 256, 34, 480, 42); L.t.needsUpdate = true; }
+// a line of text that always fits its place: the letters get smaller until they do (fonts are wider on some phones), never cut off
+function fitText(g, s, x, y, max, px, weight = 'bold') { for (; px > 8; px--) { g.font = `${weight} ${px}px sans-serif`; if (g.measureText(s).width <= max) break; } g.fillText(s, x, y); }
+function greenSign() { if (IN_.gs) return IN_.gs; const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = '#1e8a3c'; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { g.beginPath(); g.arc(104 + dx * 34, 116 + dy * 34, 34, 0, Math.PI * 2); g.fill(); } g.fillRect(100, 116, 8, 78);
+  g.fillStyle = '#1d2a3a'; g.textAlign = 'center'; g.textBaseline = 'middle'; fitText(g, 'グリーン車', 340, 108, 284, 56); fitText(g, 'Green Car', 340, 172, 284, 38, '');
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return (IN_.gs = t); }
 function facSign(t) { IN_.fs = IN_.fs || {}; if (IN_.fs[t]) return IN_.fs[t]; const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
-  g.fillStyle = /非常|呼出/.test(t) ? '#c8281e' : /女性/.test(t) ? '#c4426c' : /多機能|多目的|車いす|乗務員|オストメイト|ベビー|おむつ|ベッド/.test(t) ? '#1f5fae' : '#2d3440'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#fff'; g.font = `bold ${t.length > 7 ? 26 : 30}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 128, 34, 244);
+  g.fillStyle = /非常|呼出/.test(t) ? '#c8281e' : /女性/.test(t) ? '#c4426c' : /多機能|多目的|車いす|乗務員|オストメイト|ベビー|おむつ|ベッド/.test(t) ? '#1f5fae' : '#2d3440'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; fitText(g, t, 128, 34, 236, t.length > 7 ? 26 : 30);
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return (IN_.fs[t] = tx); }
 function vendTex() { if (IN_.vt) return IN_.vt; const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#e9edf1'; g.fillRect(0, 0, 128, 256);
-  g.fillStyle = '#1f5fae'; g.fillRect(0, 0, 128, 26); g.fillStyle = '#fff'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('つめた～い', 64, 18);
+  g.fillStyle = '#1f5fae'; g.fillRect(0, 0, 128, 26); g.fillStyle = '#fff'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; fitText(g, 'つめた～い', 64, 18, 112, 15);
   const cols = ['#c8102e', '#1f7a3a', '#f2a900', '#6b3a1f', '#1f5fae', '#e8e8e8']; for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) { g.fillStyle = '#cfd6dc'; g.fillRect(8 + k * 23, 34 + r * 46, 20, 38); g.fillStyle = cols[(r * 5 + k * 2) % 6]; g.fillRect(12 + k * 23, 38 + r * 46, 12, 26); g.fillStyle = '#2a2d31'; g.fillRect(12 + k * 23, 66 + r * 46, 12, 4); }
-  g.fillStyle = '#2a2d31'; g.fillRect(14, 176, 100, 22); g.fillStyle = '#7ee08a'; g.font = '13px sans-serif'; g.fillText('IC ・ 現金', 64, 191); g.fillStyle = '#1b1d20'; g.fillRect(20, 214, 88, 30);
+  g.fillStyle = '#2a2d31'; g.fillRect(14, 176, 100, 22); g.fillStyle = '#7ee08a'; fitText(g, 'IC ・ 現金', 64, 191, 92, 13, ''); g.fillStyle = '#1b1d20'; g.fillRect(20, 214, 88, 30);
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return (IN_.vt = tx); }
-function carNoSign(no) { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#1d2a3a'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(no, 64, 34); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+function carNoSign(no) { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#1d2a3a'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; fitText(g, no, 64, 34, 112, 40); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 // one car's saloon placed in the scene: shared geometry plus the moving parts (glass doors, side door panels)
 function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs.ins[i];
   const n = cs.list.length, nose = i === 0 ? 1 : i === n - 1 ? -1 : 0, no = carNoOf(tr, n, i), f = carFac(cs.key, n, no), hiS = carNoOf(tr, n, 0) === 1 ? -1 : 1;
   let pE = hiS > 0 ? f.hi : f.lo, nE = hiS > 0 ? f.lo : f.hi; if (nose === 1 && pE) { nE = nE || pE; pE = null; } if (nose === -1 && nE) { pE = pE || nE; nE = null; }
   const o = { pE, nE, vend: f.vend ? (nose === 1 ? -1 : 1) : 0, ab2: f.ab2, seat: f.seat, alt: f.alt, fab: f.fab, head: f.head, gHead: f.gHead, carpet: f.carpet, wheel: pE === 'mp' ? 1 : nE === 'mp' ? -1 : 0 }; for (const k in o) if (!o[k]) delete o[k];
   const v = saloon(cs.key, nose, carClass(cs.key, n, no), o), g = new THREE.Group();
-  g.add(new THREE.Mesh(v.geo, INM)); if (v.lgeo) g.add(new THREE.Mesh(v.lgeo, INL)); for (const [k, fg] of v.fab) g.add(new THREE.Mesh(fg, fabMat(k)));
+  g.add(new THREE.Mesh(v.geo, INM)); if (v.lgeo) g.add(new THREE.Mesh(v.lgeo, INL)); for (const [k, fg] of v.fab) g.add(new THREE.Mesh(fg, fabMat(k))); if (v.chr) g.add(new THREE.Mesh(v.chr, washMats().chrome)); if (v.cer) g.add(new THREE.Mesh(v.cer, washMats().ceramic));
   for (const [x, y, z, w, hh, s] of v.gl) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), ING); m.position.set(x, y, z); m.rotation.y = s > 0 ? Math.PI : 0; g.add(m); }
   const gd = v.parts.map(pp => { const m = new THREE.Group(), fr = new THREE.Mesh(BOXG0, new THREE.MeshStandardMaterial({ color: 0xaeb3b9, roughness: .4, metalness: .5 })); fr.scale.set(.05, pp.h, .04); fr.position.set(0, pp.h / 2, -pp.w / 2 + .02);
     const gls = new THREE.Mesh(new THREE.PlaneGeometry(pp.w - .06, pp.h - .1), INGD); gls.rotation.y = Math.PI / 2; gls.position.set(0, pp.h / 2, 0); m.add(fr, gls); m.position.set(pp.x - pp.s * .08, IFY, pp.z); g.add(m); return { m, pp, o: 0 }; });
@@ -1105,7 +1119,7 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
   for (const d of v.disp) { const b = new THREE.Mesh(BOXG0, new THREE.MeshStandardMaterial({ color: 0x1a1b1e })); b.scale.set(.05, .2, 1.16); b.position.set(d.x - d.s * .03, d.y, d.z); g.add(b);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.08, .13), new THREE.MeshBasicMaterial({ map: led.t, toneMapped: false })); m.position.set(d.x, d.y, d.z); m.rotation.y = d.s > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m);
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(.3, .15), new THREE.MeshBasicMaterial({ map: sign, toneMapped: false })); sg.position.set(d.x, d.y, d.z + (d.z > 0 ? -.82 : .82)); sg.rotation.y = m.rotation.y; g.add(sg); }
-  for (const q of v.gsign) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.44, .22), new THREE.MeshBasicMaterial({ map: greenSign(), toneMapped: false })); m.position.set(q.x, IFY + 1.55, q.z); m.rotation.y = q.s > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m); }
+  for (const q of v.gsign) { const m = new THREE.Mesh(new THREE.PlaneGeometry(q.top ? .32 : .44, q.top ? .16 : .22), new THREE.MeshBasicMaterial({ map: greenSign(), toneMapped: false })); m.position.set(q.x, IFY + (q.top ? 2.05 : 1.55), q.z); m.rotation.y = q.s > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m); }
   for (const q of v.marks) { const m = new THREE.Mesh(new THREE.PlaneGeometry(q.w || .5, (q.w || .5) * .24), new THREE.MeshBasicMaterial({ map: facSign(q.t), toneMapped: false })); m.position.set(q.x, q.y, q.z); m.rotation.y = q.ry; g.add(m); }
   for (const q of v.vends) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.56, 1.6), new THREE.MeshBasicMaterial({ map: vendTex(), toneMapped: false })); m.position.set(q.x, q.y, q.z); g.add(m); }
   // inside face of each side door: slides with the real door panel at stops, opening onto the platform
@@ -1114,7 +1128,7 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
     const gp = new THREE.Mesh(new THREE.PlaneGeometry(pw - .24, .7), ING); gp.position.set(0, 1.35, s * -.022); gp.rotation.y = s > 0 ? Math.PI : 0; m.add(gp); m.position.set(d.x, IFY, s * (v.WI + .1)); g.add(m); sd.push({ m, d, s }); }
   // doors of the toilets and rooms (slide along the wall), the washroom curtain, and the 空き / 使用中 lamp by each door
   const rd = v.rooms.map(R => { const st = { R, o: 0, q: 0, open: false, unl: false, ot: 0, pr: null };
-    if (R.curtain) { const m = new THREE.Mesh(BOXG0, INCU); m.position.set(0, IFY + 1.15, R.z); g.add(m); st.m = m; roomPose(st); return st; }
+    if (R.curtain) { st.c = curtain(R.w.O.look, R.w.iw, .3, 1.918); st.c.m.position.set(R.w.c, IFY, R.z); st.c.m.rotation.y = Math.PI; g.add(st.c.m); return st; }
     const m = new THREE.Group(), leaf = new THREE.Mesh(BOXG0, deckDoorMat(v.pal, R)); leaf.scale.set(R.dw - .02, 1.93, .035); leaf.position.y = .965; m.add(leaf);
     const hd = new THREE.Mesh(BOXG0, R.el ? INGR : INCH); hd.scale.set(R.el ? .05 : .03, R.el ? .2 : .32, R.el ? .037 : .05); hd.position.set(-R.sl * (R.dw / 2 - .09), 1.0, 0); m.add(hd); // an electric leaf only has a recessed grip, for a power cut
     if (R.el) { const w = new THREE.Mesh(new THREE.PlaneGeometry(.36, .36 * .24), new THREE.MeshBasicMaterial({ map: facSign(R.auto ? '♿ 自動ドア' : '自動ドア'), toneMapped: false })); w.position.set(0, 1.5, -R.sd * .02); w.rotation.y = R.sd > 0 ? Math.PI : 0; m.add(w); }
@@ -1130,12 +1144,12 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
     const lg = new THREE.Group(), lid = new THREE.Mesh(fixtures().lid, M.lid); lid.position.set(.23, -.012, 0); lg.add(lid); lg.position.set(b.hx, b.hy, b.z); lg.rotation.set(0, b.dir > 0 ? 0 : Math.PI, Math.PI / 2 + .12); g.add(lg);
     return { b, w: null, nz, pts, jet: null, jt: 0, snd: null, lg, lidUp: true, la: 1 }; });
   const ur = v.urinals.map(u => ({ u, w: null, nearT: 0 }));
-  const tp = v.taps.map(t => { const m = new THREE.Mesh(M.stream, M.water); m.position.set(t.x, t.y - .05, t.z); m.visible = false; g.add(m); return { t, m, snd: null }; });
-  const I = { g, v, gd, sd, no, nose, rd, bw, ur, tp, crew, pl }; cs.ins[i] = I; return I; }
+  const tp = v.taps.map(t => ({ t, w: null, on: false, snd: null }));
+  const wash = v.wash.map(w => { const m = mirror(w.O.mirror, w.M); g.add(m); const q = { w, m, cords: null }; if (w.O.look.noren) { q.cords = noren(w.iw, 1.93); q.cords.position.set(w.c, IFY, v.pz + .1); g.add(q.cords); } return q; });
+  const I = { g, v, gd, sd, no, nose, rd, bw, ur, tp, wash, crew, pl }; cs.ins[i] = I; return I; }
 // ---------- toilets you can use: flush, washlet spray, urinal sensor, auto faucets, call button, door lock ----------
 const WCN = 70; let WCM = null;
-function wcMats() { return WCM || (WCM = { stream: new THREE.CylinderGeometry(.007, .009, .1, 6), water: new THREE.MeshBasicMaterial({ color: 0xc4dbe6, transparent: true, opacity: .75, depthWrite: false }),
-  lid: new THREE.MeshStandardMaterial({ color: 0xf4f2ed, roughness: .35, metalness: .02 }), drop: new THREE.PointsMaterial({ color: 0xcfeeff, size: .016, transparent: true, opacity: .9, depthWrite: false }) }); }
+function wcMats() { return WCM || (WCM = { lid: new THREE.MeshStandardMaterial({ color: 0xf4f2ed, roughness: .35, metalness: .02 }), drop: new THREE.PointsMaterial({ color: 0xcfeeff, size: .016, transparent: true, opacity: .9, depthWrite: false }) }); }
 // start the water of one bowl or urinal (its meshes are made when you first come in, so pressing never waits for them)
 const wcWater = (I, q, kind) => q.w || (q.w = water(kind, I.g, (q.b || q.u).m, new THREE.Vector3(...(q.b || q.u).lamp))), wcFlush = (I, q, kind) => { const w = wcWater(I, q, kind); w.t = 0; w.ph = 0; };
 let WCB = null;
@@ -1175,15 +1189,17 @@ function wcFrame(I, S, dt) { const now = performance.now(), tS = now / 1000, lit
   for (const U of I.ur || []) { const u = U.u, d = Math.hypot(S.p.x - u.x, S.p.z - u.z);
     if (d < .8 && S.seat == null) U.nearT += dt; else { if (U.nearT > 1.5) { wcFlush(I, U, 'ur'); wcSound('uflush'); } U.nearT = 0; } // the sensor flushes once you step away
     if (U.w) waterStep(U.w, dt, lit); }
-  for (const Tp of I.tp || []) { const t = Tp.t, on = S.seat == null && Math.abs(S.p.x - t.x) < .32 && Math.abs(S.p.z - t.z) < .7; if (on !== Tp.m.visible) { Tp.m.visible = on; if (on) Tp.snd = wcSound('tap'); else if (Tp.snd) { Tp.snd.stop(); Tp.snd = null; } } }
+  washLit(lit); for (const Tp of I.tp || []) { const t = Tp.t, dx = Math.abs(S.p.x - t.x), dz = Math.abs(S.p.z - t.z), on = S.seat == null && dx < .32 && dz < .62; if (!Tp.w && dx < .6 && dz < 1.2) { const O = t.w.O; Tp.w = tapWater(I.g, { spout: O.spout, hit: O.hit, fwd: O.throw, b: O.b, m: t.w.M, dark: O.look.kind === 's5' }); } // the sensor tap runs while you stand at it
+    if (Tp.w) tapStep(Tp.w, on, dt, lit); if (on !== Tp.on) { Tp.on = on; if (on) Tp.snd = wcSound('tap'); else if (Tp.snd) { Tp.snd.stop(); Tp.snd = null; } } }
+  if (I.wash) { const q = I.wash.find(q => q.cords && Math.abs(S.p.x - q.w.c) < 1.2); if (q) norenStep(new THREE.Vector3(S.p.x - q.w.c, 0, S.p.z - q.cords.position.z), tS % 1000); }
   for (const st of I.rd || []) if (st.sos) { const e = now - st.sos; if (st.sosStep === 0 && e > 3500) { st.sosStep = 1; inMsg('乘務員：「どうされましたか？」（非常通話中，再按一次按鈕結束）'); } if (e > 20000) { st.sos = 0; inMsg('非常通話已結束'); } } }
-function roomPose(st) { const R = st.R; if (R.curtain) { const L2 = R.b - R.a - .06, w = .22 + (L2 - .22) * st.o; st.m.scale.set(w, 1.6, .02); st.m.position.x = R.end > 0 ? R.b - .03 - w / 2 : R.a + .03 + w / 2; return; }
+function roomPose(st) { const R = st.R; if (R.curtain) { st.c.set(st.o); return; }
   st.m.position.x = R.dX + st.o * R.sl * (R.dw - .06); }
 const inRoom = (R, x, z) => !R.curtain && x > R.r0 && x < R.r1 && R.sd * z > Math.abs(R.zf) + .03;
 // the door or curtain you are at: the one of the room you are in, else the nearest within reach
 function doorNear(S) { if (!S || S.seat != null || !S.I.rd) return null; let best = null, bd = 9;
   for (const st of S.I.rd) { const R = st.R; if (inRoom(R, S.p.x, S.p.z)) return st; const c = R.curtain ? (R.a + R.b) / 2 : R.el ? R.dX - R.sl * .1 : R.dX, w = R.curtain ? (R.b - R.a) / 2 - .2 : R.el ? .3 : 0, dx = Math.sign(c - S.p.x) * Math.max(0, Math.abs(S.p.x - c) - w), dz = (R.curtain ? R.z : R.zf) - S.p.z,
-      l = Math.hypot(dx, dz), d = l * (1.5 - .9 * (Math.cos(S.yaw) * dx - Math.sin(S.yaw) * dz) / (l || 1)); if (l < 1.3 && d < bd) { bd = d; best = st; } } // the one you look at counts as nearer
+      l = Math.hypot(dx, dz), cv = l > .02 ? (Math.cos(S.yaw) * dx - Math.sin(S.yaw) * dz) / l : 1, d = l * (1.5 - .9 * cv), inA = R.curtain && S.p.z > R.z - .05 && S.p.x > R.a && S.p.x < R.b; if (inA) return st; if (l < (R.curtain ? .95 : 1.3) && (cv > .3 || l < .12) && d < bd) { bd = d; best = st; } } // only one in front of you, and the one you look at counts as nearer; in an alcove it is its own curtain
   return best; }
 function inMsg(t) { IN_.msg = { t, until: performance.now() + 3500 }; updInsideUI(); }
 const inDoorway = (R, x, z, e = 0) => x > R.d0 - e && x < R.d1 + e && Math.abs(z - R.zf - R.sd * .03) < .18; // standing in the opening itself
@@ -1222,6 +1238,7 @@ function inBlocked(v, x, z, r, I) { if (Math.abs(z) > v.WI - r) return true; for
 function sitAt(S, k) { const s = S.I.v.seats[k]; S.seat = k; if (s.room != null) { S.p.set(s.px, IFY + 1.17, s.pz); S.yaw = s.yaw; S.pitch = -.1; return; } S.p.set(s.x - .12, IFY + 1.17, s.z + (s.win ? (s.z < 0 ? .08 : -.08) : 0)); S.yaw = s.win ? (s.z < 0 ? .85 : -.85) : 0; S.pitch = -.04; }
 function standUp(S) { if (S.seat == null) return; const s = S.I.v.seats[S.seat], v = S.I.v; S.seat = null; if (s.room != null) { S.p.set(s.ux, IFY + 1.6, s.uz); S.pitch = -.05; return; } S.p.set(s.x + .1, IFY + 1.6, v.zAis); S.yaw = 0; S.pitch = -.05; }
 function updInsideUI() { if (!hud) return; const S = IN_.st, on = camState.mode === 5 && !followSt, sb = hud.querySelector('.sit'), jy = hud.querySelector('.joy'), ht = hud.querySelector('.ih');
+  if (sb && ht && !sb.ro && window.ResizeObserver) { sb.ro = new ResizeObserver(() => { if (sb.offsetWidth) ht.style.maxWidth = `calc(100% - ${Math.max(130, sb.offsetWidth + 38)}px)`; }); sb.ro.observe(sb); } // the hint keeps clear of the button beside it in every language
   const rin = on && S && S.I ? curRoom(S) : null, lk = hud.querySelector('.lk'), wp = hud.querySelector('.wcp');
   if (lk) { lk.hidden = !(rin && rin.R.el && !rin.open && rin.q === 0); lk.textContent = rin && rin.locked ? '開鎖' : '上鎖'; }
   if (wp) { const hasB = rin && S.I.bw && S.I.bw.some(q => q.b.k === rin.R.k), hasU = rin && S.I.ur && S.I.ur.some(q => q.u.k === rin.R.k); wp.hidden = !(hasB || hasU); for (const b of wp.querySelectorAll('button')) b.hidden = !hasB && !/flush|sos/.test(b.dataset.a); }
@@ -1249,6 +1266,7 @@ function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
     // through the gangway into the next car: carry the position over in that car's own frame (the cars sit at an angle on curves)
     if (Math.abs(S.p.x) > CL / 2) { const j = S.ci + (S.p.x > 0 ? -1 : 1); if (j >= 0 && j < n) { const A = cs.list[S.ci].holder, Bh = cs.list[j].holder; A.updateMatrixWorld(true); Bh.updateMatrixWorld(true);
         const q = S.p.clone().applyMatrix4(A.matrixWorld).applyMatrix4(Bh.matrixWorld.clone().invert()); S.p.x = q.x; S.p.z = q.z; S.ci = j; S.I = saloonInst(cs, j, tr); camState.car = carNoOf(tr, n, j); updCarUI(); } } }
+  if (S.seat == null) for (const t of S.I.rd || []) { const R = t.R, d = S.p.z - R.z; if (R.curtain && t.o > .3 && Math.abs(d) < .11 && S.p.x > R.a && S.p.x < R.b) S.p.z += Math.sign(d || 1) * Math.min(dt * .35, .11 - Math.abs(d)); } // never stop with your face in a drawn curtain
   const inC = cabAt(S), ey = S.seat != null ? IFY + 1.17 : inC && inC.in ? CABY + cabFloorY(inC.z) + 1.6 : IFY + 1.6; S.eyeY += (ey - S.eyeY) * ez(dt, 6); S.p.y = S.eyeY + (S.seat == null ? Math.sin(S.ph) * .018 : 0);
   // place this car's saloon at the origin and its neighbours where they really are, relative to it
   const h = cs.list[S.ci].holder; h.updateMatrixWorld(true); const inv = h.matrixWorld.clone().invert(); if (!IN_.G) { IN_.G = new THREE.Group(); cabScene.add(IN_.G); }
@@ -1267,7 +1285,7 @@ function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
     if (I.pl) doorLights(I);
     if (j === S.ci) wcFrame(I, S, dt);
     const tail = car.tail; for (const sd of I.sd) { const dd = car.doors.find(x => (tail ? -x.d.xc : x.d.xc) === sd.d.x && (tail ? -x.d.side : x.d.side) === sd.s), o = dd ? dd.o || 0 : 0, e2 = cl01((o - .25) / .75); sd.m.position.x = sd.d.x + sd.d.sl * sd.d.w * .98 * e2; } }
-  ledText(tr, p); if (IN_.led) IN_.led.t.offset.x = (IN_.led.t.offset.x + dt * .07) % 1;
+  ledText(tr, p);
   if (performance.now() > Math.max(IN_.hintT, IN_.msg ? IN_.msg.until : 0) && hud.querySelector('.ih') && !hud.querySelector('.ih').hidden) { IN_.msg = null; updInsideUI(); }
   { const nd = doorNear(S), rin = curRoom(S), key = (inC && inC.in ? 'c' : '') + (nd ? nd.R.k + ':' + doorLabel(nd) : '') + '|' + (rin ? rin.R.k + ':' + rin.open + ':' + (rin.o < .05 && rin.q === 0) + ':' + !!rin.locked : '') + (S.seat != null); if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
   const ql = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2 + S.yaw).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(S.pitch, 0, 0)));
@@ -1280,7 +1298,8 @@ function insideTap(cx, cy) { const S = IN_.st; if (!S || !cabCam) return; const 
     v3.set(f.x, f.y, f.z); const d = v3.distanceTo(rc.ray.origin); if (d > (f.door ? 2.2 : 2.5)) continue; const e = rc.ray.distanceToPoint(v3) / Math.max(f.r, d * .05); if (e < fbd) { fbd = e; fbest = f; } }
   if (fbest) { wcAct(fbest.t === 'uflush' ? 'flush' : fbest.t, fbest); return; }
   let bdd = 3, bst = null; for (const st of S.I.rd || []) { const R = st.R, xc = R.curtain ? null : R.dX + st.o * R.sl * (R.dw - .06),
-      bx = R.curtain ? new THREE.Box3(new THREE.Vector3(R.a, IFY + .3, R.z - .1), new THREE.Vector3(R.b, IFY + 1.95, R.z + .1)) : new THREE.Box3(new THREE.Vector3(xc - R.dw / 2, IFY, R.zf - .12), new THREE.Vector3(xc + R.dw / 2, IFY + 1.95, R.zf + .12)), hit = rc.ray.intersectBox(bx, new THREE.Vector3());
+      cx = R.curtain && !st.open ? R.w.c + (R.w.iw / 2 - st.c.w / 2) * -st.c.side : 0, cw = cx ? st.c.w / 2 + .05 : 0, // pushed aside, only the bunch of cloth takes the tap
+      bx = R.curtain ? new THREE.Box3(new THREE.Vector3(cx ? cx - cw : R.a, IFY + .3, R.z - .1), new THREE.Vector3(cx ? cx + cw : R.b, IFY + 1.95, R.z + .1)) : new THREE.Box3(new THREE.Vector3(xc - R.dw / 2, IFY, R.zf - .12), new THREE.Vector3(xc + R.dw / 2, IFY + 1.95, R.zf + .12)), hit = rc.ray.intersectBox(bx, new THREE.Vector3());
     if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bdd) { bdd = d; bst = st; } } }
   { const cb = cabAt(S); if (cb) { const c = new THREE.Vector3(cb.t * (cabEx(S.cs.key) - .2), CABY - .55, -cb.t * CABX), hit = rc.ray.intersectBox(new THREE.Box3(c.clone().addScalar(-.55), c.clone().addScalar(.55)), new THREE.Vector3()); if (hit && hit.distanceTo(rc.ray.origin) < (cb.in ? 4 : 2.2)) { takeSeat(); return; } } } // the driver's seat
   let best = null, bd = 6; S.I.v.seats.forEach((s, k) => { const bb = s.bb, bx = bb ? new THREE.Box3(new THREE.Vector3(bb[0], IFY, bb[2]), new THREE.Vector3(bb[1], IFY + bb[4], bb[3])) : new THREE.Box3(new THREE.Vector3(s.x - .45, IFY, s.z - .24), new THREE.Vector3(s.x + .32, IFY + 1.3, s.z + .24)), hit = rc.ray.intersectBox(bx, new THREE.Vector3()); if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bd) { bd = d; best = k; } } });
@@ -1820,8 +1839,15 @@ window.open3D = open3D; window.has3D = () => GLOK;
 window.__cam = () => camState; window.__TUNMAT = TUNMAT;
 window.__tun = () => ({ runs: TUN.runs.map(r => [r.ka.toFixed(3), r.kb.toFixed(3), r.openA, r.openB]), grp: !!TUN.grp, vis: TUN.grp && TUN.grp.visible, kc: TUN.kc, root: root.visible, cs: (() => { const c = consists.get(followTr); return c ? [c.hk, c.tk] : null })(), n: TUN.grp ? TUN.grp.children[0].geometry.attributes.position.count : 0 });
 window.__chunks = () => [...CH.values()].map(c => c.key + ':' + c.state);
+// the washroom mirror in front of you: a picture of the car from behind the glass, made before the world is drawn and only while you can see it
+function washMirror() { const S = IN_.st; if (camState.mode !== 5 || !S || !S.I || !S.I.wash.length) { if (mirrorOn) mirrorOn = mirrorPass(renderer, cabScene, cabCam, null); return; }
+  let best = null, bd = 2.7; for (const q of S.I.wash) { const dz = q.m.matrix.elements[14] - S.p.z, dx = q.w.c - S.p.x, st = q.w.room == null ? null : S.I.rd[q.w.room], l = Math.hypot(dx, dz); if (dz < .05 || l > bd || (st && st.o > .97 && S.p.z < st.R.z) || (Math.cos(S.yaw) * dx - Math.sin(S.yaw) * dz) / l < .2 || Math.abs(dx) > .75) continue; bd = l; best = q; }
+  if (!best) { if (mirrorOn) mirrorOn = mirrorPass(renderer, cabScene, cabCam, null); return; } mirrorOn = true; const st = best.w.room == null ? null : S.I.rd[best.w.room], near = IN_.G.children.filter(c => c !== S.I.g), tw = S.I.tp.find(t => t.t.w === best.w), q = QL();
+  mirrorPass(renderer, cabScene, cabCam, best.m, { key: (st ? st.o.toFixed(3) : Math.floor(performance.now() / 200)) + S.I.rd.map(r => r.o.toFixed(2)).join() + (tw && tw.w && tw.w.live ? 'w' + Math.floor(performance.now() / 66) : '') + CAB.amb.intensity.toFixed(2), px: q.mir || 512, lit: Math.min(1, .35 + .6 * CAB.amb.intensity), hide: near }); }
+let mirrorOn = false;
 function draw() { const bg = scene.background; scene.background = null; renderer.setClearColor(bg || 0x9fb8d0); fhemi.color.copy(hemi.color); fhemi.groundColor.copy(hemi.groundColor); fhemi.intensity = hemi.intensity; fsun.color.copy(sun.color); fsun.intensity = sun.intensity; fsun.position.copy(sun.position); fsun.target.position.copy(sun.target.position);
   const q = QL(); if (sun.shadow.mapSize.x !== q.sh) sunShadow(q.sh);
+  if (cabOn && cabScene) washMirror();
   const rt = MB.ok !== false && (MB.cs || followSt) && mbInit(); // the world goes through a texture, sharp when nothing moves, so starting and stopping never switches shaders
   camera.updateMatrixWorld(); trainInst(rt && MB.cs ? [MB.cs, MB.mate] : []); cullChunks(); scene.updateMatrixWorld(); farScene.updateMatrixWorld();
   if (rt) renderer.setRenderTarget(MB.rt); renderer.clear();
