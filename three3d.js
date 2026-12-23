@@ -542,11 +542,11 @@ function placeConsist(cs, tr, p, offsetKm) {
 // ---------- tunnel interior: a lined tube built around the followed train while riding in the cab ----------
 const TUN = { grp: null, k0: 0, k1: 0, tr: null, org: null, runs: [] };
 const TUNMAT = new THREE.ShaderMaterial({
-  uniforms: { hlP: { value: new THREE.Vector3() }, hlD: { value: new THREE.Vector3(1, 0, 0) }, hlC: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 }, uFog: { value: .0028 }, uTC: { value: 2.3 }, uRr: { value: 4.85 } },
+  uniforms: { hlP: { value: new THREE.Vector3() }, hlD: { value: new THREE.Vector3(1, 0, 0) }, hlC: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 }, uFog: { value: .0028 }, uTC: { value: 2.3 }, uRr: { value: 4.85 }, uLH: { value: 1.75 }, uPE: { value: -3.62 } },
   vertexColors: true, side: THREE.DoubleSide,
   vertexShader: `attribute vec4 aux; varying vec3 vC; varying vec4 vA; varying vec3 vW;
     void main(){ vC = color; vA = aux; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragmentShader: `uniform vec3 hlP, hlD, hlC; uniform float uDay, uFog, uTC, uRr; varying vec3 vC; varying vec4 vA; varying vec3 vW;
+  fragmentShader: `uniform vec3 hlP, hlD, hlC; uniform float uDay, uFog, uTC, uRr, uLH, uPE; varying vec3 vC; varying vec4 vA; varying vec3 vW;
     float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y); }
     void main(){
@@ -557,14 +557,16 @@ const TUNMAT = new THREE.ShaderMaterial({
       if (h > 0.44) // sprayed concrete as in the Seikan tunnel: big pale and dark blotches, and streaks where water ran down the lining
         alb *= (0.55 + 0.6 * ns(vec2(s * 0.09, h * 0.33 + x * 0.21))) * (0.62 + 0.55 * ns(vec2(s * 0.42 + 7.0, h * 0.9 + x * 0.5))) * (0.88 + 0.2 * ns(vec2(s * 2.3, h * 0.12)) * hf);
       if (h > 0.44) { // cables and pipes clipped along both walls and the crown, held every 1.5 m
-        float cb = 0.0; for (int k = 0; k < 5; k++) { float hb = k == 0 ? 1.05 : k == 1 ? 1.25 : k == 2 ? 1.45 : k == 3 ? 4.3 : 6.4; cb = max(cb, 1.0 - smoothstep(0.015, 0.035, abs(h - hb))); }
-        float clip = (1.0 - smoothstep(0.04, 0.08, abs(fract(s / 1.5) - 0.5) * 1.5)) * step(abs(h - 1.25), 0.3) * hf;
+        float cb = 0.0, cl = x < 0.0 ? 1.4 : 0.0; // on the left the cables run above the lamp row
+        for (int k = 0; k < 5; k++) { float hb = k == 0 ? 1.05 + cl : k == 1 ? 1.25 + cl : k == 2 ? 1.45 + cl : k == 3 ? 4.3 : 6.4; cb = max(cb, 1.0 - smoothstep(0.015, 0.035, abs(h - hb))); }
+        float clip = (1.0 - smoothstep(0.04, 0.08, abs(fract(s / 1.5) - 0.5) * 1.5)) * step(abs(h - 1.25 - cl), 0.3) * hf;
         alb *= 1.0 - 0.6 * max(cb, clip); }
       if (h > 0.44) { // concrete lining cast in 10.5 m spans: each span its own shade, a dark ring joint between spans and a pale formwork lip beside it
         float sp = floor(s / 10.5), j = (0.5 - abs(fract(s / 10.5) - 0.5)) * 10.5;
         alb *= 0.84 + 0.3 * hs(vec2(sp, 3.7));
         alb *= mix(0.22, 1.0, smoothstep(0.05, 0.16, j)) * (1.0 + 0.18 * (smoothstep(0.16, 0.22, j) - smoothstep(0.32, 0.5, j)));
         if (h > 0.55 && h < 1.6) alb *= 0.8 + 0.2 * ns(vec2(s * 0.8, 3.0)); } // damp band above the walkway
+      if (abs(h - 1.0) < 0.012 && x > uPE - 0.18 && x < uPE - 0.03) alb = mix(alb, vec3(0.8, 0.74, 0.52), 0.6); // pale edge line along the platform
       if (abs(h - 0.45) < 0.012 && abs(x) < uRr - 0.02) { float d = 0.5 - abs(fract(s) - 0.5); alb *= mix(1.0, 0.45, (1.0 - smoothstep(0.02, 0.05, d)) * hf); } // cable trough lids, 1 m each
       if (h > -0.31 && h < 0.17 && abs(x) < uTC + 1.3) { // slab track: 4.93 m slabs with a gap every 5 m, rail fastenings every 0.625 m
         float cx = x - (uTC > 0.5 ? sign(x) * uTC : 0.0), ax = abs(cx);
@@ -572,13 +574,13 @@ const TUNMAT = new THREE.ShaderMaterial({
           float r = abs(ax - 0.7175), fq = abs(fract(s / 0.625) - 0.5) * 0.625;
           if (h < -0.04 && r < 0.17 && fq < 0.1) alb = mix(alb, vec3(0.16, 0.16, 0.17) + 0.12 * step(r, 0.05), hf * 0.9);
           if (h > 0.14) alb = mix(alb, vec3(0.62, 0.6, 0.58), 0.7); } } // polished rail heads
-      // lamps: a continuous row along the left wall, one every 5 m (the 50 m lamps are among them, where they always were), as in the
+      // lamps: a continuous row along the left wall just above the platform (uLH), one every 5 m, as in the
       // Seikan tunnel; the right wall keeps its lamp every 50 m. Each lamp throws a bright pool on the wall round it, the row washes
       // its wall evenly, and the light spills across the floor and up the crown, so the whole tube reads as lit, as in the photos
-      float pL = mod(s - 1.25 + 2.5, 5.0) - 2.5, pR = mod(s + 23.75 + 25.0, 50.0) - 25.0, wL = 1.0 - smoothstep(-2.8, -2.0, x), wRw = smoothstep(2.0, 2.8, x), vh = exp(-pow(h - 3.2, 2.0) / 0.9);
-      float lamp = exp(-pL * pL / 0.5) * vh * wL * 2.6 + exp(-pL * pL / 1.4) * exp(-pow(h - 3.2, 2.0) / 0.35) * wL * 2.2 + exp(-pL * pL / 3.0) * exp(-pow(h - 3.2, 2.0) / 3.0) * wL * 0.7
+      float pL = mod(s - 1.25 + 2.5, 5.0) - 2.5, pR = mod(s + 23.75 + 25.0, 50.0) - 25.0, wL = 1.0 - smoothstep(-2.8, -2.0, x), wRw = smoothstep(2.0, 2.8, x), vh = exp(-pow(h - 3.2, 2.0) / 0.9), vhL = exp(-pow(h - uLH, 2.0) / 0.9);
+      float lamp = exp(-pL * pL / 0.5) * vhL * wL * 2.6 + exp(-pL * pL / 1.4) * exp(-pow(h - uLH, 2.0) / 0.35) * wL * 2.2 + exp(-pL * pL / 3.0) * exp(-pow(h - uLH, 2.0) / 3.0) * wL * 0.7
                  + (exp(-pR * pR / 1.2) * vh * 2.4 + exp(-pR * pR / 30.0) * exp(-pow(h - 3.2, 2.0) / 4.0) * 0.4) * wRw
-                 + (1.0 - smoothstep(-4.0, 3.5, x)) * 0.5 * exp(-pow(h - 3.0, 2.0) / 14.0) + 0.21 + 0.1 * smoothstep(5.0, 7.0, h);
+                 + (1.0 - smoothstep(-4.0, 3.5, x)) * 0.5 * exp(-pow(h - uLH, 2.0) / 14.0) + 0.21 + 0.1 * smoothstep(5.0, 7.0, h);
       vec3 L = vec3(0.03, 0.032, 0.036) + vec3(1.0, 0.95, 0.8) * lamp;
       vec3 d = vW - hlP; float a = dot(d, hlD), r = length(d), c = a / max(r, 0.001);
       L += hlC * smoothstep(0.9, 0.985, c) * clamp(110.0 / (a * a + 140.0), 0.0, 0.9) * step(0.0, a) * (0.25 + 0.75 * (1.0 - smoothstep(0.2, 3.5, h)));
@@ -602,7 +604,7 @@ function buildTunnel(tr, kc, lenKm) {
   if (!TUN.runs.length) return;
   const P = [], C = [], A = [], I = [], grp = new THREE.Group(), lamps = [], wires = [], brk = [];
   for (const R of TUN.runs) {
-    const mini = S[R.a].mini, Rr = mini ? 2.95 : 4.85, hc = mini ? 2.2 : 2.55, n = R.b - R.a + 1, tracks = mini ? [0] : [-2.3, 2.3];
+    const mini = S[R.a].mini, Rr = mini ? 2.95 : 5.3, hc = mini ? 2.2 : 2.55, n = R.b - R.a + 1, tracks = mini ? [0] : [-2.3, 2.3];
     TUNMAT.uniforms.uTC.value = mini ? 0 : 2.3; TUNMAT.uniforms.uRr.value = Rr;
     // sample frames (position, right vector, distance along, distance to the nearest portal)
     const F = []; for (let i = R.a; i <= R.b; i++) { const a = S[Math.max(R.a, i - 1)], b = S[Math.min(R.b, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, s = (S[i].km - R.ka) * 1000;
@@ -614,15 +616,21 @@ function buildTunnel(tr, kc, lenKm) {
     const lin = [[-Rr, .45], [-Rr, hc]]; for (let i = 1; i < 18; i++) { const a = Math.PI - i / 18 * Math.PI; lin.push([Math.cos(a) * Rr, hc + Math.sin(a) * Rr]); } lin.push([Rr, hc], [Rr, .45]);
     strip(lin, 0x8a877f);
     // walkways / cable troughs along both walls, invert floor, slab track and rails
-    const wk = mini ? .7 : 1.0; strip([[-Rr, .45], [-Rr + wk, .45], [-Rr + wk, -.3]], 0x7d7b75); strip([[Rr - wk, -.3], [Rr - wk, .45], [Rr, .45]], 0x7d7b75);
-    strip([[-Rr + wk, -.3], [Rr - wk, -.3]], 0x55544f);
+    // the left side is a wide raised platform running the whole tunnel, as in the Seikan photos, its edge just clear of the cars; the
+    // right keeps a narrow walkway
+    const wkL = mini ? .7 : Rr - 3.62, wk = mini ? .7 : 1.0, lx = -4.1, lh = 1.0; // ledge 1 m up, stepped back past the car sides
+    TUNMAT.uniforms.uPE.value = mini ? -9 : lx; TUNMAT.uniforms.uLH.value = mini ? 1.75 : lh + 1.0;
+    if (mini) strip([[-Rr, .45], [-Rr + wkL, .45], [-Rr + wkL, -.3]], 0x84817a);
+    else strip([[-Rr, lh], [lx, lh], [lx, .45], [-Rr + wkL, .45], [-Rr + wkL, -.3]], 0x84817a);
+    strip([[Rr - wk, -.3], [Rr - wk, .45], [Rr, .45]], 0x7d7b75);
+    strip([[-Rr + wkL, -.3], [Rr - wk, -.3]], 0x55544f);
     for (const c of tracks) { strip([[c - 1.25, -.3], [c - 1.17, -.05], [c + 1.17, -.05], [c + 1.25, -.3]], 0x6e6d68);
       for (const r of [-.7175, .7175]) strip([[c + r - .07, -.05], [c + r - .035, .16], [c + r + .035, .16], [c + r + .07, -.05]], 0x6a625a); }
     if (!R.openA || !R.openB) { // the tube carries on beyond what is built: close it with darkness
       for (const [end, f] of [[R.openA, F[0]], [R.openB, F[n - 1]]]) { if (end) continue; const base = P.length / 3; P.push(f.x, f.y + hc, f.z); C.push(0, 0, 0); A.push(f.s, 50, 0, 1e4);
         for (const [px, ph] of lin) { P.push(f.x + f.rx * px, f.y + ph, f.z + f.rz * px); C.push(0, 0, 0); A.push(f.s, 50, 0, 1e4); } for (let j = 1; j < lin.length; j++) I.push(base, base + j, base + j + 1); } }
     // lamps every 50 m, alternating walls; contact wire with hangers from the crown
-    for (let i = 0; i < n; i++) { const f = F[i]; for (const sd of [-1, 1]) { const P0 = sd < 0 ? 5 : 50, ph = ((f.s + (sd > 0 ? 25 : 0)) % P0 + P0) % P0; if (ph < 2.5) lamps.push([f.x + f.rx * sd * (Rr - .08), f.y + 3.2, f.z + f.rz * sd * (Rr - .08), Math.atan2(f.rz, f.rx)]); } }
+    for (let i = 0; i < n; i++) { const f = F[i]; for (const sd of [-1, 1]) { const P0 = sd < 0 ? 5 : 50, ph = ((f.s + (sd > 0 ? 25 : 0)) % P0 + P0) % P0; if (ph < 2.5) lamps.push([f.x + f.rx * sd * (Rr - .08), f.y + (sd < 0 ? TUNMAT.uniforms.uLH.value : 3.2), f.z + f.rz * sd * (Rr - .08), Math.atan2(f.rz, f.rx)]); } }
     for (const c of tracks) { const wh0 = mini ? 4.9 : 5.05, whF = i => { const d = F[i].pd; return d < 40 ? wh0 + (6.3 - wh0) * (1 - d / 40) : wh0; }; const zg = i => { const u = (((i % 40) + 40) % 40) / 20; return u < 1 ? -.15 + .3 * u : .45 - .3 * u; }; // stagger moves smoothly between supports 50 m apart
       const top = hc + Math.sqrt(Math.max(0, Rr * Rr - c * c)) - .05, msg = i => Math.min(top - .35, whF(i) + .9);
       for (let i = 0; i < n - 1; i += 2) { const f = F[i], j = Math.min(n - 1, i + 2), g = F[j]; wires.push(f.x + f.rx * (c + zg(i)), f.y + whF(i), f.z + f.rz * (c + zg(i)), g.x + g.rx * (c + zg(j)), g.y + whF(j), g.z + g.rz * (c + zg(j)));
