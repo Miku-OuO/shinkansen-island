@@ -12,20 +12,23 @@ const trackZ = (k, lkm) => { const T = TRACK[k]; if (!T) return { z: 10, t: 1 };
   return { z: (T.z[i] + (T.z[i + 1] - T.z[i]) * u) / 10, t: T.t[Math.round(f)] }; };
 // station track layout: stopping / passing track offsets from the real OSM track layout
 const SMETA = {}; let SMETA_RAW = [];
-const smReady = fetch('stmeta.json').then(r => r.json()).then(m => { SMETA_RAW = m; for (const q of m) (SMETA[q[0]] = SMETA[q[0]] || []).push({ nm: q[1], i: q[2], op: q[3], om: q[4], pp: q[5], pm: q[6], hs: q[7], tk: q[8] || null }); }).catch(() => { });
+const smReady = fetch('stmeta.json').then(r => r.json()).then(m => { SMETA_RAW = m; for (const q of m) (SMETA[q[0]] = SMETA[q[0]] || []).push({ nm: q[1], i: q[2], op: q[3], om: q[4], pp: q[5], pm: q[6], hs: q[7], tk: q[8] || null, pref: q[9] || null }); }).catch(() => { });
 const sstep = x => x * x * (3 - 2 * x);
 function stInfl(k, i) { const L = SMETA[k]; if (!L) return null; let best = null, bb = 0; for (const q of L) { const d = Math.abs(i - q.i) - q.hs - 1, b = d <= 0 ? 1 : d >= 12 ? 0 : sstep(1 - d / 12); if (b > bb) { bb = b; best = q; } } return best ? [best, bb] : null; }
 function lateral(k, lkm, plus, stops, tr) { const base = SK.RAIL[k].mini ? 0 : 2.3, r = stInfl(k, lkm / .025); if (!r) return base; const [q, b] = r;
   // a station with several platform tracks (Tokyo): each train that stops gets a track of its own, kept while it is there; offsets are
   // measured to the right of the line's direction, so a train running the other way (plus) sees them mirrored
-  const T = stops(q.nm) ? (q.tk && tr ? (plus ? 1 : -1) * q.tk[trackFor(k, q, tr)] : plus ? q.op : q.om) : (plus ? q.pp : q.pm); return base + (T - base) * b; }
+  const T = stops(q.nm) ? (q.tk && tr ? (plus ? 1 : -1) * q.tk[trackFor(k, q, tr, plus)] : plus ? q.op : q.om) : (plus ? q.pp : q.pm); return base + (T - base) * b; }
 const TRK = new Map(), TRKOF = new WeakMap();
-function trackFor(k, q, tr) { const key = k + '|' + q.nm, now = performance.now(), n = q.tk.length; let A = TRK.get(key); if (!A) TRK.set(key, A = new Array(n).fill(null));
+// a through station (q.pref): each direction takes its own tracks first ([plus, minus], plus = running down the km); the same track
+// list on two lines (Shin-Osaka, Tokaido and Sanyo) is one set of tracks, so a train standing across the junction keeps one track
+function trackFor(k, q, tr, plus) { const key = q.nm + '|' + q.tk.join(','), now = performance.now(), n = q.tk.length; let A = TRK.get(key); if (!A) TRK.set(key, A = new Array(n).fill(null));
   const mate = [tr.pre && tr.pre.type === 'turn' && tr.pre.prev, tr.post && tr.post.type === 'turn' && tr.post.next].filter(Boolean); // the same set, arriving or leaving after it turns round
   const held = j => A[j] && A[j].tr !== tr && !mate.includes(A[j].tr) && now - A[j].t < 4000, mine = TRKOF.get(tr);
   let idx = mine && mine.key === key && !held(mine.idx) ? mine.idx : -1;
   if (idx < 0) for (const o of mate) { const m = TRKOF.get(o); if (m && m.key === key && A[m.idx] && A[m.idx].tr === o && now - A[m.idx].t < 4000) { idx = m.idx; break; } }
-  if (idx < 0) { const h = Math.abs((tr.no | 0) * 7) % n; for (let j = 0; j < n && idx < 0; j++) if (!held((h + j) % n)) idx = (h + j) % n; if (idx < 0) idx = h; }
+  if (idx < 0) { const P = q.pref ? q.pref[plus ? 0 : 1] : null, ord = P ? [...P, ...q.tk.map((_, j) => j).filter(j => !P.includes(j))] : q.tk.map((_, j) => j), m = P ? P.length : n, h = Math.abs((tr.no | 0) * 7) % m;
+    const cand = [...ord.slice(h, m), ...ord.slice(0, h), ...ord.slice(m)]; for (const j of cand) if (!held(j)) { idx = j; break; } if (idx < 0) idx = cand[0]; }
   if (!mine || mine.key !== key || mine.idx !== idx) TRKOF.set(tr, { key, idx }); if (!held(idx)) A[idx] = { tr, t: now }; return idx; }
 // ---------- train models ----------
 const DIM = { // body width, height, nose length (m), nose kind, cars per default
