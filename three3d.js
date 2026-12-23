@@ -668,54 +668,119 @@ const LINEMAX = { tokaido: 285, sanyo: 300, kyushu: 260, nishi: 260, tohoku: 320
 const SERMAX = { N700S: 300, N700A: 300, N700K: 300, N700KM: 260, '500': 300, '800': 260, E5: 320, H5: 320, E6: 320, E7: 260, E8: 300, E2: 275, E3: 275 };
 const ATCSTEP = [0, 30, 70, 110, 120, 160, 170, 210, 230, 255, 270, 275, 285, 300, 320];
 function screenTex(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return { c, g: c.getContext('2d'), t }; }
-function buildCab() {
-  cabScene = new THREE.Scene(); cabCam = new THREE.PerspectiveCamera(70, 1, .03, 80);
-  const amb = new THREE.HemisphereLight(0xdfe8f2, 0x2a2c30, .9), key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(.2, 1, -1.5); cabScene.add(amb, key);
-  const G = new THREE.Group(); cabScene.add(G);
-  const mat = (c, r = .8) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: .05 });
-  const panel = mat(0x5a5e64), dark = mat(0x26282b, .9), light = mat(0x9a9da2), desk = mat(0x34363a, .7), metal = mat(0x8c9096, .35);
-  const box = (w, h, d, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.set(rx, ry, rz); G.add(b); return b; };
-  // windshield surround with a rounded opening, a little depth
+// ---------- rounded parts shared by the cab and the saloon seats ----------
+// a box with every edge rounded (radius r), smooth-shaded; w along x, h along y, d along z, centred
+function smoothGeo(g) { const p = g.attributes.position, map = new Map(), P = [], I = []; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = Math.round(x * 2e4) + ',' + Math.round(y * 2e4) + ',' + Math.round(z * 2e4);
+    let j = map.get(k); if (j == null) { j = P.length / 3; map.set(k, j); P.push(x, y, z); } I.push(j); }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setIndex(I); o.computeVertexNormals(); g.dispose(); return o; }
+const RBC = new Map();
+function rbox(w, h, d, r, seg = 3) { const ck = [w, h, d, r, seg].map(v => +(+v).toFixed(4)).join('|'); if (RBC.has(ck)) return RBC.get(ck);
+  r = Math.max(.002, Math.min(r, w / 2 - .001, h / 2 - .001, d / 2 - .001)); const a = w / 2 - r, b = h / 2 - r, c = .0008, s = new THREE.Shape();
+  s.moveTo(-a + c, -b); s.lineTo(a - c, -b); s.absarc(a - c, -b + c, c, -Math.PI / 2, 0); s.lineTo(a, b - c); s.absarc(a - c, b - c, c, 0, Math.PI / 2); s.lineTo(-a + c, b); s.absarc(-a + c, b - c, c, Math.PI / 2, Math.PI); s.lineTo(-a, -b + c); s.absarc(-a + c, -b + c, c, Math.PI, Math.PI * 1.5);
+  const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(.0004, d - 2 * r), bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: seg, curveSegments: 3 }); g.translate(0, 0, -Math.max(.0004, d - 2 * r) / 2);
+  const o = smoothGeo(g); o.userData.sh = 1; RBC.set(ck, o); return o; }
+// a padded seat back: rounded slab (thickness t along x, height h, width w), its sides wrapping forward a little and its top
+// shoulders rounded and narrowed, the way a real Shinkansen seat back is shaped (local origin at the middle of the slab)
+const SBC = new Map();
+function seatBack(t, h, w, wing = .045) { const ck = [t, h, w, wing].map(v => v.toFixed(3)).join('|'); if (SBC.has(ck)) return SBC.get(ck);
+  const g = rbox(t, h, w, Math.min(.06, t * .45), 4).clone(), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const u = Math.min(1, Math.abs(z) / (w / 2)), v = (y + h / 2) / h;
+    x += wing * Math.pow(u, 3) * (1 - .4 * v); // side bolsters
+    x -= .018 * Math.sin(Math.PI * Math.min(1, v * 1.15)) * (1 - u * u); // lumbar curve: the middle of the back is a little hollow
+    if (v > .78) { const k = (v - .78) / .22; z *= 1 - .1 * k * k; } // shoulders draw in toward the top
+    p.setXYZ(i, x, y, z); }
+  g.computeVertexNormals(); g.userData.sh = 1; SBC.set(ck, g); return g; }
+
+// ---------- the driver's cab, one look per series (desk colours from photos of the real cabs) ----------
+// desk: the horseshoe desk round the driver; con: the sloped instrument panel; bez: the dark panel the screens sit in; trim: windscreen
+// surround and glare shield; wall, ceil: cab walls and ceiling; seat: driver's seat fabric; btn: button panel faces
+const CABP = {
+  E5: { desk: 0xd4d7d9, con: 0xc6cacd, bez: 0x2a2f34, trim: 0xb3b8bc, glare: 0xa9aeb2, wall: 0xd8dbdd, ceil: 0xe3e5e6, seat: 0x7d7079, seat2: 0xa98d98, btn: 0x6b7177 },
+  E8: { desk: 0x92c7bf, con: 0x84bab2, bez: 0x262c2f, trim: 0x434a4d, glare: 0x33393c, wall: 0xc8d1cf, ceil: 0xdfe4e3, seat: 0x8c2633, seat2: 0xa83a47, btn: 0x4e5a5c },
+  E7: { desk: 0xd2d6d9, con: 0xbcc5cd, bez: 0x283038, trim: 0xa9b1b8, glare: 0x8e979f, wall: 0xd7dbde, ceil: 0xe3e6e8, seat: 0x34507a, seat2: 0x4c6b96, btn: 0x5f6870 },
+  E2: { desk: 0xc3c7c4, con: 0xa9b2af, bez: 0x2b3033, trim: 0x8f9a96, glare: 0x6d7773, wall: 0xcdd1cf, ceil: 0xdcdfdd, seat: 0x4e5e76, seat2: 0x66778f, btn: 0x5e6764 },
+  N700: { desk: 0xd6d8da, con: 0xc0c4c8, bez: 0x24282d, trim: 0xa8adb2, glare: 0x8f9499, wall: 0xdadcde, ceil: 0xe6e7e8, seat: 0x3a4a66, seat2: 0x51627f, btn: 0x60666d },
+  '800': { desk: 0xd3cdc2, con: 0xc0b8aa, bez: 0x2c2a27, trim: 0x5a534b, glare: 0x433e38, wall: 0xdcd6cc, ceil: 0xe6e1d8, seat: 0x7a2e2a, seat2: 0x934038, btn: 0x6a6259 },
+  '500': { desk: 0x7d8288, con: 0x6c7177, bez: 0x1e2125, trim: 0x3d4146, glare: 0x2c2f33, wall: 0x9ba0a5, ceil: 0xb3b7bb, seat: 0x2c3444, seat2: 0x3c475c, btn: 0x4a4f55 } };
+const cabPal = key => CABP[{ H5: 'E5', E6: 'E5', W7: 'E7', E3: 'E2', N700S: 'N700', N700A: 'N700', N700K: 'N700', N700KM: 'N700' }[key] || key] || CABP.N700;
+function buildCab(ckey = 'N700S') {
+  if (IN_.G && IN_.G.parent) IN_.G.parent.remove(IN_.G); // the saloon lives in the same scene: keep it when the cab is rebuilt for another series
+  if (cabScene) cabScene.traverse(o => { if (o.geometry && !o.geometry.userData.sh) o.geometry.dispose(); if (o.material) { o.material.map && o.material.map.dispose(); o.material.dispose(); } });
+  cabScene = new THREE.Scene(); cabCam = new THREE.PerspectiveCamera(70, 1, .03, 80); const pal = cabPal(ckey), narrow = (DIM[ckey] || DIM.N700S)[0] < 3.1, n5 = ckey === '500';
+  const amb = new THREE.HemisphereLight(0xeef2f6, 0x9a9ea3, .9), key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(.2, 1, -1.5); cabScene.add(amb, key); // light bounces off the pale desk and walls, so the ground colour is light too
+  const G = new THREE.Group(); cabScene.add(G); if (IN_.G) cabScene.add(IN_.G);
+  const mat = (c, r = .8, m = .05) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+  const lit = (m, k = .14) => { m.emissive.set(m.color).multiplyScalar(k); return m; }; // the pale cab surfaces light each other up a little
+  const mDesk = lit(mat(pal.desk, .55)), mCon = lit(mat(pal.con, .6)), mBez = mat(pal.bez, .5), mTrim = lit(mat(pal.trim, .7), .1), mGlare = mat(pal.glare, .95), mWall = lit(mat(pal.wall, .8), .2), mCeil = lit(mat(pal.ceil, .85), .2), mBtn = mat(pal.btn, .6);
+  const dark = mat(0x26282b, .9), metal = mat(0x8c9096, .35);
+  const add = (g, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); G.add(o); return o; };
+  const box = (w, h, d, m, x, y, z, rx = 0, ry = 0, rz = 0) => add(new THREE.BoxGeometry(w, h, d), m, x, y, z, rx, ry, rz);
+  const rb = (w, h, d, r, m, x, y, z, rx = 0, ry = 0, rz = 0) => add(rbox(w, h, d, r), m, x, y, z, rx, ry, rz);
+  const W = narrow ? .92 : 1.02; // half width of the cab at the desk
+  // panoramic windscreen: a wide opening with large rounded top corners in a thick surround, side windows raked back
   const sh = new THREE.Shape(); sh.moveTo(-2.4, -1.6); sh.lineTo(2.4, -1.6); sh.lineTo(2.4, 1.6); sh.lineTo(-2.4, 1.6); sh.lineTo(-2.4, -1.6);
-  const hw = .86, hb = .92, yt = .31, yb = -.21, rc = .12, ho = new THREE.Path();
-  ho.moveTo(-hb + rc, yb); ho.lineTo(hb - rc, yb); ho.quadraticCurveTo(hb, yb, hb - .01, yb + rc); ho.lineTo(hw, yt - rc); ho.quadraticCurveTo(hw - .01, yt, hw - rc, yt); ho.lineTo(-hw + rc, yt); ho.quadraticCurveTo(-hw + .01, yt, -hw, yt - rc); ho.lineTo(-hb + .01, yb + rc); ho.quadraticCurveTo(-hb, yb, -hb + rc, yb);
-  sh.holes.push(ho); const fr = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: .07, bevelEnabled: true, bevelSize: .025, bevelThickness: .025, bevelSegments: 2, curveSegments: 10 }), panel); fr.position.z = -1.06; G.add(fr);
-  // tinted band at the top of the glass, faint glass sheen, wiper parked at the bottom
-  const band = new THREE.Mesh(new THREE.PlaneGeometry(1.8, .08), new THREE.MeshBasicMaterial({ color: 0x1c4a52, transparent: true, opacity: .28, depthWrite: false })); band.position.set(0, .27, -1.05); G.add(band);
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .6), new THREE.MeshBasicMaterial({ color: 0xa8c0d0, transparent: true, opacity: .05, depthWrite: false })); glass.position.set(0, .05, -1.055); G.add(glass);
-  box(.95, .008, .008, dark, -.22, -.19, -1.045, 0, 0, .04); box(.03, .03, .03, dark, .25, -.2, -1.04);
-  // sun visor rolled up, ceiling and overhead panel
-  box(1.5, .05, .06, dark, 0, .345, -1.0); box(3, .02, 1.6, light, 0, .56, -.25); box(.7, .05, .3, panel, 0, .53, -.6, -.25);
-  for (let i = 0; i < 8; i++) box(.04, .015, .03, i % 3 ? dark : mat(0xb8bcc2), -.27 + i * .077, .5, -.66, -.25);
-  // side walls with side windows, pillars
-  for (const s of [-1, 1]) { const ws = new THREE.Shape(); ws.moveTo(-1.6, -1); ws.lineTo(.6, -1); ws.lineTo(.6, .8); ws.lineTo(-1.6, .8); const wh = new THREE.Path(); wh.moveTo(-.95, -.08); wh.lineTo(-.25, -.08); wh.lineTo(-.25, .26); wh.lineTo(-.9, .26); wh.lineTo(-.95, -.08); ws.holes.push(wh);
-    const m = new THREE.Mesh(new THREE.ShapeGeometry(ws), panel); m.rotation.y = -Math.PI / 2; m.position.x = s * 1.02; m.material.side = THREE.DoubleSide; G.add(m); box(.12, 1.2, .14, panel, s * .95, .1, -1.0, 0, 0, s * .12); }
-  // floor and back wall close the cab: looking down or to the side used to show the outside world (track, ground) under the desk
-  box(2.1, .04, 1.9, dark, 0, -1.0, -.18); box(2.1, 1.85, .04, panel, 0, -.08, .62);
-  // glare shield and the main console sloping toward the driver
-  const sl = (w, x0, y0, z0, y1, z1, m) => { const L = Math.hypot(y1 - y0, z1 - z0), b = new THREE.Mesh(new THREE.BoxGeometry(w, .03, L), m); b.position.set(x0, (y0 + y1) / 2, (z0 + z1) / 2); b.rotation.x = Math.atan2(y0 - y1, z1 - z0); G.add(b); return b; };
-  sl(2.0, 0, -.215, -1.02, -.24, -.72, dark);
-  sl(1.5, 0, -.24, -.72, -.6, -.5, panel); // console face
-  sl(1.6, 0, -.6, -.5, -.62, -.18, desk); box(1.6, .5, .05, dark, 0, -.86, -.2);
-  // three LCD monitors in black bezels, angled to the eye
-  const scr = [], mons = [[0, .38, .24, 0], [-.42, .32, .21, .42], [.42, .32, .21, -.42]];
-  for (const [x, w, h, ry] of mons) { const tex = screenTex(512, Math.round(512 * h / w)), y = -.37, z = -.628 + Math.abs(x) * .12, tilt = Math.atan2(.22, .36);
-    const bz = new THREE.Mesh(new THREE.BoxGeometry(w + .03, h + .03, .025), mat(0x0c0d0f, .5)); bz.position.set(x, y, z); bz.rotation.set(-tilt + .0, ry, 0, 'YXZ'); G.add(bz);
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex.t, toneMapped: false })); s.position.set(0, 0, .0131); bz.add(s); scr.push(tex); }
-  // indicator lamps above the centre screen
+  const hw = (n5 ? .74 : .92) * (narrow ? .92 : 1), hb = (n5 ? .82 : .99) * (narrow ? .92 : 1), yt = n5 ? .3 : .42, yb = -.22, rt = n5 ? .22 : .3, rbm = .12, ho = new THREE.Path();
+  ho.moveTo(-hb + rbm, yb); ho.lineTo(hb - rbm, yb); ho.quadraticCurveTo(hb, yb, hb - .015, yb + rbm); ho.lineTo(hw, yt - rt); ho.quadraticCurveTo(hw - .02, yt, hw - rt, yt); ho.lineTo(-hw + rt, yt); ho.quadraticCurveTo(-hw + .02, yt, -hw, yt - rt); ho.lineTo(-hb + .015, yb + rbm); ho.quadraticCurveTo(-hb, yb, -hb + rbm, yb);
+  sh.holes.push(ho); const fr = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: .07, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelSegments: 3, curveSegments: 14 }), mTrim); fr.position.z = -1.08; G.add(fr);
+  const band = new THREE.Mesh(new THREE.PlaneGeometry(2 * hw, .07), new THREE.MeshBasicMaterial({ color: 0x1c4a52, transparent: true, opacity: .25, depthWrite: false })); band.position.set(0, yt - .05, -1.06); G.add(band);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(2 * hb, yt - yb), new THREE.MeshBasicMaterial({ color: 0xa8c0d0, transparent: true, opacity: .04, depthWrite: false })); glass.position.set(0, (yt + yb) / 2, -1.075); G.add(glass);
+  box(.95, .008, .008, dark, -.22, yb + .03, -1.065, 0, 0, .04); // wiper parked at the bottom
+  // ceiling: flat over the driver, curving down to the top of the windscreen, an overhead panel with a few switches
+  box(2.4, .02, 1.3, mCeil, 0, .6, -.05); { const y1 = yt + .05, L = Math.hypot(.6 - y1, .52); box(2.2, .02, L, mCeil, 0, (.6 + y1) / 2, -.79, -Math.atan2(.6 - y1, .52)); }
+  rb(.62, .05, .26, .02, mCon, 0, .52, -.52, -.32); for (let i = 0; i < 7; i++) rb(.035, .016, .03, .006, i % 3 ? mBtn : mat(0xe9eaec, .5), -.2 + i * .066, .495, -.535, -.32);
+  // side walls with raked side windows, pillars, floor and back wall close the cab
+  for (const s of [-1, 1]) { const ws = new THREE.Shape(); ws.moveTo(-1.6, -1); ws.lineTo(.6, -1); ws.lineTo(.6, .8); ws.lineTo(-1.6, .8); const wh = new THREE.Path(); wh.moveTo(-1.0, -.12); wh.lineTo(-.3, -.12); wh.quadraticCurveTo(-.24, -.12, -.24, -.06); wh.lineTo(-.24, .22); wh.quadraticCurveTo(-.24, .28, -.3, .28); wh.lineTo(-.86, .28); wh.lineTo(-1.0, -.12); ws.holes.push(wh);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(ws, 8), mWall); m.rotation.y = -Math.PI / 2; m.position.x = s * (W + .02); m.material.side = THREE.DoubleSide; G.add(m);
+    rb(.1, 1.3, .12, .04, mTrim, s * (hb + .05), .05, -1.02, 0, 0, s * .14); } // A-pillars
+  box(2.4, .04, 1.9, mat(0x3a3d41, .95), 0, -1.0, -.18); box(2.4, 1.85, .04, mWall, 0, -.08, .72);
+  // glare shield: from the windscreen sill to the top of the instrument panel, dark and matt so nothing reflects in the glass
+  const sl = (w, y0, z0, y1, z1, m, r = .03) => { const L = Math.hypot(y1 - y0, z1 - z0); return rb(w, .05, L, r, m, 0, (y0 + y1) / 2, (z0 + z1) / 2, Math.atan2(y0 - y1, z1 - z0)); };
+  sl(2 * hb + .1, yb - .02, -1.06, -.27, -.8, mGlare, .025);
+  // instrument panel sloping toward the driver: light coloured, with the dark screen panel set into it
+  const cy0 = -.27, cz0 = -.8, cy1 = -.55, cz1 = -.5, tilt = Math.atan2(cy0 - cy1, cz1 - cz0);
+  sl(2 * W - .08, cy0, cz0, cy1, cz1, mCon, .035);
+  const along = (u, lift = 0) => [cy0 + (cy1 - cy0) * u + Math.cos(tilt) * lift, cz0 + (cz1 - cz0) * u + Math.sin(tilt) * lift]; // a point on the panel, u 0 top .. 1 bottom, lifted off its face
+  { const [y, z] = along(.42, .028); rb(narrow ? 1.16 : 1.32, .024, .32, .012, mBez, 0, y, z, tilt); } // the dark screen panel, flush in the instrument panel
+  // three LCD monitors in the dark panel, the outer two turned a little toward the driver
+  const scr = [], mons = [[0, .4, .25, 0], [-(narrow ? .4 : .46), .32, .21, .34], [(narrow ? .4 : .46), .32, .21, -.34]];
+  for (const [x, w, h, ry] of mons) { const tex = screenTex(512, Math.round(512 * h / w)), [y, z0] = along(.42, .05), z = z0 + Math.abs(x) * .1;
+    const bz = new THREE.Mesh(rbox(w + .03, h + .03, .022, .008), mat(0x0c0d0f, .5)); bz.position.set(x, y, z); bz.rotation.set(-(Math.PI / 2 - tilt), ry, 0, 'YXZ'); G.add(bz);
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex.t, toneMapped: false })); s.position.set(0, 0, .0122); bz.add(s); scr.push(tex); }
+  // indicator lamps along the top of the panel
   const lampDefs = [['ATC', 0x37e06a], ['戸閉', 0xffa53a], ['回生', 0x45a6ff], ['EB', 0xff3b30], ['ATS', 0xffe14d]], lampsM = [];
-  lampDefs.forEach(([, c], i) => { const m = new THREE.MeshBasicMaterial({ color: 0x222222, toneMapped: false }); const b = new THREE.Mesh(new THREE.BoxGeometry(.04, .016, .012), m); b.position.set(-.1 + i * .05, -.235, -.705); b.rotation.x = -.55; G.add(b); lampsM.push({ m, c }); });
+  lampDefs.forEach(([, c], i) => { const m = new THREE.MeshBasicMaterial({ color: 0x222222, toneMapped: false }); const [y, z] = along(.08, .02); const b = new THREE.Mesh(rbox(.042, .018, .012, .004), m); b.position.set(-.1 + i * .05, y, z); b.rotation.x = -(Math.PI / 2 - tilt); G.add(b); lampsM.push({ m, c }); });
+  // the desk: one horseshoe-shaped top wrapping round the driver (plan drawn as x across, -z forward), rounded edges all round
+  const dy = -.575, dt = dy + .02, ds = new THREE.Shape(), ri = .5, cz = .12; // inner cut-out: a half circle round the driver centred just behind the eye
+  ds.moveTo(-W, -.28); ds.lineTo(-W, .5); ds.lineTo(W, .5); ds.lineTo(W, -.28); ds.lineTo(ri + .06, -.28); ds.lineTo(ri, -cz);
+  ds.absarc(0, -cz, ri, 0, Math.PI, false); ds.lineTo(-ri - .06, -.28); ds.lineTo(-W, -.28);
+  const dg = new THREE.ExtrudeGeometry(ds, { depth: .02, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 4, curveSegments: 24 }); dg.rotateX(-Math.PI / 2); dg.translate(0, dy - .02, 0);
+  const desk = new THREE.Mesh(dg, mDesk); G.add(desk);
+  // the face of the desk under its inner edge, curving round the driver's knees, and the wings down to the floor
+  { const kg = new THREE.CylinderGeometry(ri - .005, ri - .03, .42, 32, 1, true, Math.PI / 2, Math.PI); kg.translate(0, dy - .25, cz); const k = new THREE.Mesh(kg, mCon); k.material.side = THREE.DoubleSide; G.add(k);
+    for (const s of [-1, 1]) box(W - ri - .02, .42, .02, mCon, s * (ri + (W - ri) / 2), dy - .25, .28); }
+  // button panels on both wings of the desk (switches, the deadman and horn buttons, the reverser on the left), slightly raised and darker
+  for (const s of [-1, 1]) { const px = s * (narrow ? .72 : .8); rb(.26, .022, .34, .008, mBtn, px, dt + .011, -.18);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) rb(.045, .014, .045, .006, (r + c * 2 + (s > 0 ? 1 : 0)) % 5 === 0 ? mat(0xc8352d, .5) : (r + c) % 4 === 1 ? mat(0xe8e8e8, .5) : mat(0x1a1b1d, .6), px - .07 + c * .07, dt + .027, -.28 + r * .1); }
+  for (let i = 0; i < 6; i++) rb(.03, .014, .03, .006, i === 2 ? mat(0xc8352d, .5) : i === 3 ? mat(0xe8e8e8, .5) : mat(0x1a1b1d, .6), -.15 + i * .06, dt + .007, -.44); // a short row in front of the screens' lower edge
+  // driver's seat: padded cushion, a tall shaped back with its head pillow and armrests, on a pedestal (faces forward, -z)
+  { const mSeat = mat(pal.seat, .95), mSeat2 = mat(pal.seat2, .95), sg = new THREE.Group(); sg.position.set(0, -1.15, .1); G.add(sg);
+    const part = (g, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.rotation.x = rx; sg.add(o); return o; };
+    part(rbox(.1, .24, .1, .03), dark, 0, .12, .05); part(rbox(.42, .04, .42, .02), dark, 0, .25, .05);
+    part(rbox(.54, .14, .52, .06), mSeat, 0, .34, -.02); part(rbox(.5, .04, .46, .018), mSeat2, 0, .41, -.02); // cushion with a softer centre panel
+    const bk = new THREE.Mesh(seatBack(.16, .88, .54, .06), mSeat); bk.rotation.set(0, Math.PI / 2, 0); const bh = new THREE.Group(); bh.position.set(0, .44, .25); bh.rotation.x = .2; bh.add(bk); bk.position.y = .44; sg.add(bh);
+    const hp = new THREE.Mesh(rbox(.32, .2, .1, .045), mSeat2); hp.position.set(0, .8, -.04); bh.add(hp);
+    for (const s of [-1, 1]) { part(rbox(.07, .07, .36, .03), mSeat, s * .31, .56, .02); part(rbox(.03, .16, .03, .012), dark, s * .31, .46, .14); } }
   // master controller (left hand) and brake handle (right hand) on the desk
   // each handle is a group (base, pivot, notch plate, grab box) so that while driving it can be brought into view on a narrow screen
-  const levG = [], mk = (x, col) => { const lg = new THREE.Group(); lg.position.set(x, -.6, -.36); lg.userData.home = lg.position.clone(); G.add(lg); levG.push(lg);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(.14, .05, .18), dark); lg.add(base); const pv = new THREE.Group(); pv.position.set(0, .025, 0); lg.add(pv); const arm = new THREE.Mesh(new THREE.BoxGeometry(.022, .16, .022), metal); arm.position.y = .08; pv.add(arm);
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .12, 12), mat(col, .5)); grip.rotation.z = Math.PI / 2; grip.position.y = .16; pv.add(grip); return pv; };
+  const levG = [], mk = (x, col) => { const lg = new THREE.Group(); lg.position.set(x, dt + .025, -.36); lg.userData.home = lg.position.clone(); G.add(lg); levG.push(lg);
+    const base = new THREE.Mesh(rbox(.14, .05, .18, .02), mBtn); lg.add(base); const pv = new THREE.Group(); pv.position.set(0, .025, 0); lg.add(pv); const arm = new THREE.Mesh(new THREE.CylinderGeometry(.011, .013, .16, 12), metal); arm.position.y = .08; pv.add(arm);
+    const grip = new THREE.Mesh(new THREE.CapsuleGeometry(.019, .09, 4, 12), mat(col, .5)); grip.rotation.z = Math.PI / 2; grip.position.y = .16; pv.add(grip); return pv; };
   const mascon = mk(-.36, 0x2a2c30), brake = mk(.36, 0x2a2c30);
   // notch plates beside each handle (lit, like the real backlit scales), and generous invisible grab boxes so a finger finds the handle on a phone
-  const plates = [], plate = (x, rows, pos, side) => { const W = 128, Hh = 512, c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d');
-    const draw = hl => { g.fillStyle = '#121417'; g.fillRect(0, 0, W, Hh); g.textAlign = 'center'; g.textBaseline = 'middle';
-      rows.forEach((t, i) => { const y = (i + .5) * Hh / rows.length; if (i === hl) { g.fillStyle = '#f4f5f7'; g.fillRect(6, y - Hh / rows.length / 2 + 3, W - 12, Hh / rows.length - 6); } // the notch the handle is in
-        g.fillStyle = i === hl ? '#0b1626' : t === 'EB' ? '#ff5a4f' : t === 'N' || t === '運轉' ? '#e8eaed' : side < 0 ? '#7fe0a6' : '#ffd57a'; g.font = (t.length > 2 ? 'bold 34px' : 'bold 44px') + ' sans-serif'; g.fillText(t, W / 2, y); }); };
+  const plates = [], plate = (x, rows, pos, side) => { const Wc = 128, Hh = 512, c = document.createElement('canvas'); c.width = Wc; c.height = Hh; const g = c.getContext('2d');
+    const draw = hl => { g.fillStyle = '#121417'; g.fillRect(0, 0, Wc, Hh); g.textAlign = 'center'; g.textBaseline = 'middle';
+      rows.forEach((t, i) => { const y = (i + .5) * Hh / rows.length; if (i === hl) { g.fillStyle = '#f4f5f7'; g.fillRect(6, y - Hh / rows.length / 2 + 3, Wc - 12, Hh / rows.length - 6); } // the notch the handle is in
+        g.fillStyle = i === hl ? '#0b1626' : t === 'EB' ? '#ff5a4f' : t === 'N' || t === '運轉' ? '#e8eaed' : side < 0 ? '#7fe0a6' : '#ffd57a'; g.font = (t.length > 2 ? 'bold 34px' : 'bold 44px') + ' sans-serif'; g.fillText(t, Wc / 2, y); }); };
     draw(-1); const tx = new THREE.CanvasTexture(c); plates.push({ draw: h => { draw(h); tx.needsUpdate = true; }, hl: -1 }); tx.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(.05, .2), new THREE.MeshBasicMaterial({ map: tx, toneMapped: false }));
     m.rotation.x = -Math.PI / 2 + .06; m.position.set(x, .026, pos); levG[side < 0 ? 0 : 1].add(m); };
   plate(-.1, ['N', 'P1', 'P2', 'P3', 'P4', 'P5'], .005, -1); // power: pull the handle toward you
@@ -724,9 +789,7 @@ function buildCab() {
   const hitM = hit(0), hitB = hit(1);
   // the cab's own lighting: a soft ceiling lamp, so at night the desk and handles stay visible as they do in a real cab
   const lamp = new THREE.PointLight(0xfff1dc, 0, 2.2, 1.4); lamp.position.set(0, .45, -.35); cabScene.add(lamp);
-  // a row of push buttons on the desk edge, deadman pedal hint, horn button
-  for (let i = 0; i < 10; i++) box(.028, .012, .028, i === 4 ? mat(0xc8352d, .5) : i === 5 ? mat(0xe8e8e8, .5) : mat(0x1a1b1d, .6), -.2 + i * .045, -.606, -.27);
-  CAB = { G, scr, lampsM, mascon, brake, hitM, hitB, levG, plates, lamp, amb, key, t: 0, acc: 0 };
+  CAB = { ser: ckey, G, scr, lampsM, mascon, brake, hitM, hitB, levG, plates, lamp, amb, key, t: 0, acc: 0 };
 }
 
 // ---------- passenger saloon: a walkable car interior built in the car's own frame (x toward the train's front, y up, z across) ----------
@@ -780,7 +843,7 @@ function saloon(key, nose, cls, o = {}) {
   const ck = key + '|' + nose + '|' + cls + '|' + JSON.stringify(o); if (IN_.cache.has(ck)) return IN_.cache.get(ck);
   const [Wd, , Ln] = DIM[key] || DIM.N700S, pal = ipal(key), len = CL - .5, h = len / 2, WI = Wd / 2 - .15, F = IFY, mini = Wd < 3.1;
   const P = [], L = [], GL = [], B = BOXG0, solid = [], seats = [], box = (w, hh, d, col, x, y, z, rx = 0, ry = 0, rz = 0) => P.push([B, col, MX(x, y, z, rx, ry, rz, w, hh, d)]);
-  const lamp = (w, hh, d, col, x, y, z) => L.push([B, col, MX(x, y, z, 0, 0, 0, w, hh, d)]);
+  const lamp = (w, hh, d, col, x, y, z) => L.push([B, col, MX(x, y, z, 0, 0, 0, w, hh, d)]), rp = (g, col, x, y, z, rx = 0, ry = 0, rz = 0) => P.push([g, col, MX(x, y, z, rx, ry, rz)]);
   // layout along the car: vestibule(s) with the side doors, partitions, the seating between them; the lead/tail end stops at a wall behind the cab
   const BL = { wc: 2.8, wcw: 2.8, mp: 2.7 }, lead = nose !== 0, xv = 9.6, xn = h - Ln + 1.6, xvP = xv - (o.pE ? BL[o.pE] : 0), xvN = xv - (o.nE ? BL[o.nE] : 0);
   const xa = nose === -1 ? -xn : -xvN, xb = nose === 1 ? xn : xvP; // toilets, washrooms and the multipurpose room sit in the deck, between the saloon and the doors
@@ -815,13 +878,13 @@ function saloon(key, nose, cls, o = {}) {
     box(xb - xa, .07, .025, pal.arm, (xa + xb) / 2, F + .1, s * (WI - .01)); } // kick strip / heater cover
   // seats: all rows face the direction of travel (+x), like the real cars after the seats are turned at the terminus
   const seat = (x, zc, w, last, seatC) => { const cw = w - .06, rb = .2, up = [-Math.sin(rb), Math.cos(rb)], fr = [Math.cos(rb), Math.sin(rb)], bx = x - .25, by = F + .47, bl = cls === 'gran' ? .86 : .8;
-    box(.5, .13, cw, seatC, x + .02, F + .42, zc); box(.06, .1, cw, seatC, x + .27, F + .38, zc);
-    box(.14, bl, cw, seatC, bx + up[0] * bl / 2, by + up[1] * bl / 2, zc, 0, 0, rb);
+    rp(rbox(.52, .14, cw, .055), seatC, x + .02, F + .42, zc); rp(rbox(.07, .11, cw - .02, .03), seatC, x + .26, F + .375, zc); // padded cushion with a rolled front edge
+    rp(seatBack(.15, bl, cw, .04), seatC, bx + up[0] * bl / 2, by + up[1] * bl / 2, zc, 0, 0, rb); // shaped back: side bolsters, lumbar curve, rounded shoulders
     const hx = bx + up[0] * (bl - .14) + fr[0] * .075, hy = by + up[1] * (bl - .14) + fr[1] * .075;
-    if (GR) { box(.07, .2, cw * .62, pal.gHead, hx + fr[0] * .02, hy, zc, 0, 0, rb); for (const sg of [-1, 1]) box(.09, .22, .06, seatC, hx + fr[0] * .02, hy, zc + sg * (cw * .31 + .03), 0, sg * .35, rb); // leather pillow between adjustable wings
+    if (GR) { rp(rbox(.07, .2, cw * .62, .03), pal.gHead, hx + fr[0] * .02, hy, zc, 0, 0, rb); for (const sg of [-1, 1]) box(.09, .22, .06, seatC, hx + fr[0] * .02, hy, zc + sg * (cw * .31 + .03), 0, sg * .35, rb); // leather pillow between adjustable wings
       box(.035, .3, cw * .82, seatC, x + .31, F + .25, zc, 0, 0, -.35); // legrest folded under the cushion
       lamp(.07, .012, .07, 0xfff2d6, x - .12, yr - .025, zc); } // reading lamp in the rack above
-    else box(.02, .24, cw * .86, pal.head, hx, hy, zc, 0, 0, rb);
+    else rp(rbox(.03, .24, cw * .84, .013), pal.head, hx, hy, zc, 0, 0, rb); // headrest cover
     const tx = bx + up[0] * .5 - fr[0] * .075, ty = by + up[1] * .5 - fr[1] * .075; box(.018, .3, cw * .72, key === '800' ? pal.back : 0x3a3d42, tx, ty, zc, 0, 0, rb); box(.02, .02, .1, 0x8d9096, tx - .01, ty + .17, zc, 0, 0, rb);
     box(.012, .16, cw * .6, 0x2a2c30, bx + up[0] * .2 - fr[0] * .08, by + up[1] * .2 - fr[1] * .08, zc, 0, 0, rb); // seat pocket
     if (GR) { box(.22, .025, cw * .7, 0x34363a, x - .55, F + .12, zc, 0, 0, .35); box(.02, .02, cw * .7, 0x8d9096, x - .45, F + .16, zc); } // footrest hinged on the back of this seat, for the row behind
@@ -830,8 +893,8 @@ function saloon(key, nose, cls, o = {}) {
   const block = (x, z0, n) => { const bw = n * sw + .05; box(.42, .34, bw - .1, 0x4a4d53, x - .03, F + .19, z0 + bw / 2);
     for (let i = 0; i < n; i++) seat(x, z0 + .05 / 2 + sw * (i + .5), sw, i === 0 && z0 < 0 || i === n - 1 && z0 > 0, o.alt && (i + Math.round(x)) % 2 ? o.alt : seatC);
     for (let i = 0; i <= n; i++) { const z = z0 + .025 + sw * i, mid = i > 0 && i < n;
-      if (GR && mid) { box(.48, .2, .1, pal.arm, x - .04, F + .57, z); box(.46, .03, .11, wood, x - .04, F + .685, z); box(.02, .03, .05, 0x1c1d20, x + .2, F + .6, z); }
-      else { box(.44, .05, i === 0 || i === n ? .06 : .05, GR ? wood : pal.arm, x - .03, F + .66, z); box(.32, .2, .04, pal.arm, x - .06, F + .55, z); } }
+      if (GR && mid) { rp(rbox(.48, .2, .1, .04), pal.arm, x - .04, F + .57, z); rp(rbox(.46, .03, .11, .012), wood, x - .04, F + .685, z); box(.02, .03, .05, 0x1c1d20, x + .2, F + .6, z); }
+      else { rp(rbox(.44, .055, i === 0 || i === n ? .065 : .055, .025), GR ? wood : pal.arm, x - .03, F + .66, z); box(.32, .2, .04, pal.arm, x - .06, F + .55, z); } }
     solid.push([x - .47, x + .32, z0, z0 + bw]); };
   const wrow = o.wheel ? (o.wheel > 0 ? rows[rows.length - 1] : rows[0]) : null, marks = [];
   for (const x of rows) { block(x, zA0, ab[0]); if (x !== wrow) block(x, zB0, ab[1]); else { box(.95, .006, bwB - .1, 0x2f6db5, x, F + .013, (zB0 + zB1) / 2); box(.5, .7, .03, 0x8d9096, x - .45, F + .75, (zB0 + zB1) / 2); marks.push({ x: x - .43, y: F + 1.25, z: (zB0 + zB1) / 2, ry: Math.PI / 2, t: '♿ 車いすスペース' }); } }
@@ -1446,10 +1509,10 @@ function frame(t) {
   if (anim) { if (!anim.h0) { anim.h0 = 1; heading = cs.heading; tgt.copy(head); } const u = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
     const T0 = anim.st ? [camState.yaw, camState.pitch, camState.dist] : PRE[0], y0 = anim.abs, y1 = heading + T0[0]; let dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); yaw = y0 + dy * e; pitch = 1.52 + (T0[1] - 1.52) * e; dist = Math.exp(Math.log(anim.dist0) + (Math.log(T0[2]) - Math.log(anim.dist0)) * e); if (u >= 1) anim = null; }
   cabOn = !followSt && camState.mode >= 3; if (TUN.grp) TUN.grp.visible = cabOn; if (M.holeM) M.holeM.visible = !cabOn; /* the dark plug in tunnel mouths is for outside views; in the cab the lined tube takes over, so the train no longer runs into a black wall */ let fv = 45;
-  if (cabOn) { if (!CAB) buildCab(); const seatV = camState.mode === 5; CAB.G.visible = !seatV; if (IN_.G) IN_.G.visible = seatV;
+  if (cabOn) { if (!CAB) buildCab(cs.key); const seatV = camState.mode === 5; CAB.G.visible = !seatV; if (IN_.G) IN_.G.visible = seatV;
     const rear = camState.mode === 4, pr = SK.pairNow ? SK.pairNow(tr, p) : null, mcs = pr ? consists.get(pr.mate) : null,
       ccs = mcs && mcs.list && (rear ? pr.lead : !pr.lead) ? mcs : cs, // in a coupled set the cab at that end may be in the other half
-      xk = ccs === cs ? 0 : (ccs.n * CL + CPL) / 1000, nC = ccs.list.length, [Wd, Hb, Ln] = DIM[ccs.key] || DIM.N700S, ex = (CL - .5) / 2 - Ln * .8; let h;
+      xk = ccs === cs ? 0 : (ccs.n * CL + CPL) / 1000, nC = (!seatV && CAB.ser !== ccs.key && (buildCab(ccs.key), CAB.G.visible = true), ccs.list.length), /* each series has its own cab */ [Wd, Hb, Ln] = DIM[ccs.key] || DIM.N700S, ex = (CL - .5) / 2 - Ln * .8; let h;
     if (seatV) { // inside a car: the passenger's own position and look, in that car's frame; world and saloon share it exactly
       const r = insideFrame(tr, cs, dt, p); h = r.h; camera.position.copy(r.eye); camera.quaternion.copy(r.tq); CAB.qi = null; }
     else { h = ccs.list[rear ? nC - 1 : 0].holder;
@@ -1461,7 +1524,7 @@ function frame(t) {
     const port = camera.aspect < 1, cz = cabZoom(), CZ = cz * (port ? CABV.zP : CABV.zL), CP = port ? CABV.pP : CABV.pL;
     const eye = new THREE.Vector3(rear ? -ex - CZ : ex + CZ, eyeY, rear ? .45 : -.45).applyMatrix4(h.matrixWorld);
     const lookE = new THREE.Euler(camState.pitch + CP, camState.yaw, 0, 'YXZ'), tq = h.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rear ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(lookE));
-    camera.position.copy(eye); if (!CAB.qi || CAB.qi !== tr) { camera.quaternion.copy(tq); CAB.qi = tr; } else camera.quaternion.slerp(tq, Math.min(1, dt * 9)); cabCam.position.set(0, 0, -CZ); cabCam.quaternion.setFromEuler(lookE); }
+    camera.position.copy(eye); if (!CAB.qi || CAB.qi !== tr) { camera.quaternion.copy(tq); CAB.qi = tr; } else camera.quaternion.slerp(tq, Math.min(1, dt * 9)); cabCam.position.set(0, 0, -CZ); cabCam.quaternion.setFromEuler(lookE); if (window.__cabPeek) { const k = window.__cabPeek; cabCam.position.set(k[0], k[1], k[2]); cabCam.quaternion.setFromEuler(new THREE.Euler(k[3], k[4] || 0, 0, 'YXZ')); } }
     fv = seatV ? (camera.aspect < 1 ? 78 : 66) : camera.aspect < 1 ? CABV.fP - CABV.fzP * cabZoom() : CABV.fL - CABV.fzL * cabZoom();
     // tunnel lining around the train, darkness inside, daylight back near the portal ahead
     if (!p.dead && (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5)) buildTunnel(tr, p.km, cs.n * CL / 1000 + (pr ? (cars(pr.mate) * CL + CPL) / 1000 : 0));
@@ -1610,6 +1673,7 @@ function levMove(y) { const L = LEV.drag; if (!L) return; const c = L.c, D = win
   if (L.which === 'p') { const p = Math.max(0, Math.min(5, L.p0 + st)), b = lvOf(c.notch).b; // pull toward you (drag down) for more power
     if (b > 0) { if (p > 0 && !L.warned) { L.warned = 1; D.toast('先把制動桿推回「運轉」才能加速', 'bad'); } return; } c.setNotch(p); }
   else { const b = Math.max(0, Math.min(8, L.b0 - st)); c.setNotch(b === 8 ? D.EB : b > 0 ? -b : lvOf(c.notch).p); } } // push it away (drag up) for more brake; past B7 is EB
+window.__inSt = () => IN_.st; // tests
 window.__levPt = () => { if (!CAB || !cabCam) return null; const r = cv3.getBoundingClientRect(), f = o => { const v = o.getWorldPosition(new THREE.Vector3()).project(cabCam); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }; return { p: f(CAB.hitM), b: f(CAB.hitB) }; }; // where the handles are on screen (tests)
 const CABV = { zP: .42, zL: .3, pP: -.17, pL: -.15, fP: 82, fzP: 14, fL: 60, fzL: 6, vF: 80, bL: 6 }; // cab view at full zoom: head forward (m); look pitch; field of view and how much zoom narrows it; speed widening. P phone (portrait), L wide
 // cab zoom 0..100 (設定 › 駕駛室視野, pinch or wheel in the cab): 0 sits back with the whole desk in view, 100 has the head at the glass
