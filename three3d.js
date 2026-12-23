@@ -575,12 +575,12 @@ const TUNMAT = new THREE.ShaderMaterial({
           if (h < -0.04 && r < 0.17 && fq < 0.1) alb = mix(alb, vec3(0.16, 0.16, 0.17) + 0.12 * step(r, 0.05), hf * 0.9);
           if (h > 0.14) alb = mix(alb, vec3(0.62, 0.6, 0.58), 0.7); } } // polished rail heads
       // lamps: a continuous row along the left wall just above the platform (uLH), one every 5 m, as in the
-      // Seikan tunnel; the right wall keeps its lamp every 50 m. Each lamp throws a bright pool on the wall round it, the row washes
+      // Seikan tunnel, and the same row on the right wall, half a lamp apart from the left. Each lamp throws a bright pool on the wall round it, the row washes
       // its wall evenly, and the light spills across the floor and up the crown, so the whole tube reads as lit, as in the photos
-      float pL = mod(s - 1.25 + 2.5, 5.0) - 2.5, pR = mod(s + 23.75 + 25.0, 50.0) - 25.0, wL = 1.0 - smoothstep(-2.8, -2.0, x), wRw = smoothstep(2.0, 2.8, x), vh = exp(-pow(h - 3.2, 2.0) / 0.9), vhL = exp(-pow(h - uLH, 2.0) / 0.9);
+      float pL = mod(s - 1.25 + 2.5, 5.0) - 2.5, pR = mod(s - 3.75 + 2.5, 5.0) - 2.5, wL = 1.0 - smoothstep(-2.8, -2.0, x), wRw = smoothstep(2.0, 2.8, x), vh = exp(-pow(h - 3.2, 2.0) / 0.9), vhL = exp(-pow(h - uLH, 2.0) / 0.9);
       float lamp = exp(-pL * pL / 0.5) * vhL * wL * 2.6 + exp(-pL * pL / 1.4) * exp(-pow(h - uLH, 2.0) / 0.35) * wL * 2.2 + exp(-pL * pL / 3.0) * exp(-pow(h - uLH, 2.0) / 3.0) * wL * 0.7
-                 + (exp(-pR * pR / 1.2) * vh * 2.4 + exp(-pR * pR / 30.0) * exp(-pow(h - 3.2, 2.0) / 4.0) * 0.4) * wRw
-                 + (1.0 - smoothstep(-4.0, 3.5, x)) * 0.5 * exp(-pow(h - uLH, 2.0) / 14.0) + 0.21 + 0.1 * smoothstep(5.0, 7.0, h);
+                 + (exp(-pR * pR / 0.5) * vhL * 2.6 + exp(-pR * pR / 1.4) * exp(-pow(h - uLH, 2.0) / 0.35) * 2.2 + exp(-pR * pR / 3.0) * exp(-pow(h - uLH, 2.0) / 3.0) * 0.7) * wRw
+                 + 0.5 * exp(-pow(h - uLH, 2.0) / 14.0) + 0.21 + 0.1 * smoothstep(5.0, 7.0, h);
       vec3 L = vec3(0.03, 0.032, 0.036) + vec3(1.0, 0.95, 0.8) * lamp;
       vec3 d = vW - hlP; float a = dot(d, hlD), r = length(d), c = a / max(r, 0.001);
       L += hlC * smoothstep(0.9, 0.985, c) * clamp(110.0 / (a * a + 140.0), 0.0, 0.9) * step(0.0, a) * (0.25 + 0.75 * (1.0 - smoothstep(0.2, 3.5, h)));
@@ -630,7 +630,7 @@ function buildTunnel(tr, kc, lenKm) {
       for (const [end, f] of [[R.openA, F[0]], [R.openB, F[n - 1]]]) { if (end) continue; const base = P.length / 3; P.push(f.x, f.y + hc, f.z); C.push(0, 0, 0); A.push(f.s, 50, 0, 1e4);
         for (const [px, ph] of lin) { P.push(f.x + f.rx * px, f.y + ph, f.z + f.rz * px); C.push(0, 0, 0); A.push(f.s, 50, 0, 1e4); } for (let j = 1; j < lin.length; j++) I.push(base, base + j, base + j + 1); } }
     // lamps every 50 m, alternating walls; contact wire with hangers from the crown
-    for (let i = 0; i < n; i++) { const f = F[i]; for (const sd of [-1, 1]) { const P0 = sd < 0 ? 5 : 50, ph = ((f.s + (sd > 0 ? 25 : 0)) % P0 + P0) % P0; if (ph < 2.5) lamps.push([f.x + f.rx * sd * (Rr - .08), f.y + (sd < 0 ? TUNMAT.uniforms.uLH.value : 3.2), f.z + f.rz * sd * (Rr - .08), Math.atan2(f.rz, f.rx)]); } }
+    for (let i = 0; i < n; i++) { const f = F[i]; for (const sd of [-1, 1]) { const P0 = 5, ph = ((f.s + (sd > 0 ? 2.5 : 0)) % P0 + P0) % P0; if (ph < 2.5) lamps.push([f.x + f.rx * sd * (Rr - .08), f.y + TUNMAT.uniforms.uLH.value, f.z + f.rz * sd * (Rr - .08), Math.atan2(f.rz, f.rx)]); } }
     for (const c of tracks) { const wh0 = mini ? 4.9 : 5.05, whF = i => { const d = F[i].pd; return d < 40 ? wh0 + (6.3 - wh0) * (1 - d / 40) : wh0; }; const zg = i => { const u = (((i % 40) + 40) % 40) / 20; return u < 1 ? -.15 + .3 * u : .45 - .3 * u; }; // stagger moves smoothly between supports 50 m apart
       const top = hc + Math.sqrt(Math.max(0, Rr * Rr - c * c)) - .05, msg = i => Math.min(top - .35, whF(i) + .9);
       for (let i = 0; i < n - 1; i += 2) { const f = F[i], j = Math.min(n - 1, i + 2), g = F[j]; wires.push(f.x + f.rx * (c + zg(i)), f.y + whF(i), f.z + f.rz * (c + zg(i)), g.x + g.rx * (c + zg(j)), g.y + whF(j), g.z + g.rz * (c + zg(j)));
