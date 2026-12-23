@@ -539,7 +539,7 @@ function placeConsist(cs, tr, p, offsetKm) {
 // ---------- tunnel interior: a lined tube built around the followed train while riding in the cab ----------
 const TUN = { grp: null, k0: 0, k1: 0, tr: null, org: null, runs: [] };
 const TUNMAT = new THREE.ShaderMaterial({
-  uniforms: { hlP: { value: new THREE.Vector3() }, hlD: { value: new THREE.Vector3(1, 0, 0) }, hlC: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 }, uFog: { value: .0042 }, uTC: { value: 2.3 }, uRr: { value: 4.85 } },
+  uniforms: { hlP: { value: new THREE.Vector3() }, hlD: { value: new THREE.Vector3(1, 0, 0) }, hlC: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 }, uFog: { value: .0028 }, uTC: { value: 2.3 }, uRr: { value: 4.85 } },
   vertexColors: true, side: THREE.DoubleSide,
   vertexShader: `attribute vec4 aux; varying vec3 vC; varying vec4 vA; varying vec3 vW;
     void main(){ vC = color; vA = aux; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -551,6 +551,12 @@ const TUNMAT = new THREE.ShaderMaterial({
       // fine detail fades with distance, so the 0.6 m and 1 m patterns below shimmer neither far ahead nor in the motion blur
       float hf = 1.0 - smoothstep(18.0, 55.0, length(vW - cameraPosition));
       vec3 alb = vC * (0.78 + 0.22 * ns(vec2(s * 0.4, h * 1.7 + x * 0.9)) + 0.12 * ns(vec2(s * 3.1, h * 6.0)));
+      if (h > 0.44) // sprayed concrete as in the Seikan tunnel: big pale and dark blotches, and streaks where water ran down the lining
+        alb *= (0.55 + 0.6 * ns(vec2(s * 0.09, h * 0.33 + x * 0.21))) * (0.62 + 0.55 * ns(vec2(s * 0.42 + 7.0, h * 0.9 + x * 0.5))) * (0.88 + 0.2 * ns(vec2(s * 2.3, h * 0.12)) * hf);
+      if (h > 0.44) { // cables and pipes clipped along both walls and the crown, held every 1.5 m
+        float cb = 0.0; for (int k = 0; k < 5; k++) { float hb = k == 0 ? 1.05 : k == 1 ? 1.25 : k == 2 ? 1.45 : k == 3 ? 4.3 : 6.4; cb = max(cb, 1.0 - smoothstep(0.015, 0.035, abs(h - hb))); }
+        float clip = (1.0 - smoothstep(0.04, 0.08, abs(fract(s / 1.5) - 0.5) * 1.5)) * step(abs(h - 1.25), 0.3) * hf;
+        alb *= 1.0 - 0.6 * max(cb, clip); }
       if (h > 0.44) { // concrete lining cast in 10.5 m spans: each span its own shade, a dark ring joint between spans and a pale formwork lip beside it
         float sp = floor(s / 10.5), j = (0.5 - abs(fract(s / 10.5) - 0.5)) * 10.5;
         alb *= 0.84 + 0.3 * hs(vec2(sp, 3.7));
@@ -563,13 +569,14 @@ const TUNMAT = new THREE.ShaderMaterial({
           float r = abs(ax - 0.7175), fq = abs(fract(s / 0.625) - 0.5) * 0.625;
           if (h < -0.04 && r < 0.17 && fq < 0.1) alb = mix(alb, vec3(0.16, 0.16, 0.17) + 0.12 * step(r, 0.05), hf * 0.9);
           if (h > 0.14) alb = mix(alb, vec3(0.62, 0.6, 0.58), 0.7); } } // polished rail heads
-      // lamps sit every 50 m on each wall, the right wall's half a period after the left's (same phase as the lamp boxes);
-      // each wall lights its own side, and the soft spill onto the crown blends across the centre instead of switching at x = 0
-      float pL = mod(s - 1.25 + 25.0, 50.0) - 25.0, pR = mod(s + 23.75 + 25.0, 50.0) - 25.0, wR = smoothstep(-3.0, 3.0, x), vh = exp(-pow(h - 3.2, 2.0) / 2.2);
-      float lamp = (exp(-pL * pL / 9.0) * (1.0 - smoothstep(-2.8, -2.0, x)) + exp(-pR * pR / 9.0) * smoothstep(2.0, 2.8, x)) * vh * 1.6
-                 + (exp(-pL * pL / 40.0) * (1.0 - wR) + exp(-pR * pR / 40.0) * wR) * 0.12
-                 + (exp(-pL * pL / 260.0) * (1.0 - smoothstep(-3.0, 1.0, x)) + exp(-pR * pR / 260.0) * smoothstep(-1.0, 3.0, x)) * 0.16;
-      vec3 L = vec3(0.03, 0.032, 0.036) + vec3(1.0, 0.9, 0.74) * lamp;
+      // lamps: a continuous row along the left wall, one every 5 m (the 50 m lamps are among them, where they always were), as in the
+      // Seikan tunnel; the right wall keeps its lamp every 50 m. Each lamp throws a bright pool on the wall round it, the row washes
+      // its wall evenly, and the light spills across the floor and up the crown, so the whole tube reads as lit, as in the photos
+      float pL = mod(s - 1.25 + 2.5, 5.0) - 2.5, pR = mod(s + 23.75 + 25.0, 50.0) - 25.0, wL = 1.0 - smoothstep(-2.8, -2.0, x), wRw = smoothstep(2.0, 2.8, x), vh = exp(-pow(h - 3.2, 2.0) / 0.9);
+      float lamp = exp(-pL * pL / 0.5) * vh * wL * 2.6 + exp(-pL * pL / 1.4) * exp(-pow(h - 3.2, 2.0) / 0.35) * wL * 2.2 + exp(-pL * pL / 3.0) * exp(-pow(h - 3.2, 2.0) / 3.0) * wL * 0.7
+                 + (exp(-pR * pR / 1.2) * vh * 2.4 + exp(-pR * pR / 30.0) * exp(-pow(h - 3.2, 2.0) / 4.0) * 0.4) * wRw
+                 + (1.0 - smoothstep(-4.0, 3.5, x)) * 0.5 * exp(-pow(h - 3.0, 2.0) / 14.0) + 0.21 + 0.1 * smoothstep(5.0, 7.0, h);
+      vec3 L = vec3(0.03, 0.032, 0.036) + vec3(1.0, 0.95, 0.8) * lamp;
       vec3 d = vW - hlP; float a = dot(d, hlD), r = length(d), c = a / max(r, 0.001);
       L += hlC * smoothstep(0.9, 0.985, c) * clamp(110.0 / (a * a + 140.0), 0.0, 0.9) * step(0.0, a) * (0.25 + 0.75 * (1.0 - smoothstep(0.2, 3.5, h)));
       L += vec3(0.9, 0.95, 1.0) * uDay * exp(-pd / 24.0);
@@ -580,7 +587,7 @@ const TUNMAT = new THREE.ShaderMaterial({
       #include <colorspace_fragment>
     }`
 });
-const LAMPM = new THREE.MeshBasicMaterial({ color: 0xfff0d2, fog: true }), WIREM = new THREE.LineBasicMaterial({ color: 0x15171a, fog: true });
+const LAMPM = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.15, 2.0), fog: true }), BRKB = new THREE.BoxGeometry(1, 1, 1), BRKM = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }), WIREM = new THREE.LineBasicMaterial({ color: 0x15171a, fog: true });
 function buildTunnel(tr, kc, lenKm) {
   if (TUN.grp) { scene.remove(TUN.grp); TUN.grp.traverse(o => o.geometry && o.geometry !== BOXG && o.geometry.dispose()); TUN.grp = null; }
   const endKm = tr.path.km[tr.path.km.length - 1], k0 = Math.max(tr.path.km[0], kc - lenKm - 1.2), k1 = Math.min(endKm, kc + 2.2), st = .0025;
@@ -590,7 +597,7 @@ function buildTunnel(tr, kc, lenKm) {
   // hill above is thin (near the mouths, under valleys) showed the train running into an empty tube or straight into the hillside
   for (let i = 0; i < S.length;) { if (!S[i] || S[i].t !== 2) { i++; continue; } let j = i; while (j + 1 < S.length && S[j + 1] && S[j + 1].t === 2) j++; if (j > i) TUN.runs.push({ a: i, b: j, ka: S[i].km, kb: S[j].km, openA: i > 0, openB: j < S.length - 1 }); i = j + 1; }
   if (!TUN.runs.length) return;
-  const P = [], C = [], A = [], I = [], grp = new THREE.Group(), lamps = [], wires = [];
+  const P = [], C = [], A = [], I = [], grp = new THREE.Group(), lamps = [], wires = [], brk = [];
   for (const R of TUN.runs) {
     const mini = S[R.a].mini, Rr = mini ? 2.95 : 4.85, hc = mini ? 2.2 : 2.55, n = R.b - R.a + 1, tracks = mini ? [0] : [-2.3, 2.3];
     TUNMAT.uniforms.uTC.value = mini ? 0 : 2.3; TUNMAT.uniforms.uRr.value = Rr;
@@ -602,7 +609,7 @@ function buildTunnel(tr, kc, lenKm) {
       for (let i = 0; i < n - 1; i++) for (let j = 0; j < m - 1; j++) { const q = base + i * m + j, w = q + m; I.push(q, w, q + 1, w, w + 1, q + 1); } };
     // lining: walls rise from the walkways and close in a round crown
     const lin = [[-Rr, .45], [-Rr, hc]]; for (let i = 1; i < 18; i++) { const a = Math.PI - i / 18 * Math.PI; lin.push([Math.cos(a) * Rr, hc + Math.sin(a) * Rr]); } lin.push([Rr, hc], [Rr, .45]);
-    strip(lin, 0x7a7974);
+    strip(lin, 0x8a877f);
     // walkways / cable troughs along both walls, invert floor, slab track and rails
     const wk = mini ? .7 : 1.0; strip([[-Rr, .45], [-Rr + wk, .45], [-Rr + wk, -.3]], 0x7d7b75); strip([[Rr - wk, -.3], [Rr - wk, .45], [Rr, .45]], 0x7d7b75);
     strip([[-Rr + wk, -.3], [Rr - wk, -.3]], 0x55544f);
@@ -612,15 +619,31 @@ function buildTunnel(tr, kc, lenKm) {
       for (const [end, f] of [[R.openA, F[0]], [R.openB, F[n - 1]]]) { if (end) continue; const base = P.length / 3; P.push(f.x, f.y + hc, f.z); C.push(0, 0, 0); A.push(f.s, 50, 0, 1e4);
         for (const [px, ph] of lin) { P.push(f.x + f.rx * px, f.y + ph, f.z + f.rz * px); C.push(0, 0, 0); A.push(f.s, 50, 0, 1e4); } for (let j = 1; j < lin.length; j++) I.push(base, base + j, base + j + 1); } }
     // lamps every 50 m, alternating walls; contact wire with hangers from the crown
-    for (let i = 0; i < n; i++) { const f = F[i]; for (const sd of [-1, 1]) { const ph = ((f.s + (sd > 0 ? 25 : 0)) % 50 + 50) % 50; if (ph < 2.5) lamps.push([f.x + f.rx * sd * (Rr - .08), f.y + 3.2, f.z + f.rz * sd * (Rr - .08), Math.atan2(f.rz, f.rx)]); } }
+    for (let i = 0; i < n; i++) { const f = F[i]; for (const sd of [-1, 1]) { const P0 = sd < 0 ? 5 : 50, ph = ((f.s + (sd > 0 ? 25 : 0)) % P0 + P0) % P0; if (ph < 2.5) lamps.push([f.x + f.rx * sd * (Rr - .08), f.y + 3.2, f.z + f.rz * sd * (Rr - .08), Math.atan2(f.rz, f.rx)]); } }
     for (const c of tracks) { const wh0 = mini ? 4.9 : 5.05, whF = i => { const d = F[i].pd; return d < 40 ? wh0 + (6.3 - wh0) * (1 - d / 40) : wh0; }; const zg = i => { const u = (((i % 40) + 40) % 40) / 20; return u < 1 ? -.15 + .3 * u : .45 - .3 * u; }; // stagger moves smoothly between supports 50 m apart
+      const top = hc + Math.sqrt(Math.max(0, Rr * Rr - c * c)) - .05, msg = i => Math.min(top - .35, whF(i) + .9);
       for (let i = 0; i < n - 1; i += 2) { const f = F[i], j = Math.min(n - 1, i + 2), g = F[j]; wires.push(f.x + f.rx * (c + zg(i)), f.y + whF(i), f.z + f.rz * (c + zg(i)), g.x + g.rx * (c + zg(j)), g.y + whF(j), g.z + g.rz * (c + zg(j)));
-        if (i % 20 === 0) { const top = hc + Math.sqrt(Math.max(0, Rr * Rr - c * c)) - .05; wires.push(f.x + f.rx * c, f.y + whF(i), f.z + f.rz * c, f.x + f.rx * c, f.y + top, f.z + f.rz * c); } } }
+        wires.push(f.x + f.rx * c, f.y + msg(i), f.z + f.rz * c, g.x + g.rx * c, g.y + msg(j), g.z + g.rz * c); // messenger wire
+        if (i % 2 === 0) wires.push(f.x + f.rx * (c + zg(i)), f.y + whF(i), f.z + f.rz * (c + zg(i)), f.x + f.rx * c, f.y + msg(i), f.z + f.rz * c); // droppers every 5 m
+        if (i % 20 === 0) brk.push([f.x + f.rx * c, f.y, f.z + f.rz * c, Math.atan2(-f.rz, f.rx), top, whF(i), msg(i), zg(i)]); } }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aux', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I);
   const mesh = new THREE.Mesh(g, TUNMAT); mesh.frustumCulled = false; grp.add(mesh);
-  if (lamps.length) { const im = new THREE.InstancedMesh(BOXG, LAMPM, lamps.length); lamps.forEach((q, i) => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(.14, .26, 1.6); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); im.rotation.set(0, 0, 0); im.frustumCulled = false; grp.add(im); }
+  if (lamps.length) { const im = new THREE.InstancedMesh(BOXG, LAMPM, lamps.length); lamps.forEach((q, i) => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(.14, .34, 1.2); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); im.rotation.set(0, 0, 0); im.frustumCulled = false; grp.add(im); }
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const wl = new THREE.LineSegments(wg, WIREM); wl.frustumCulled = false; grp.add(wl);
+  if (brk.length) { const parts = []; // one cantilever per support: drop post from the crown, a stack of insulators, the arm out over the wires and its brace
+    for (const [x, y, z, a, top, wh, ms, zg] of brk) { const m = new THREE.Matrix4().makeRotationY(a).setPosition(x, y, z), post = top - ms - .25;
+      const at = (bx, by, bz, sx, sy, sz, col, rz = 0) => parts.push([BRKB, col, new THREE.Matrix4().compose(new THREE.Vector3(bx, by, bz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz)), new THREE.Vector3(sx, sy, sz)).premultiply(m)]);
+      at(0, top - .08, 0, 1.0, .16, .4, 0x232528); // base plate on the crown
+      at(0, top - post / 2, 0, .22, post, .22, 0x26282b); // drop post
+      at(0, top - .3, 0, 1.3, .1, .1, 0x26282b); // yoke for the insulators
+      for (const sx of [-.55, .55]) for (let k = 0; k < 7; k++) at(sx, top - .42 - k * .09, 0, .3, .055, .3, 0x4a3a30); // insulator stacks
+      at(0, ms + .02, 0, 2.4, .1, .1, 0x26282b); // arm carrying the messenger
+      for (const sx of [-1.1, 1.1]) at(sx, ms - .12, 0, .1, .24, .1, 0x26282b);
+      at(zg * .5, (ms + wh) / 2 + .1, 0, .06, ms - wh - .1, .06, 0x2e3033); // dropper bar to the steady arm
+      at(zg, wh + .12, 0, .9, .05, .05, 0x3a3c3f, .25); // steady arm holding the contact wire
+      at(-.55, ms + .32, 0, .06, .75, .06, 0x2e3033, .7); }
+    const bg = merge(parts.map(([g, col, mx]) => [g, col, mx])), bm = new THREE.Mesh(bg, BRKM); bm.frustumCulled = false; grp.add(bm); }
   TUN.grp = grp; scene.add(grp);
 }
 const BOXG = new THREE.BoxGeometry(1, 1, 1);
