@@ -1498,7 +1498,7 @@ const crEnd = (cs, o) => { const q = consists.get(o); if (!q || !q.head) return 
 function crCam(cs, dt) { const now = performance.now(), C = !followSt && followTr && window.SKCOL ? SKCOL.crashOf(followTr) : null, f = C && CRX.fx.find(q => q.C === C), live = !followSt && followTr && ((C && f) || (CRX.pre && CRX.pre.tr === followTr && now < CRX.pre.until)); let V = CRX.cam;
   if (V && V.tr !== followTr) V = CRX.cam = null;
   if (!live) { if (V) { if (camState.mode < 3) { V.to = V.mode === camState.mode && V.was ? V.was : PRE[camState.mode]; if (V.car && !camState.car) { camState.car = V.car; updCarUI(); } CRX.back = { to: V.to, t: now, mode: camState.mode }; } CRX.cam = null; }
-    const B = CRX.back; if (B) { if (ptrs.size || B.mode !== camState.mode || now - B.t > 1500) CRX.back = null; else crEase(B.to, dt); } return null; }
+    const B = CRX.back; if (B) { if (ptrs.size || B.mode !== camState.mode || now - B.t > 8000 || Math.abs(Math.log(camState.dist / B.to[2])) < .01) CRX.back = null; else crEase(B.to, dt); } return null; }
   if (!V) { V = CRX.cam = { tr: followTr, mode: -2, car: camState.car, was: null, end: 1 }; if (camState.car && camState.mode < 3) { camState.car = 0; updCarUI(); } CRX.back = null; }
   V.end = f ? ((crHalf(C, followTr) === C.b ? C.hitB : C.hitA) === 'front' ? 1 : -1) : CRX.pre.end;
   if (camState.mode >= 3) { V.mode = camState.mode; return null; }
