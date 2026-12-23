@@ -1612,8 +1612,8 @@ const ICO = { more: ico('', 'M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 
 const setIco = (b, k) => { if (b && b.dataset.i !== k) { b.dataset.i = k; b.innerHTML = ICO[k]; } };
 // the bars at the top: name and clock, the driving strip right under it (beside it on a wide screen), then the tools when they are open.
 // --th tells everything below where the free picture starts
-let trayOn = false;
-function layTop() { if (!hud || !el.classList.contains('on')) return; const W = el.clientWidth, t = hud.querySelector('.t3'), tr = hud.querySelector('.tb3'), dp = document.querySelector('#drv.on .dp'), wide = W >= 700, xl = W >= 1100, set = (k, v) => document.documentElement.style.setProperty(k, v + 'px');
+let trayOn = false; const layV = {};
+function layTop() { if (!hud || !el.classList.contains('on')) return; const W = el.clientWidth, t = hud.querySelector('.t3'), tr = hud.querySelector('.tb3'), dp = document.querySelector('#drv.on .dp'), wide = W >= 700, xl = W >= 1100, set = (k, v) => { if (layV[k] !== v) { layV[k] = v; document.documentElement.style.setProperty(k, v + 'px'); } };
   el.classList.toggle('wd', wide); el.classList.toggle('xl', xl); hud.classList.toggle('dv', !!dp); hud.classList.toggle('jr', !!dp && !!(window.SISET && window.SISET.drvL)); document.body.classList.toggle('dvw', wide); const op = xl || trayOn; tr.classList.toggle('op', op); hud.querySelector('.mo').setAttribute('aria-expanded', op);
   const a = t.getBoundingClientRect(); set('--dpt', wide ? a.top : a.bottom - 1); set('--dpl', wide ? a.right + 6 : a.left); set('--dph', wide ? a.height : 0);
   const b = Math.max(a.bottom, dp ? dp.getBoundingClientRect().bottom : 0); set('--ty', xl ? a.top : b + 6); set('--th', op && !xl ? tr.getBoundingClientRect().bottom : b);
