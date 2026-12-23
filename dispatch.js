@@ -79,13 +79,13 @@
     let want = c.dir < 0 ? Math.min(m.target, 14) : m.target;
     if (c.sig != null && c.state === 'run') want = Math.min(want, Math.max(0, c.sig - 2));
     // 停站：像 TASC 一樣，算出剛好停在停止位置需要的減速度，換成煞車檔位
-    const stopAt = d => { const vs = v / 3.6, need = vs * vs / (2 * Math.max(d, .05)); if (d <= .4 || (vs < .4 && d < 1.5)) return B7; if (need > .42) return -Math.min(7, Math.ceil(need * 1.12 / (2.7 / 3.6 / 7))); return null; };
+    const stopAt = d => { const vs = v / 3.6, need = vs * vs / (2 * Math.max(d, .05)); if (d <= .4 || (vs < .4 && d < 1.5)) return B7; if (need > .42) return -Math.min(7, Math.ceil(need * 1.12 / ((c.brk ? c.brk() : 2.7) / 3.6 / 7))); return null; };
     let brake = null;
     if (c.dir > 0) { const j = c.next(); if (j >= 0) { const d = (c.ev[j].km - c.km) * 1000; if (d > -30) { brake = stopAt(d); if (brake == null && d < 400) want = Math.min(want, Math.max(25, Math.sqrt(2 * .38 * d) * 3.6)); } } }
     const end = (c.dir > 0 ? c.kmax - c.km : c.km - c.kmin) * 1000 - 3, be = stopAt(end); if (be != null && (brake == null || be < brake)) brake = be;
     if (brake != null) { c.setNotch(brake); return; }
-    const e = want - v;
-    c.setNotch(want <= 0 && v < 6 ? B7 : e > 12 ? 5 : e > 5 ? 3 : e > 1.5 ? 1 : e > -1.5 ? 0 : e > -4 ? -2 : e > -8 ? -4 : B7);
+    const e = want - v, np = c.np || 5;
+    c.setNotch(want <= 0 && v < 6 ? B7 : e > 12 ? np : e > 5 ? Math.round(np * .6) : e > 1.5 ? Math.round(np * .2) : e > -1.5 ? 0 : e > -4 ? -2 : e > -8 ? -4 : B7);
   }
   if (DRV) {
     DRV.on('tick', pilot);

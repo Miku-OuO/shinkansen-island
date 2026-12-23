@@ -11,10 +11,16 @@
   const base = SK.posOf, baseAt = SK.posAt;
   const LINEMAX = { tokaido: 285, sanyo: 300, kyushu: 260, nishi: 260, tohoku: 320, hokkaido: 260, joetsu: 275, hokuriku: 260, yamagata: 130, akita: 130 };
   const SERMAX = { N700S: 300, N700A: 300, N700K: 300, N700KM: 260, '500': 300, '800': 260, E5: 320, H5: 320, E6: 320, E7: 260, E8: 300, E2: 275, E3: 275 };
-  // starting acceleration (km/h/s) from each series' published figures
-  const ACCP = { N700S: 2.6, N700A: 2.6, N700K: 2.6, N700KM: 2.6, '800': 2.5, '500': 1.6, E5: 1.71, H5: 1.71, E6: 1.6, E7: 1.6, E8: 1.6, E2: 1.6, E3: 1.6 };
-  const BMAX = 2.7, EBA = 4.2, REV = 15; // service brake B7, emergency brake, reverse speed limit (km/h)
-  const EB = -8, NMIN = -8, NMAX = 5;
+  // Handling per series. ACCP: starting acceleration (km/h/s), published figures. ACCV: the speed (km/h) up to which it can be held; above it the motors
+  // give constant power, so the pull fades as 1/v. It follows from motor output over train weight (N700 17,080 kW / 715 t, 500 18,240 kW / 688 t, E5 9,600 kW / 453 t).
+  // Checks: N700 reaches 270 km/h in about 3 minutes; E5 now gets to 320 and the 500 to 300. E3 and E8 corner speeds are estimates.
+  const ACCP = { N700S: 2.6, N700A: 2.6, N700K: 2.6, N700KM: 2.6, '800': 2.5, '500': 1.6, E5: 1.71, H5: 1.71, E6: 1.71, E7: 1.6, E8: 1.6, E2: 1.6, E3: 1.6 };
+  const ACCV = { N700S: 107, N700A: 107, N700K: 107, N700KM: 107, '800': 111, '500': 193, E5: 145, H5: 145, E6: 134, E7: 162, E8: 140, E2: 158, E3: 145 };
+  const steps = ser => /^[EHW]/.test(ser) ? 8 : 13; // power notches: 13 on the Tokaido, Sanyo and Kyushu trains, 8 on the JR East ones (as on the E5 simulator)
+  // brakes bite less at speed, because the grip between wheel and rail falls. Emergency: about 4,000 m from 320 km/h and 3,000 m from 285 km/h, the published stopping distances
+  const fade = (lo, hi, v) => v <= 70 ? lo : lo - (lo - hi) * Math.min(1, (v - 70) / 250), svcBrk = v => fade(2.7, 1.9, v), emgBrk = v => fade(4.2, 2.6, v);
+  const REV = 15; // reverse speed limit (km/h)
+  const EB = -8, NMIN = -8, NMAX = 13;
   const nLabel = n => n === EB ? 'EB' : n < 0 ? 'B' + -n : n > 0 ? 'P' + n : 'N';
   const nCars = tr => { const s = tr.ser, n = tr.st.map(x => x[0]); if (s === 'N700S' || s === 'N700A') return n.includes('東京') || n.includes('名古屋') || n.includes('品川') ? 16 : 8; if (s === 'N700K' || s === '500') return 8; if (s === 'N700KM' || s === '800') return 6; if (s === 'E5' || s === 'H5' || s === 'E2') return 10; if (s === 'E6' || s === 'E8' || s === 'E3') return 7; return 12; };
   const bs = (p, kmv) => { let lo = 0, hi = p.km.length - 1; while (lo < hi - 1) { const m = (lo + hi) >> 1; if (p.km[m] <= kmv) lo = m; else hi = m; } return lo; };
@@ -43,12 +49,12 @@
 
   // ---------- events ----------
   const H = {}; const on = (n, f) => { (H[n] = H[n] || []).push(f); }; const emit = (n, d) => { (H[n] || []).forEach(f => { try { f(d); } catch (e) { console.error(e); } }); };
-  const sfx = (k) => { const S = window.__3d; if (!S || !S.tone) return; if (k === 'atc') S.tone([1320, 990], .32, 'sine', .07, .2); else if (k === 'door') S.tone([880, 740, 880, 740], .22, 'triangle', .06, .26); else if (k === 'good') S.tone([660, 880, 1320], .25, 'sine', .07, .14); else if (k === 'bad') S.tone([330, 250], .35, 'square', .04, .3); else if (k === 'click') S.tone([1800], .04, 'square', .03); };
+  const sfx = (k) => { const S = window.__3d; if (!S || !S.tone) return; if (k === 'atc') S.tone([1320, 990], .32, 'sine', .07, .2); else if (k === 'door') S.tone([880, 740, 880, 740], .22, 'triangle', .06, .26); else if (k === 'good') S.tone([660, 880, 1320], .25, 'sine', .07, .14); else if (k === 'bad') S.tone([330, 250], .35, 'square', .04, .3); else if (k === 'click') S.tone([2100, 1500], .025, 'square', .03, .018); else if (k === 'clack') S.tone([900, 640], .035, 'square', .035, .022); };
 
   // ---------- one controlled train ----------
   class Ctl {
     constructor(tr, o) {
-      this.tr = tr; this.player = !!o.player; if (!tr.path) SK.build(tr); const P = this.P = tr.path, p0 = base(tr);
+      this.tr = tr; this.player = !!o.player; this.np = steps(tr.ser); if (!tr.path) SK.build(tr); const P = this.P = tr.path, p0 = base(tr);
       this.len = nCars(tr) * 25 / 1000; this.ev = P.ev; // the end stations must always be reachable, even where the line's stub past them is short
       this.kmin = Math.min(P.km[0] + this.len / 2, this.ev[0].km - .04); this.kmax = Math.max(P.km[P.km.length - 1] - this.len / 2, this.ev[this.ev.length - 1].km + .04);
       this.done = new Set(); this.v = 0; this.a = 0; this.acc = 0; this.dir = 1; this.notch = 0; this.atcBrk = false; this.atc = 0; this.score = 0; this.log = []; this.pen = []; this.sa = null; this.sd = null; this.cur = -1;
@@ -68,7 +74,8 @@
       const db = (this.kmax - this.km) * 1000; if (db < 2000) sig = Math.min(sig, db < 30 ? 0 : Math.max(30, Math.floor(Math.sqrt(2 * .55 * db) * 3.6 / 10) * 10)); // the buffer stop at the end of the line
       return sig;
     }
-    setNotch(n) { n = Math.max(NMIN, Math.min(NMAX, Math.round(n))); if (n === this.notch) return; if (n === EB && this.v > 1) { this.pen.push(['EB', -15]); this.score -= 15; this.say(T.eb, 'bad'); emit('eb', this); } this.notch = n; if (this.player) sfx('click'); }
+    setNotch(n) { n = Math.max(NMIN, Math.min(this.np, Math.round(n))); if (n === this.notch) return; if (n === EB && this.v > 1) { this.pen.push(['EB', -15]); this.score -= 15; this.say(T.eb, 'bad'); emit('eb', this); } const br = n < 0 || this.notch < 0; this.notch = n; if (this.player) sfx(br ? 'clack' : 'click'); }
+    brk() { return svcBrk(this.v); } // full service brake (B7) at this speed, km/h/s
     setDir(d) { if (this.v > .1) return false; this.dir = d < 0 ? -1 : 1; this.sig = this.calcAtc(); return true; }
     closeDoors() { if (this.state !== 'dwell') return; const sim = SK.simSec(); if (wrap(sim - this.sa) < 2) return; const sd = this.sa + Math.max(wrap(sim - this.sa) + 8, 21); if (wrap(sd - this.sd) < 0) { this.sd = sd; this.user = true; } }
     halt(reason) { this.v = 0; this.a = 0; this.notch = EB; emit('crash', { ctl: this, reason }); }
@@ -95,7 +102,7 @@
       if (atcOn()) { if (!this.atcBrk && this.v > sig + 3) { this.atcBrk = true; const sim = SK.simSec(); if (!(Math.abs(wrap(sim - (this.atcT || -1e9))) < 10)) { this.atcT = sim; this.score -= 10; this.pen.push(['ATC', -10]); this.say(T.atc, 'bad'); } emit('atc', this); } if (this.atcBrk && (this.v <= Math.max(0, sig - 3) || this.v < .1)) this.atcBrk = false; }
       else if (this.v > sig + 5 && sig > 0) { this.ot = (this.ot || 0) + dt; if (this.ot > 10) { this.ot = 0; this.score -= 5; this.pen.push(['超速', -5]); this.say('超速（ATC 自動煞車已在設定裡關掉，扣 5 分）', 'bad'); } }
       const n = this.notch, v = this.v, aP = ACCP[this.tr.ser] || 2;
-      let tgt = n === EB ? -EBA : n < 0 ? -BMAX * -n / 7 : n > 0 ? aP * n / 5 * Math.min(1, 110 / Math.max(v, 1)) : 0; if (this.atcBrk) tgt = Math.min(tgt, -BMAX);
+      const vc = ACCV[this.tr.ser] || 120; let tgt = n === EB ? -emgBrk(v) : n < 0 ? -svcBrk(v) * -n / 7 : n > 0 ? aP * n / this.np * Math.min(1, vc / Math.max(v, 1)) : 0; if (this.atcBrk) tgt = Math.min(tgt, -svcBrk(v));
       this.a += (tgt - this.a) * Math.min(1, dt / (tgt < this.a ? .7 : .5)); // brakes and motors take a moment to build up
       const res = v > 0 ? .04 + .0000055 * v * v : 0; let acc = this.a - res; if (v <= 0 && acc < 0) acc = 0; const was = v;
       this.v = Math.max(0, v + acc * dt); if (was > 0 && this.v === 0) this.a = 0; this.acc = this.v > 0 || acc > 0 ? acc : 0;
@@ -156,7 +163,8 @@
     const c = new Ctl(tr, o); CTL.set(tr, c); addRider(c); if (o.player) setPlayer(c); emit('take', c); loop(); return c;
   }
   function release(tr) { if (!CTL.has(tr) && RIDE.has(tr)) tr = RIDE.get(tr).c.tr; const c = CTL.get(tr); if (!c) return; CTL.delete(tr); dropRiders(c); if (c === player) { player = null; hud(false); } emit('release', c); }
-  function setPlayer(c) { player = c; c.player = true; mkHud(); hud(true); const R = SK.rate && SK.rate(); if (R < 0 && SK.setRate) SK.setRate(1); if (!seenHelp()) setTimeout(() => toast(HELP, '', 7000), 600); }
+  const ladder = np => { const ol = D.querySelector('.ns'); if (+ol.dataset.np === np) return; ol.dataset.np = np; const ns = []; for (let n = np; n >= NMIN; n--) ns.push(`<li data-n="${n}" class="${n > 0 ? 'p' : n === EB ? 'e' : n < 0 ? 'b' : ''}">${nLabel(n)}</li>`); ol.innerHTML = ns.join(''); D.classList.toggle('np13', np > 8); };
+  function setPlayer(c) { player = c; c.player = true; mkHud(); ladder(c.np); hud(true); const R = SK.rate && SK.rate(); if (R < 0 && SK.setRate) SK.setRate(1); if (!seenHelp()) setTimeout(() => toast(HELP, '', 7000), 600); }
   function loop() { if (raf) return; lastT = performance.now(); const f = t => { const dt = Math.max(0, Math.min(.1, (t - lastT) / 1000)); lastT = t; const R = SK.rate ? SK.rate() : 1;
       if (player && R < 0 && SK.setRate) { SK.setRate(1); toast(T.ff); } // the train can't run its own physics backwards; fast-forward runs it faster
       if (R !== 0) { const ds = dt * Math.max(1, R); // with the clock fast-forwarded, the driven trains run that much faster too
@@ -165,7 +173,7 @@
       if (player) { hud(true); updHud(); } raf = CTL.size ? requestAnimationFrame(f) : 0; }; raf = requestAnimationFrame(f); }
 
   // ---------- player HUD (messages sit low, under the cab's instrument screen, so they never cover the view ahead) ----------
-  const HELP = '操作：▲▼（鍵盤 ↑↓ 或 W／S）推拉操作桿，P 是加速、B 是煞車；空白鍵緊急煞車，Enter 關門，R 切換前進／後退。讓列車停在月台中央的停止位置，誤差越小分數越高！';
+  const HELP = '操作：左手的制動桿往外轉是煞車、轉回「運轉」放開；右手的主控桿往自己拉是加速，一格一格拉。鍵盤 ↑↓ 推拉，空白鍵緊急煞車，Enter 關門，R 前進／後退。停在月台中央的停止位置，誤差越小分數越高！';
   const seenHelp = () => { try { if (localStorage.getItem('si_drvhelp')) return true; localStorage.setItem('si_drvhelp', '1'); } catch (e) { } return false; };
   let D = null;
   function mkHud() {
@@ -179,12 +187,12 @@
 #drv .nx{margin-top:4px;font-size:13px;color:#c9d6e6}#drv .nx b{color:#fff;font-size:15px}#drv .tt{font-size:12px;color:#9fc1e8}#drv .tt .ok{color:#3ddc84}#drv .tt .lt{color:#ff9f6b}
 #drv .sc{font-size:12px;color:#ffe08a;margin-top:2px}
 #drv .lv{position:absolute;right:10px;bottom:136px;width:62px;display:flex;flex-direction:column;gap:4px;align-items:stretch;pointer-events:auto;touch-action:none}
-#drv.l .lv{right:auto;left:10px}#drv.hl .lv :is(.up,.ns,.dn){display:none}#drv.l .dp{left:auto;right:10px}#drv.l .gg{left:82px;right:10px}
+#drv.l .lv{right:auto;left:10px}#drv.hl .lv :is(.up,.ns,.dn,.dir){display:none}#drv.hl .lv{bottom:92px}#drv.hl .gg{bottom:88px}#drv.hl .door{bottom:92px;height:42px}#drv.hl .gg.on~.tst{bottom:146px}#drv.l .dp{left:auto;right:10px}#drv.l .gg{left:82px;right:10px}
 #drv .lv button{height:38px;border-radius:12px;background:var(--card);color:var(--cardink);font-weight:900;font-size:18px;box-shadow:0 3px 10px #0007}
 #drv .lv .eb{background:#b3261e;color:#fff;font-size:14px}#drv .lv .dir{font-size:13px;height:34px}#drv .lv .dir.r{background:#ffb21e}
 #drv .ns{list-style:none;margin:0;padding:3px;background:#0b1626e6;border-radius:12px;display:flex;flex-direction:column;gap:1px}
 #drv .ns li{height:14px;line-height:14px;font-size:11px;font-weight:800;text-align:center;color:#8aa0bb;border-radius:5px;cursor:pointer}
-#drv .ns li.p{color:#7fe0a6}#drv .ns li.b{color:#ffd57a}#drv .ns li.e{color:#ff8a80}#drv .ns li.on{background:#fff;color:#0b1626}
+#drv.np13 .ns li{height:10.5px;line-height:10.5px;font-size:9.5px}#drv .ns li.p{color:#7fe0a6}#drv .ns li.b{color:#ffd57a}#drv .ns li.e{color:#ff8a80}#drv .ns li.on{background:#fff;color:#0b1626}
 #drv .gg{position:absolute;left:10px;right:84px;bottom:140px;max-width:420px;margin:0 auto;background:#0b1626e6;color:#fff;border-radius:12px;padding:6px 10px;display:none}#drv .gg.on{display:block}
 #drv .gg .gt{font-size:13px;display:flex}#drv .gg .gt b{margin-left:auto;font-size:16px}
 #drv .gg .bar{position:relative;height:12px;margin-top:5px;border-radius:6px;background:#243650;overflow:hidden}#drv .gg .bar i{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#ffb21e}#drv .gg .bar s{position:absolute;top:1px;bottom:1px;width:22px;margin-left:-11px;border-radius:4px;background:#3ddc84}
@@ -195,13 +203,12 @@
 #drv .sum h2{margin:0;font-size:18px}#drv .sum .rk{display:flex;align-items:center;gap:12px;margin:8px 0}#drv .sum .rk b{font-size:54px;line-height:1;color:var(--red)}#drv .sum .rk span{font-weight:800}
 #drv .sum table{width:100%;border-collapse:collapse;font-size:13px}#drv .sum td,#drv .sum th{padding:4px 2px;border-top:1px solid #e1d8c2;text-align:right}#drv .sum td:first-child,#drv .sum th:first-child{text-align:left}
 #drv .sum .ft{display:flex;gap:8px;margin-top:12px}#drv .sum .ft button{flex:1;height:42px;border-radius:12px;font-weight:800;background:#e4dcc8;color:#444}#drv .sum .ft .x{background:var(--red);color:#fff}
-@media (max-height:620px){#drv .dp{width:176px;padding:6px 8px}#drv .v{font-size:30px}#drv .lv{bottom:88px}#drv .lv button{height:32px}#drv .ns li{height:11px;line-height:11px;font-size:9.5px}#drv .gg,#drv .door{bottom:136px}}`;
+@media (max-height:620px){#drv .dp{width:176px;padding:6px 8px}#drv .v{font-size:30px}#drv .lv,#drv.hl .lv{bottom:88px}#drv .lv button{height:32px}#drv .ns li{height:11px;line-height:11px;font-size:9.5px}#drv .gg,#drv .door{bottom:136px}#drv.hl :is(.gg,.door){bottom:84px}}`;
     document.head.appendChild(css);
     D = document.createElement('div'); D.id = 'drv';
-    const ns = []; for (let n = NMAX; n >= NMIN; n--) ns.push(`<li data-n="${n}" class="${n > 0 ? 'p' : n === EB ? 'e' : n < 0 ? 'b' : ''}">${nLabel(n)}</li>`);
     D.innerHTML = `<div class="dp" aria-live="off"><div class="r1"><b class="v">0</b><small>km/h</small><span class="nt">N</span></div>
 <div class="atc">ATC <b class="ac">0</b><i class="ab">自動煞車</i></div><div class="nx"></div><div class="tt"></div><div class="sc"></div></div>
-<div class="lv" role="group" aria-label="操作桿"><button class="up" aria-label="操作桿往加速">▲</button><ol class="ns">${ns.join('')}</ol><button class="dn" aria-label="操作桿往煞車">▼</button><button class="eb" aria-label="緊急煞車">緊急</button><button class="dir" aria-label="切換前進後退">前進</button></div>
+<div class="lv" role="group" aria-label="操作桿"><button class="up" aria-label="操作桿往加速">▲</button><ol class="ns"></ol><button class="dn" aria-label="操作桿往煞車">▼</button><button class="eb" aria-label="緊急煞車">緊急</button><button class="dir" aria-label="切換前進後退">前進</button></div>
 <div class="gg"><div class="gt"><span class="gl">停止位置</span><b class="gd"></b></div><div class="bar"><i></i><s></s></div></div>
 <button class="door">關門發車</button><div class="tst" role="status"></div>
 <div class="sum" role="dialog" aria-modal="true" aria-label="駕駛成績"><div class="bx"></div></div>`;
@@ -254,5 +261,5 @@
     const sm = D.querySelector('.sum'); sm.classList.add('on'); bx.querySelector('.k').onclick = () => sm.classList.remove('on'); bx.querySelector('.x').onclick = () => { sm.classList.remove('on'); release(c.tr); window.__3d && window.__3d.drvUI && window.__3d.drvUI(); };
   }
 
-  window.SKDRV = { take, release, get: ctlOf, all: () => [...CTL.values()], player: () => player, pos: tr => { const c = CTL.get(tr); if (c) return c.pos(); const R = RIDE.get(tr); return R ? ridePos(tr, R) : null; }, mateOf, pairNow, on, toast, label: nLabel, EB, NMIN, NMAX };
+  window.SKDRV = { take, release, get: ctlOf, all: () => [...CTL.values()], player: () => player, pos: tr => { const c = CTL.get(tr); if (c) return c.pos(); const R = RIDE.get(tr); return R ? ridePos(tr, R) : null; }, mateOf, pairNow, on, toast, steps, label: nLabel, EB, NMIN, NMAX };
 })();

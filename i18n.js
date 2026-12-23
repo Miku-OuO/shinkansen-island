@@ -189,9 +189,11 @@
     '這班車現在不在路上': ['この列車はいま走っていません', "This train isn't running right now"],
     '這班車正在回送或停放在車輛基地，等它開始載客再來開': ['この列車は回送中か車両基地に留置中です。営業運転が始まってから運転してください', "This train is running empty or parked at a depot. Try again once it's in service"],
     '這班車已經到終點了，換一班還在路上的車吧': ['この列車は終点に着いています。走行中の列車を選んでください', 'This train has reached its terminal. Pick one that is still running'],
-    '操作：▲▼（鍵盤 ↑↓ 或 W／S）推拉操作桿，P 是加速、B 是煞車；空白鍵緊急煞車，Enter 關門，R 切換前進／後退。讓列車停在月台中央的停止位置，誤差越小分數越高！':
-      ['操作：▲▼（キーボードは ↑↓ か W／S）でマスコンを操作、P が力行、B がブレーキ。スペースで非常ブレーキ、Enter でドア閉め、R で前進／後進。ホーム中央の停止位置にぴったり止めるほど高得点！',
-        'Controls: ▲▼ (keys ↑↓ or W/S) move the lever; P is power, B is brake. Space = emergency brake, Enter = close doors, R = forward/reverse. Stop at the marker in the middle of the platform; the closer you stop, the higher your score!'],
+    '操作：左手的制動桿往外轉是煞車、轉回「運轉」放開；右手的主控桿往自己拉是加速，一格一格拉。鍵盤 ↑↓ 推拉，空白鍵緊急煞車，Enter 關門，R 前進／後退。停在月台中央的停止位置，誤差越小分數越高！':
+      ['操作：左手のブレーキハンドルを奥へ回すと制動、「運転」へ戻すと緩解。右手の主幹制御器は手前に引くと力行、1ノッチずつ入ります。キーボードは ↑↓、スペースで非常ブレーキ、Enter でドア閉め、R で前進／後進。ホーム中央の停止位置に近いほど高得点！',
+       'Controls: the left-hand brake turns away from you to brake and back to 運転 to release; pull the right-hand master controller toward you for power, one notch at a time. Keys: up/down, Space for the emergency brake, Enter closes the doors, R forward/reverse. The closer you stop to the marker, the higher the score!'],
+    '先把左手的制動桿轉回「運轉」才能加速': ['先に左手のブレーキハンドルを「運転」に戻してください', 'Turn the left-hand brake back to 運転 first, then take power'],
+    '離開座位': ['席を立つ', 'Leave the seat'], '坐上駕駛座': ['運転席に座る', "Sit in the driver's seat"],
     '自動煞車': ['自動ブレーキ', 'auto brake'], '操作桿': ['マスコン', 'Control lever'],
     '操作桿往加速': ['マスコンを力行側へ', 'Lever toward power'], '操作桿往煞車': ['マスコンをブレーキ側へ', 'Lever toward brake'],
     '緊急煞車': ['非常ブレーキ', 'Emergency brake'], '緊急': ['非常', 'EB'], '切換前進後退': ['前進・後進の切り替え', 'Switch forward/reverse'],

@@ -1,5 +1,6 @@
 // 3D follow view: real terrain, track structures and procedurally modelled trains.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
 const R2 = Math.PI / 180;
@@ -717,117 +718,27 @@ function boxUV(P, N, s) { const uv = new Float32Array(P.length / 3 * 2); for (le
 function mergeUV(parts, kind) { const g = merge(parts), p = g.attributes.position.array, n = g.attributes.normal.array; g.setAttribute('uv', new THREE.BufferAttribute(boxUV(p, n, FABS[kind] || 4), 2)); return g; }
 const withUV = (geo, kind) => { const g = geo.clone(); g.setAttribute('uv', new THREE.BufferAttribute(boxUV(g.attributes.position.array, g.attributes.normal.array, FABS[kind] || 4), 2)); g.userData.sh = 0; return g; };
 
-// ---------- the driver's cab, one look per series (desk colours from photos of the real cabs) ----------
-// desk: the horseshoe desk round the driver; con: the sloped instrument panel; bez: the dark panel the screens sit in; trim: windscreen
-// surround and glare shield; wall, ceil: cab walls and ceiling; seat: driver's seat fabric; btn: button panel faces
-const CABP = {
-  E5: { desk: 0xd4d7d9, con: 0xc6cacd, bez: 0x2a2f34, trim: 0xb3b8bc, glare: 0xa9aeb2, wall: 0xd8dbdd, ceil: 0xe3e5e6, seat: 0x7d7079, seat2: 0xa98d98, btn: 0x6b7177 },
-  E8: { desk: 0x92c7bf, con: 0x84bab2, bez: 0x262c2f, trim: 0x434a4d, glare: 0x33393c, wall: 0xc8d1cf, ceil: 0xdfe4e3, seat: 0x8c2633, seat2: 0xa83a47, btn: 0x4e5a5c },
-  E7: { desk: 0xd2d6d9, con: 0xbcc5cd, bez: 0x283038, trim: 0xa9b1b8, glare: 0x8e979f, wall: 0xd7dbde, ceil: 0xe3e6e8, seat: 0x34507a, seat2: 0x4c6b96, btn: 0x5f6870 },
-  E2: { desk: 0xc3c7c4, con: 0xa9b2af, bez: 0x2b3033, trim: 0x8f9a96, glare: 0x6d7773, wall: 0xcdd1cf, ceil: 0xdcdfdd, seat: 0x4e5e76, seat2: 0x66778f, btn: 0x5e6764 },
-  N700: { desk: 0xb4b7bb, con: 0xa3a7ac, bez: 0x24282d, trim: 0x7f8388, glare: 0x5d6166, wall: 0xa9acb0, ceil: 0xc3c5c8, seat: 0xffffff, seat2: 0xd9cfcc, btn: 0x5c6167, seatTex: 'check' }, // grey wrap-around desk, brown-red check seat (photos)
-  '800': { desk: 0xd3cdc2, con: 0xc0b8aa, bez: 0x2c2a27, trim: 0x5a534b, glare: 0x433e38, wall: 0xdcd6cc, ceil: 0xe6e1d8, seat: 0x7a2e2a, seat2: 0x934038, btn: 0x6a6259 },
-  '500': { desk: 0x55648a, con: 0x4a5980, bez: 0x1f2536, trim: 0x313b57, glare: 0x262d42, wall: 0x5d6782, ceil: 0x707a96, seat: 0x55457a, seat2: 0x67568e, btn: 0x3a4560 } }; // navy rounded desk, round gauges, purple seat, windscreen split by a pillar (photos)
-const cabPal = key => CABP[{ H5: 'E5', E6: 'E5', W7: 'E7', E3: 'E2', N700S: 'N700', N700A: 'N700', N700K: 'N700', N700KM: 'N700' }[key] || key] || CABP.N700;
+// ---------- the driver's cab (model in cab.js), one look per series; it is drawn in the same scene as the saloon ----------
+const powerSteps = key => { const D = window.SKDRV; return D && D.steps ? D.steps(key) : 13; };
 function buildCab(ckey = 'N700S') {
-  if (IN_.G && IN_.G.parent) IN_.G.parent.remove(IN_.G); // the saloon lives in the same scene: keep it when the cab is rebuilt for another series
-  if (cabScene) cabScene.traverse(o => { if (o.geometry && !o.geometry.userData.sh) o.geometry.dispose(); if (o.material) { o.material.map && !FABT_SET.has(o.material.map) && o.material.map.dispose(); o.material.dispose(); } });
-  cabScene = new THREE.Scene(); cabCam = new THREE.PerspectiveCamera(70, 1, .03, 80); const pal = cabPal(ckey), narrow = (DIM[ckey] || DIM.N700S)[0] < 3.1, n5 = ckey === '500';
-  const amb = new THREE.HemisphereLight(0xeef2f6, 0x9a9ea3, .9), key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(.2, 1, -1.5); cabScene.add(amb, key); // light bounces off the pale desk and walls, so the ground colour is light too
-  const G = new THREE.Group(); cabScene.add(G); if (IN_.G) cabScene.add(IN_.G);
-  const mat = (c, r = .8, m = .05) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
-  const lit = (m, k = .14) => { m.emissive.set(m.color).multiplyScalar(k); return m; }; // the pale cab surfaces light each other up a little
-  const mDesk = lit(mat(pal.desk, .55)), mCon = lit(mat(pal.con, .6)), mBez = mat(pal.bez, .5), mTrim = lit(mat(pal.trim, .7), .1), mGlare = mat(pal.glare, .95), mWall = lit(mat(pal.wall, .8), .2), mCeil = lit(mat(pal.ceil, .85), .2), mBtn = mat(pal.btn, .6);
-  const dark = mat(0x26282b, .9), metal = mat(0x8c9096, .35);
-  const add = (g, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); G.add(o); return o; };
-  const box = (w, h, d, m, x, y, z, rx = 0, ry = 0, rz = 0) => add(new THREE.BoxGeometry(w, h, d), m, x, y, z, rx, ry, rz);
-  const rb = (w, h, d, r, m, x, y, z, rx = 0, ry = 0, rz = 0) => add(rbox(w, h, d, r), m, x, y, z, rx, ry, rz);
-  const W = narrow ? .92 : 1.02; // half width of the cab at the desk
-  // panoramic windscreen: a wide opening with large rounded top corners in a thick surround, side windows raked back
-  const sh = new THREE.Shape(); sh.moveTo(-2.4, -1.6); sh.lineTo(2.4, -1.6); sh.lineTo(2.4, 1.6); sh.lineTo(-2.4, 1.6); sh.lineTo(-2.4, -1.6);
-  const hw = (n5 ? .74 : .92) * (narrow ? .92 : 1), hb = (n5 ? .82 : .99) * (narrow ? .92 : 1), yt = n5 ? .3 : .42, yb = -.22, rt = n5 ? .34 : .3, rbm = .12, ho = new THREE.Path();
-  ho.moveTo(-hb + rbm, yb); ho.lineTo(hb - rbm, yb); ho.quadraticCurveTo(hb, yb, hb - .015, yb + rbm); ho.lineTo(hw, yt - rt); ho.quadraticCurveTo(hw - .02, yt, hw - rt, yt); ho.lineTo(-hw + rt, yt); ho.quadraticCurveTo(-hw + .02, yt, -hw, yt - rt); ho.lineTo(-hb + .015, yb + rbm); ho.quadraticCurveTo(-hb, yb, -hb + rbm, yb);
-  sh.holes.push(ho); const fr = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: .07, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelSegments: 3, curveSegments: 14 }), mTrim); fr.position.z = -1.08; G.add(fr);
-  const band = new THREE.Mesh(new THREE.PlaneGeometry(2 * hw, .07), new THREE.MeshBasicMaterial({ color: 0x1c4a52, transparent: true, opacity: .25, depthWrite: false })); band.position.set(0, yt - .05, -1.06); G.add(band);
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(2 * hb, yt - yb), new THREE.MeshBasicMaterial({ color: 0xa8c0d0, transparent: true, opacity: .04, depthWrite: false })); glass.position.set(0, (yt + yb) / 2, -1.075); G.add(glass);
-  box(.95, .008, .008, dark, -.22, yb + .03, -1.065, 0, 0, .04); // wiper parked at the bottom
-  if (n5) rb(.06, yt - yb + .04, .06, .02, mTrim, 0, (yt + yb) / 2, -1.06); // the 500's windscreen is two panes split by a centre pillar
-  // ceiling: flat over the driver, curving down to the top of the windscreen, an overhead panel with a few switches
-  box(2.4, .02, 1.3, mCeil, 0, .6, -.05); { const y1 = yt + .05, L = Math.hypot(.6 - y1, .52); box(2.2, .02, L, mCeil, 0, (.6 + y1) / 2, -.79, -Math.atan2(.6 - y1, .52)); }
-  rb(.62, .05, .26, .02, mCon, 0, .52, -.52, -.32); for (let i = 0; i < 7; i++) rb(.035, .016, .03, .006, i % 3 ? mBtn : mat(0xe9eaec, .5), -.2 + i * .066, .495, -.535, -.32);
-  // side walls with raked side windows, pillars, floor and back wall close the cab
-  for (const s of [-1, 1]) { const ws = new THREE.Shape(); ws.moveTo(-1.6, -1); ws.lineTo(.6, -1); ws.lineTo(.6, .8); ws.lineTo(-1.6, .8); const wh = new THREE.Path(); wh.moveTo(-1.0, -.12); wh.lineTo(-.3, -.12); wh.quadraticCurveTo(-.24, -.12, -.24, -.06); wh.lineTo(-.24, .22); wh.quadraticCurveTo(-.24, .28, -.3, .28); wh.lineTo(-.86, .28); wh.lineTo(-1.0, -.12); ws.holes.push(wh);
-    const m = new THREE.Mesh(new THREE.ShapeGeometry(ws, 8), mWall); m.rotation.y = -Math.PI / 2; m.position.x = s * (W + .02); m.material.side = THREE.DoubleSide; G.add(m);
-    rb(.1, 1.3, .12, .04, mTrim, s * (hb + .05), .05, -1.02, 0, 0, s * .14); } // A-pillars
-  box(2.4, .04, 1.9, mat(0x3a3d41, .95), 0, -1.0, -.18); box(2.4, 1.85, .04, mWall, 0, -.08, .72);
-  // glare shield: from the windscreen sill to the top of the instrument panel, dark and matt so nothing reflects in the glass
-  const sl = (w, y0, z0, y1, z1, m, r = .03) => { const L = Math.hypot(y1 - y0, z1 - z0); return rb(w, .05, L, r, m, 0, (y0 + y1) / 2, (z0 + z1) / 2, Math.atan2(y0 - y1, z1 - z0)); };
-  sl(2 * hb + .1, yb - .02, -1.06, -.27, -.8, mGlare, .025);
-  // instrument panel sloping toward the driver: light coloured, with the dark screen panel set into it
-  const cy0 = -.27, cz0 = -.8, cy1 = -.55, cz1 = -.5, tilt = Math.atan2(cy0 - cy1, cz1 - cz0);
-  sl(2 * W - .08, cy0, cz0, cy1, cz1, mCon, .035);
-  const along = (u, lift = 0) => [cy0 + (cy1 - cy0) * u + Math.cos(tilt) * lift, cz0 + (cz1 - cz0) * u + Math.sin(tilt) * lift]; // a point on the panel, u 0 top .. 1 bottom, lifted off its face
-  { const [y, z] = along(.42, .028); rb(narrow ? 1.16 : 1.32, .024, .32, .012, mBez, 0, y, z, tilt); } // the dark screen panel, flush in the instrument panel
-  // three LCD monitors in the dark panel, the outer two turned a little toward the driver
-  const scr = [], mons = n5 ? [[.02, .3, .2, 0], [.42, .26, .18, -.3], [-.74, .14, .1, .45]] : [[0, .4, .25, 0], [-(narrow ? .4 : .46), .32, .21, .34], [(narrow ? .4 : .46), .32, .21, -.34]];
-  for (const [x, w, h, ry] of mons) { const tex = screenTex(512, Math.round(512 * h / w)), [y, z0] = along(.42, .05), z = z0 + Math.abs(x) * .1;
-    const bz = new THREE.Mesh(rbox(w + .03, h + .03, .022, .008), mat(0x0c0d0f, .5)); bz.position.set(x, y, z); bz.rotation.set(-(Math.PI / 2 - tilt), ry, 0, 'YXZ'); G.add(bz);
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex.t, toneMapped: false })); s.position.set(0, 0, .0122); bz.add(s); scr.push(tex); }
-  // 500: a cluster of round gauges left of the screen, a red knob and two black ones on the right
-  if (n5) { const gface = () => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#e9ebee'; g.beginPath(); g.arc(64, 64, 62, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#1b1e24'; g.lineWidth = 3; for (let k = 0; k <= 10; k++) { const a = Math.PI * (.75 + k * .15); g.beginPath(); g.moveTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46); g.lineTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56); g.stroke(); }
-      g.strokeStyle = '#d23a2c'; g.lineWidth = 4; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + Math.cos(Math.PI * 1.15) * 44, 64 + Math.sin(Math.PI * 1.15) * 44); g.stroke(); g.fillStyle = '#222'; g.beginPath(); g.arc(64, 64, 6, 0, Math.PI * 2); g.fill();
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }, ft = gface();
-    for (const [x, u, r] of [[-.5, .3, .055], [-.36, .3, .055], [-.43, .56, .05], [-.29, .56, .045]]) { const [y, z] = along(u, .04), gg = new THREE.Group(); gg.position.set(x, y, z + Math.abs(x) * .1); gg.rotation.set(-(Math.PI / 2 - tilt), 0, 0); G.add(gg);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(r + .012, r + .012, .025, 28), mBez); rim.rotation.x = Math.PI / 2; gg.add(rim);
-      const f = new THREE.Mesh(new THREE.CircleGeometry(r, 28), new THREE.MeshBasicMaterial({ map: ft, toneMapped: false })); f.position.z = .0131; gg.add(f); }
-    for (const [x, u, r, c] of [[.66, .3, .04, 0xc8352d], [.64, .56, .03, 0x15171b], [.73, .56, .03, 0x15171b]]) { const [y, z] = along(u, .03), k = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .03, 20), mat(c, .4)); k.position.set(x, y, z + .06); k.rotation.x = tilt; G.add(k); } }
-  // indicator lamps along the top of the panel
-  const lampDefs = [['ATC', 0x37e06a], ['戸閉', 0xffa53a], ['回生', 0x45a6ff], ['EB', 0xff3b30], ['ATS', 0xffe14d]], lampsM = [];
-  lampDefs.forEach(([, c], i) => { const m = new THREE.MeshBasicMaterial({ color: 0x222222, toneMapped: false }); const [y, z] = along(.08, .02); const b = new THREE.Mesh(rbox(.042, .018, .012, .004), m); b.position.set(-.1 + i * .05, y, z); b.rotation.x = -(Math.PI / 2 - tilt); G.add(b); lampsM.push({ m, c }); });
-  // the desk: one horseshoe-shaped top wrapping round the driver (plan drawn as x across, -z forward), rounded edges all round
-  const dy = -.575, dt = dy + .02, ds = new THREE.Shape(), ri = .5, cz = .12; // inner cut-out: a half circle round the driver centred just behind the eye
-  ds.moveTo(-W, -.28); ds.lineTo(-W, .5); ds.lineTo(W, .5); ds.lineTo(W, -.28); ds.lineTo(ri + .06, -.28); ds.lineTo(ri, -cz);
-  ds.absarc(0, -cz, ri, 0, Math.PI, false); ds.lineTo(-ri - .06, -.28); ds.lineTo(-W, -.28);
-  const dg = new THREE.ExtrudeGeometry(ds, { depth: .02, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 4, curveSegments: 24 }); dg.rotateX(-Math.PI / 2); dg.translate(0, dy - .02, 0);
-  const desk = new THREE.Mesh(dg, mDesk); G.add(desk);
-  // the face of the desk under its inner edge, curving round the driver's knees, and the wings down to the floor
-  { const kg = new THREE.CylinderGeometry(ri - .005, ri - .03, .42, 32, 1, true, Math.PI / 2, Math.PI); kg.translate(0, dy - .25, cz); const k = new THREE.Mesh(kg, mCon); k.material.side = THREE.DoubleSide; G.add(k);
-    for (const s of [-1, 1]) box(W - ri - .02, .42, .02, mCon, s * (ri + (W - ri) / 2), dy - .25, .28); }
-  // button panels on both wings of the desk (switches, the deadman and horn buttons, the reverser on the left), slightly raised and darker
-  for (const s of [-1, 1]) { const px = s * (narrow ? .72 : .8); rb(.26, .022, .34, .008, mBtn, px, dt + .011, -.18);
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) rb(.045, .014, .045, .006, (r + c * 2 + (s > 0 ? 1 : 0)) % 5 === 0 ? mat(0xc8352d, .5) : (r + c) % 4 === 1 ? mat(0xe8e8e8, .5) : mat(0x1a1b1d, .6), px - .07 + c * .07, dt + .027, -.28 + r * .1); }
-  for (let i = 0; i < 6; i++) rb(.03, .014, .03, .006, i === 2 ? mat(0xc8352d, .5) : i === 3 ? mat(0xe8e8e8, .5) : mat(0x1a1b1d, .6), -.15 + i * .06, dt + .007, -.44); // a short row in front of the screens' lower edge
-  // driver's seat: padded cushion, a tall shaped back with its head pillow and armrests, on a pedestal (faces forward, -z)
-  { const fm = c => { const m = mat(c, .95); if (pal.seatTex) m.map = fabTex(pal.seatTex); return m; }, mSeat = fm(pal.seat), mSeat2 = fm(pal.seat2), sg = new THREE.Group(); sg.position.set(0, -1.15, .1); G.add(sg);
-    const tg = (g, m) => m.map ? withUV(g, pal.seatTex) : g;
-    const part = (g, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(tg(g, m), m); o.position.set(x, y, z); o.rotation.x = rx; sg.add(o); return o; };
-    part(rbox(.1, .24, .1, .03), dark, 0, .12, .05); part(rbox(.42, .04, .42, .02), dark, 0, .25, .05);
-    part(rbox(.54, .14, .52, .06), mSeat, 0, .34, -.02); part(rbox(.5, .04, .46, .018), mSeat2, 0, .41, -.02); // cushion with a softer centre panel
-    const bk = new THREE.Mesh(tg(seatBack(.16, .88, .54, .06), mSeat), mSeat); bk.rotation.set(0, Math.PI / 2, 0); const bh = new THREE.Group(); bh.position.set(0, .44, .25); bh.rotation.x = .2; bh.add(bk); bk.position.y = .44; sg.add(bh);
-    const hp = new THREE.Mesh(tg(rbox(.32, .2, .1, .045), mSeat2), mSeat2); hp.position.set(0, .8, -.04); bh.add(hp);
-    for (const s of [-1, 1]) { part(rbox(.07, .07, .36, .03), mSeat, s * .31, .56, .02); part(rbox(.03, .16, .03, .012), dark, s * .31, .46, .14); } }
-  // master controller (left hand) and brake handle (right hand) on the desk
-  // each handle is a group (base, pivot, notch plate, grab box) so that while driving it can be brought into view on a narrow screen
-  const levG = [], mk = (x, col) => { const lg = new THREE.Group(); lg.position.set(x, dt + .025, -.36); lg.userData.home = lg.position.clone(); G.add(lg); levG.push(lg);
-    const base = new THREE.Mesh(rbox(.14, .05, .18, .02), mBtn); lg.add(base); const pv = new THREE.Group(); pv.position.set(0, .025, 0); lg.add(pv); const arm = new THREE.Mesh(new THREE.CylinderGeometry(.011, .013, .16, 12), metal); arm.position.y = .08; pv.add(arm);
-    const grip = new THREE.Mesh(new THREE.CapsuleGeometry(.019, .09, 4, 12), mat(col, .5)); grip.rotation.z = Math.PI / 2; grip.position.y = .16; pv.add(grip); return pv; };
-  const mascon = mk(-.36, 0x2a2c30), brake = mk(.36, 0x2a2c30);
-  // notch plates beside each handle (lit, like the real backlit scales), and generous invisible grab boxes so a finger finds the handle on a phone
-  const plates = [], plate = (x, rows, pos, side) => { const Wc = 128, Hh = 512, c = document.createElement('canvas'); c.width = Wc; c.height = Hh; const g = c.getContext('2d');
-    const draw = hl => { g.fillStyle = '#121417'; g.fillRect(0, 0, Wc, Hh); g.textAlign = 'center'; g.textBaseline = 'middle';
-      rows.forEach((t, i) => { const y = (i + .5) * Hh / rows.length; if (i === hl) { g.fillStyle = '#f4f5f7'; g.fillRect(6, y - Hh / rows.length / 2 + 3, Wc - 12, Hh / rows.length - 6); } // the notch the handle is in
-        g.fillStyle = i === hl ? '#0b1626' : t === 'EB' ? '#ff5a4f' : t === 'N' || t === '運轉' ? '#e8eaed' : side < 0 ? '#7fe0a6' : '#ffd57a'; g.font = (t.length > 2 ? 'bold 34px' : 'bold 44px') + ' sans-serif'; g.fillText(t, Wc / 2, y); }); };
-    draw(-1); const tx = new THREE.CanvasTexture(c); plates.push({ draw: h => { draw(h); tx.needsUpdate = true; }, hl: -1 }); tx.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(.05, .2), new THREE.MeshBasicMaterial({ map: tx, toneMapped: false }));
-    m.rotation.x = -Math.PI / 2 + .06; m.position.set(x, .026, pos); levG[side < 0 ? 0 : 1].add(m); };
-  plate(-.1, ['N', 'P1', 'P2', 'P3', 'P4', 'P5'], .005, -1); // power: pull the handle toward you
-  plate(.1, ['EB', 'B7', 'B6', 'B5', 'B4', 'B3', 'B2', 'B1', '運轉'], -.005, 1); // brake: push it away from you
-  const grab = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), hit = i => { const b = new THREE.Mesh(new THREE.BoxGeometry(.24, .26, .3), grab); b.position.set(i ? .02 : -.02, .12, 0); levG[i].add(b); return b; };
-  const hitM = hit(0), hitB = hit(1);
-  // the cab's own lighting: a soft ceiling lamp, so at night the desk and handles stay visible as they do in a real cab
-  const lamp = new THREE.PointLight(0xfff1dc, 0, 2.2, 1.4); lamp.position.set(0, .45, -.35); cabScene.add(lamp);
-  CAB = { ser: ckey, G, scr, lampsM, mascon, brake, hitM, hitB, levG, plates, lamp, amb, key, t: 0, acc: 0 };
+  if (!cabScene) { cabScene = new THREE.Scene(); cabCam = new THREE.PerspectiveCamera(70, 1, .03, 80);
+    CABL.amb = new THREE.HemisphereLight(0xeef2f6, 0x9a9ea3, .9); CABL.key = new THREE.DirectionalLight(0xffffff, 1.4); CABL.key.position.set(.2, 1, -1.5); cabScene.add(CABL.amb, CABL.key); }
+  if (CAB) { if (CAB.G.parent) CAB.G.parent.remove(CAB.G); CAB.dispose(); }
+  const m = makeCab(ckey, { rbox, seatBack, screenTex, narrow: (DIM[ckey] || DIM.N700S)[0] < 3.1, np: powerSteps(ckey) });
+  cabScene.add(m.G); CAB = { ser: ckey, ...m, ...CABL, t: 0, acc: 0 };
 }
+const CABL = {}, cabEx = key => (CL - .5) / 2 - (DIM[key] || DIM.N700S)[2] * .8; // where the driver's head is along the end car
+// the cab belongs to the end car: put it at that end of the car's own interior (t = 1 front, -1 rear), or back on its own for the driver's view
+function cabHome(I, t, key) { const G = CAB.G; if (!I) { if (G.parent !== cabScene) cabScene.add(G); G.position.set(0, 0, 0); G.rotation.set(0, 0, 0); CAB.back.visible = true; return; }
+  if (G.parent !== I.g) I.g.add(G); G.position.set(t * cabEx(key), CABY, -t * CABX); G.rotation.set(0, -t * Math.PI / 2, 0); CAB.back.visible = false; }
+// position in the cab's own frame of somebody walking in an end car: [x, z] (z under CABZ means through the crew door)
+function cabAt(S) { const n = S.cs.list.length, t = S.ci === 0 ? 1 : S.ci === n - 1 ? -1 : 0; if (!t) return null; const z = cabEx(S.cs.key) - t * S.p.x; return z < CABZ + .3 ? { t, x: t * S.p.z + CABX, z, in: z < CABZ - .12 } : null; }
+// leave the driver's seat (either end, either half of a coupled set) and stand beside it, facing the door to the cars
+function leaveSeat() { let tr = followTr, cs = consists.get(tr); if (!cs || !cs.list) return; const rear = camState.mode === 4, p = SK.posOf(tr), pr = p && SK.pairNow ? SK.pairNow(tr, p) : null, mcs = pr ? consists.get(pr.mate) : null;
+  if (mcs && mcs.list && (rear ? pr.lead : !pr.lead)) { tr = followTr = pr.mate; cs = mcs; hud.querySelector('.nm').textContent = `${tr.kana} ${tr.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[tr.ser] || SK.SERIES.N700S).label + `・${cars(tr)} 節`; drvUI(); }
+  const n = cs.list.length, ci = rear ? n - 1 : 0, t = rear ? -1 : 1; camState.car = carNoOf(tr, n, ci); setMode(5);
+  IN_.st = { tr, cs, ci, I: saloonInst(cs, ci, tr), p: new THREE.Vector3(t * (cabEx(cs.key) - .42), CABY, t * (.62 - CABX)), yaw: t > 0 ? Math.PI : 0, pitch: -.12, seat: null, ph: 0, eyeY: CABY }; IN_.hintT = performance.now() + 9000; updCarUI(); updInsideUI(); }
+function takeSeat() { const S = IN_.st, c = S && cabAt(S); if (c) setMode(c.t > 0 ? 3 : 4); }
 
 // ---------- passenger saloon: a walkable car interior built in the car's own frame (x toward the train's front, y up, z across) ----------
 // Every car gets its saloon (seats facing the direction of travel, luggage racks, windows per row, partition with sliding glass door,
@@ -892,7 +803,7 @@ function saloon(key, nose, cls, o = {}) {
   const gbox = (w, hh, d, col, x, y, z) => fp('grain', B, col, MX(x, y, z, 0, 0, 0, w, hh, d)), wbox = pal.grain ? gbox : box;
   const fabK = o.fab === 'none' ? null : o.fab || (cls === 'gran' && (key === 'E7' || key === 'W7') ? 'quilt' : 'moq'), sp = (g, col, x, y, z, rx = 0, ry = 0, rz = 0) => fabK ? fp(fabK, g, FULL[fabK] ? 0xffffff : col, MX(x, y, z, rx, ry, rz)) : rp(g, col, x, y, z, rx, ry, rz);
   // layout along the car: vestibule(s) with the side doors, partitions, the seating between them; the lead/tail end stops at a wall behind the cab
-  const BL = { wc: 2.8, wcw: 2.8, mp: 2.7 }, lead = nose !== 0, xv = 9.6, xn = h - Ln + 1.6, xvP = xv - (o.pE ? BL[o.pE] : 0), xvN = xv - (o.nE ? BL[o.nE] : 0);
+  const BL = { wc: 2.8, wcw: 2.8, mp: 2.7 }, lead = nose !== 0, xv = 9.6, xn = cabEx(key) - CABZ - .12, xvP = xv - (o.pE ? BL[o.pE] : 0), xvN = xv - (o.nE ? BL[o.nE] : 0);
   const xa = nose === -1 ? -xn : -xvN, xb = nose === 1 ? xn : xvP; // toilets, washrooms and the multipurpose room sit in the deck, between the saloon and the doors
   // abreast and pitch by class
   const ab = cls === 'gran' ? [2, 1] : cls === 'g' || mini || key === '800' || o.ab2 ? [2, 2] : [3, 2], sw = cls === 'gran' ? .62 : cls === 'g' ? (mini ? .48 : .55) : key === '800' || o.ab2 ? .5 : mini ? .43 : .44, pitch = cls === 'gran' ? 1.3 : cls === 'g' ? 1.16 : 1.04;
@@ -905,15 +816,16 @@ function saloon(key, nose, cls, o = {}) {
   else if (cls === 'gran' && pal.granCarpet) box(xb - xa, .014, 2 * WI - .04, pal.granCarpet, (xa + xb) / 2, F + .007, 0);
   else box(xb - xa, .012, zB0 - zA1 + .04, pal.aisle, (xa + xb) / 2, F + .006, zAis);
   const yc = F + 2.32, yr = F + 1.84, zr = WI - .44;
-  box(len + .1, .04, 2 * (zr - .12), pal.ceil, 0, yc, 0);
-  for (const s of [-1, 1]) { const dz = WI - (zr - .12), dy = yc - (yr + .2), Lc = Math.hypot(dz, dy); box(len + .1, .035, Lc, pal.ceil, 0, (yc + yr + .2) / 2, s * ((zr - .12) + WI) / 2, s * Math.atan2(dy, dz), 0, 0); }
+  const cx0 = nose === -1 ? xa : -h - .05, cx1 = nose === 1 ? xb : h + .05, cxm = (cx0 + cx1) / 2, cxl = cx1 - cx0; // the ceiling stops at the bulkhead in the end cars: the cab has its own
+  box(cxl, .04, 2 * (zr - .12), pal.ceil, cxm, yc, 0);
+  for (const s of [-1, 1]) { const dz = WI - (zr - .12), dy = yc - (yr + .2), Lc = Math.hypot(dz, dy); box(cxl, .035, Lc, pal.ceil, cxm, (yc + yr + .2) / 2, s * ((zr - .12) + WI) / 2, s * Math.atan2(dy, dz), 0, 0); }
   if (GR) { for (const s of [-1, 1]) lamp(xb - xa - .4, .02, .08, 0xffefd2, (xa + xb) / 2, yc - .03, s * (zr - .2)); for (let x = xa + .6; x < xb - .3; x += 1.16) lamp(.16, .015, .16, 0xfff4e0, x, yc - .025, 0); }
   else if (key.startsWith('N700')) for (const s of [-1, 1]) lamp(xb - xa - .4, .02, .1, 0xfff6e4, (xa + xb) / 2, yc - .03, s * (zr - .2)); // indirect lighting along the ceiling edges
   else lamp(xb - xa - .4, .02, .22, 0xfffaf0, (xa + xb) / 2, yc - .03, 0);
   // luggage racks with front lips and lights underneath, both sides
   for (const s of [-1, 1]) { box(xb - xa - .1, .03, WI - zr + .04, pal.frame, (xa + xb) / 2, yr, s * (zr + WI) / 2); box(xb - xa - .1, .09, .025, pal.frame, (xa + xb) / 2, yr - .03, s * zr); lamp(xb - xa - .3, .012, .05, 0xfff0d2, (xa + xb) / 2, yr - .02, s * (zr + .06)); }
   // side walls with one window per row; window frames with depth, sills, roller blinds
-  const rows = []; for (let x = xa + .62; x + .32 < xb; x += pitch) rows.push(x);
+  const rows = []; for (let x = xa + (nose === -1 ? .95 : .62); x + .32 < xb - (nose === 1 ? .5 : 0); x += pitch) rows.push(x);
   const wy0 = F + .86, wy1 = F + (cls === 'gran' ? 1.72 : 1.68), ww = cls === 'gran' ? .9 : key.startsWith('N700') ? .62 : .7, wins = rows.map(x => x + .08);
   const wallC = cls === 'gran' && pal.granWall || pal.wall;
   for (const s of [-1, 1]) { const zw = s * (WI + .03);
@@ -1064,11 +976,16 @@ function saloon(key, nose, cls, o = {}) {
     const xi = (endX > 0 ? x0 : x1) + eS * .2; box(.28, .62, .3, 0x9da1a7, xi, F + .31, -WI + .2); box(.24, .02, .24, 0x2b2d31, xi, F + .63, -WI + .2); solid.push([xi - .16, xi + .16, -WI - 1, -WI + .38]); }; // dust bin by the partition
   if (nose !== 1) { vest(xv, h, h); facBlock(xvP, xv, 1, o.pE); partition(xvP, -1); }
   if (nose !== -1) { vest(-h, -xv, -h); facBlock(-xv, -xvN, -1, o.nE); partition(-xvN, 1); }
-  if (lead) { const xw = nose === 1 ? xn : -xn, t = nose; box(.12, yc - F, 2 * WI + .1, pal.part, xw + t * .06, (F + yc) / 2, 0); box(.6, 1.9, .03, 0xb9bcc0, xw, F + .95, zAis); // bulkhead with the crew door to the cab
-    solid.push([Math.min(xw, xw + t * 6), Math.max(xw, xw + t * 6), -WI - 1, WI + 1]); disp.push({ x: xw - t * .01, y: F + 2.06, z: zAis, s: -t }); }
+  let crew = null; if (lead) { // bulkhead with the crew door: it opens by itself when you walk up, and the cab is behind it
+    const xw = nose === 1 ? xn : -xn, t = nose, xm = xw + t * .06, dw = .68, z0 = zAis - dw / 2, z1 = zAis + dw / 2, dh = F + 1.95, cw = cabWall(key);
+    for (const [a, b, y0, y1] of [[-WI - .05, z0, F - .1, yc], [z1, WI + .05, F - .1, yc], [z0, z1, dh, yc]]) { box(.1, y1 - y0, b - a, pal.part, xm - t * .01, (y0 + y1) / 2, (a + b) / 2); box(.02, y1 - y0 + (y1 === yc ? .5 : 0), b - a, cw, xw + t * .115, (y0 + y1) / 2 + (y1 === yc ? .25 : 0), (a + b) / 2); }
+    for (const z of [z0, z1]) box(.15, 1.95, .03, 0xb7bbc1, xm, F + .975, z); box(.15, .03, dw, 0xb7bbc1, xm, dh, zAis); box(.3, .02, dw, 0x8e9196, xm, F - .004, zAis);
+    const bx = [Math.min(xw, xw + t * .13), Math.max(xw, xw + t * .13)]; solid.push([...bx, -WI - 1, z0], [...bx, z1, WI + 1]); crew = { x: xw - t * .03, z: zAis, w: dw, t };
+    const ex = cabEx(key); for (const [a, b, c, d] of CABSOL) solid.push(t > 0 ? [ex - d, ex - c, a - CABX, b - CABX] : [c - ex, d - ex, CABX - b, CABX - a]);
+    disp.push({ x: xw - t * .01, y: F + 2.06, z: zAis, s: -t }); marks.push({ x: xw - t * .012, y: F + 1.5, z: zAis + (zAis > 0 ? -1 : 1) * .62, ry: -t * Math.PI / 2, t: '乗務員室', w: .4 }); }
   // the saloon ends, sealed between ceiling and racks above the partitions and between floor and seats below: nothing of the world shows through
   const geo = merge(P), lgeo = L.length ? merge(L) : null, fab = Object.entries(FPk).map(([k, parts]) => [k, mergeUV(parts, k)]);
-  const v = { geo, lgeo, fab, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, rooms, dsol, pz, fx, bowls, urinals, taps };
+  const v = { geo, lgeo, fab, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, rooms, dsol, pz, fx, bowls, urinals, taps, crew };
   IN_.cache.set(ck, v); return v; }
 const BOXG0 = new THREE.BoxGeometry(1, 1, 1);
 const INM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: .03 }), INL = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
@@ -1124,6 +1041,8 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
     if (R.auto) { const w = new THREE.Mesh(new THREE.PlaneGeometry(.36, .36 * .24), new THREE.MeshBasicMaterial({ map: facSign('♿ 自動ドア'), toneMapped: false })); w.position.set(0, 1.5, -R.sd * .02); w.rotation.y = R.sd > 0 ? Math.PI : 0; m.add(w); }
     m.position.set(R.dX, IFY, R.zf - R.sd * .025); g.add(m); st.m = m;
     const lm = new THREE.MeshBasicMaterial({ color: 0x3fbf6a, toneMapped: false }), lp = new THREE.Mesh(BOXG0, lm); lp.scale.set(.1, .05, .02); lp.position.set(R.dX - R.sl * (R.dw / 2 + .13), IFY + 1.8, R.zf - R.sd * .005); g.add(lp); st.lm = lm; return st; });
+  let crew = null; if (v.crew) { const q = v.crew, m = new THREE.Group(), lf = new THREE.Mesh(BOXG0, new THREE.MeshStandardMaterial({ color: 0xb4b8be, roughness: .55, metalness: .15 })), hd = new THREE.Mesh(BOXG0, INCH), wn = new THREE.Mesh(BOXG0, new THREE.MeshStandardMaterial({ color: 0x2b3138, roughness: .2 }));
+    lf.scale.set(.035, 1.94, q.w); lf.position.y = .97; hd.scale.set(.07, .22, .03); hd.position.set(0, 1.0, -q.w / 2 + .09); wn.scale.set(.04, .3, .22); wn.position.set(0, 1.55, 0); m.add(lf, hd, wn); m.position.set(q.x, IFY, q.z); g.add(m); crew = { m, q, o: 0 }; }
   const M = wcMats();
   const bw = v.bowls.map(b => { const wm = new THREE.Mesh(M.disc, M.water); wm.rotation.x = -Math.PI / 2; wm.position.set(b.x, b.y, b.z); g.add(wm);
     const nz = new THREE.Mesh(BOXG0, INCH); nz.scale.set(.001, .014, .022); nz.position.set(b.x - b.dir * .13, b.y + .03, b.z); nz.visible = false; g.add(nz);
@@ -1132,7 +1051,7 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
     return { b, wm, nz, pts, ft: -1, jet: null, jt: 0, snd: null, lg, lidUp: true, la: 1 }; });
   const ur = v.urinals.map(u => { const m = new THREE.Mesh(BOXG0, M.film); m.scale.set(.24, .38, .004); m.position.set(u.x, u.y - .04, u.z + u.sd * .17); /* water running down the back of the basin */ m.visible = false; g.add(m); return { u, m, ft: -1, nearT: 0 }; });
   const tp = v.taps.map(t => { const m = new THREE.Mesh(M.stream, M.water); m.position.set(t.x, t.y - .05, t.z); m.visible = false; g.add(m); return { t, m, snd: null }; });
-  const I = { g, v, gd, sd, no, nose, rd, bw, ur, tp }; cs.ins[i] = I; return I; }
+  const I = { g, v, gd, sd, no, nose, rd, bw, ur, tp, crew }; cs.ins[i] = I; return I; }
 // ---------- toilets you can use: flush, washlet spray, urinal sensor, auto faucets, call button, door lock ----------
 const WCN = 70; let WCM = null;
 function wcMats() { if (WCM) return WCM; const c = document.createElement('canvas'); c.width = c.height = 64; const g2 = c.getContext('2d'); g2.fillStyle = '#a7d3ea'; g2.fillRect(0, 0, 64, 64);
@@ -1188,7 +1107,7 @@ function toggleDoor(st) { const S = IN_.st; if (!st || !S) return; const R = st.
   if (!R.curtain && R.lock && !st.unl) { st.unl = true; inMsg('多目的室平常是鎖著的，車掌幫你開鎖了'); }
   st.open = !st.open; updInsideUI(); }
 function doorLabel(st) { const R = st.R; return R.curtain ? (st.open ? '拉開簾子' : '拉上簾子') : st.open ? '關門' : st.locked ? (inRoom(R, IN_.st.p.x, IN_.st.p.z) ? '開鎖開門' : '使用中') : R.lock && !st.unl ? '請車掌開門' : '開門'; }
-function insideAct() { const st = doorNear(IN_.st); if (st) toggleDoor(st); else toggleSit(); }
+function insideAct() { if (camState.mode === 3 || camState.mode === 4) { leaveSeat(); return; } const cb = IN_.st && cabAt(IN_.st); if (cb && cb.in) { takeSeat(); return; } const st = doorNear(IN_.st); if (st) toggleDoor(st); else toggleSit(); }
 function carNoOf(tr, n, i) { const cs = consists.get(tr), west = cs && /^(tokaido|sanyo|kyushu|nishi)$/.test(cs.line || ''), down = cs ? cs.down !== false : true; return (west ? down : !down) ? i + 1 : n - i; }
 // move with collision: clamp to the walls, push out of seats, partitions and end walls one axis at a time
 function inBlocked(v, x, z, r, I) { if (Math.abs(z) > v.WI - r) return true; for (const b of v.solid) if (x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) return true;
@@ -1199,8 +1118,9 @@ function updInsideUI() { if (!hud) return; const S = IN_.st, on = camState.mode 
   const rin = on && S && S.I ? curRoom(S) : null, lk = hud.querySelector('.lk'), wp = hud.querySelector('.wcp');
   if (lk) { lk.hidden = !(rin && !rin.R.curtain && !rin.open && rin.o < .05); lk.textContent = rin && rin.locked ? '開鎖' : '上鎖'; }
   if (wp) { const hasB = rin && S.I.bw && S.I.bw.some(q => q.b.k === rin.R.k), hasU = rin && S.I.ur && S.I.ur.some(q => q.u.k === rin.R.k); wp.hidden = !(hasB || hasU); for (const b of wp.querySelectorAll('button')) b.hidden = !hasB && !/flush|sos/.test(b.dataset.a); }
-  const nd = on ? doorNear(S) : null; if (sb) { sb.hidden = !on; sb.textContent = S && S.seat != null ? '起身走動' : nd ? doorLabel(nd) : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { const msg = IN_.msg && performance.now() < IN_.msg.until; ht.hidden = !on || (!msg && performance.now() > IN_.hintT); ht.textContent = msg ? IN_.msg.t : IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・點門開關・⚙ 改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・⚙ 改方向與速度'; } }
-function insideFrame(tr, cs, dt, p) {
+  const nd = on ? doorNear(S) : null, cv = (camState.mode === 3 || camState.mode === 4) && !followSt, cb = on && S ? cabAt(S) : null; if (sb) { sb.hidden = !on && !cv; sb.style.cssText = cv || (cb && cb.in) ? 'font-size:13px;padding:0 10px' : ''; sb.textContent = cv ? '離開座位' : cb && cb.in ? '坐上駕駛座' : S && S.seat != null ? '起身走動' : nd ? doorLabel(nd) : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { const msg = IN_.msg && performance.now() < IN_.msg.until; ht.hidden = !on || (!msg && performance.now() > IN_.hintT); ht.textContent = msg ? IN_.msg.t : IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・點門開關・⚙ 改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・⚙ 改方向與速度'; } }
+let cabOnFoot = false; // the cab model is in view behind the bulkhead of the car you walk in
+function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
   const n = cs.list.length; let S = IN_.st;
   if (S && S.tr === tr && S.cs === cs && !camState.car) { camState.car = carNoOf(tr, n, S.ci); updCarUI(); } // "全編成" means nothing inside a car: stay where you are
   const want = camState.car ? carIndex(tr, n, camState.car) : Math.ceil(n / 2) - 1;
@@ -1222,13 +1142,15 @@ function insideFrame(tr, cs, dt, p) {
     // through the gangway into the next car: carry the position over in that car's own frame (the cars sit at an angle on curves)
     if (Math.abs(S.p.x) > CL / 2) { const j = S.ci + (S.p.x > 0 ? -1 : 1); if (j >= 0 && j < n) { const A = cs.list[S.ci].holder, Bh = cs.list[j].holder; A.updateMatrixWorld(true); Bh.updateMatrixWorld(true);
         const q = S.p.clone().applyMatrix4(A.matrixWorld).applyMatrix4(Bh.matrixWorld.clone().invert()); S.p.x = q.x; S.p.z = q.z; S.ci = j; S.I = saloonInst(cs, j, tr); camState.car = carNoOf(tr, n, j); updCarUI(); } } }
-  const ey = S.seat != null ? IFY + 1.17 : IFY + 1.6; S.eyeY += (ey - S.eyeY) * Math.min(1, dt * 6); S.p.y = S.eyeY + (S.seat == null ? Math.sin(S.ph) * .018 : 0);
+  const inC = cabAt(S), ey = S.seat != null ? IFY + 1.17 : inC && inC.in ? CABY + cabFloorY(inC.z) + 1.6 : IFY + 1.6; S.eyeY += (ey - S.eyeY) * Math.min(1, dt * 6); S.p.y = S.eyeY + (S.seat == null ? Math.sin(S.ph) * .018 : 0);
   // place this car's saloon at the origin and its neighbours where they really are, relative to it
   const h = cs.list[S.ci].holder; h.updateMatrixWorld(true); const inv = h.matrixWorld.clone().invert(); if (!IN_.G) { IN_.G = new THREE.Group(); cabScene.add(IN_.G); }
   IN_.G.visible = true; IN_.G.children.slice().forEach(c => IN_.G.remove(c));
   for (const j of [S.ci - 1, S.ci, S.ci + 1]) { if (j < 0 || j >= n) continue; const I = saloonInst(cs, j, tr), H = cs.list[j].holder; H.updateMatrixWorld(true); I.g.matrixAutoUpdate = false; I.g.matrix.copy(inv).multiply(H.matrixWorld); IN_.G.add(I.g);
     const car = cs.list[j], pl = j === S.ci ? S.p : S.p.clone().applyMatrix4(h.matrixWorld).applyMatrix4(H.matrixWorld.clone().invert());
     for (const D of I.gd) { const near = Math.abs(pl.x - D.pp.x) < 1.7 && Math.abs(pl.z - D.pp.z) < 1.3; D.o += ((near ? 1 : 0) - D.o) * Math.min(1, dt * 5); D.m.position.z = D.pp.z + D.o * (D.pp.w - .05) * (D.pp.z > 0 ? -1 : 1); }
+    if (I.crew) { const D = I.crew, near = Math.abs(pl.x - D.q.x) < 1.15 && Math.abs(pl.z - D.q.z) < .95; D.o += ((near ? 1 : 0) - D.o) * Math.min(1, dt * 5); D.m.position.z = D.q.z + D.o * (D.q.w - .03) * (D.q.z > 0 ? -1 : 1);
+      if (CAB.ser !== cs.key) buildCab(cs.key); cabHome(I, I.nose, cs.key); CAB.G.visible = true; cabOnFoot = true; }
     for (const st of I.rd || []) { const R = st.R, inside = j === S.ci && inRoom(R, pl.x, pl.z);
       if (!R.curtain && st.open && j === S.ci && !inside && Math.hypot(pl.x - R.dX, pl.z - R.zf) > 2.6) st.open = false; // doors left open close behind you
       if (!R.curtain && st.open && j !== S.ci) st.open = false;
@@ -1239,10 +1161,10 @@ function insideFrame(tr, cs, dt, p) {
     const tail = car.mesh.rotation.y !== 0; for (const sd of I.sd) { const dd = car.doors.find(x => (tail ? -x.d.xc : x.d.xc) === sd.d.x && (tail ? -x.d.side : x.d.side) === sd.s), o = dd ? dd.o || 0 : 0, e2 = cl01((o - .25) / .75); sd.m.position.x = sd.d.x + sd.d.sl * sd.d.w * .98 * e2; } }
   ledText(tr, p); if (IN_.led) IN_.led.t.offset.x = (IN_.led.t.offset.x + dt * .07) % 1;
   if (performance.now() > Math.max(IN_.hintT, IN_.msg ? IN_.msg.until : 0) && hud.querySelector('.ih') && !hud.querySelector('.ih').hidden) { IN_.msg = null; updInsideUI(); }
-  { const nd = doorNear(S), rin = curRoom(S), key = (nd ? nd.R.k + ':' + doorLabel(nd) : '') + '|' + (rin ? rin.R.k + ':' + rin.open + ':' + (rin.o < .05) + ':' + !!rin.locked : '') + (S.seat != null); if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
+  { const nd = doorNear(S), rin = curRoom(S), key = (inC && inC.in ? 'c' : '') + (nd ? nd.R.k + ':' + doorLabel(nd) : '') + '|' + (rin ? rin.R.k + ':' + rin.open + ':' + (rin.o < .05) + ':' + !!rin.locked : '') + (S.seat != null); if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
   const ql = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2 + S.yaw).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(S.pitch, 0, 0)));
   cabCam.position.copy(S.p); cabCam.quaternion.copy(ql);
-  return { h, eye: S.p.clone().applyMatrix4(h.matrixWorld), tq: h.getWorldQuaternion(new THREE.Quaternion()).multiply(ql) }; }
+  return { h, inCab: !!(inC && inC.z < 1.2), eye: S.p.clone().applyMatrix4(h.matrixWorld), tq: h.getWorldQuaternion(new THREE.Quaternion()).multiply(ql) }; }
 // tap on a seat to sit down
 function insideTap(cx, cy) { const S = IN_.st; if (!S || !cabCam) return; const r = cv3.getBoundingClientRect(), nd = new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1), rc = new THREE.Raycaster(); rc.setFromCamera(nd, cabCam);
   let fbd = 2.5, fbest = null; for (const f of S.I.v.fx || []) { const hit = rc.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(f.x, f.y, f.z), f.r), new THREE.Vector3()); if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < fbd) { fbd = d; fbest = f; } } }
@@ -1250,6 +1172,7 @@ function insideTap(cx, cy) { const S = IN_.st; if (!S || !cabCam) return; const 
   let bdd = 3, bst = null; for (const st of S.I.rd || []) { const R = st.R, xc = R.curtain ? null : R.dX + st.o * R.sl * (R.dw - .06),
       bx = R.curtain ? new THREE.Box3(new THREE.Vector3(R.a, IFY + .3, R.z - .1), new THREE.Vector3(R.b, IFY + 1.95, R.z + .1)) : new THREE.Box3(new THREE.Vector3(xc - R.dw / 2, IFY, R.zf - .12), new THREE.Vector3(xc + R.dw / 2, IFY + 1.95, R.zf + .12)), hit = rc.ray.intersectBox(bx, new THREE.Vector3());
     if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bdd) { bdd = d; bst = st; } } }
+  { const cb = cabAt(S); if (cb) { const c = new THREE.Vector3(cb.t * (cabEx(S.cs.key) - .2), CABY - .55, -cb.t * CABX), hit = rc.ray.intersectBox(new THREE.Box3(c.clone().addScalar(-.55), c.clone().addScalar(.55)), new THREE.Vector3()); if (hit && hit.distanceTo(rc.ray.origin) < (cb.in ? 4 : 2.2)) { takeSeat(); return; } } } // the driver's seat
   let best = null, bd = 6; S.I.v.seats.forEach((s, k) => { const bb = s.bb, bx = bb ? new THREE.Box3(new THREE.Vector3(bb[0], IFY, bb[2]), new THREE.Vector3(bb[1], IFY + bb[4], bb[3])) : new THREE.Box3(new THREE.Vector3(s.x - .45, IFY, s.z - .24), new THREE.Vector3(s.x + .32, IFY + 1.3, s.z + .24)), hit = rc.ray.intersectBox(bx, new THREE.Vector3()); if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bd) { bd = d; best = k; } } });
   if (bst && (best == null || bdd < bd)) { if (S.seat == null) toggleDoor(bst); return; }
   if (best != null) { sitAt(S, best); updInsideUI(); } }
@@ -1283,7 +1206,7 @@ function cabScreens(tr, p, acc, line) {
     const bar = (lab, v, mx, y, col) => { g.fillStyle = '#c9d6e6'; g.font = '17px sans-serif'; g.fillText(lab, 14, y + 10); g.fillStyle = '#16243a'; g.fillRect(84, y, W - 170, 20); g.fillStyle = col; g.fillRect(84, y, (W - 170) * Math.min(1, v / mx), 20); g.fillStyle = '#fff'; g.fillText(Math.round(v) + ' kPa', W - 80, y + 10); };
     bar('BC', bn ? 60 + bn * 40 : kmh ? 0 : 380, 500, 146, '#ffcf4a'); bar('MR', 870 + 20 * Math.sin(performance.now() / 4000), 1000, 182, '#45a6ff'); c2.t.needsUpdate = true; }
   const on = [atc > 0, !(p && p.stop && kmh === 0), acc < -.25, false, false]; CAB.lampsM.forEach((l, i) => l.m.color.set(on[i] ? l.c : 0x1d1e20));
-  CAB.lv = dv ? null : { b: acc < -.25 ? Math.min(7, Math.round(-acc / .38)) : kmh ? 0 : 7, p: acc > .25 ? 4 : 0 }; // without a driver the handles follow the timetable's braking and power
+  CAB.lv = dv ? null : { b: acc < -.25 ? Math.min(7, Math.round(-acc / .38)) : kmh ? 0 : 7, p: acc > .25 ? Math.round(CAB.np * .8) : 0 }; // without a driver the handles follow the timetable's braking and power
 }
 
 // ---------- doors and passengers at stops (crowd size from each station's daily ridership) ----------
@@ -1562,23 +1485,23 @@ function frame(t) {
   if (anim) { if (!anim.h0) { anim.h0 = 1; heading = cs.heading; tgt.copy(head); } const u = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
     const T0 = anim.st ? [camState.yaw, camState.pitch, camState.dist] : PRE[0], y0 = anim.abs, y1 = heading + T0[0]; let dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); yaw = y0 + dy * e; pitch = 1.52 + (T0[1] - 1.52) * e; dist = Math.exp(Math.log(anim.dist0) + (Math.log(T0[2]) - Math.log(anim.dist0)) * e); if (u >= 1) anim = null; }
   cabOn = !followSt && camState.mode >= 3; if (TUN.grp) TUN.grp.visible = cabOn; if (M.holeM) M.holeM.visible = !cabOn; /* the dark plug in tunnel mouths is for outside views; in the cab the lined tube takes over, so the train no longer runs into a black wall */ let fv = 45;
-  if (cabOn) { if (!CAB) buildCab(cs.key); const seatV = camState.mode === 5; CAB.G.visible = !seatV; if (IN_.G) IN_.G.visible = seatV;
+  if (cabOn) { if (!CAB) buildCab(cs.key); const seatV = camState.mode === 5; if (!seatV) { cabHome(null); CAB.G.visible = true; } if (IN_.G) IN_.G.visible = seatV;
     const rear = camState.mode === 4, pr = SK.pairNow ? SK.pairNow(tr, p) : null, mcs = pr ? consists.get(pr.mate) : null,
       ccs = mcs && mcs.list && (rear ? pr.lead : !pr.lead) ? mcs : cs, // in a coupled set the cab at that end may be in the other half
-      xk = ccs === cs ? 0 : (ccs.n * CL + CPL) / 1000, nC = (!seatV && CAB.ser !== ccs.key && (buildCab(ccs.key), CAB.G.visible = true), ccs.list.length), /* each series has its own cab */ [Wd, Hb, Ln] = DIM[ccs.key] || DIM.N700S, ex = (CL - .5) / 2 - Ln * .8; let h;
+      xk = ccs === cs ? 0 : (ccs.n * CL + CPL) / 1000, nC = (!seatV && CAB.ser !== ccs.key && (buildCab(ccs.key), CAB.G.visible = true), ccs.list.length), /* each series has its own cab */ ex = cabEx(ccs.key); let h;
     if (seatV) { // inside a car: the passenger's own position and look, in that car's frame; world and saloon share it exactly
-      const r = insideFrame(tr, cs, dt, p); h = r.h; camera.position.copy(r.eye); camera.quaternion.copy(r.tq); CAB.qi = null; }
+      const r = insideFrame(tr, cs, dt, p); h = r.h; endHide(r.inCab ? h : null); camera.position.copy(r.eye); camera.quaternion.copy(r.tq); CAB.qi = null; }
     else { h = ccs.list[rear ? nC - 1 : 0].holder;
-    h.updateMatrixWorld(true); const eyeY = .95 + Hb * (sectionShape((DIM[ccs.key] || DIM.N700S)[3], .2)[1] + .04); // just above the nose top where the cab sits: from inside the body the nose is invisible and only the skirt under it showed
+    h.updateMatrixWorld(true); endHide(h); // the end car's own body is not drawn round your head: from inside only scraps of it would show
     // the driver's head sits close to the windscreen, so the glass fills most of a phone screen and the track right in front of the nose
     // (what really shows the speed) is in view; on a wide screen a little less. CZ moves the head forward in both the world and the cab model.
     // after looking around, the view drifts back to straight ahead, so the windscreen never stays half off the screen
     if (!ptrs.size && !LEV.drag && performance.now() - LEV.lookT > 3500) { const k = Math.min(1, dt * .9); camState.yaw -= camState.yaw * k; camState.pitch -= camState.pitch * k; }
-    const port = camera.aspect < 1, cz = cabZoom(), CZ = cz * (port ? CABV.zP : CABV.zL), CP = port ? CABV.pP : CABV.pL;
-    const eye = new THREE.Vector3(rear ? -ex - CZ : ex + CZ, eyeY, rear ? .45 : -.45).applyMatrix4(h.matrixWorld);
+    const port = camera.aspect < 1, cz = cabZoom(), CZ = cz * (port ? CABV.zP : CABV.zL), dvK = LEV.k += ((LEV.on ? 1 : 0) - LEV.k) * Math.min(1, dt * 4), CP = (port ? CABV.pP : CABV.pL) * (1 - dvK) + (port ? CABV.dpP : CABV.dpL) * dvK; // while you drive, the view tips down and opens a little so both handles are in it
+    const eye = new THREE.Vector3(rear ? -ex - CZ : ex + CZ, CABY, rear ? CABX : -CABX).applyMatrix4(h.matrixWorld);
     const lookE = new THREE.Euler(camState.pitch + CP, camState.yaw, 0, 'YXZ'), tq = h.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rear ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(lookE));
     camera.position.copy(eye); if (!CAB.qi || CAB.qi !== tr) { camera.quaternion.copy(tq); CAB.qi = tr; } else camera.quaternion.slerp(tq, Math.min(1, dt * 9)); cabCam.position.set(0, 0, -CZ); cabCam.quaternion.setFromEuler(lookE); if (window.__cabPeek) { const k = window.__cabPeek; cabCam.position.set(k[0], k[1], k[2]); cabCam.quaternion.setFromEuler(new THREE.Euler(k[3], k[4] || 0, 0, 'YXZ')); } }
-    fv = seatV ? (camera.aspect < 1 ? 78 : 66) : camera.aspect < 1 ? CABV.fP - CABV.fzP * cabZoom() : CABV.fL - CABV.fzL * cabZoom();
+    fv = seatV ? (camera.aspect < 1 ? 78 : 66) : (camera.aspect < 1 ? CABV.fP - CABV.fzP * cabZoom() : CABV.fL - CABV.fzL * cabZoom()) * (1 - LEV.k) + (camera.aspect < 1 ? CABV.dfP : CABV.dfL) * LEV.k;
     // tunnel lining around the train, darkness inside, daylight back near the portal ahead
     if (!p.dead && (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5)) buildTunnel(tr, p.km, cs.n * CL / 1000 + (pr ? (cars(pr.mate) * CL + CPL) / 1000 : 0));
     const kmE = rear ? cs.tk - xk : cs.hk + xk, R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
@@ -1586,8 +1509,8 @@ function frame(t) {
     const hh = seatV ? cs.list[0].holder : h, fw = new THREE.Vector3(rear ? -1 : 1, -.04, 0).transformDirection(hh.matrixWorld); TUNMAT.uniforms.hlP.value.set(rear ? -(CL - .5) / 2 : (CL - .5) / 2, 1.1, 0).applyMatrix4(hh.matrixWorld); TUNMAT.uniforms.hlD.value.copy(fw);
     TUNMAT.uniforms.hlC.value.setRGB(rear ? .5 : 1, rear ? .03 : 1, rear ? .02 : .97); TUNMAT.uniforms.uDay.value = .15 + .85 * day;
     const li = (.25 + .75 * day) * lf; CAB.amb.intensity = seatV ? 1.05 + .25 * li : .72 + .42 * li; CAB.key.intensity = seatV ? .35 + .55 * li : .5 + 1.2 * li; CAB.lamp.intensity = seatV ? 0 : 1.6 * (1 - li); { const D = window.SKDRV; levLayout(!seatV && camState.mode === 3 && D && D.player() && D.get(tr) === D.player()); } cabLevers(tr, dt); /* a real cab is lit at night: instruments, desk and handles stay readable */ // the saloon lights stay on, daylight adds a little
-    CAB.t += dt; if (!seatV && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, dv = window.SKDRV && SKDRV.get(tr), a = dv ? dv.acc : pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
-  else { root.visible = froot.visible = true; CAB && (CAB.qi = null); }
+    CAB.t += dt; if ((!seatV || cabOnFoot) && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, dv = window.SKDRV && SKDRV.get(tr), a = dv ? dv.acc : pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
+  else { root.visible = froot.visible = true; endHide(null); CAB && (CAB.qi = null); }
   fv += speedFov(dt, p, fv); if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); } if (cabCam) { cabCam.fov = fv; cabCam.aspect = camera.aspect; cabCam.updateProjectionMatrix(); }
   if (cabOn) { }
   else { const cp = new THREE.Vector3(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist);
@@ -1646,9 +1569,10 @@ function init() {
     const jend = e => { if (e.pointerId !== jid) return; jid = null; IN_.joy = [0, 0]; knob.style.transform = ''; }; J.addEventListener('pointerup', jend); J.addEventListener('pointercancel', jend); }
   const KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
   addEventListener('keydown', e => { if (!el.classList.contains('on') || camState.mode !== 5 || followSt || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return; const k = e.key.toLowerCase(); if (KEYS.includes(k)) { IN_.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); } else if (k === ' ' || k === 'enter') { insideAct(); e.preventDefault(); } else if (k === 'f') { const st = doorNear(IN_.st); if (st) toggleDoor(st); } else if (k === 'l') toggleLock(); });
+  addEventListener('keydown', e => { if (el.classList.contains('on') && !e.repeat && (camState.mode === 3 || camState.mode === 4) && !followSt && e.key.toLowerCase() === 'f' && !/input|textarea|select/i.test((e.target && e.target.tagName) || '')) { leaveSeat(); e.preventDefault(); e.stopImmediatePropagation(); } }, true); // F: leave the driver's seat
   addEventListener('keyup', e => IN_.keys.delete(e.key.toLowerCase())); addEventListener('blur', () => IN_.keys.clear());
-  cv3.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !IN_.touch) { IN_.touch = true; updInsideUI(); } if (!ptrs.size) { const w = levHit(e.clientX, e.clientY); if (w && levStart(w, e.clientY)) { cv3.setPointerCapture(e.pointerId); LEV.id = e.pointerId; return; } } tap = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; cv3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist: camState.dist, cz: cabZoom() * 100, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; } });
-  cv3.addEventListener('pointermove', e => { if (LEV.drag && e.pointerId === LEV.id) { levMove(e.clientY); return; } if (!ptrs.has(e.pointerId)) return; LEV.lookT = performance.now(); const q = ptrs.get(e.pointerId), dx = e.clientX - q[0], dy = e.clientY - q[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  cv3.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !IN_.touch) { IN_.touch = true; updInsideUI(); } if (!ptrs.size) { const w = levHit(e.clientX, e.clientY); if (w && levStart(w, e.clientY, e.clientX)) { cv3.setPointerCapture(e.pointerId); LEV.id = e.pointerId; return; } } tap = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; cv3.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist: camState.dist, cz: cabZoom() * 100, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; } });
+  cv3.addEventListener('pointermove', e => { if (LEV.drag && e.pointerId === LEV.id) { levMove(e.clientY, e.clientX); return; } if (!ptrs.has(e.pointerId)) return; LEV.lookT = performance.now(); const q = ptrs.get(e.pointerId), dx = e.clientX - q[0], dy = e.clientY - q[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (ptrs.size === 1 && camState.mode === 5 && !followSt && IN_.st) { IN_.st.yaw += dx * .004 * lookX(); IN_.st.pitch = Math.max(-1.0, Math.min(.9, IN_.st.pitch - dy * .003 * lookY())); } // inside a car: left/right as before, up/down follows the finger (drag up looks up)
     else if (ptrs.size === 1 && camState.mode >= 3 && !followSt) { camState.yaw = Math.max(-1.3, Math.min(1.3, camState.yaw + dx * .004 * lookX())); camState.pitch = Math.max(-.6, Math.min(.5, camState.pitch + dy * .003 * lookY())); }
     else if (ptrs.size === 1) { if (followSt && e.shiftKey) panBy(dx, dy); else { camState.yaw += dx * .006 * lookX(); camState.pitch = Math.max(.03, Math.min(1.45, camState.pitch + dy * .004 * lookY())); } }
@@ -1704,31 +1628,36 @@ function draw() { const bg = scene.background; scene.background = null; renderer
 // peripheral vision and no blur. So: the view widens a little with speed, the cab and the seat ride with a small vibration,
 // and near things smear the way a real camera (1/90 s exposure) shows them, from the depth of every pixel, so a wall a few metres
 // away streaks and the mountains stay sharp, and 60, 140 and 300 km/h each look like themselves.
-// ---------- the driver's handles: drag them in the cab to drive (master controller left, brake right) ----------
-const LEV = { drag: null, lookT: 0 };
+// ---------- the driver's handles, worked where they really are ----------
+// left hand: the brake handle turns on its shaft, away from you brakes harder (B1-B7, then a stiffer step into 非常); right hand: the
+// master controller is pulled toward you notch by notch; the small knob beside it is the reverser. On a narrow screen they sit a little closer in.
+const LEV = { drag: null, lookT: 0, k: 0, on: false, p: 0, b: 7, d: 1, fp: 0, fb: 0 };
 const lvOf = n => n == null ? { p: 0, b: 0 } : n > 0 ? { p: n, b: 0 } : n < 0 ? { p: 0, b: Math.min(8, -n) } : { p: 0, b: 0 }; // EB (-8) is the 8th brake step
-function cabLevers(tr, dt) { if (!CAB) return; const D = window.SKDRV, c = D && D.get(tr), v = c ? lvOf(c.notch) : CAB.lv || { p: 0, b: 0 }, k = Math.min(1, dt * 14);
-  CAB.mascon.rotation.x += ((-.1 + .12 * v.p) - CAB.mascon.rotation.x) * k; CAB.brake.rotation.x += ((-.15 - .09 * v.b) - CAB.brake.rotation.x) * k;
-  const hs = [v.p, 8 - v.b]; CAB.plates.forEach((q, i) => { if (q.hl !== hs[i]) { q.hl = hs[i]; q.draw(hs[i]); } }); }
-// The real handles sit far to the sides of the desk, out of sight on a phone (and on most wide screens). While you drive, both are
-// brought into the lower corners of the view, smaller, tilted toward you, so you can see and drag them; otherwise they stay on the desk.
-const _lv = new THREE.Vector3(), _lq = new THREE.Quaternion(), _le = new THREE.Euler();
-function levLayout(on) { if (!CAB) return; const dh = document.getElementById('drv'); if (dh) dh.classList.toggle('hl', !!on); /* the on-screen notch ladder gives way to the handles */ const port = cabCam.aspect < 1, tv = Math.tan(cabCam.fov * Math.PI / 360), th = tv * cabCam.aspect, d = .34, sc = port ? .34 : .42;
-  cabCam.updateMatrixWorld(true); CAB.levG.forEach((g, i) => { if (!on) { g.position.copy(g.userData.home); g.quaternion.identity(); g.scale.setScalar(1); return; }
-    const sx = (i ? 1 : -1) * (port ? .56 : .42), sy = port ? -.36 : -.3; /* portrait: between the windscreen and the speed screen; wide: clear of the side panels and buttons */ _lv.set(sx * th * d, sy * tv * d, -d); cabCam.localToWorld(_lv); g.position.copy(_lv);
-    _le.set(.55, camState.yaw + (i ? -.25 : .25), 0, 'YXZ'); g.quaternion.setFromEuler(_le); g.scale.setScalar(sc); }); }
-function levHit(cx, cy) { if (!CAB || !cabCam || camState.mode !== 3 || followSt) return null; const r = cv3.getBoundingClientRect(), nd = new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1), rc = new THREE.Raycaster();
-  cabCam.updateMatrixWorld(true); CAB.G.updateMatrixWorld(true); rc.setFromCamera(nd, cabCam); const h = rc.intersectObjects([CAB.hitM, CAB.hitB], false)[0]; return h ? (h.object === CAB.hitM ? 'p' : 'b') : null; }
-function levStart(which, y) { const D = window.SKDRV; if (!D || !followTr) return false; let c = D.get(followTr);
+let HID = null; function endHide(h) { if (HID && HID !== h) HID.visible = true; HID = h; if (h) h.visible = false; }
+function cabLevers(tr, dt) { if (!CAB) return; const D = window.SKDRV, c = D && D.get(tr), v = c ? lvOf(c.notch) : CAB.lv || { p: 0, b: 7 }, k = Math.min(1, dt * 22), L = LEV.drag;
+  // the handle follows the finger a little way out of its notch, then drops into the next one
+  LEV.p += (v.p + (L && L.which === 'p' ? LEV.fp : 0) - LEV.p) * k; LEV.b += (v.b + (L && L.which === 'b' ? LEV.fb : 0) - LEV.b) * k; LEV.d += ((c ? c.dir : 1) - LEV.d) * Math.min(1, dt * 12); CAB.pose(LEV.p, LEV.b, LEV.d); CAB.marks(v.p, v.b); }
+function levLayout(on) { if (!CAB) return; LEV.on = on; const dh = document.getElementById('drv'); if (dh) dh.classList.toggle('hl', !!on); /* the on-screen notch ladder gives way to the handles */ CAB.place(cabCam.aspect < 1); }
+const levRay = (cx, cy) => { const r = cv3.getBoundingClientRect(), rc = new THREE.Raycaster(); cabCam.updateMatrixWorld(true); CAB.G.updateMatrixWorld(true); rc.setFromCamera(new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1), cabCam); return rc; };
+function levHit(cx, cy) { if (!CAB || !cabCam || camState.mode !== 3 || followSt) return null; const h = levRay(cx, cy).intersectObjects([CAB.hitM, CAB.hitB, CAB.hitR], false)[0]; return h ? (h.object === CAB.hitM ? 'p' : h.object === CAB.hitB ? 'b' : 'r') : null; }
+const _lp = new THREE.Plane(new THREE.Vector3(0, 1, 0)), _lc = new THREE.Vector3();
+function brakeAng(cx, cy) { CAB.gB.getWorldPosition(_lc); _lp.constant = -(_lc.y + .06); const q = levRay(cx, cy).ray.intersectPlane(_lp, new THREE.Vector3()); if (!q) return null; const x = q.x - _lc.x, z = q.z - _lc.z; return Math.hypot(x, z) < .025 ? null : Math.atan2(-z, x); } // where round the shaft the finger is
+const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { } };
+function levStart(which, y, x) { const D = window.SKDRV; if (!D || !followTr) return false; let c = D.get(followTr);
   if (!c || c !== D.player()) { toggleDrive(); c = D.get(followTr); if (!c || c.err || c !== D.player()) return true; } // grabbing a handle takes the controls
-  const v = lvOf(c.notch); LEV.drag = { which, y0: y, p0: v.p, b0: v.b, c }; return true; }
-function levMove(y) { const L = LEV.drag; if (!L) return; const c = L.c, D = window.SKDRV, st = Math.round((y - L.y0) / 20); // 20 px per notch
-  if (L.which === 'p') { const p = Math.max(0, Math.min(5, L.p0 + st)), b = lvOf(c.notch).b; // pull toward you (drag down) for more power
-    if (b > 0) { if (p > 0 && !L.warned) { L.warned = 1; D.toast('先把制動桿推回「運轉」才能加速', 'bad'); } return; } c.setNotch(p); }
-  else { const b = Math.max(0, Math.min(8, L.b0 - st)); c.setNotch(b === 8 ? D.EB : b > 0 ? -b : lvOf(c.notch).p); } } // push it away (drag up) for more brake; past B7 is EB
+  if (which === 'r') { if (!c.setDir(-c.dir)) D.toast('要先完全停下來才能切換前進／後退', 'bad'); else buzz(12); return true; }
+  const v = lvOf(c.notch); LEV.drag = { which, y0: y, p0: v.p, b0: v.b, c, a: which === 'b' ? brakeAng(x, y) : 0, f: v.b }; LEV.fp = LEV.fb = 0; return true; }
+function levMove(y, x) { const L = LEV.drag; if (!L) return; const c = L.c, D = window.SKDRV, v = lvOf(c.notch), np = c.np || 5;
+  if (L.which === 'p') { const px = Math.max(12, Math.min(22, 176 / np)), f = Math.max(0, Math.min(np, L.p0 + (y - L.y0) / px)), n = Math.abs(f - v.p) > .6 ? Math.round(f) : v.p; // pull toward you (drag down) for more power, one notch at a time
+    if (v.b > 0) { if (f > .6 && !L.warned) { L.warned = 1; buzz([15, 40, 15]); D.toast('先把左手的制動桿轉回「運轉」才能加速', 'bad'); } LEV.fp = Math.min(.3, f * .2); return; }
+    if (n !== v.p) { c.setNotch(n); buzz(8); } LEV.fp = Math.max(-.5, Math.min(.5, f - n)) * .6; return; }
+  const a = brakeAng(x, y); if (a == null) return; if (L.a == null) { L.a = a; return; } let da = a - L.a; da = Math.atan2(Math.sin(da), Math.cos(da)); L.a = a; L.f = Math.max(-.4, Math.min(8.3, L.f + da * 1.15 / CAB.brakeA)); // turn it round its shaft
+  const f = Math.max(0, Math.min(8, L.f)); let n = Math.abs(f - v.b) > .6 ? Math.round(f) : v.b; if (n === 8 && v.b < 8 && L.f < 7.95) n = 7; // the step into 非常 takes a firmer turn
+  if (n !== v.b) { c.setNotch(n === 8 ? D.EB : n > 0 ? -n : 0); buzz(n === 8 ? [25, 30, 25] : 10); } LEV.fb = Math.max(-.5, Math.min(.5, f - n)) * .6; }
 window.__inSt = () => IN_.st; // tests
-window.__levPt = () => { if (!CAB || !cabCam) return null; const r = cv3.getBoundingClientRect(), f = o => { const v = o.getWorldPosition(new THREE.Vector3()).project(cabCam); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }; return { p: f(CAB.hitM), b: f(CAB.hitB) }; }; // where the handles are on screen (tests)
-const CABV = { zP: .42, zL: .3, pP: -.17, pL: -.15, fP: 82, fzP: 14, fL: 60, fzL: 6, vF: 80, bL: 6 }; // cab view at full zoom: head forward (m); look pitch; field of view and how much zoom narrows it; speed widening. P phone (portrait), L wide
+window.__levPt = () => { if (!CAB || !cabCam) return null; const r = cv3.getBoundingClientRect(), f = o => { const v = o.getWorldPosition(new THREE.Vector3()).project(cabCam); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }; return { p: f(CAB.hitM), b: f(CAB.hitB), r: f(CAB.hitR) }; }; // where the handles are on screen (tests)
+window.__lev = () => ({ p: LEV.p, b: LEV.b, d: LEV.d, ser: CAB && CAB.ser }); window.__leaveSeat = leaveSeat; window.__cabAt = () => IN_.st && cabAt(IN_.st);
+const CABV = { zP: .42, zL: .3, pP: -.19, pL: -.2, fP: 92, fzP: 22, fL: 66, fzL: 6, vF: 80, bL: 6, dpP: -.3, dpL: -.4, dfP: 95, dfL: 73 }; // cab view at full zoom: head forward (m); look pitch; field of view and how much zoom narrows it; speed widening. P phone (portrait), L wide, d.. while driving
 // cab zoom 0..100 (設定 › 駕駛室視野, pinch or wheel in the cab): 0 sits back with the whole desk in view, 100 has the head at the glass
 const cabZoom = () => { const S = window.SISET, v = S ? +S.cabZ : NaN; return (isFinite(v) ? Math.max(0, Math.min(100, v)) : 40) / 100; };
 function setCabZoom(v) { const S = window.SISET; if (!S) return; S.cabZ = Math.round(Math.max(0, Math.min(100, v))); try { const o = JSON.parse(localStorage.getItem('si_set') || '{}'); o.cabZ = S.cabZ; localStorage.setItem('si_set', JSON.stringify(o)); } catch (e) { } }
