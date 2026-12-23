@@ -63,12 +63,15 @@
     else if (doy >= 232 && doy < 290) { fld = [.42, .33, .08]; fa = .65 * sm(232, 252, doy) * (1 - sm(266, 290, doy)); if (doy > 262) { fld = [.3, .25, .12]; fa = Math.max(fa, .5); } } // ripe, then stubble
     else { fld = [.24, .2, .125]; fa = .62; } // stubble and dry grass through the cold months
     return veg.v = { bare, aut, fld, fa, t: now }; }
-  // snow depth JMA stations report right now
-  function observe() { if (obsP || Date.now() - obsT < 18e5) return obsP; const B = 'https://www.jma.go.jp/bosai/amedas/'; obsT = Date.now();
-    return obsP = (async () => { try { const t = (await (await fetch(B + 'data/latest_time.txt')).text()).trim(), h = t.slice(0, 13).replace(/[-T]/g, '') + '0000', [T, M] = await Promise.all([fetch(B + 'const/amedastable.json').then(r => r.json()), fetch(B + 'data/map/' + h + '.json').then(r => r.json())]), L = [];
-      for (const k in M) { const s = M[k].snow, q = T[k]; if (s && q && s[0] != null && s[1] === 0) L.push([q.lat[0] + q.lat[1] / 60, q.lon[0] + q.lon[1] / 60, q.alt, s[0]]); } if (L.length > 40) { OBS = L; memo.clear(); } } catch (e) { } obsP = null; })(); }
+  // what JMA's AMeDAS stations report right now: snow depth, and temperature, rain or snow and sky for when Open-Meteo does not answer
+  let AMT = null, NOW = null; function observe() { if (obsP || Date.now() - obsT < 6e5) return obsP || Promise.resolve(); const B = 'https://www.jma.go.jp/bosai/amedas/'; obsT = Date.now();
+    return obsP = (async () => { try { const t = (await (await fetch(B + 'data/latest_time.txt')).text()).trim(), h = t.slice(0, 19).replace(/[-T:]/g, ''), [T, M] = await Promise.all([AMT || fetch(B + 'const/amedastable.json').then(r => r.json()), fetch(B + 'data/map/' + h + '.json').then(r => r.json())]), L = [], N = []; AMT = T;
+      const ok = v => v && v[0] != null && v[1] === 0; for (const k in M) { const m = M[k], q = T[k]; if (!q) continue; const la = q.lat[0] + q.lat[1] / 60, lo = q.lon[0] + q.lon[1] / 60; if (ok(m.snow)) L.push([la, lo, q.alt, m.snow[0]]); if (ok(m.temp)) N.push([la, lo, q.alt, m.temp[0], ok(m.precipitation1h) ? m.precipitation1h[0] : 0, ok(m.weather) ? m.weather[0] : null]); } if (L.length > 40) { OBS = L; memo.clear(); } if (N.length > 100) NOW = N; } catch (e) { } obsP = null; })(); }
+  // the nearest station's weather in the form Open-Meteo gives it; null when nothing was read
+  function nowAt(la, lo) { if (!NOW) return null; const c = Math.cos(la * R), D = (o, sky) => { let b = null, bd = 1e9; for (const q of NOW) { if (sky && q[5] == null) continue; const d = Math.hypot((q[0] - la) * 111, (q[1] - lo) * 111 * c) + Math.max(0, q[2] - 300) / 20; if (d < bd) { bd = d; b = q; } } return b; }, n = D(), s = D(0, 1), pr = n[4], sn = pr > 0 && n[3] < 1.6, sky = s ? s[5] : 1;
+    return { temperature_2m: n[3], precipitation: pr, rain: sn ? 0 : pr, snowfall: sn ? pr : 0, weather_code: pr > 0 ? (sn ? (pr > 2 ? 73 : 71) : pr > 3 ? 63 : 61) : sky === 0 ? 1 : sky === 3 ? 45 : 3, cloud_cover: pr > 0 ? 95 : sky === 0 ? 15 : 90 }; }
   // sun: declination on that day, degrees above the horizon, and the times it rises and sets there (JST hours)
   const dec = ds => 23.44 * Math.sin(360 / 365 * (284 + doyOf(ds) + 1) * R) * R;
   const riseSet = (la, lo, ds) => { const D = dec(ds), c = (Math.sin(-.833 * R) - Math.sin(la * R) * Math.sin(D)) / (Math.cos(la * R) * Math.cos(D)), H = Math.acos(cl(c, -1, 1)) / R / 15, n = 12 - (lo - 135) / 15; return [n - H, n + H]; };
-  window.SKSEA = { at, veg, observe, dec, doyOf, riseSet, get obs() { return !!OBS; } };
+  window.SKSEA = { at, veg, observe, nowAt, dec, doyOf, riseSet, get obs() { return !!OBS; } };
 })();

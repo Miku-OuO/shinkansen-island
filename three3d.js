@@ -1,7 +1,7 @@
 // 3D follow view: real terrain, track structures and procedurally modelled trains.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=17';
-import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=17';
+import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=18';
+import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=18';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -433,7 +433,7 @@ function facPatch(m, kind = 0) { const prev = m.onBeforeCompile, arr = kind === 
       totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=17', import.meta.url), { type: 'module' });
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=18', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
@@ -765,7 +765,7 @@ function sunDir(lat, lon) { const dec = SKSEA.dec(SK.ds()),
   return _sd.set(-Math.cos(dec) * Math.sin(H), Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H), -(Math.cos(la) * Math.sin(dec) - Math.sin(la) * Math.cos(dec) * Math.cos(H))).normalize(); }
 async function weather(lat, lon) {
   const key = lat.toFixed(1) + ',' + lon.toFixed(1) + SK.ds(); if (key === wxKey && Date.now() - wxAt < 6e5) return; wxKey = key; wxAt = Date.now();
-  try { const R = await SK.wxGet(lat, lon); if (key === wxKey) WX = R; } catch (e) { }
+  try { const R = await SK.wxGet(lat, lon); if (key === wxKey) WX = R; } catch (e) { wxAt = Date.now() - 57e4; }
 }
 // ---------- train placement ----------
 function pathMap(tr, kmv, P) { // position on train path (or an empty-run path) -> lat,lon,line,lineKm
