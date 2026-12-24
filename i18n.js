@@ -137,7 +137,7 @@
     // 3D 畫面
     '倒轉': ['巻き戻し', 'Rewind'], '快轉': ['早送り', 'Fast-forward'], '音效': ['効果音', 'Sound'],
     '前一節': ['前の車両', 'Previous car'], '後一節': ['次の車両', 'Next car'], '全編成': ['全編成', 'Whole train'],
-    '坐下': ['座る', 'Sit'], '起身走動': ['立って歩く', 'Stand up'], '移動搖桿': ['移動スティック', 'Move stick'], '回到地圖': ['地図に戻る', 'Back to map'],
+    '坐下': ['座る', 'Sit'], '起身': ['立つ', 'Stand up'], '起身走動': ['立って歩く', 'Stand up'], '移動搖桿': ['移動スティック', 'Move stick'], '回到地圖': ['地図に戻る', 'Back to map'],
     '地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜積雪、氣溫：氣象廳 1991–2020 年平均與 AMeDAS 觀測（站間為推估）｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算':
       ['地面：国土地理院 航空写真｜建物・道路：© OpenStreetMap／OpenFreeMap、国土交通省 PLATEAU｜天気：Open-Meteo｜積雪・気温：気象庁 1991〜2020年平年値とアメダス観測（地点間は推定）｜乗降客数：国土数値情報（駅別乗降客数）｜遅延：JR東海「東海道新幹線旅客案内」｜高架・トンネルは地形から推定',
         'Ground: GSI Japan aerial photos | Buildings & roads: © OpenStreetMap / OpenFreeMap, MLIT PLATEAU | Weather: Open-Meteo | Snow depth and temperature: JMA 1991–2020 normals and AMeDAS readings (estimated between stations) | Passenger counts: National Land Numerical Information | Delays: JR Central Tokaido Shinkansen info | Viaducts and tunnels estimated from terrain'],
@@ -278,6 +278,8 @@
     '視角與走路': ['視点と歩行', 'View and walking'], '視角靈敏度': ['視点の感度', 'Look sensitivity'], '拖動時畫面轉多快': ['ドラッグしたときの回転の速さ', 'How fast the view turns when you drag'],
     '走路速度': ['歩く速さ', 'Walking speed'], '在車廂內走動的速度': ['車内を歩くときの速さ', 'How fast you walk inside the train'],
     '駕駛室視野': ['運転台の視野', 'Cab view'], '數字越大越靠近車窗；在駕駛室也能用雙指或滑鼠滾輪縮放': ['大きいほど前面窓に近づきます。運転台では2本指やマウスホイールでも拡大・縮小できます', 'Higher puts you closer to the windscreen; in the cab you can also pinch or use the mouse wheel to zoom'],
+    '自己的樣子': ['自分の姿', 'Your body'], '在車裡看得到自己': ['車内で自分が見える', 'See yourself in the train'], '低頭和照鏡子時看得到，坐下、走路、駕駛都會跟著動': ['下を向いたときや鏡に映ります。座る、歩く、運転する動きにも合わせます', 'Seen when you look down and in mirrors; it sits, walks and drives with you'], '男生': ['男性', 'Man'], '女生': ['女性', 'Woman'], '不顯示': ['表示しない', 'Hidden'],
+    '站到小便斗前': ['小便器の前に立つ', 'Stand at the urinal'], '離開小便斗': ['小便器から離れる', 'Step away'],
     '畫面': ['画面', 'Picture'], '3D 畫質': ['3D画質', '3D quality'], '自動：畫面變慢時先降低遠景的清晰度，順了再調回來': ['自動：動きが重くなると遠景の鮮明さを下げ、軽くなると戻します', 'Auto: lowers the sharpness of the scenery when the picture slows down, and brings it back when it runs smoothly'],
     '自動': ['自動', 'Auto'], '高': ['高', 'High'], '中': ['中', 'Medium'], '低': ['低', 'Low'], '顯示 fps': ['fpsを表示', 'Show fps'], '在上方用一小行顯示每秒畫了幾格': ['1秒間に描いたコマ数を上のほうに1行で表示します', 'Shows how many frames are drawn each second, in one small line at the top'],
     '最慢一格': ['最も遅いコマ', 'Slowest frame'], '畫質': ['画質', 'Quality'],
