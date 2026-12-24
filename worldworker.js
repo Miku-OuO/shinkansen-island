@@ -595,7 +595,8 @@ async function buildChunk(m) {
   const nor = new Float32Array(pos.length); for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const k = j * G + i, l = hs[j * G + Math.max(0, i - 1)], r = hs[j * G + Math.min(G - 1, i + 1)], u = hs[Math.max(0, j - 1) * G + i], d = hs[Math.min(G - 1, j + 1) * G + i];
     const dx = Math.hypot(pos[(j * G + Math.min(G - 1, i + 1)) * 3] - pos[(j * G + Math.max(0, i - 1)) * 3], 1), dz = Math.hypot(pos[(Math.min(G - 1, j + 1) * G + i) * 3 + 2] - pos[(Math.max(0, j - 1) * G + i) * 3 + 2], 1), nx = -(r - l) / dx, nz = -(d - u) / dz, L = Math.hypot(nx, 1, nz); nor.set([nx / L, 1 / L, nz / L], k * 3); }
   for (let v = G * G; v < sk; v++) nor.set([0, 1, 0], v * 3);
-  res.terrain = { p: pos, n: nor, uv, i: new Uint32Array(idx), G };
+  { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let k = 0; k < pos.length; k++) { const j = k % 3, v = pos[k]; if (v < b[j]) b[j] = v; if (v > b[j + 3]) b[j + 3] = v; } const c = [0, 1, 2].map(j => (b[j] + b[j + 3]) / 2); // its size, worked out here and not on the main thread
+    res.terrain = { p: pos, n: nor, uv, i: new Uint32Array(idx), G, bb: b, bs: [...c, Math.hypot(b[3] - c[0], b[4] - c[1], b[5] - c[2])] }; }
   // ground height on the finished mesh (the triangles as drawn), for whatever stands on it
   const di_ = (pos[NG * 3] - pos[0]) / NG, dj_ = (pos[NG * G * 3 + 2] - pos[2]) / NG, meshH = (wx, wz) => { const fi = (wx - pos[0]) / di_, fj = (wz - pos[2]) / dj_; if (!(fi >= 0 && fj >= 0 && fi <= NG && fj <= NG)) return null;
     const i = Math.min(NG - 1, Math.floor(fi)), j = Math.min(NG - 1, Math.floor(fj)), u = fi - i, v = fj - j, H = (a, b) => hs[(j + b) * G + i + a];
@@ -674,5 +675,5 @@ self.onmessage = async e => { const m = e.data;
   if (m.type === 'cancel') { const i = queue.findIndex(q => q.key === m.key); if (i >= 0) queue.splice(i, 1); }
   if (m.type === 'prio') { queue.sort((a, b) => (m.order[a.key] ?? 1e9) - (m.order[b.key] ?? 1e9)); } };
 // nothing is built before the line data is here: a chunk built without it had no track, no cutting and no tunnel mouth, only bare hillside across the bore
-async function pump() { while (RAIL && busy < 6 && queue.length) { const m = queue.shift(); busy++; buildChunk(m).then(r => { const tr = [r.terrain.p.buffer, r.terrain.n.buffer, r.terrain.uv.buffer, r.terrain.i.buffer]; for (const l of r.layers) { tr.push(l.p.buffer, l.n.buffer, l.i.buffer); if (l.c) tr.push(l.c.buffer); } if (r.inst.bb) tr.push(r.inst.bb.buffer); if (r.photo) tr.push(r.photo); self.postMessage(r, tr); })
+async function pump() { while (RAIL && busy < 6 && queue.length) { const m = queue.shift(); busy++; buildChunk(m).then(r => { const tr = new Set(); for (const l of [r.terrain, r.inst.canopy, r.inst, ...r.layers]) if (l) for (const k in l) if (ArrayBuffer.isView(l[k])) tr.add(l[k].buffer); /* everything is handed over, nothing copied */ if (r.photo) tr.add(r.photo); self.postMessage(r, [...tr]); })
     .catch(err => self.postMessage({ id: m.id, key: m.key, err: String(err) })).finally(() => { busy--; pump(); }); } }

@@ -249,7 +249,8 @@
       if (used) { e.preventDefault(); e.stopPropagation(); } }, true);
     (window.SISET_HOOKS = window.SISET_HOOKS || []).push(() => D.classList.toggle('l', !!SET().drvL)); D.classList.toggle('l', !!SET().drvL);
   }
-  function hud(on) { if (!D) return; const v3 = document.getElementById('v3d'); D.classList.toggle('on', !!on && !!v3 && v3.classList.contains('on')); { const c = window.__3d && window.__3d.cam ? window.__3d.cam() : null; D.classList.toggle('aw', !!c && c.mode === 5); } if (window.__3dLay) window.__3dLay(); }
+  let layK = '', layT = 0; // the layout is measured again only when something was switched and now and then, not on every frame: measuring makes the browser lay out the page at once
+  function hud(on) { if (!D) return; const v3 = document.getElementById('v3d'); D.classList.toggle('on', !!on && !!v3 && v3.classList.contains('on')); { const c = window.__3d && window.__3d.cam ? window.__3d.cam() : null; D.classList.toggle('aw', !!c && c.mode === 5); } const k = D.className, t = performance.now(); if (window.__3dLay && (!on || k !== layK || t - layT > 400)) { layK = k; layT = t; window.__3dLay(); } }
   let tT = 0;
   function toast(t, kind = '', ms) { if (!D) mkHud(); const e = D.querySelector('.tst'); e.textContent = t; e.className = 'tst on ' + (kind || ''); clearTimeout(tT); tT = setTimeout(() => e.classList.remove('on'), ms || Math.max(2600, t.length * 110)); if (kind === 'bad') sfx('bad'); }
   function updHud() {

@@ -296,10 +296,10 @@ const S={},PAIR={};
   for(const k in RAIL){const ln=RAIL[k],xy=ln.xy,n=xy.length,out=[],ni={};for(let i=0;i<n-1;i++){const p1=xy[i],p2=xy[i+1],p0=i>0?xy[i-1]:[2*p1[0]-p2[0],2*p1[1]-p2[1]],p3=i+2<n?xy[i+2]:[2*p2[0]-p1[0],2*p2[1]-p1[1]];
     const L=Math.hypot((p2[0]-p1[0])*KXd(p1[1]),(p2[1]-p1[1])*110574),m=Math.max(1,Math.ceil(L/40));ni[i]=out.length;for(let j=0;j<m;j++)out.push(j===0?p1.slice():cr(p0,p1,p2,p3,j/m))}
     ni[n-1]=out.length;out.push(xy[n-1].slice());ln.xy=out;ln.st=ln.st.map(s=>[s[0],s[1],ni[s[2]]]);if(ln.sw)ln.sw=ln.sw.map(i=>ni[i])}})();
-for(const k in RAIL){const ln=RAIL[k];ln.km=[0];for(let i=1;i<ln.xy.length;i++)ln.km.push(ln.km[i-1]+hav(ln.xy[i-1],ln.xy[i]));ln.idx={};ln.st.forEach((s,i)=>{ln.idx[s[0]]=i;const p=ln.xy[s[2]];(S[s[0]]||(S[s[0]]={ll:[p[1],p[0]],lines:[]})).lines.push(k)});
+for(const k in RAIL){const ln=RAIL[k];ln.km=[0];for(let i=1;i<ln.xy.length;i++)ln.km.push(ln.km[i-1]+hav(ln.xy[i-1],ln.xy[i]));ln.lk=ln.km.map(v=>[k,v]);ln.idx={};ln.st.forEach((s,i)=>{ln.idx[s[0]]=i;const p=ln.xy[s[2]];(S[s[0]]||(S[s[0]]={ll:[p[1],p[0]],lines:[]})).lines.push(k)});
   for(let i=1;i<ln.st.length;i++){PAIR[ln.st[i-1][0]+'|'+ln.st[i][0]]={k,a:i-1,b:i};PAIR[ln.st[i][0]+'|'+ln.st[i-1][0]]={k,a:i,b:i-1}}}
-function seg(a,b){let p=PAIR[a+'|'+b];if(!p){for(const k of S[a].lines)if(RAIL[k].idx[b]!=null){p={k,a:RAIL[k].idx[a],b:RAIL[k].idx[b]};break}}if(!p)return [[S[a].ll[1],S[a].ll[0]],[S[b].ll[1],S[b].ll[0]]];
-  const ln=RAIL[p.k],va=ln.st[p.a][2],vb=ln.st[p.b][2],out=[];if(va<=vb)for(let v=va;v<=vb;v++)out.push([...ln.xy[v],p.k,ln.km[v]]);else for(let v=va;v>=vb;v--)out.push([...ln.xy[v],p.k,ln.km[v]]);return out}
+function seg(a,b){let p=PAIR[a+'|'+b];if(!p){for(const k of S[a].lines)if(RAIL[k].idx[b]!=null){p={k,a:RAIL[k].idx[a],b:RAIL[k].idx[b]};break}}if(!p)return [[[S[a].ll[1],S[a].ll[0]],null],[[S[b].ll[1],S[b].ll[0]],null]];
+  const ln=RAIL[p.k],va=ln.st[p.a][2],vb=ln.st[p.b][2],out=[];if(va<=vb)for(let v=va;v<=vb;v++)out.push([ln.xy[v],ln.lk[v]]);else for(let v=va;v>=vb;v--)out.push([ln.xy[v],ln.lk[v]]);return out} // the points themselves belong to the line: every path only points at them
 const MAJOR=new Set(['東京','名古屋','新大阪','京都','岡山','廣島','博多','熊本','鹿兒島中央','長崎','仙台','盛岡','新青森','新函館北斗','新潟','長野','金澤','敦賀','秋田','山形','富山','高崎','大宮','新庄','福井','小倉','新橫濱','靜岡','郡山','宇都宮']);
 const TOP=new Set(['東京','名古屋','新大阪','岡山','廣島','博多','鹿兒島中央','長崎','仙台','盛岡','新青森','新函館北斗','新潟','長野','金澤','敦賀','秋田','新庄']);
 const LEFT=new Set(['長崎','秋田','敦賀','京都','金澤','福井','新庄','山形','富山','新潟','角館','大曲']);
@@ -323,10 +323,9 @@ function keepTrain(){const D=window.SKDRV;if(D&&D.player())return;const old=sel|
   if(!nw&&p){let bd=1e9;for(const t of TRAINS){if(sim<t.t0-60||sim>t.t1+60)continue;const q=on(t);if(!q)continue;const d=hav([p.ll[1],p.ll[0]],[q.ll[1],q.ll[0]])+(t.kana===old.kana?0:120)+((q.km>p.km)===(old.t0<old.t1)?0:0);if(d<bd){bd=d;nw=t}}}
   if(!nw)nw=TRAINS.find(t=>t.kana===old.kana&&t.no===old.no);if(!nw){if(sel)closeAll();return}
   if(sel){const f=follow,z=$('info').style.visibility;select(nw);setFollow(f);$('info').style.visibility=z}if(window.__3d&&window.__3d.swap)window.__3d.swap(old,nw)}
-function build(tr){ // path with km and motion segments
-  const pts=[],km=[],skm=[],lk=[];
+function route(tr){const pts=[],km=[],skm=[],lk=[];
   for(let i=0;i<tr.st.length;i++){const n=tr.st[i][0];if(i===0){pts.push([S[n].ll[1],S[n].ll[0]]);km.push(0);skm.push(0);lk.push(null);continue}
-    const sg=seg(tr.st[i-1][0],n);if(i===1&&sg[0][2]!=null){lk[0]=[sg[0][2],sg[0][3]];pts[0]=[sg[0][0],sg[0][1]]}for(let j=1;j<sg.length;j++){km.push(km.at(-1)+hav(pts.at(-1),sg[j]));pts.push([sg[j][0],sg[j][1]]);lk.push(sg[j][2]!=null?[sg[j][2],sg[j][3]]:null)}skm.push(km.at(-1))}
+    const sg=seg(tr.st[i-1][0],n);if(i===1&&sg[0][1]){lk[0]=sg[0][1];pts[0]=sg[0][0]}for(let j=1;j<sg.length;j++){km.push(km.at(-1)+hav(pts.at(-1),sg[j][0]));pts.push(sg[j][0]);lk.push(sg[j][1])}skm.push(km.at(-1))}
   // the train stands centred on its first and last stop, so carry the path half a train past them: along the same line, or along
   // the line that goes on from that station (a line's own last station got a short stub in RAIL for this). Its own line comes first:
   // where two lines end at one station on different platforms (Tokyo), the other line's stub would pull the train across to it
@@ -347,13 +346,20 @@ function build(tr){ // path with km and motion segments
   let sw=null;for(const k in RAIL){const q=RAIL[k].sw;if(!q||sw)continue;const K=RAIL[k].km,A=K[q[0]],B=K[q[2]],in_=j=>lk[j]&&lk[j][0]===k&&lk[j][1]>A+1e-6&&lk[j][1]<B-1e-6;let a=0;while(a<lk.length&&!in_(a))a++;if(a===lk.length||a===0)continue;let b=a;while(b+1<lk.length&&in_(b+1))b++;if(b+1>=lk.length)continue;
     const i=tr.st.findIndex(s=>s[0]===RAIL[k].st.find(s=>s[2]===q[0])[0]&&(s[1]!=null||s[2]!=null));if(i<0)continue;const c=km[a-1],cut=km[b+1]-c;pts.splice(a,b-a+1);km.splice(a,b-a+1);lk.splice(a,b-a+1);
     for(let j=a;j<km.length;j++)km[j]-=cut;for(let j=0;j<skm.length;j++)if(j===i)skm[j]=c;else if(skm[j]>c+.001)skm[j]-=cut;sw={km:c,k,i,out:lk[a-1][1]<lk[a][1],la:lk[a-1][1],lb:lk[a][1],a0:A,b0:B,len:Math.min(K[q[1]]-A,B-K[q[1]])}}
+  return {pts,km,skm,lk,sw}}
+// trains over the same stations share one route (points, km, places on the lines): a copy for each of a few hundred trains took over 400 MB, and
+// the browser had to go through all of it again and again while tidying up its memory, which stopped the picture
+const ROUTE=new Map(),SWST=new Set(Object.values(RAIL).filter(l=>l.sw).map(l=>l.st.find(s=>s[2]===l.sw[0])[0]));
+function build(tr){ // path with km and motion segments
+  const rk=tr.st.map(s=>s[0]+((STOPC[s[0]]||SWST.has(s[0]))&&s[1]==null&&s[2]==null?'-':'')).join('|');let RT=ROUTE.get(rk);if(!RT)ROUTE.set(rk,RT=route(tr));const {pts,km,skm,lk,sw}=RT;
+
   const ev=[];tr.st.forEach((s,i)=>{if(s[1]!=null||s[2]!=null)ev.push({i,km:skm[i],a:(s[1]??s[2])*60,d:(s[2]??s[1])*60})});
   // where the timetable gives one and the same minute for arrival and departure, the train still stands for most of that minute, long enough for the doors to open
   for(let j=1;j<ev.length-1;j++){const e=ev[j],n=ev[j+1];if(e.d===e.a)e.d+=(n.km-e.km)/Math.max(1,n.a-e.a-45)*3600<230?45:25}
   const mv=[];for(let j=1;j<ev.length;j++){const A=ev[j-1],B=ev[j],D=B.km-A.km,T=Math.max(30,B.a-A.d);let v,disc=T*T-4*CC*D;
     if(disc>=0)v=(T-Math.sqrt(disc))/(2*CC);else v=D/T;const ta=Math.min(v/ACC,T/2),tb=Math.min(v/DEC,T/2),da=disc>=0?v*v/2/ACC:0,db=disc>=0?v*v/2/DEC:0;
     mv.push({t0:A.d,t1:B.a,D,k0:A.km,v,ta:disc>=0?ta:0,tb:disc>=0?tb:0,da,db,lin:disc<0,from:A.i,to:B.i})}
-  tr.path={pts,km,skm,ev,mv,lk};if(sw)tr.path.sw=sw}
+  tr.path={pts,km,skm,ev,mv,lk};if(sw)tr.path.sw={...sw}/* its own copy: it also notes whether this train has turned */}
 function locate(p,kmv){let lo=0,hi=p.km.length-1;while(lo<hi-1){const m=(lo+hi)>>1;if(p.km[m]<=kmv)lo=m;else hi=m}const A=p.pts[lo],B=p.pts[hi],u=(kmv-p.km[lo])/((p.km[hi]-p.km[lo])||1);return [A[1]+(B[1]-A[1])*u,A[0]+(B[0]-A[0])*u]}
 // ===== live delays (JR Central publishes each Tokaido train's delay; a GitHub Action relays it every few minutes)
 const STOPC={"新大阪":[135.4999612,34.733684]};
@@ -734,7 +740,7 @@ Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,
   // show another date and time (Japan date yyyy-mm-dd, seconds of the day); the clock runs on from there
   setTime:(ds,sec,rt)=>{const off=Math.round((Date.parse(ds)-Date.parse(jstDate(0)))/864e5);if(!isFinite(off))return;dayOff=off;sim=((sec%86400)+86400)%86400;live=false;wxView=null;setRate(rt??(rate===1||rate===0?rate:1));loadTT(kindOf(jstDate(dayOff)));sceneAt=0},
   step:d=>{live=false;sim+=d;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}},ttReady:()=>ttKind===kindOf(curDS()),load3D,fail3D,closeAll,setFollow:v=>setFollow(v)});
-let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=34')})().catch(e=>{threeP=null;throw e});return threeP}
+let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=35')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 let zoomAnim=null,back2D=null;
 $('go3d').onclick=async()=>{if(!sel||zoomAnim)return;const tr=sel;$('go3d').disabled=true;
@@ -793,7 +799,7 @@ if(!document.hidden)start();
 </script>
 <script src="settings.js?v=26"></script>
 <script src="sound.js"></script>
-<script src="drive.js?v=21"></script>
+<script src="drive.js?v=22"></script>
 <script src="collide.js"></script>
 <script src="dispatch.js"></script>
 <script src="curve.js"></script>
