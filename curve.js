@@ -32,7 +32,7 @@
       const cr = A[0] * C[1] - A[1] * C[0]; if (Math.abs(cr) < 1e-6) return [1e6, 0];
       return [Math.hypot(A[0], A[1]) * Math.hypot(C[0], C[1]) * Math.hypot(C[0] - A[0], C[1] - A[1]) / (2 * Math.abs(cr)), cr < 0 ? 1 : -1]; }; // (b-a)×(c-b) = -(A×C): positive is a left turn
     const R = new Float32Array(n), T = new Int8Array(n);
-    for (let i = 0; i < n; i++) { const s = i * STEP, r1 = rad(s, .3), r2 = rad(s, .6); R[i] = Math.min(1e5, Math.max(r1[0], r2[0])); T[i] = r1[1] || r2[1]; }
+    for (let i = 0; i < n; i++) { const s = i * STEP, r1 = rad(s, .3), r2 = rad(s, .6); R[i] = Math.min(1e5, Math.max(r1[0], r2[0])); T[i] = r1[1] || r2[1]; if (ln.sw && s > K[ln.sw[0]] - .62 && s < K[ln.sw[2]] + .62) { R[i] = 1e5; T[i] = 0; } } // where the line turns back at a platform (Omagari) it is no curve
     return (PROF[k] = { R, T, n, mini: !!ln.mini, vmax: LINEMAX[k] || 260 });
   }
   // cant laid on a curve: enough to balance the line's top speed, no more than the line allows (less on the tight curves by the big stations)

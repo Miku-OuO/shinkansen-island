@@ -446,7 +446,7 @@ function facPatch(m, kind = 0) { const prev = m.onBeforeCompile, arr = kind === 
       totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=23', import.meta.url), { type: 'module' });
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=24', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
@@ -569,38 +569,41 @@ let DET_V = null; const DET_T = (() => { const S = 256, c = document.createEleme
 // slopes of the same noise (red: along x, green: along z), for drifts in the snow: one look-up instead of three
 const DET_N = (() => { const S = 256, D = new Uint8Array(S * S * 4), v = DET_V; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = y * S + x, c = q => Math.max(0, Math.min(255, Math.round(128 + q * 900))); D[k * 4] = c(v[y * S + (x + 3) % S] - v[y * S + (x + S - 3) % S]); D[k * 4 + 1] = c(v[((y + 3) % S) * S + x] - v[((y + S - 3) % S) * S + x]); D[k * 4 + 3] = 255; }
   const t = new THREE.DataTexture(D, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
-function mount(r) { // turn a worker result into scene objects (cheap: buffers are ready)
-  const c = CH.get(r.key); if (!c) return; shared(); const g = new THREE.Group(), near = r.z === 15;
-  if (c.grp) { freeGrp(c.grp); c.grp = null; } if (c.nco) { c.co = c.nco; c.nco = null; } // a rebuilt chunk (other level of detail) replaces the old one
+// turns a worker result into scene objects, one small part after the other (mount does it in one go, pumpUploads spreads it over several frames);
+// answers { g, done }: done() puts the finished group in the place of the old one, so until then nothing changes in the picture
+function mount(r) { const M_ = mountParts(r); let q; while (!(q = M_.next()).done); if (q.value) q.value.done(); }
+function* mountParts(r) {
+  const c = CH.get(r.key); if (!c) return null; shared(); const g = new THREE.Group(), near = r.z === 15;
+  const T = { bbm: null, can: null };
   const tg = geom(r.terrain); let tx = null;
-  if (r.photo) { tx = new THREE.Texture(r.photo); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.generateMipmaps = true; tx.needsUpdate = true; renderer.initTexture(tx); }
+  if (r.photo) { tx = new THREE.Texture(r.photo); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.generateMipmaps = true; tx.needsUpdate = true; r.tx = tx; renderer.initTexture(tx); yield; }
   const tm = groundPatch(new THREE.MeshLambertMaterial({ map: tx, color: tx ? 0xdcdcdc : 0x6b8a5c }));
   const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
-  c.hs = r.terrain.p; c.G = r.terrain.G || 33; { const e = (c.G * c.G - 1) * 3; c.tb = [c.hs[0], c.hs[2], c.hs[e], c.hs[e + 2]]; } // keep heights for ground queries
   if (r.cut) cutPatch(tm, r.cut);
   if (!near) farPatch(tm);
-  for (const L of r.layers) { if (L.kind === 'cap') { const m = new THREE.Mesh(geom(L), M.cap); m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; } if (L.kind === 'roof' || L.kind === 'fac' || L.kind === 'rf') { const ge = geom(L), many = L.kind === 'rf' ? M.rfA || M.rf : M.facA || M.fac; if (L.grp && Array.isArray(many)) for (const [t, a, n] of L.grp) ge.addGroup(a, n, t); const m = new THREE.Mesh(ge, L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : many); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; }
+  for (const L of r.layers) { yield; if (L.kind === 'cap') { const m = new THREE.Mesh(geom(L), M.cap); m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; } if (L.kind === 'roof' || L.kind === 'fac' || L.kind === 'rf') { const ge = geom(L), many = L.kind === 'rf' ? M.rfA || M.rf : M.facA || M.fac; if (L.grp && Array.isArray(many)) for (const [t, a, n] of L.grp) ge.addGroup(a, n, t); const m = new THREE.Mesh(ge, L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : many); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; }
     const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bar' ? M.bar : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; if (L.kind === 'bld' || L.kind === 'road') m.userData.bk = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
-  const I = r.inst, add = o => o && g.add(o);
-  add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
-  add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
-  add(inst(M.armG, M.poleM, (I.poles || []).filter(q => !I.portal || !I.portal.length), q => { const L = q[5] || 4.4; dummy.position.set(q[0], q[1] + 8.2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, L / 4.4); dummy.translateZ(-L / 2 * q[4]); }, false));
-  add(inst(M.colG, M.colM, I.rcol, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, 0, 0); dummy.scale.set(1.3, Math.max(.2, q[3] / 4), 1.3); }, true));
-  add(inst(M.colG, M.colM, I.cols, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); }, false));
-  add(inst(M.boxG, M.stM, I.station, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(q[4], q[5], q[6]); }, true));
-  c.tlo = undefined;
-  c.bbm = c.can = null; if (I.bb) { const n = I.bb.length / 7, ge = new THREE.InstancedBufferGeometry(), ib = new THREE.InstancedInterleavedBuffer(I.bb, 7, 1); ge.setAttribute('position', (near ? M.bbP : M.bbF).clone()); ge.setIndex((near ? M.bbI : M.bbJ).clone()); ge.setAttribute('aP', new THREE.InterleavedBufferAttribute(ib, 4, 0)); ge.setAttribute('aQ', new THREE.InterleavedBufferAttribute(ib, 3, 4)); ge.instanceCount = n; const b = new THREE.Box3(), v = new THREE.Vector3(); for (let k = 0; k < n; k++) b.expandByPoint(v.fromArray(I.bb, k * 7)); b.expandByScalar(20); ge.boundingBox = b; ge.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
-    const mh = c.bbm = new THREE.Mesh(ge, M.bbM); mh.userData.n = n; mh.userData.n0 = near ? I.n0 : Math.ceil(n / 2); mh.customDepthMaterial = M.bbS; if (near) { mh.onBeforeShadow = () => { mh.userData.ic = ge.instanceCount; ge.instanceCount = Math.min(ge.instanceCount, I.ns); }; mh.onAfterShadow = () => { ge.instanceCount = mh.userData.ic; }; } mh.renderOrder = -1; /* before the ground, whose shader costs more: what a tree covers is then not worked out twice */ g.add(mh); }
-  if (I.canopy) { const mh = c.can = new THREE.Mesh(geom(I.canopy), M.canM); mh.castShadow = mh.receiveShadow = near; mh.visible = !TBB; g.add(mh); }
-  add(inst(M.portalG, M.portalM, I.portal, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3] + Math.PI / 2, 0); dummy.scale.set(q[4], 1, 1); }, true));
-  add(inst(M.hangG, M.portalM, I.hang, q => { dummy.position.set(q[0], q[1] + (q[4] ? -.3 : 0), q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, false));
+  yield; const I = r.inst, add = o => o && g.add(o);
+  yield; add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
+  yield; add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
+  yield; add(inst(M.armG, M.poleM, (I.poles || []).filter(q => !I.portal || !I.portal.length), q => { const L = q[5] || 4.4; dummy.position.set(q[0], q[1] + 8.2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, L / 4.4); dummy.translateZ(-L / 2 * q[4]); }, false));
+  yield; add(inst(M.colG, M.colM, I.rcol, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, 0, 0); dummy.scale.set(1.3, Math.max(.2, q[3] / 4), 1.3); }, true));
+  yield; add(inst(M.colG, M.colM, I.cols, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); }, false));
+  yield; add(inst(M.boxG, M.stM, I.station, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(q[4], q[5], q[6]); }, true));
+  yield; if (I.bb) { const n = I.bb.length / 7, ge = new THREE.InstancedBufferGeometry(), ib = new THREE.InstancedInterleavedBuffer(I.bb, 7, 1); ge.setAttribute('position', (near ? M.bbP : M.bbF).clone()); ge.setIndex((near ? M.bbI : M.bbJ).clone()); ge.setAttribute('aP', new THREE.InterleavedBufferAttribute(ib, 4, 0)); ge.setAttribute('aQ', new THREE.InterleavedBufferAttribute(ib, 3, 4)); ge.instanceCount = n; const b = new THREE.Box3(), v = new THREE.Vector3(); for (let k = 0; k < n; k++) { b.expandByPoint(v.fromArray(I.bb, k * 7)); if (k % 4000 === 3999) yield; } b.expandByScalar(20); ge.boundingBox = b; ge.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
+    const mh = T.bbm = new THREE.Mesh(ge, M.bbM); mh.userData.n = n; mh.userData.n0 = near ? I.n0 : Math.ceil(n / 2); mh.customDepthMaterial = M.bbS; if (near) { mh.onBeforeShadow = () => { mh.userData.ic = ge.instanceCount; ge.instanceCount = Math.min(ge.instanceCount, I.ns); }; mh.onAfterShadow = () => { ge.instanceCount = mh.userData.ic; }; } mh.renderOrder = -1; /* before the ground, whose shader costs more: what a tree covers is then not worked out twice */ g.add(mh); }
+  if (I.canopy) { const mh = T.can = new THREE.Mesh(geom(I.canopy), M.canM); mh.castShadow = mh.receiveShadow = near; mh.visible = !TBB; g.add(mh); }
+  yield; add(inst(M.portalG, M.portalM, I.portal, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3] + Math.PI / 2, 0); dummy.scale.set(q[4], 1, 1); }, true));
+  yield; add(inst(M.hangG, M.portalM, I.hang, q => { dummy.position.set(q[0], q[1] + (q[4] ? -.3 : 0), q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, false));
   for (const q of r.portals) { for (const [G, Mt] of [[M.hoodG, M.hoodM], [M.holeG, M.holeM]]) { const m = new THREE.Mesh(G, Mt); m.userData.sh = 1; m.position.set(q[0], q[1] - .2, q[2]); m.rotation.y = -q[3]; if (q[4]) m.scale.set(1, .7, .6); m.castShadow = true; m.receiveShadow = true; g.add(m); } }
-  boards(g, r.signs);
+  yield; boards(g, r.signs); yield;
   if (!near) for (const m of g.children) if (!m.userData.own) m.material = Array.isArray(m.material) ? m.material.map(farMat) : farMat(m.material);
-  c.bb = new THREE.Box3(); for (const m of g.children) { if (m.isInstancedMesh) { const b = m.boundingSphere; _bx.setFromCenterAndSize(b.center, new THREE.Vector3(1, 1, 1).multiplyScalar(b.radius * 2)); c.bb.union(_bx); } else if (m.geometry && m.geometry.boundingBox && !m.userData.sh) c.bb.union(m.geometry.boundingBox); else { _bx.setFromCenterAndSize(m.position, new THREE.Vector3(60, 60, 60)); c.bb.union(_bx); } }
+  const bb = new THREE.Box3(); for (const m of g.children) { if (m.isInstancedMesh) { const b = m.boundingSphere; _bx.setFromCenterAndSize(b.center, new THREE.Vector3(1, 1, 1).multiplyScalar(b.radius * 2)); bb.union(_bx); } else if (m.geometry && m.geometry.boundingBox && !m.userData.sh) bb.union(m.geometry.boundingBox); else { _bx.setFromCenterAndSize(m.position, new THREE.Vector3(60, 60, 60)); bb.union(_bx); } }
   freeze(g);
   for (const m of g.children) if (m.userData.bk) { if (r.lod === 0) m.castShadow = false; const G = m.geometry; for (const k in G.attributes) G.attributes[k].onUpload(FREE); if (G.index) G.index.onUpload(FREE); }
-  c.grp = g; c.state = 'ok'; place(c); (near ? root : froot).add(g); }
+  return { g, near, done: () => { if (c.grp) { freeGrp(c.grp); c.grp = null; } if (c.nco) { c.co = c.nco; c.nco = null; } // a rebuilt chunk (other level of detail) replaces the old one
+    c.hs = r.terrain.p; c.G = r.terrain.G || 33; { const e = (c.G * c.G - 1) * 3; c.tb = [c.hs[0], c.hs[2], c.hs[e], c.hs[e + 2]]; } // keep heights for ground queries
+    c.tlo = undefined; c.bbm = T.bbm; c.can = T.can; if (T.can) T.can.visible = !TBB; c.bb = bb; c.grp = g; c.state = 'ok'; place(c); (near ? root : froot).add(g); } }; }
 let STN = {}; fetch('stnames.json').then(r => r.json()).then(j => { STN = j; }).catch(() => { });
 const BOARD = new Map(); const LCOL = { tokaido: '#f08300', sanyo: '#0072bc', kyushu: '#e60012', nishi: '#e60012', tohoku: '#008803', hokkaido: '#3bb54a', joetsu: '#008803', hokuriku: '#008803', yamagata: '#008803', akita: '#008803' };
 function boardTex(name, k) { const key = name + '|' + k; if (BOARD.has(key)) return BOARD.get(key);
@@ -618,7 +621,22 @@ window.__boardTex = boardTex;
 function boards(g, list) { if (!list.length) return; const by = new Map(), posts = []; const G = new THREE.Matrix4(), T = new THREE.Matrix4();
   for (const [name, x, y, z, ang, , k] of list) { G.makeRotationY(-ang).setPosition(x, y, z); const mt = boardTex(name, k); if (!by.has(mt)) by.set(mt, []); for (const f of [0, Math.PI]) by.get(mt).push(G.clone().multiply(T.makeRotationY(f).setPosition(0, 2.25, 0))); for (const dx of [-1.15, 1.15]) posts.push(G.clone().multiply(T.makeTranslation(dx, 1.05, 0))); }
   const add = (geo, mat, L) => { const im = new THREE.InstancedMesh(geo, mat, L.length); im.userData.sh = 1; L.forEach((q, i) => im.setMatrixAt(i, q)); im.computeBoundingSphere(); g.add(im); }; for (const [mt, L] of by) add(BG.p, mt, L); add(BG.post, BG.postM, posts); }
-function pumpUploads(budgetMs) { const t0 = performance.now(); let n = 0; while (upQ.length && (n === 0 || performance.now() - t0 < budgetMs)) { const r = upQ.shift(); try { mount(r); } catch (e) { console.error('MOUNT', e); } n++; } }
+// While the view is loading, whole chunks at a time. Once there is ground all round the train, one chunk is prepared a little on every frame, then its
+// buffers go to the graphics chip a few at a time (drawn with nothing in them, which only sends them), and only then does it appear.
+let MJ = null; const bytesOf = m => { let n = 0; const G = m.geometry; for (const k in G.attributes) { const a = G.attributes[k]; n += ((a.data || a).array || '').byteLength || 0; } return n + (G.index && G.index.array ? G.index.array.byteLength : 0) + (m.isInstancedMesh ? m.instanceMatrix.array.byteLength : 0); };
+function mjDrop() { const J = MJ; MJ = null; if (J.o) freeGrp(J.o.g); else if (J.r.tx) J.r.tx.dispose(); }
+function mjBatch(on) { for (const q of MJ.b) { const m = q.m; m.visible = on ? true : q.v; m.frustumCulled = on ? false : q.f; if (m.isInstancedMesh) { if (on) { q.c = m.count; m.count = 0; } else m.count = q.c; } /* its shape is shared with other chunks */ else m.geometry.setDrawRange(0, on ? 0 : Infinity); } }
+// shaders a new part of the world needs for the first time are compiled in the background before it is shown
+function warmGpu(g, S) { if (!renderer.properties || !renderer.capabilities.isWebGL2) return null; const w = { L: [], t: performance.now() }, rt = renderer.getRenderTarget(), into = MB.ok && MB.ok !== false && MB.rt && (MB.cs || followSt); try { if (into) renderer.setRenderTarget(MB.rt); for (const m of renderer.compile(g, camera, S)) { const p = renderer.properties.get(m).currentProgram; if (p && !w.L.includes(p)) w.L.push(p); } } catch (e) { w.L = []; } if (into) renderer.setRenderTarget(rt); return w; }
+const warming = w => { if (!w || performance.now() - w.t > 3000) return false; while (w.L.length) { try { if (w.L[0].program && !w.L[0].isReady()) return true; } catch (e) { /* thrown away meanwhile */ } w.L.shift(); } return false; };
+function mjStep(rush) { const J = MJ, r = J.r, c = CH.get(r.key); if (!c || c.id !== r.id) { if (J.b) mjBatch(false); mjDrop(); return; }
+  if (!J.o) { const t0 = performance.now(); do { const q = J.it.next(); if (q.done) { if (!q.value) { MJ = null; return; } J.o = q.value; J.L = J.o.g.children.filter(m => m.geometry && !(m.userData.sh && !m.isInstancedMesh)).map(m => ({ m, v: m.visible, f: m.frustumCulled })); J.b = null; for (const x of J.o.g.children) x.visible = false; { const S = J.o.near ? scene : farScene; for (const x of J.o.g.children) x.visible = true; J.w = warmGpu(J.o.g, S); for (const x of J.o.g.children) x.visible = false; S.add(J.o.g); } J.o.g.updateMatrixWorld(true); break; } } while (performance.now() - t0 < (rush ? 3 : 1.2)); return; }
+  if (warming(J.w)) return; if (J.b) { mjBatch(false); for (const q of J.b) q.m.visible = false; } J.b = []; let n = 0; while (J.L.length && n < (rush ? 2e6 : 6e5)) { const q = J.L.shift(); J.b.push(q); n += bytesOf(q.m); J.all.push(q); }
+  if (J.b.length) { mjBatch(true); return; } for (const x of J.o.g.children) x.visible = true; for (const q of J.all) q.m.visible = q.v; MJ = null; J.o.done(); }
+function pumpUploads(budgetMs) { if (!upQ.length && !MJ) return; let calm = false; if (followTr || followSt) { let n = 0; for (const c of CH.values()) if (c.z === 15 && c.grp) n++; calm = n >= 9; }
+  if (calm) { try { if (!MJ && upQ.length) { const r = upQ.shift(); MJ = { r, it: mountParts(r), o: null, b: null, L: null, all: [] }; } mjStep(upQ.length > 3); } catch (e) { MJ = null; console.error('MOUNT', e); } return; }
+  if (MJ) { const r = MJ.r; if (MJ.b) mjBatch(false); mjDrop(); try { r.photo && !r.photo.width || mount(r); } catch (e) { console.error('MOUNT', e); } }
+  const t0 = performance.now(); let n = 0; while (upQ.length && (n === 0 || performance.now() - t0 < budgetMs)) { const r = upQ.shift(); try { mount(r); } catch (e) { console.error('MOUNT', e); } n++; } }
 // ground height from loaded chunks (near first, then far)
 function groundAt(lat, lon) { for (const z of [15, 13]) { const [fx, fy] = tileF(lat, lon, z), c = CH.get(keyOf(z, Math.floor(fx), Math.floor(fy))); if (!c || !c.hs) continue;
     const G = c.G || 33, N = G - 1, u = (fx - c.x) * N, v = (fy - c.y) * N, i = Math.max(0, Math.min(N - 1, Math.floor(u))), j = Math.max(0, Math.min(N - 1, Math.floor(v))), a = u - i, b = v - j, p = c.hs, h = (q, w) => p[((j + w) * G + i + q) * 3 + 1];
@@ -795,37 +813,43 @@ async function weather(lat, lon) {
 }
 // ---------- train placement ----------
 function pathMap(tr, kmv, P) { // position on train path (or an empty-run path) -> lat,lon,line,lineKm
-  const p = P || tr.path; let lo = 0, hi = p.km.length - 1; kmv = Math.max(p.km[0], Math.min(p.km[hi], kmv)); const K = p.km, h0 = p.hint | 0; if (h0 < hi && K[h0] <= kmv && kmv < K[h0 + 1]) { lo = h0; hi = h0 + 1; } while (lo < hi - 1) { const m = (lo + hi) >> 1; if (K[m] <= kmv) lo = m; else hi = m; } p.hint = lo;
+  const p = P || tr.path, w = P ? null : p.sw; if (w) { const d = kmv - w.km; if (w.tw ? d < -1e-7 && d >= -w.len : d > 1e-7 && d <= w.len) return swMap(w, Math.abs(d)); } let lo = 0, hi = p.km.length - 1; kmv = Math.max(p.km[0], Math.min(p.km[hi], kmv)); const K = p.km, h0 = p.hint | 0; if (h0 < hi && K[h0] <= kmv && kmv < K[h0 + 1]) { lo = h0; hi = h0 + 1; } while (lo < hi - 1) { const m = (lo + hi) >> 1; if (K[m] <= kmv) lo = m; else hi = m; } p.hint = lo;
   const u = (kmv - p.km[lo]) / ((p.km[hi] - p.km[lo]) || 1), A = p.pts[lo], B = p.pts[hi], la = A[1] + (B[1] - A[1]) * u, lon = A[0] + (B[0] - A[0]) * u;
   const ka = p.lk[lo], kb = p.lk[hi]; let k = null, lkm = 0; if (ka && kb && ka[0] === kb[0]) { k = ka[0]; lkm = ka[1] + (kb[1] - ka[1]) * u; } else if (ka) { k = ka[0]; lkm = ka[1]; }
   return { la, lon, k, lkm, z: p.z ? p.z[lo] + (p.z[hi] - p.z[lo]) * u : null };
 }
+// the track past the platform where a train turns back (path.sw, Omagari): d km beyond the stop, reached from the way in or, once turned, from the way out
+function swMap(w, d) { const ln = SK.RAIL[w.k], lkm = w.la < w.lb === !w.tw ? w.a0 + d : w.b0 - d, K = ln.km; let lo = 0, hi = K.length - 1; while (lo < hi - 1) { const m = (lo + hi) >> 1; if (K[m] <= lkm) lo = m; else hi = m; } const u = (lkm - K[lo]) / ((K[hi] - K[lo]) || 1), A = ln.xy[lo], B = ln.xy[hi]; return { la: A[1] + (B[1] - A[1]) * u, lon: A[0] + (B[0] - A[0]) * u, k: w.k, lkm, z: null }; }
 const JOINS = new WeakMap(); // the places along a path where it goes over to another line; joinNear: the one within 80 m
 function joinNear(tr, km) { let L = JOINS.get(tr.path); if (!L) { L = []; const { lk, km: K } = tr.path; for (let i = 1; i < lk.length; i++) if (lk[i] && lk[i - 1] && lk[i][0] !== lk[i - 1][0]) L.push((K[i] + K[i - 1]) / 2); JOINS.set(tr.path, L); } for (const q of L) if (Math.abs(km - q) < .08) return q; return null; }
 const STOPS = new WeakMap();
 function stopsOf(tr) { let f = STOPS.get(tr); if (!f) { const set = new Set(tr.st.filter(x => x[1] != null || x[2] != null).map(x => x[0])); f = n => set.has(n); STOPS.set(tr, f); } return f; }
 function placeConsist(cs, tr, p, offsetKm) {
   // a train that stands still (at a platform, parked in a depot) keeps its place: worked out again twice a second, in case the ground under it has just loaded
-  const now = performance.now(), at = P0 => P0 ? p.dk : p.km, pk = p.dead ? p.path : null, dk0 = at(pk); if (cs.pl && !cs.crId && cs.pl.km === dk0 && cs.pl.P === pk && cs.pl.org === origin && cs.pl.off === offsetKm && now - cs.pl.t < 500) return cs.inTun;
-  cs.pl = { km: dk0, P: pk, org: origin, off: offsetKm, t: now }; let inTunnel = false;
+  const now = performance.now(), at = P0 => P0 ? p.dk : p.km, pk = p.dead ? p.path : null, dk0 = at(pk); if (cs.pl && !cs.crId && cs.pl.km === dk0 && cs.pl.P === pk && cs.pl.org === origin && cs.pl.off === offsetKm && cs.pl.rv === !!p.rv && now - cs.pl.t < 500) return cs.inTun;
+  const rv = !p.dead && !!p.rv, W = p.dead ? null : tr.path.sw; if (W) W.tw = p.tw != null ? p.tw : p.km > W.km; cs.rv = rv; // rv: the set runs with its rear end leading (Omagari - Akita)
+  cs.pl = { km: dk0, P: pk, org: origin, off: offsetKm, rv: !!p.rv, t: now }; let inTunnel = false;
   const P = p.dead ? p.path : null, PK = (P || tr.path).km, endKm = PK[PK.length - 1], len = cs.n * CL / 1000, head = Math.max(PK[0] + len, Math.min(endKm - .003, (P ? p.dk : p.km) + len / 2)) - (P ? 0 : offsetKm); // the path runs on past the first and last stop, so the train stands centred on the platform
   // The train is a chain: the points between the cars lie on the track and each car hangs between two of them, so the ends of two
   // cars always meet, whatever the track does (a car turned about its own middle left its end up to 2 m beside the next one).
+  const jk = d => rv ? head - len + d * CL / 1000 : head - d * CL / 1000; // where the point d cars from the set's own front end is on the path
   const J = [], zOf = m => m.z != null ? m.z : m.k ? trackZ(m.k, m.lkm).z : groundAt(m.la, m.lon) + 1, zT = tr.latAs || tr, stp = stopsOf(zT);
-  for (let i = 0; i <= cs.n; i++) { const m = pathMap(tr, head - i * CL / 1000, P); J.push({ m, w: toW(m.la, m.lon), y: zOf(m), x: 0, z: 0 }); }
+  for (let i = 0; i <= cs.n; i++) { const m = pathMap(tr, jk(i), P); J.push({ m, w: toW(m.la, m.lon), y: zOf(m), x: 0, z: 0 }); }
+  // (with the rear end leading, 'fwd' still means toward the set's own front end)
   const fwdAt = i => { for (const [a, b] of [[i, i + 1], [i - 1, i], [i - 1, i + 1]]) { const p1 = J[a] && J[a].m, p2 = J[b] && J[b].m; if (p1 && p2 && p1.k && p1.k === p2.k && p1.lkm !== p2.lkm) return p1.lkm > p2.lkm; } return cs.down !== false; };
   const latOf = (m, fwd) => m.k ? lateral(m.k, m.lkm, tr.mirror ? fwd : !fwd, stp, zT) : 2.3; // a head-on runaway runs the other way along a reversed path: its left is the target's right, so flip the offset to keep it on the target's own track
   for (let i = 0; i <= cs.n; i++) { const q = J[i], a = J[Math.max(0, i - 1)].w, b = J[Math.min(cs.n, i + 1)].w, hx = a[0] - b[0], hz = a[1] - b[1], hl = Math.hypot(hx, hz) || 1; let lat = 0;
-    if (!P) { const km = head - i * CL / 1000, fwd = fwdAt(i), jn = joinNear(tr, km); lat = latOf(q.m, fwd);
+    if (!P) { const km = jk(i), fwd = fwdAt(i), jn = joinNear(tr, km); lat = latOf(q.m, fwd);
       if (jn != null) { const u = Math.max(0, Math.min(1, (km - jn) / .16 + .5)), dir = kk => { const p1 = pathMap(tr, kk + .004), p2 = pathMap(tr, kk - .004); return latOf(p1, p1.k === p2.k ? p1.lkm >= p2.lkm : fwd); }, l0 = dir(jn - .08), l1 = dir(jn + .08); lat = l0 + (l1 - l0) * u * u * (3 - 2 * u); } // where two lines meet with different track spacing, move over gradually
       lat *= tr.mirror ? -1 : 1; }
     q.lat = lat; q.x = q.w[0] + hz / hl * lat; q.z = q.w[1] - hx / hl * lat; }
   // as on real bogies, half of the bow of a curve lies inside the track at the middle of the car and half outside it at the ends
   const bow = J.map((q, i) => { const k = Math.max(1, Math.min(cs.n - 1, i)), a = J[k - 1], b = J[k + 1], c = J[k]; if (!a || !b) return [0, 0]; const x = -(a.x + b.x - 2 * c.x) / 16, z = -(a.z + b.z - 2 * c.z) / 16, l = Math.hypot(x, z), f = l > .3 ? .3 / l : 1; return [x * f, z * f]; }); J.forEach((q, i) => { q.x += bow[i][0]; q.z += bow[i][1]; });
-  let yaw = null; for (let i = 0; i < cs.n; i++) { const a = J[i], b = J[i + 1], m = pathMap(tr, head - (i * CL + CL / 2) / 1000, P), tz = m.z != null ? { z: m.z, t: 0 } : m.k ? trackZ(m.k, m.lkm) : { z: groundAt(m.la, m.lon) + 1, t: 0 }, dx = a.x - b.x, dz = a.z - b.z, L = Math.hypot(dx, dz); if (L > 1 || yaw == null) yaw = Math.atan2(dz, dx);
+  let yaw = null; for (let i = 0; i < cs.n; i++) { const a = J[i], b = J[i + 1], m = pathMap(tr, jk(i + .5), P), tz = m.z != null ? { z: m.z, t: 0 } : m.k ? trackZ(m.k, m.lkm) : { z: groundAt(m.la, m.lon) + 1, t: 0 }, dx = a.x - b.x, dz = a.z - b.z, L = Math.hypot(dx, dz); if (L > 1 || yaw == null) yaw = Math.atan2(dz, dx);
     const h = cs.list[i].holder, y = (a.y + b.y) / 2, tun = tz.t === 2 && groundAt(m.la, m.lon) > tz.z + 3; cs.list[i].tun = tun;
     h.position.set((a.x + b.x) / 2, y + .34, (a.z + b.z) / 2); h.rotation.set(0, -yaw, Math.atan2(a.y - b.y, Math.max(L, CL / 2)), 'YZX'); h.updateMatrix(); h.matrixWorld.copy(h.matrix);
-    if (i === 0) { if (m.k) { cs.line = m.k; cs.down = fwdAt(0); } cs.lat0 = (a.lat + b.lat) / 2; cs.hk = head; cs.tk = head - len; inTunnel = tun; cs.head = [h.position.x, y, h.position.z]; cs.heading = yaw; } }
+    if (i === 0) { if (m.k) { cs.line = m.k; cs.down = fwdAt(0) !== rv; } cs.lat0 = (a.lat + b.lat) / 2; cs.hk = head; cs.tk = head - len; cs.yaw0 = yaw; } // down: which way the set faces, so the car numbers stay on their cars
+    if (i === (rv ? cs.n - 1 : 0)) { inTunnel = tun; cs.head = [h.position.x, y, h.position.z]; cs.heading = rv ? yaw + Math.PI : yaw; } }
   if (cs.links) { const L2 = (CL - .5) / 2; for (let i = 0; i < cs.links.length; i++) { const A = cs.list[i].holder, B = cs.list[i + 1].holder; _la.set(-L2, 0, 0).applyMatrix4(A.matrix); _lb.set(L2, 0, 0).applyMatrix4(B.matrix);
       const lk = cs.links[i]; lk.position.copy(_la).add(_lb).multiplyScalar(.5); lk.quaternion.copy(A.quaternion).slerp(B.quaternion, .5); _la.sub(_lb); lk.position.y -= 0; lk.scale.set(_la.length() + .34, 1, 1); lk.updateMatrix(); lk.matrixWorld.copy(lk.matrix); } }
   return cs.inTun = inTunnel;
@@ -884,56 +908,58 @@ const TUNMAT = new THREE.ShaderMaterial({
     }`
 });
 const LAMPM = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.15, 2.0), fog: true }), BRKB = new THREE.BoxGeometry(1, 1, 1), BRKM = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }), WIREM = new THREE.LineBasicMaterial({ color: 0x15171a, fog: true });
-function buildTunnel(tr, kc, lenKm) {
-  if (TUN.grp) { scene.remove(TUN.grp); TUN.grp.traverse(o => o.geometry && o.geometry !== BOXG && o.geometry.dispose()); TUN.grp = null; }
+// the next stretch is made in small parts while the train still has 1.7 km of the last one ahead, and takes over when it is complete
+let TUNJ = null; function buildTunnel(tr, kc, lenKm) { TUNJ = null; const g = tunnelParts(tr, kc, lenKm); while (!g.next().done); }
+function tunnelStep(tr, kc, lenKm) { if (TUNJ && (TUNJ.tr !== tr || TUNJ.org !== origin)) TUNJ = null; if (!TUNJ) TUNJ = { tr, org: origin, g: tunnelParts(tr, kc, lenKm) }; const t0 = performance.now(); do { const q = TUNJ.g.next(); if (q.done) { TUNJ = null; return; } if (q.value) return; } while (performance.now() - t0 < 1); }
+function* tunnelParts(tr, kc, lenKm) { const N = { runs: [] }, UV = [], swap = grp => { if (TUN.grp) { scene.remove(TUN.grp); TUN.grp.traverse(o => o.geometry && o.geometry !== BOXG && o.geometry.dispose()); } for (const f of UV) f(); Object.assign(TUN, N); TUN.grp = grp; if (grp) scene.add(grp); };
   const endKm = tr.path.km[tr.path.km.length - 1], k0 = Math.max(tr.path.km[0], kc - lenKm - 1.2), k1 = Math.min(endKm, kc + 2.2), st = .0025;
-  TUN.k0 = k0; TUN.k1 = k1; TUN.kc = kc; TUN.tr = tr; TUN.org = origin; TUN.runs = [];
-  const S = []; for (let km = k0; km <= k1 + 1e-9; km += st) { const m = pathMap(tr, km); if (!m.k) { S.push(null); continue; } const tz = trackZ(m.k, m.lkm), [x, z] = toW(m.la, m.lon); S.push({ km, x, z, y: tz.z, t: tz.t, mini: !!SK.RAIL[m.k].mini }); }
+  N.k0 = k0; N.k1 = k1; N.kc = kc; N.tr = tr; N.org = origin; let cnt = 0;
+  const S = []; for (let km = k0; km <= k1 + 1e-9; km += st) { if (++cnt % 60 === 0) yield; const m = pathMap(tr, km); if (!m.k) { S.push(null); continue; } const tz = trackZ(m.k, m.lkm), [x, z] = toW(m.la, m.lon); S.push({ km, x, z, y: tz.z, t: tz.t, mini: !!SK.RAIL[m.k].mini }); }
   // line the whole tunnel, portal to portal: the world draws no track inside a tunnel at all, so a stretch left unlined where the
   // hill above is thin (near the mouths, under valleys) showed the train running into an empty tube or straight into the hillside
-  for (let i = 0; i < S.length;) { if (!S[i] || S[i].t !== 2) { i++; continue; } let j = i; while (j + 1 < S.length && S[j + 1] && S[j + 1].t === 2) j++; if (j > i) TUN.runs.push({ a: i, b: j, ka: S[i].km, kb: S[j].km, openA: i > 0, openB: j < S.length - 1 }); i = j + 1; }
-  if (!TUN.runs.length) return;
+  for (let i = 0; i < S.length;) { if (!S[i] || S[i].t !== 2) { i++; continue; } let j = i; while (j + 1 < S.length && S[j + 1] && S[j + 1].t === 2) j++; if (j > i) N.runs.push({ a: i, b: j, ka: S[i].km, kb: S[j].km, openA: i > 0, openB: j < S.length - 1 }); i = j + 1; }
+  if (!N.runs.length) { swap(null); return; }
   const P = [], C = [], A = [], I = [], grp = new THREE.Group(), lamps = [], wires = [], brk = [];
-  for (const R of TUN.runs) {
+  for (const R of N.runs) {
     const mini = S[R.a].mini, Rr = mini ? 2.95 : 5.3, hc = mini ? 2.2 : 2.55, n = R.b - R.a + 1, tracks = mini ? [0] : [-2.3, 2.3];
-    TUNMAT.uniforms.uTC.value = mini ? 0 : 2.3; TUNMAT.uniforms.uRr.value = Rr;
+    UV.push(() => { TUNMAT.uniforms.uTC.value = mini ? 0 : 2.3; TUNMAT.uniforms.uRr.value = Rr; });
     // sample frames (position, right vector, distance along, distance to the nearest portal)
     const F = []; for (let i = R.a; i <= R.b; i++) { const a = S[Math.max(R.a, i - 1)], b = S[Math.min(R.b, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, s = (S[i].km - R.ka) * 1000;
       F.push({ x: S[i].x, y: S[i].y, z: S[i].z, rx: -dz / l, rz: dx / l, s: S[i].km * 1000, pd: Math.min(R.openA ? s : 1e4, R.openB ? (R.kb - S[i].km) * 1000 : 1e4) }); }
-    const strip = (poly, col) => { const c = new THREE.Color(col), base = P.length / 3, m = poly.length;
-      for (const f of F) for (const [px, ph] of poly) { P.push(f.x + f.rx * px, f.y + ph, f.z + f.rz * px); C.push(c.r, c.g, c.b); A.push(f.s, ph, px, f.pd); }
-      for (let i = 0; i < n - 1; i++) for (let j = 0; j < m - 1; j++) { const q = base + i * m + j, w = q + m; I.push(q, w, q + 1, w, w + 1, q + 1); } };
+    const strip = function* (poly, col) { yield; const c = new THREE.Color(col), base = P.length / 3, m = poly.length;
+      let u = 0; for (const f of F) { if (++u % 250 === 0) yield; for (const [px, ph] of poly) { P.push(f.x + f.rx * px, f.y + ph, f.z + f.rz * px); C.push(c.r, c.g, c.b); A.push(f.s, ph, px, f.pd); } }
+      for (let i = 0; i < n - 1; i++) { if (i % 400 === 399) yield; for (let j = 0; j < m - 1; j++) { const q = base + i * m + j, w = q + m; I.push(q, w, q + 1, w, w + 1, q + 1); } } };
     // lining: walls rise from the walkways and close in a round crown
     const lin = [[-Rr, .45], [-Rr, hc]]; for (let i = 1; i < 18; i++) { const a = Math.PI - i / 18 * Math.PI; lin.push([Math.cos(a) * Rr, hc + Math.sin(a) * Rr]); } lin.push([Rr, hc], [Rr, .45]);
-    strip(lin, 0x8a877f);
+    yield* strip(lin, 0x8a877f);
     // walkways / cable troughs along both walls, invert floor, slab track and rails
     // the left side is a wide raised platform running the whole tunnel, as in the Seikan photos, its edge just clear of the cars; the
     // right keeps a narrow walkway
     const wkL = mini ? .7 : Rr - 3.62, wk = mini ? .7 : 1.0, lx = -4.1, lh = 1.0; // ledge 1 m up, stepped back past the car sides
-    TUNMAT.uniforms.uPE.value = mini ? -9 : lx; TUNMAT.uniforms.uLH.value = mini ? 1.75 : lh + 1.0;
-    if (mini) strip([[-Rr, .45], [-Rr + wkL, .45], [-Rr + wkL, -.3]], 0x84817a);
-    else strip([[-Rr, lh], [lx, lh], [lx, .45], [-Rr + wkL, .45], [-Rr + wkL, -.3]], 0x84817a);
-    strip([[Rr - wk, -.3], [Rr - wk, .45], [Rr, .45]], 0x7d7b75);
-    strip([[-Rr + wkL, -.3], [Rr - wk, -.3]], 0x55544f);
-    for (const c of tracks) { strip([[c - 1.25, -.3], [c - 1.17, -.05], [c + 1.17, -.05], [c + 1.25, -.3]], 0x6e6d68);
-      for (const r of [-.7175, .7175]) strip([[c + r - .07, -.05], [c + r - .035, .16], [c + r + .035, .16], [c + r + .07, -.05]], 0x6a625a); }
+    const uLH = mini ? 1.75 : lh + 1.0; UV.push(() => { TUNMAT.uniforms.uPE.value = mini ? -9 : lx; TUNMAT.uniforms.uLH.value = uLH; });
+    if (mini) yield* strip([[-Rr, .45], [-Rr + wkL, .45], [-Rr + wkL, -.3]], 0x84817a);
+    else yield* strip([[-Rr, lh], [lx, lh], [lx, .45], [-Rr + wkL, .45], [-Rr + wkL, -.3]], 0x84817a);
+    yield* strip([[Rr - wk, -.3], [Rr - wk, .45], [Rr, .45]], 0x7d7b75);
+    yield* strip([[-Rr + wkL, -.3], [Rr - wk, -.3]], 0x55544f);
+    for (const c of tracks) { yield* strip([[c - 1.25, -.3], [c - 1.17, -.05], [c + 1.17, -.05], [c + 1.25, -.3]], 0x6e6d68);
+      for (const r of [-.7175, .7175]) yield* strip([[c + r - .07, -.05], [c + r - .035, .16], [c + r + .035, .16], [c + r + .07, -.05]], 0x6a625a); }
     if (!R.openA || !R.openB) { // the tube carries on beyond what is built: close it with darkness
       for (const [end, f] of [[R.openA, F[0]], [R.openB, F[n - 1]]]) { if (end) continue; const base = P.length / 3; P.push(f.x, f.y + hc, f.z); C.push(0, 0, 0); A.push(f.s, 50, 0, 1e4);
         for (const [px, ph] of lin) { P.push(f.x + f.rx * px, f.y + ph, f.z + f.rz * px); C.push(0, 0, 0); A.push(f.s, 50, 0, 1e4); } for (let j = 1; j < lin.length; j++) I.push(base, base + j, base + j + 1); } }
     // lamps every 50 m, alternating walls; contact wire with hangers from the crown
-    for (let i = 0; i < n; i++) { const f = F[i]; for (const sd of [-1, 1]) { const P0 = 5, ph = ((f.s + (sd > 0 ? 2.5 : 0)) % P0 + P0) % P0; if (ph < 2.5) lamps.push([f.x + f.rx * sd * (Rr - .08), f.y + TUNMAT.uniforms.uLH.value, f.z + f.rz * sd * (Rr - .08), Math.atan2(f.rz, f.rx)]); } }
+    for (let i = 0; i < n; i++) { const f = F[i]; for (const sd of [-1, 1]) { const P0 = 5, ph = ((f.s + (sd > 0 ? 2.5 : 0)) % P0 + P0) % P0; if (ph < 2.5) lamps.push([f.x + f.rx * sd * (Rr - .08), f.y + uLH, f.z + f.rz * sd * (Rr - .08), Math.atan2(f.rz, f.rx)]); } }
     for (const c of tracks) { const wh0 = mini ? 4.9 : 5.05, whF = i => { const d = F[i].pd; return d < 40 ? wh0 + (6.3 - wh0) * (1 - d / 40) : wh0; }; const zg = i => { const u = (((i % 40) + 40) % 40) / 20; return u < 1 ? -.15 + .3 * u : .45 - .3 * u; }; // stagger moves smoothly between supports 50 m apart
       const top = hc + Math.sqrt(Math.max(0, Rr * Rr - c * c)) - .05, msg = i => Math.min(top - .35, whF(i) + .9);
-      for (let i = 0; i < n - 1; i += 2) { const f = F[i], j = Math.min(n - 1, i + 2), g = F[j]; wires.push(f.x + f.rx * (c + zg(i)), f.y + whF(i), f.z + f.rz * (c + zg(i)), g.x + g.rx * (c + zg(j)), g.y + whF(j), g.z + g.rz * (c + zg(j)));
+      yield; for (let i = 0; i < n - 1; i += 2) { const f = F[i], j = Math.min(n - 1, i + 2), g = F[j]; wires.push(f.x + f.rx * (c + zg(i)), f.y + whF(i), f.z + f.rz * (c + zg(i)), g.x + g.rx * (c + zg(j)), g.y + whF(j), g.z + g.rz * (c + zg(j)));
         wires.push(f.x + f.rx * c, f.y + msg(i), f.z + f.rz * c, g.x + g.rx * c, g.y + msg(j), g.z + g.rz * c); // messenger wire
         if (i % 2 === 0) wires.push(f.x + f.rx * (c + zg(i)), f.y + whF(i), f.z + f.rz * (c + zg(i)), f.x + f.rx * c, f.y + msg(i), f.z + f.rz * c); // droppers every 5 m
         if (i % 20 === 0) brk.push([f.x + f.rx * c, f.y, f.z + f.rz * c, Math.atan2(-f.rz, f.rx), top, whF(i), msg(i), zg(i)]); } }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aux', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I);
+  yield; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); yield; g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aux', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I);
   const mesh = new THREE.Mesh(g, TUNMAT); mesh.frustumCulled = false; grp.add(mesh);
-  if (lamps.length) { const im = new THREE.InstancedMesh(BOXG, LAMPM, lamps.length); lamps.forEach((q, i) => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(.14, .34, 1.2); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); im.rotation.set(0, 0, 0); im.frustumCulled = false; grp.add(im); }
+  yield; if (lamps.length) { const im = new THREE.InstancedMesh(BOXG, LAMPM, lamps.length); lamps.forEach((q, i) => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(.14, .34, 1.2); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); im.rotation.set(0, 0, 0); im.frustumCulled = false; grp.add(im); }
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const wl = new THREE.LineSegments(wg, WIREM); wl.frustumCulled = false; grp.add(wl);
-  if (brk.length) { const parts = []; // one cantilever per support: drop post from the crown, a stack of insulators, the arm out over the wires and its brace
+  yield; if (brk.length) { let parts = [], bi = 0; const bgs = []; // one cantilever per support: drop post from the crown, a stack of insulators, the arm out over the wires and its brace
     for (const [x, y, z, a, top, wh, ms, zg] of brk) { const m = new THREE.Matrix4().makeRotationY(a).setPosition(x, y, z), post = top - ms - .25;
       const at = (bx, by, bz, sx, sy, sz, col, rz = 0) => parts.push([BRKB, col, new THREE.Matrix4().compose(new THREE.Vector3(bx, by, bz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz)), new THREE.Vector3(sx, sy, sz)).premultiply(m)]);
       at(0, top - .08, 0, 1.0, .16, .4, 0x232528); // base plate on the crown
@@ -944,10 +970,12 @@ function buildTunnel(tr, kc, lenKm) {
       for (const sx of [-1.1, 1.1]) at(sx, ms - .12, 0, .1, .24, .1, 0x26282b);
       at(zg * .5, (ms + wh) / 2 + .1, 0, .06, ms - wh - .1, .06, 0x2e3033); // dropper bar to the steady arm
       at(zg, wh + .12, 0, .9, .05, .05, 0x3a3c3f, .25); // steady arm holding the contact wire
-      at(-.55, ms + .32, 0, .06, .75, .06, 0x2e3033, .7); }
-    const bg = merge(parts.map(([g, col, mx]) => [g, col, mx])), bm = new THREE.Mesh(bg, BRKM); bm.frustumCulled = false; grp.add(bm); }
-  freeze(grp); grp.updateMatrixWorld(true); TUN.grp = grp; scene.add(grp);
+      at(-.55, ms + .32, 0, .06, .75, .06, 0x2e3033, .7); if (++bi % 2 === 0) { bgs.push(merge(parts)); parts = []; yield; } }
+    if (parts.length) bgs.push(merge(parts)); const bg = joinGeo(bgs), bm = new THREE.Mesh(bg, BRKM); bm.frustumCulled = false; grp.add(bm); }
+  freeze(grp); grp.updateMatrixWorld(true); if (TUNJ) { const w = warmGpu(grp, scene); while (warming(w)) yield 1; } swap(grp);
 }
+function joinGeo(L) { const g = new THREE.BufferGeometry(); let off = 0, ni = 0; for (const q of L) ni += q.index.count; const I = new Uint32Array(ni); ni = 0; for (const q of L) { const a = q.index.array; for (let i = 0; i < a.length; i++) I[ni++] = a[i] + off; off += q.attributes.position.count; }
+  for (const k of ['position', 'normal', 'color']) { const A = new Float32Array(off * 3); let o = 0; for (const q of L) { A.set(q.attributes[k].array, o); o += q.attributes[k].array.length; } g.setAttribute(k, new THREE.BufferAttribute(A, 3)); } g.setIndex(new THREE.BufferAttribute(I, 1)); return g; }
 const BOXG = new THREE.BoxGeometry(1, 1, 1);
 // lamp boxes are laid out with their long side along the track: rotate the unit box so z runs along the wall
 BOXG.rotateY(Math.PI / 2);
@@ -1021,6 +1049,7 @@ function buildCab(ckey = 'N700S') {
 }
 const CABL = {}, cabEx = key => (CL - .5) / 2 - (DIM[key] || DIM.N700S)[2] * .8; // where the driver's head is along the end car
 // the cab belongs to the end car: put it at that end of the car's own interior (t = 1 front, -1 rear), or back on its own for the driver's view
+function cutFade() { const q = hud && hud.querySelector('.fd3'); if (q) { q.classList.remove('on'); void q.offsetWidth; q.classList.add('on'); } } // a short dark blink when the view goes over to the other cab
 function cabHome(I, t, key) { const G = CAB.G; if (!I) { if (G.parent !== cabScene) cabScene.add(G); G.position.set(0, 0, 0); G.rotation.set(0, 0, 0); CAB.back.visible = true; return; }
   if (G.parent !== I.g) I.g.add(G); G.position.set(t * cabEx(key), CABY, -t * CABX); G.rotation.set(0, -t * Math.PI / 2, 0); CAB.back.visible = false; }
 // position in the cab's own frame of somebody walking in an end car: [x, z] (z under CABZ means through the crew door)
@@ -1028,9 +1057,9 @@ function cabAt(S) { const n = S.cs.list.length, t = S.ci === 0 ? 1 : S.ci === n 
 // leave the driver's seat (either end, either half of a coupled set) and stand beside it, facing the door to the cars
 function leaveSeat() { let tr = followTr, cs = consists.get(tr); if (!cs || !cs.list) return; const rear = camState.mode === 4, p = SK.posOf(tr), pr = p && SK.pairNow ? SK.pairNow(tr, p) : null, mcs = pr ? consists.get(pr.mate) : null;
   if (mcs && mcs.list && (rear ? pr.lead : !pr.lead)) { tr = followTr = pr.mate; cs = mcs; hud.querySelector('.nm').textContent = `${tr.kana} ${tr.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[tr.ser] || SK.SERIES.N700S).label + `・${cars(tr)} 節`; drvUI(); }
-  const n = cs.list.length, ci = rear ? n - 1 : 0, t = rear ? -1 : 1; camState.car = carNoOf(tr, n, ci); setMode(5);
+  const n = cs.list.length, tail = rear !== !!cs.rv, ci = tail ? n - 1 : 0, t = tail ? -1 : 1; camState.car = carNoOf(tr, n, ci); setMode(5);
   IN_.st = { tr, cs, ci, I: saloonInst(cs, ci, tr), p: new THREE.Vector3(t * (cabEx(cs.key) - .42), CABY, t * (.62 - CABX)), yaw: t > 0 ? Math.PI : 0, pitch: -.12, seat: null, ph: 0, eyeY: CABY }; IN_.hintT = performance.now() + 9000; updCarUI(); updInsideUI(); }
-function takeSeat() { const S = IN_.st, c = S && cabAt(S); if (c) setMode(c.t > 0 ? 3 : 4); }
+function takeSeat() { const S = IN_.st, c = S && cabAt(S); if (!c) return; const D = window.SKDRV, q = D && D.get(S.tr); if (q && q === D.player() && q.mustTurn && c.t > 0 === !!S.cs.rv) { q.turn(); S.cs.rv = !S.cs.rv; } setMode(c.t > 0 !== !!S.cs.rv ? 3 : 4); } // sitting down at the other end of a train that has to turn back is changing ends
 
 // ---------- passenger saloon: a walkable car interior built in the car's own frame (x toward the train's front, y up, z across) ----------
 // Every car gets its saloon (seats facing the direction of travel, luggage racks, windows per row, partition with sliding glass door,
@@ -1726,7 +1755,7 @@ const G9 = 9.8; // real gravity
 const crHalf = (C, tr) => (C.mates || []).includes(tr) ? [C.a, C.b].find(t => t && SK.mateOf && SK.mateOf(tr) === t) || C.a : tr; // the half of a coupled set that was hit
 function crashPlan(cs, C, tr) { if (C.derail && C.a === tr) return derailPlan(cs, C);
   const mate = !C.derail && (C.mates || []).includes(tr), T = crHalf(C, tr), d0 = mate ? cars(T) : 0; // the other half of a coupled set folds on from where the first half ends
-  const hit = C.a === T ? C.hitA : C.b === T ? C.hitB : 'front', R = crRnd(C.id * 7919 + (T.rogue ? 17 : 3)), S = Math.max(.5, Math.min(1.6, C.closing / 300)), end = hit === 'front' ? 1 : -1, K = Math.min(1, .55 + .4 * S), nT = d0 + cs.n, out = [];
+  const hit = C.a === T ? C.hitA : C.b === T ? C.hitB : 'front', R = crRnd(C.id * 7919 + (T.rogue ? 17 : 3)), S = Math.max(.5, Math.min(1.6, C.closing / 300)), end = (hit === 'front') !== !!cs.rv ? 1 : -1, K = Math.min(1, .55 + .4 * S), nT = d0 + cs.n, out = [];
   const ci = d => end > 0 ? d - d0 : cs.n - 1 - (d - d0), at = d => cs.list[Math.max(0, Math.min(cs.n - 1, ci(d)))], o = (cs.lat0 || 2.3) > 0 ? -1 : 1; // o: the side of the track away from the other track
   const c1 = d0 ? null : at(1), h1 = c1 && !c1.tun && cs.n > 2 ? c1.holder.position : null, drop = h1 ? h1.y - .34 - groundAt(...fromW(h1.x, h1.z)) : 0, hang = drop > 3.5 && S > .7; // on a viaduct the second car swings out over the edge
   const A = [3, -5.2, 3.1, -4, 2, -1.1], L = [], tilt = [], over = []; for (let d = 0; d < nT; d++) { const r = R(), r2 = R(), tn = d >= d0 && at(d).tun ? .22 : 1; L.push(o * (d < 6 ? A[d] : (d % 2 ? -1 : 1) * .55) * (.85 + .3 * r) * K * tn); tilt.push((d % 2 ? -1 : 1) * (.1 + .09 * r2) * K * (tn < 1 ? .5 : 1)); over.push(!d0 && S > .9 && tn === 1 && d === 3); }
@@ -1741,6 +1770,7 @@ function crashPlan(cs, C, tr) { if (C.derail && C.a === tr) return derailPlan(cs
 function derailPlan(cs, C) { const R = crRnd(C.id * 7919 + cs.n * 31), S = Math.max(.6, Math.min(1.6, C.kmh / C.lim - .3)), out = C.side > 0 ? 1 : -1, cars = [];
   for (let i = 0; i < cs.n; i++) { const A = Math.pow(.7, i) * S, sg = i === 0 ? out : (i % 2 ? -out : out) * (R() < .8 ? 1 : -1);
     cars.push({ vy: (i === 0 ? 3 : 1.8) * A + R() * A * .5, flip: 0, roll: i === 0 ? out * Math.min(Math.PI / 2, 1.3 * A) : sg * (.15 + .25 * R()) * A, ry: sg * (.2 + .25 * R()) * Math.min(1, A * 1.4), dz: sg * (i === 0 ? 5 + 3 * R() : 1.5 + 2.5 * R()) * A, dx: 6 * A, tl: (R() - .5) * .3 * A, lift: 1.7 }); } // lift: a car on its side rests on its flank, half its width up
+  if (cs.rv) { cars.reverse(); for (const q of cars) for (const k of ['dx', 'dz', 'roll', 'tl']) q[k] = -q[k]; } // the rear end was leading
   return { hit: 'front', cars }; }
 const csEach = (cs, f) => { for (const c of cs.list) c.holder.traverse(f); for (const l of cs.links || []) f(l); }; // every part of a train, whether or not it is in the scene by itself just now
 const CRL = 3; // render layer for a wreck in a tunnel: drawn again over the hill, so outside views still show it
@@ -1770,7 +1800,7 @@ function crSprite(tex, col, op, add) { const s = new THREE.Sprite(new THREE.Spri
 const FIRE_C = [new THREE.Color(1, .95, .8), new THREE.Color(1, .62, .22), new THREE.Color(.85, .22, .05), new THREE.Color(.2, .05, .02)];
 function fireCol(c, u) { u = Math.max(0, Math.min(.999, u)) * 3; const i = Math.floor(u); return c.copy(FIRE_C[i]).lerp(FIRE_C[i + 1], u - i); }
 function crashFx(C, cs, tr) { if (CRX.seen.has(C.id + '|' + cs.crId + '|' + (tr.rogue ? 'r' : 't'))) return; const first = !CRX.fx.some(f => f.C.id === C.id); CRX.seen.add(C.id + '|' + cs.crId + '|' + (tr.rogue ? 'r' : 't'));
-  const front = cs.cr.hit === 'front', h = cs.list[front ? 0 : cs.n - 1].holder; h.updateMatrixWorld(true); const w = new THREE.Vector3((front ? 1 : -1) * CL / 2, 2.5, 0).applyMatrix4(h.matrixWorld), ll = fromW(w.x, w.z);
+  const front = (cs.cr.hit === 'front') !== !!cs.rv, h = cs.list[front ? 0 : cs.n - 1].holder; h.updateMatrixWorld(true); const w = new THREE.Vector3((front ? 1 : -1) * CL / 2, 2.5, 0).applyMatrix4(h.matrixWorld), ll = fromW(w.x, w.z);
   if (!first) return; // one fire per crash, started by whichever of the two trains is drawn first
   const R = crRnd(C.id * 104729), f = { C, ll, y: w.y, tun: cs.list.some(c => c.tun), t0: performance.now(), parts: [], fireT: 0, smokeT: 0 };
   if (C.derail) { // a derailment doesn't burn: a cloud of dust and ballast thrown up along the curve
@@ -1797,13 +1827,13 @@ function crDust(C, cs, tr) { const f = CRX.fx.find(q => q.C === C); if (!f || !c
   cs.cr.cars.forEach((q, i) => { if (Math.abs(q.dz) < 1.5) return; const h = cs.list[i].holder; for (let k = 0; k < 2; k++) { const v = .38 + R() * .14;
     f.parts.push({ s: crSprite(smokeTex(), new THREE.Color(v, v * .92, v * .8), .7), o: [h.position.x - fx + (R() - .5) * 14, h.position.y - f.y + 1, h.position.z - fz + (R() - .5) * 14], v: [(R() - .5) * 8, 1.5 + R() * 3, (R() - .5) * 8], g: 0, drag: 1, life: 5 + R() * 3, sz: 8 + R() * 6, grow: 4, op: .6, born: age }); } }); }
 // outside views turn to the end of the train that is hit, just before the impact, so the crash is never off screen; a drag or a picked car takes over again
-const crEnd = (cs, o) => { const q = consists.get(o); if (!q || !q.head) return 1; const m = [0, 2].map(k => (cs.list[0].holder.position.getComponent(k) + cs.list[cs.n - 1].holder.position.getComponent(k)) / 2); return (q.head[0] - m[0]) * Math.cos(cs.heading) + (q.head[2] - m[1]) * Math.sin(cs.heading) > 0 ? 1 : -1; };
+const crEnd = (cs, o) => { const q = consists.get(o); if (!q || !q.head) return 1; const m = [0, 2].map(k => (cs.list[0].holder.position.getComponent(k) + cs.list[cs.n - 1].holder.position.getComponent(k)) / 2); return (q.head[0] - m[0]) * Math.cos(cs.yaw0) + (q.head[2] - m[1]) * Math.sin(cs.yaw0) > 0 ? 1 : -1; };
 function crCam(cs, dt) { const now = performance.now(), C = !followSt && followTr && window.SKCOL ? SKCOL.crashOf(followTr) : null, f = C && CRX.fx.find(q => q.C === C), live = !followSt && followTr && ((C && f) || (CRX.pre && CRX.pre.tr === followTr && now < CRX.pre.until)); let V = CRX.cam;
   if (V && V.tr !== followTr) V = CRX.cam = null;
   if (!live) { if (V) { if (camState.mode < 3) { V.to = V.mode === camState.mode && V.was ? V.was : PRE[camState.mode]; if (V.car && !camState.car) { camState.car = V.car; updCarUI(); } CRX.back = { to: V.to, t: now, mode: camState.mode }; } CRX.cam = null; }
     const B = CRX.back; if (B) { if (ptrs.size || B.mode !== camState.mode || now - B.t > 8000 || Math.abs(Math.log(camState.dist / B.to[2])) < .01) CRX.back = null; else crEase(B.to, dt); } return null; }
   if (!V) { V = CRX.cam = { tr: followTr, mode: -2, car: camState.car, was: null, end: 1 }; if (camState.car && camState.mode < 3) { camState.car = 0; updCarUI(); } CRX.back = null; }
-  V.end = f ? ((crHalf(C, followTr) === C.b ? C.hitB : C.hitA) === 'front' ? 1 : -1) : CRX.pre.end;
+  V.end = f ? ((crHalf(C, followTr) === C.b ? C.hitB : C.hitA) === 'front' ? 1 : -1) * ((consists.get(followTr) || {}).rv ? -1 : 1) : CRX.pre.end;
   if (camState.mode >= 3) { V.mode = camState.mode; return null; }
   if (V.mode !== camState.mode) { const quick = V.mode !== -2; V.was = quick ? null : [camState.yaw, camState.pitch, camState.dist]; V.mode = camState.mode; V.ease = quick ? 0 : now + 1800; const wide = camera.aspect < 1 ? 1 : .6;
     V.go = [[2.5, .5, 215 * wide], [V.end > 0 ? Math.PI - .5 : .5, .3, 105 * wide], [Math.PI / 2, .16, 95 * wide]][V.mode]; if (quick) [camState.yaw, camState.pitch, camState.dist] = V.go; }
@@ -1938,8 +1968,8 @@ function frame(t) {
   if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setScalar(night * .85); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setScalar(night * .85); }); } } // the colour of each window comes from facPatch
   {
     // night: the lead car's headlights light the track ahead; stations nearby glow with platform lighting
-    const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[0].holder : null;
-    if (HL) { if (hc && (nt > 0 || cs.tun)) { hc.updateMatrixWorld(true); HL.position.set((CL - .5) / 2, 1.2, 0).applyMatrix4(hc.matrixWorld); HL.target.position.set((CL - .5) / 2 + 120, -2, 0).applyMatrix4(hc.matrixWorld); HL.intensity = 4 * Math.max(nt, cs.tun ? 1 : 0); } else HL.intensity = 0; }
+    const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[cs.rv ? cs.n - 1 : 0].holder : null, hx = cs.rv ? -1 : 1;
+    if (HL) { if (hc && (nt > 0 || cs.tun)) { hc.updateMatrixWorld(true); HL.position.set(hx * (CL - .5) / 2, 1.2, 0).applyMatrix4(hc.matrixWorld); HL.target.position.set(hx * ((CL - .5) / 2 + 120), -2, 0).applyMatrix4(hc.matrixWorld); HL.intensity = 4 * Math.max(nt, cs.tun ? 1 : 0); } else HL.intensity = 0; }
     if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt);
     const st = p.stop ? p.stop : null; if (STL.length) { const ps = st && !followSt ? cs.head : followSt ? cs.head : null;
       for (let i = 0; i < STL.length; i++) { const l = STL[i]; if (ps && nt > 0) { l.position.set(ps[0] + Math.cos(cs.heading) * (i ? 90 : -90), ps[1] + 7, ps[2] + Math.sin(cs.heading) * (i ? 90 : -90)); l.intensity = 30 * nt; } else l.intensity = 0; } } }
@@ -1959,25 +1989,25 @@ function frame(t) {
   if (cabOn) { if (!CAB) buildCab(cs.key); const seatV = camState.mode === 5; if (!seatV) { cabHome(null); CAB.G.visible = true; } if (IN_.G) IN_.G.visible = seatV; if (ICR && !seatV) ICR.g.visible = false;
     const rear = camState.mode === 4, pr = SK.pairNow ? SK.pairNow(tr, p) : null, mcs = pr ? consists.get(pr.mate) : null,
       ccs = mcs && mcs.list && (rear ? pr.lead : !pr.lead) ? mcs : cs, // in a coupled set the cab at that end may be in the other half
-      xk = ccs === cs ? 0 : (ccs.n * CL + CPL) / 1000, nC = (!seatV && CAB.ser !== ccs.key && (buildCab(ccs.key), CAB.G.visible = true), ccs.list.length), /* each series has its own cab */ ex = cabEx(ccs.key); let h;
+      xk = ccs === cs ? 0 : (ccs.n * CL + CPL) / 1000, nC = (!seatV && CAB.ser !== ccs.key && (buildCab(ccs.key), CAB.G.visible = true), ccs.list.length), /* each series has its own cab */ ex = cabEx(ccs.key), tail = !seatV && rear !== !!ccs.rv; /* tail: the set's own rear end, wherever the train is going */ let h;
     if (seatV) { // inside a car: the passenger's own position and look, in that car's frame; world and saloon share it exactly
       const r = insideFrame(tr, cs, dt, p); h = r.h; endHide(r.inCab ? h : null); camera.position.copy(r.eye); camera.quaternion.copy(r.tq); CAB.qi = null; }
-    else { h = ccs.list[rear ? nC - 1 : 0].holder;
+    else { h = ccs.list[tail ? nC - 1 : 0].holder;
     h.updateMatrixWorld(true); endHide(h); // the end car's own body is not drawn round your head: from inside only scraps of it would show
     // the driver's head sits close to the windscreen, so the glass fills most of a phone screen and the track right in front of the nose
     // (what really shows the speed) is in view; on a wide screen a little less. CZ moves the head forward in both the world and the cab model.
     // after looking around, the view drifts back to straight ahead, so the windscreen never stays half off the screen
     if (!ptrs.size && !LEV.drag && !LOOK.on && performance.now() - LEV.lookT > 3500) { const k = ez(dt, .9); camState.yaw -= camState.yaw * k; camState.pitch -= camState.pitch * k; }
     const port = camera.aspect < 1, cz = cabZoom(), dvK = LEV.k += ((LEV.on ? 1 : 0) - LEV.k) * ez(dt, 4), CZ = cz * ((port ? CABV.zP : CABV.zL) * (1 - dvK) + CABV.dz * dvK), dF = (port ? CABV.dfP - CABV.dfzP * cz : CABV.dfL - CABV.dfzL * cz), CP = (port ? CABV.pP : CABV.pL) * (1 - dvK) + levPitch(dF, CABV.dz * cz) * dvK; // while you drive, the view tips down and opens a little so both handles are in it
-    const eye = new THREE.Vector3(rear ? -ex - CZ : ex + CZ, CABY, rear ? CABX : -CABX).applyMatrix4(h.matrixWorld);
-    const lookE = new THREE.Euler(camState.pitch + CP, camState.yaw, 0, 'YXZ'), tq = h.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rear ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(lookE));
-    camera.position.copy(eye); const lq = new THREE.Quaternion().setFromEuler(lookE); if (!CAB.qi || CAB.qi !== tr) { camera.quaternion.copy(tq); CAB.qi = tr; } else { if (LOOK.on && CAB.lq) camera.quaternion.multiply(CAB.lq.invert()).multiply(lq); /* with the mouse, the world outside turns at once with the cab; only the track's shaking is smoothed */ camera.quaternion.slerp(tq, ez(dt, 9)); } CAB.lq = lq; cabCam.position.set(0, 0, -CZ); cabCam.quaternion.setFromEuler(lookE); CAB.me = [camState.yaw, camState.pitch + CP, CZ, LEV.on && !rear]; if (window.__cabPeek) { const k = window.__cabPeek; cabCam.position.set(k[0], k[1], k[2]); cabCam.quaternion.setFromEuler(new THREE.Euler(k[3], k[4] || 0, 0, 'YXZ')); } }
+    const eye = new THREE.Vector3(tail ? -ex - CZ : ex + CZ, CABY, tail ? CABX : -CABX).applyMatrix4(h.matrixWorld);
+    const lookE = new THREE.Euler(camState.pitch + CP, camState.yaw, 0, 'YXZ'), tq = h.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), tail ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(lookE));
+    camera.position.copy(eye); const lq = new THREE.Quaternion().setFromEuler(lookE); if (!CAB.qi || CAB.qi !== tr || CAB.qt !== tail) { if (CAB.qi === tr && CAB.qt !== tail) cutFade(); camera.quaternion.copy(tq); CAB.qi = tr; CAB.qt = tail; } else { if (LOOK.on && CAB.lq) camera.quaternion.multiply(CAB.lq.invert()).multiply(lq); /* with the mouse, the world outside turns at once with the cab; only the track's shaking is smoothed */ camera.quaternion.slerp(tq, ez(dt, 9)); } CAB.lq = lq; cabCam.position.set(0, 0, -CZ); cabCam.quaternion.setFromEuler(lookE); CAB.me = [camState.yaw, camState.pitch + CP, CZ, LEV.on && !rear]; if (window.__cabPeek) { const k = window.__cabPeek; cabCam.position.set(k[0], k[1], k[2]); cabCam.quaternion.setFromEuler(new THREE.Euler(k[3], k[4] || 0, 0, 'YXZ')); } }
     fv = seatV ? (camera.aspect < 1 ? 78 : 66) : (camera.aspect < 1 ? CABV.fP - CABV.fzP * cabZoom() : CABV.fL - CABV.fzL * cabZoom()) * (1 - LEV.k) + (camera.aspect < 1 ? CABV.dfP - CABV.dfzP * cabZoom() : CABV.dfL - CABV.dfzL * cabZoom()) * LEV.k;
     // tunnel lining around the train, darkness inside, daylight back near the portal ahead
-    if (!p.dead && (TUN.tr !== tr || TUN.org !== origin || Math.abs(p.km - TUN.kc) > .5)) buildTunnel(tr, p.km, cs.n * CL / 1000 + (pr ? (cars(pr.mate) * CL + CPL) / 1000 : 0));
-    const kmE = seatV && IN_.st ? cs.hk - (IN_.st.ci + .5) * CL / 1000 : rear ? cs.tk - xk : cs.hk + xk, /* from a seat, dark and light come when your own car reaches the portal */ R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
+    if (!p.dead) { const far = Math.abs(p.km - TUN.kc); if (TUN.tr !== tr || TUN.org !== origin || far > 1.1) buildTunnel(tr, p.km, cs.n * CL / 1000 + (pr ? (cars(pr.mate) * CL + CPL) / 1000 : 0)); else if (far > .5 || TUNJ) tunnelStep(tr, p.km, cs.n * CL / 1000 + (pr ? (cars(pr.mate) * CL + CPL) / 1000 : 0)); }
+    const kmE = seatV && IN_.st ? (cs.rv ? cs.tk + (IN_.st.ci + .5) * CL / 1000 : cs.hk - (IN_.st.ci + .5) * CL / 1000) : rear ? cs.tk - xk : cs.hk + xk, /* from a seat, dark and light come when your own car reaches the portal */ R = p.dead ? null : tunnelAt(kmE), ahead = R ? (rear ? kmE - R.ka : R.kb - kmE) * 1000 : 0, open = R ? (rear ? R.openA : R.openB) : true, lf = R ? .08 + .92 * Math.max(0, Math.min(1, 1 - ahead / 260)) : 1;
     root.visible = froot.visible = !(R && (ahead > 380 || !open)); WXT.inTun = !!R; if (R) { sun.intensity *= lf; hemi.intensity *= lf; rainSeg.visible = false; snowPts.visible = false; }
-    const hh = seatV ? cs.list[0].holder : h, fw = new THREE.Vector3(rear ? -1 : 1, -.04, 0).transformDirection(hh.matrixWorld); TUNMAT.uniforms.hlP.value.set(rear ? -(CL - .5) / 2 : (CL - .5) / 2, 1.1, 0).applyMatrix4(hh.matrixWorld); TUNMAT.uniforms.hlD.value.copy(fw);
+    const hr = seatV ? !!cs.rv : tail, hh = seatV ? cs.list[hr ? cs.n - 1 : 0].holder : h, fw = new THREE.Vector3(hr ? -1 : 1, -.04, 0).transformDirection(hh.matrixWorld); TUNMAT.uniforms.hlP.value.set(hr ? -(CL - .5) / 2 : (CL - .5) / 2, 1.1, 0).applyMatrix4(hh.matrixWorld); TUNMAT.uniforms.hlD.value.copy(fw);
     TUNMAT.uniforms.hlC.value.setRGB(rear ? .5 : 1, rear ? .03 : 1, rear ? .02 : .97); TUNMAT.uniforms.uDay.value = .15 + .85 * day;
     const li = (.25 + .75 * day) * lf; CAB.amb.intensity = seatV ? 1.3 + .25 * li : .72 + .42 * li; CAB.key.intensity = seatV ? .35 + .55 * li : .5 + 1.2 * li; CAB.amb.groundColor.setHex(seatV ? 0xddd8ce : 0x9a9ea3); /* light walls and floor throw the lamps back up at the ceiling */ CAB.lamp.intensity = seatV ? 0 : 1.6 * (1 - li); { const D = window.SKDRV; levLayout(!seatV && camState.mode === 3 && D && D.player() && D.get(tr) === D.player()); } cabLevers(tr, dt); if (CAB.me) { meCab(dt, ...CAB.me); CAB.me = null; } /* a real cab is lit at night: instruments, desk and handles stay readable */ // the saloon lights stay on, daylight adds a little
     CAB.t += dt; if ((!seatV || cabOnFoot) && CAB.t > .2) { CAB.t = 0; const pn = SK.posAt ? SK.posAt(tr, SK.simSec() + 1) : null, dv = window.SKDRV && SKDRV.get(tr), a = dv ? dv.acc : pn ? pn.kmh - p.kmh : 0; CAB.acc += (a - CAB.acc) * .6; cabScreens(tr, p, CAB.acc, cs.line); } }
@@ -2002,7 +2032,7 @@ function frame(t) {
   txt(hud.querySelector('.tm'), SK.hm(SK.simSec())); updTB(); sndFrame(followSt ? null : cs, followSt ? null : p, near, raining); txt(hud.querySelector('.wx'), wxLabel()); if (performance.now() - wxChk > 1000) { wxChk = performance.now(); if (origin) weather(p.ll[0], p.ll[1]); }
   draw(); SKPERF.drawn(t, true);
 }
-function onResize() { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); layTop(); }
+function onResize() { const w = el.clientWidth, h = LEV.H = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); layTop(); }
 const MODES = ['空拍', '追車', '側拍', '駕駛室', '車尾駕駛室', '車廂內'], PRE = [[2.6, .62, 520], [Math.PI, .14, 70], [Math.PI / 2, .05, 30], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
 // JR car numbers: Tokaido/Sanyo/Kyushu/Nishi-Kyushu have car 1 at the west end (Hakata, Kagoshima, Nagasaki side); the other lines have car 1 at the Tokyo end.
 // Line km grows away from Tokyo on every line, so a train running +km is a down train.
@@ -2068,7 +2098,7 @@ window.__look = LOOK; // tests
 function init() {
   if (!GLOK) throw new Error('WebGL 無法使用');
   el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><div class="tl"><div class="l1"><b class="nm"></b><small class="sr"></small></div><div class="st"></div></div><button class="tc" aria-label="時間、天氣、音效和設定"><b class="tm"></b><span class="md"></span></button><button class="mo" aria-label="時間、天氣、音效和設定" aria-expanded="false">${ICO.more}</button></div><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">${ICO.rew}</button><button class="pp" aria-label="暫停">${ICO.pause}</button><button data-r="60" aria-label="快轉">${ICO.ff}</button><button class="lv">現在</button><button class="dt" aria-label="日期和時間"></button><button class="sv snb">看雪景</button><button class="wx" aria-label="切換天氣"></button><button class="snd" aria-label="音效"></button><button class="set" aria-label="設定">${ICO.set}</button></div>
-  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><button class="lk" hidden>上鎖</button><div class="wcp" hidden><button data-a="wash">洗手</button><button data-a="loo">坐下</button><button data-a="oshiri">おしり</button><button data-a="bidet">ビデ</button><button data-a="stop">止</button><button data-a="flush">沖水</button><button data-a="sos">非常按鈕</button></div><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="ask" role="alertdialog" aria-label="站務員" hidden><p></p><button data-k="ok"><kbd>1</kbd><span>我沒事，謝謝</span></button><button data-k="help"><kbd>2</kbd><span>請幫我開門</span></button></div><div class="mt" hidden></div><i class="dot" hidden></i><div class="b3"><button class="cam">視角：空拍</button><button class="drv" hidden></button><button class="cl">回到地圖</button></div><div class="nt" role="button" aria-label="資料來源"><span class="ns">© OpenStreetMap・國土地理院・PLATEAU ⓘ</span><span class="nl">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜積雪、氣溫：氣象廳 1991–2020 年平均與AMeDAS 觀測（站間為推估）｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</span></div></div>`;
+  <div class="fd3"></div><div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><button class="lk" hidden>上鎖</button><div class="wcp" hidden><button data-a="wash">洗手</button><button data-a="loo">坐下</button><button data-a="oshiri">おしり</button><button data-a="bidet">ビデ</button><button data-a="stop">止</button><button data-a="flush">沖水</button><button data-a="sos">非常按鈕</button></div><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="ask" role="alertdialog" aria-label="站務員" hidden><p></p><button data-k="ok"><kbd>1</kbd><span>我沒事，謝謝</span></button><button data-k="help"><kbd>2</kbd><span>請幫我開門</span></button></div><div class="mt" hidden></div><i class="dot" hidden></i><div class="b3"><button class="cam">視角：空拍</button><button class="drv" hidden></button><button class="cl">回到地圖</button></div><div class="nt" role="button" aria-label="資料來源"><span class="ns">© OpenStreetMap・國土地理院・PLATEAU ⓘ</span><span class="nl">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜積雪、氣溫：氣象廳 1991–2020 年平均與AMeDAS 觀測（站間為推估）｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</span></div></div>`;
   document.body.appendChild(el); cv3 = el.querySelector('canvas'); hud = el.querySelector('.h3');
   let cvo = cv3; if (SKCLK.want()) try { cvo = cv3.transferControlToOffscreen(); cvo.style = {}; SKCLK.off = true; SKCLK.busy = gpuBusy; } catch (e) { cvo = cv3; SKCLK.off = false; }
   renderer = new THREE.WebGLRenderer({ canvas: cvo, antialias: true }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); hwShadows(); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -2126,7 +2156,7 @@ function toggleDrive() { const D = window.SKDRV; if (!D || !followTr) return;
   drvUI(); }
 window.__3d = { cam: () => camState, setMode: m => setMode(m), tone, drvUI, train: () => followTr, tun: () => [!!MB.tn, MB.fl || 1], seat: side => { setMode(5); IN_.want = side; },
   // resolves once the ground round the train is there (or after ms)
-  settled: ms => new Promise(res => { const t0 = Date.now(), k = () => { const p = followTr && SK.posOf(followTr); const ok = p && !upQ.length && [...CH.values()].length > 20 && ![...CH.values()].some(c => c.state === 'q' && Math.hypot((c.z === 15 ? c.x + .5 - tileF(p.ll[0], p.ll[1], 15)[0] : 0), (c.z === 15 ? c.y + .5 - tileF(p.ll[0], p.ll[1], 15)[1] : 0)) < 2.6); if (ok || Date.now() - t0 > ms || !window.__3don) res(); else setTimeout(k, 120); }; setTimeout(k, 400); }), swap: (a, b) => { if (followTr === a && window.__3don) { if (!b.path) SK.build(b); followTr = b; IN_.st = null; const c = camState.car; tgtInit = false; hud.querySelector('.nm').textContent = `${b.kana} ${b.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[b.ser] || SK.SERIES.N700S).label + `・${cars(b)} 節`; camState.car = Math.min(c || 0, cars(b)); updCarUI(); drvUI(); } } };
+  settled: ms => new Promise(res => { const t0 = Date.now(), k = () => { const p = followTr && SK.posOf(followTr); const ok = p && !upQ.length && !MJ && [...CH.values()].length > 20 && ![...CH.values()].some(c => c.state === 'q' && Math.hypot((c.z === 15 ? c.x + .5 - tileF(p.ll[0], p.ll[1], 15)[0] : 0), (c.z === 15 ? c.y + .5 - tileF(p.ll[0], p.ll[1], 15)[1] : 0)) < 2.6); if (ok || Date.now() - t0 > ms || !window.__3don) res(); else setTimeout(k, 120); }; setTimeout(k, 400); }), swap: (a, b) => { if (followTr === a && window.__3don) { if (!b.path) SK.build(b); followTr = b; IN_.st = null; const c = camState.car; tgtInit = false; hud.querySelector('.nm').textContent = `${b.kana} ${b.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[b.ser] || SK.SERIES.N700S).label + `・${cars(b)} 節`; camState.car = Math.min(c || 0, cars(b)); updCarUI(); drvUI(); } } };
 function close3D() { const DR = window.SKDRV; if (DR && DR.player()) DR.release(DR.player().tr); if (SND.ctx) SND.ctx.suspend(); window.__3don = false; anim = null; window.on3DClose && window.on3DClose(); el.classList.remove('on'); lookOff(); SKCAF(raf); followTr = null; followSt = null; setMode(0); }
 // ---------- station view: orbit around a station ----------
 let followSt = null;
@@ -2202,7 +2232,7 @@ function cabLevers(tr, dt) { if (!CAB) return; const D = window.SKDRV, c = D && 
 function levLayout(on) { if (!CAB) return; LEV.on = on; const dh = document.getElementById('drv'); if (dh) dh.classList.toggle('hl', !!on); if (hud) { hud.classList.toggle('hl', !!on); hud.classList.toggle('lh', !!(window.SISET && window.SISET.drvL)); } /* the on-screen notch ladder gives way to the handles */ CAB.place(cabCam.aspect < 1); }
 // while driving, tip the view just far enough that the near edge of the handles sits right above the bottom bar, whatever the size of the
 // screen and the 駕駛室視野 setting (which used to push the head forward until the handles fell off the bottom of a phone)
-function levPitch(fov, cz) { const H = el.clientHeight || 700, q = CAB.gB.getWorldPosition(_lc), th = Math.atan2(-q.y, Math.max(.2, -q.z - .1 - cz)), f = Math.max(.1, 1 - 2 * ((LEV.res || 66) + 12) / H);
+function levPitch(fov, cz) { const H = LEV.H || (LEV.H = el.clientHeight) || 700, q = CAB.gB.getWorldPosition(_lc), th = Math.atan2(-q.y, Math.max(.2, -q.z - .1 - cz)), f = Math.max(.1, 1 - 2 * ((LEV.res || 66) + 12) / H);
   return Math.max(-.5, Math.min(-.12, Math.atan(f * Math.tan(fov * Math.PI / 360)) - th)); }
 const levRay = (cx, cy) => { const r = cv3.getBoundingClientRect(), rc = new THREE.Raycaster(); cabCam.updateMatrixWorld(true); CAB.G.updateMatrixWorld(true); rc.setFromCamera(new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1), cabCam); return rc; };
 function levHit(cx, cy) { if (!CAB || !cabCam || camState.mode !== 3 || followSt) return null; const h = levRay(cx, cy).intersectObjects([CAB.hitM, CAB.hitB, CAB.hitR], false)[0]; return h ? (h.object === CAB.hitM ? 'p' : h.object === CAB.hitB ? 'b' : 'r') : null; }
