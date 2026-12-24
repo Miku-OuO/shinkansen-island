@@ -54,8 +54,12 @@ onmessage=e=>{const m=e.data;if(m.ok)busy=0;if('on' in m){on=m.on;busy=0}if('smp
 
   // ---------- fps display (off unless switched on in the settings) ----------
   let box = null, mT = 0; function meter(t, d3) { const on = !!(window.SISET && window.SISET.fps); if (!on) { if (box) box.hidden = true; return; }
-    if (!box) { const c = doc.createElement('style'); c.textContent = '#fps{position:fixed;left:8px;top:46%;z-index:40;pointer-events:none;background:#0a1420cc;color:#fff;border-radius:9px;padding:4px 9px 5px;font:800 17px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums}#fps[hidden]{display:none}#fps small{display:block;font-size:11px;font-weight:600;color:#c3d0de}'; doc.head.appendChild(c);
-      box = doc.createElement('div'); box.id = 'fps'; box.innerHTML = '<b></b> fps<small><span>最慢一格</span> <i></i> ms</small><small class="q"><span>畫質</span> <i></i>%</small>'; box.querySelectorAll('i').forEach(i => { i.style.fontStyle = 'normal'; }); doc.body.appendChild(box); }
-    box.hidden = false; if (t - mT < 500 || F.length < 2) return; mT = t; const T = F[F.length - 1][0] - F[0][0] + F[0][1]; let mx = 0; for (const f of F) mx = Math.max(mx, f[1]);
+    if (!box) { const c = doc.createElement('style'); c.textContent = '#fps{position:fixed;left:8px;top:var(--fpt,62px);z-index:25;pointer-events:none;height:15px;padding:0 7px;border-radius:8px;background:#0b1728b8;color:#dbe6f2;font:600 10.5px/15px system-ui,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}#fps[hidden]{display:none}#fps b{font-size:11.5px;font-weight:800;color:#fff}#fps i{font-style:normal}#fps span{margin-left:7px}'; doc.head.appendChild(c);
+      box = doc.createElement('div'); box.id = 'fps'; box.innerHTML = '<b></b> fps<span>最慢一格</span> <i></i> ms<em class="q" style="font-style:normal"><span>畫質</span> <i></i>%</em>'; doc.body.appendChild(box); }
+    // one small line: in the 3D view it has a row of its own right under the top bar (layTop in three3d.js moves everything below down by that row),
+    // on the map it sits under the name and the clock
+    if (box.hidden || box.d3 !== d3) { box.hidden = false; box.d3 = d3; mT = 0; box.style.zIndex = d3 ? '' : 1; if (d3) box.style.top = ''; } // on the map an open card goes over it
+    if (t - mT < 500 || F.length < 2) return; mT = t; if (!d3) { const q = doc.querySelector('.top'); box.style.top = (q ? Math.round(q.getBoundingClientRect().bottom) + 5 : 90) + 'px'; }
+    const T = F[F.length - 1][0] - F[0][0] + F[0][1]; let mx = 0; for (const f of F) mx = Math.max(mx, f[1]);
     box.querySelector('b').textContent = Math.round(F.length / T * 1000); const I = box.querySelectorAll('i'); I[0].textContent = Math.round(mx); I[1].textContent = Math.round(L[level()].s * 100); box.querySelector('.q').hidden = !d3; }
 })();
