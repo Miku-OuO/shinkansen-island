@@ -1,11 +1,11 @@
 // 3D follow view: real terrain, track structures and procedurally modelled trains.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
-import { deckBin } from './bin.js?v=21';
+import { deckBin } from './bin.js?v=22';
 import { Me, prep, holdLever, pose as bodyPose } from './body.js?v=5';
 import { CrewCall } from './crewcall.js?v=4';
-import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=21';
-import { seatLook, seatRow, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=2';
+import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=22';
+import { seatLook, seatRow, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=3';
 import { Row, WallTabs, Blinds, Bins, newRow, rowHit, placeOf, specOf } from './moves.js?v=1';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=3';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=30';
@@ -1130,7 +1130,7 @@ function saloon(key, nose, cls, o = {}) {
   const zA0 = -WI + .05, zA1 = zA0 + bwA, zB1 = WI - .05, zB0 = zB1 - bwB, zAis = (zA1 + zB0) / 2;
   // floor, aisle carpet, ceiling (flat centre, coves down to the luggage racks), light strip
   const GR = cls === 'g', wood = pal.gWood || pal.wood || 0x6e4c32;
-  box(xb - xa + .2, .04, 2 * WI + .1, pal.floor, (xa + xb) / 2, F - .02, 0);
+  box(xb - xa, .04, 2 * WI + .1, pal.floor, (xa + xb) / 2, F - .02, 0);
   const yc = F + 2.32, yr = F + 1.84, zr = WI - .44;
   const cx0 = nose === -1 ? xa : -h - .05, cx1 = nose === 1 ? xb : h + .05, cxm = (cx0 + cx1) / 2, cxl = cx1 - cx0; // the ceiling stops at the bulkhead in the end cars: the cab has its own
   box(cxl, .04, 2 * (zr - .12), pal.ceil, cxm, yc, 0);
@@ -1152,7 +1152,7 @@ function saloon(key, nose, cls, o = {}) {
     for (let i = 0; i < n; i++) seats.push({ x, z: z0 + .05 / 2 + sw * (i + .5), win: i === 0 && z0 < 0 || i === n - 1 && z0 > 0, rk: q.id + ':' + (q.xs.length - 1), i, n });
     solid.push([x - .47, x + .32, z0, z0 + bw]); };
   const wrow = o.wheel ? (o.wheel > 0 ? rows[rows.length - 1] : rows[0]) : null, marks = [];
-  for (const x of rows) { block(x, zA0, ab[0], -1); if (x !== wrow) block(x, zB0, ab[1], 1); else { box(.95, .006, bwB - .1, 0x2f6db5, x, F + .013, (zB0 + zB1) / 2); box(.5, .7, .03, 0x8d9096, x - .45, F + .75, (zB0 + zB1) / 2); marks.push({ x: x - .43, y: F + 1.25, z: (zB0 + zB1) / 2, ry: Math.PI / 2, t: '♿ 車いすスペース' }); } }
+  for (const x of rows) { block(x, zA0, ab[0], -1); if (x !== wrow) block(x, zB0, ab[1], 1); else { box(.95, .006, bwB - .1, 0x2f6db5, x, F + .013, (zB0 + zB1) / 2); const p0 = Math.max(x - .7, xa + .07), p1 = x - .2; box(p1 - p0, .56, .03, 0x8d9096, (p0 + p1) / 2, F + .62, (zB0 + zB1) / 2); marks.push({ x: x - .43, y: F + .99, z: (zB0 + zB1) / 2, ry: Math.PI / 2, t: '♿ 車いすスペース', w: .42 }); /* the panel ends at the end wall, the sign below the poster */ } }
   // partitions between saloon and vestibules: wall with an automatic glass door on the aisle, LED display above it
   const parts = [], walls = [], frames = [], vends = [];
   const gsign = [], partition = (xp, toward) => { const dw = .86, z0 = zAis - dw / 2, z1 = zAis + dw / 2, dh = F + 1.95; if (GR) gsign.push({ x: xp - toward * .06, z: zAis + (zAis > 0 ? -1 : 1) * .75, s: -toward });
@@ -1161,6 +1161,10 @@ function saloon(key, nose, cls, o = {}) {
     for (const [a, b, y0, y1] of [[-WI, z0, F, yc], [z1, WI, F, yc], [z0, z1, dh, yc]]) wbox(.008, y1 - y0, b - a, pal.deckWall || pal.wall, xp - toward * .054, (y0 + y1) / 2, (a + b) / 2); // the deck side wears the deck's own finish
     for (const e of [z0, z1]) box(.02, 1.97, .035, pal.deckTrim || 0xb7bbc1, xp - toward * .064, F + .985, e + (e < zAis ? -.012 : .012)); box(.02, .035, dw + .06, pal.deckTrim || 0xb7bbc1, xp - toward * .064, dh + .014, zAis);
     walls.push({ x: xp + toward * .05, s: toward, dw, wc: toward < 0 ? o.pE : o.nE, front: toward < 0 }); };
+  // Next to the saloon the rooms' walls start behind the end wall. Where a room is nearer the passage than the edge of the automatic door (2+3 seats, narrow
+  // cars), its wall would cut through the closed leaf: that piece stands clear of the door, on the deck side. dz: where the doorway ends on that side.
+  const DGAP = .078, clear = (xp, s, sd) => { const zo = sd * zAis + .43, d = s > 0 ? 1 : -1; if (zo <= pz) return 0; const ze = zo + .045; // xp: the partition, s: which way the deck lies
+    wbox(.03, yc - F, ze - pz, wcol, xp + d * (DGAP + .015), (F + yc) / 2, sd * (pz + ze) / 2); wbox(DGAP + .03, yc - F, .03, wcol, xp + d * (DGAP + .03) / 2, (F + yc) / 2, sd * (ze - .015)); return ze; };
   const rooms = [], dsol = [], fx = [], bowls = [], urinals = [], taps = [], wash = [], mirs = [], CHR = [], CER = [], pfix = [], plit = [], pstyle = /^(N700|800|500)/.test(key) ? 'c' : 'e';
   // deck facilities between the saloon partition (x0 or x1) and the doors: rooms you can open and walk into on both sides of a central passage.
   // Toilet rooms, the multipurpose toilet and the 多目的室 each get a sliding door, their own walls, light and fittings; the washrooms are open alcoves with a curtain.
@@ -1171,9 +1175,10 @@ function saloon(key, nose, cls, o = {}) {
     // one room: r0..r1 along the car, on side sd (-1 / +1) of the passage, door of width dw centred at dX
     const room = (t, r0, r1, sd, dw, dX, o2 = {}) => { const dep = WI - pz, zc = sd * (WI + pz) / 2, zw = sd * (pz + .03), d0 = dX - dw / 2, d1 = dX + dw / 2, rm = (r0 + r1) / 2,
         Z = d => sd * (WI - d), zband = (a, b) => [Math.min(sd * a, sd * b), Math.max(sd * a, sd * b)];
-      if (d0 > r0 + .01) wbox(d0 - r0, yc - F, .06, wcol, (r0 + d0) / 2, (F + yc) / 2, zw); if (r1 > d1 + .01) wbox(r1 - d1, yc - F, .06, wcol, (d1 + r1) / 2, (F + yc) / 2, zw);
+      const pw = s > 0 ? x0 : x1, at = e => Math.abs(e - pw) < .01, ze = at(r0) || at(r1) ? clear(pw, s, sd) : 0, q0 = at(r0) ? r0 + DGAP : r0, q1 = at(r1) ? r1 - DGAP : r1;
+      if (d0 > q0 + .01) wbox(d0 - q0, yc - F, .06, wcol, (q0 + d0) / 2, (F + yc) / 2, zw); if (q1 > d1 + .01) wbox(q1 - d1, yc - F, .06, wcol, (d1 + q1) / 2, (F + yc) / 2, zw);
       wbox(dw, yc - F - 1.95, .06, wcol, dX, (F + 1.95 + yc) / 2, zw); for (const e of [d0, d1]) box(.035, 1.95, .09, 0xb7bbc1, e, F + .975, zw); box(dw + .07, .035, .09, 0xb7bbc1, dX, F + 1.96, zw);
-      for (const e of [r0, r1]) wbox(.06, yc - F, dep, wcol, e, (F + yc) / 2, zc); wbox(r1 - r0, yc - F, .06, wcol, rm, (F + yc) / 2, sd * (WI + .03)); // side walls, the car's outer wall at the back
+      for (const e of [r0, r1]) { const a = at(e) && ze ? ze - .02 : pz; wbox(.06, yc - F, WI - a, wcol, e, (F + yc) / 2, sd * (WI + a) / 2); } wbox(r1 - r0, yc - F, .06, wcol, rm, (F + yc) / 2, sd * (WI + .03)); // side walls, the car's outer wall at the back
       box(r1 - r0 - .06, .012, dep - .06, o2.floor || 0xbdb7ab, rm, F + .006, zc); lamp(Math.min(.7, r1 - r0 - .3), .02, .3, 0xfffaf0, rm, yc - .07, zc); // non-slip floor, ceiling light
       const fb = zband(pz, pz + .06); solid.push([r0 - .04, d0, ...fb], [d1, r1 + .04, ...fb]); for (const e of [r0, r1]) solid.push([e - .04, e + .04, ...zband(pz, WI + 1)]);
       const k = rooms.length; rooms.push({ t, r0, r1, sd, dw, dX, d0, d1, zf: sd * pz, sl: (d0 - r0) >= (r1 - d1) ? -1 : 1, lock: !!o2.lock, auto: !!o2.auto, el: !o2.lock, k }); dsol.push([d0, d1, ...fb, k]);
@@ -1196,7 +1201,7 @@ function saloon(key, nose, cls, o = {}) {
       const btn = (t, bx, by, w, col) => { box(w, .028, .012, col, bx, by, R.Z(.037)); fx.push({ k: R.k, b: bk, t, x: bx, y: by, z: R.Z(.04), r: .045 }); };
       btn('stop', rx, F + .95, .07, 0xe08a2a); btn('oshiri', x(.565), F + .89, .04, 0x2f6db5); btn('bidet', x(.635), F + .89, .04, 0xd76a9c); btn('flush', rx, F + .815, .07, 0x6f7a86);
       fx.push({ k: R.k, b: bk, t: 'flush', x: x(.207), y: F + .5, z: zc, r: .08 }); fx.push({ k: R.k, b: bk, t: 'lid', x: x(.36), y: F + .55, z: zc, r: .16 });
-      box(.16, .12, .13, 0xc4c8cd, x(.82), F + .7, R.Z(.065)); box(.1, .1, .1, 0xfbfbf8, x(.79), F + .68, R.Z(.08)); box(.1, .1, .1, 0xfbfbf8, x(.89), F + .68, R.Z(.08)); // twin paper holder
+      box(.16, .12, .13, 0xc4c8cd, x(.82), F + .7, R.Z(.065)); box(.08, .1, .1, 0xfbfbf8, x(.784), F + .68, R.Z(.088)); box(.08, .1, .1, 0xfbfbf8, x(.856), F + .68, R.Z(.088)); // twin paper holder
       box(.6, .035, .035, chrome, x(.45), F + .74, R.Z(.08)); box(.035, .6, .035, chrome, x(.92), F + 1.05, R.Z(.08)); // L grab bar
       box(.09, .09, .02, 0xd8352a, x(.75), F + 1.1, R.Z(.012)); R.sign('非常ボタン', x(.75), F + 1.21, .22); fx.push({ k: R.k, t: 'sos', x: x(.75), y: F + 1.1, z: R.Z(.02), r: .07 });
       solid.push([Math.min(x(0), x(.7)) - .02, Math.max(x(0), x(.7)) + .02, ...R.zband(0, R.dep - .05)]);
@@ -1223,11 +1228,11 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
       wRoom('洋式トイレ', A[0], A[1], toward); if (women) { wRoom('女性専用トイレ', B[0], B[1], toward, { women: true }); const mL = 1.4, mA = s > 0 ? [x1 - mL, x1] : [x0, x0 + mL]; mRoom(mA[0], mA[1], 1); washroom(s > 0 ? x0 : x0 + mL, s > 0 ? x1 - mL : x1, 2, false); }
       else { mRoom(B[0], B[1], sd); washroom(x0, x1, 2, true); } void pE; };
     // washroom: one alcove per basin (washroom.js), open to the passage, with the curtain or the cords of its series; the walls between and beside the alcoves are closed
-    const washroom = (a, b, nb, endWall = true) => { const L2 = b - a, cell = L2 / nb, iw = Math.min(.98, cell - .072), D = WI - pz, x = []; for (let k = 0; k < nb; k++) x.push(a + cell * (k + .5));
+    const washroom = (a, b, nb, endWall = true) => { const pw = s > 0 ? x0 : x1, atP = e => Math.abs(e - pw) < .01; if ((atP(a) || atP(b)) && clear(pw, s, 1)) { if (atP(a)) a += DGAP + .03; else b -= DGAP + .03; } const L2 = b - a, cell = L2 / nb, iw = Math.min(.98, cell - .072), D = WI - pz, x = []; for (let k = 0; k < nb; k++) x.push(a + cell * (k + .5));
       const ed = [a, ...x.flatMap(c => [c - iw / 2, c + iw / 2]), b]; for (let k = 0; k < ed.length; k += 2) { const e0 = ed[k], e1 = ed[k + 1]; if (e1 - e0 > .004) wbox(e1 - e0, yc - F, .06, wcol, (e0 + e1) / 2, (F + yc) / 2, pz + .03); solid.push([e0 - (k ? 0 : .02), e1 + (k + 2 < ed.length ? 0 : .02), pz, WI + 1]); }
       wbox(L2, yc - F, .06, wcol, (a + b) / 2, (F + yc) / 2, WI + .08); if (endWall) { wbox(.06, yc - F, D, wcol, dE, (F + yc) / 2, (WI + pz) / 2); solid.push([dE - .04, dE + .04, pz, WI + 1]); } // the car's outer wall, and the wall on the vestibule side
       x.forEach(c => { const M = MX(c, F, WI, 0, Math.PI), O = alcove(key, iw, D, yc - F, { low: kind === 'mp' }), mul = m => M.clone().multiply(m); wbox(iw, yc - F - 1.95, .06, wcol, c, (F + 1.95 + yc) / 2, pz + .03);
-        for (const e of [-1, 1]) box(.03, 1.95, .08, dtr, c + e * (iw / 2 - .005), F + .975, pz + .03); box(iw, .03, .08, dtr, c, F + 1.945, pz + .03); box(iw, .012, .03, 0x3a3d41, c, F + 1.924, pz + .12); // frame of the opening, curtain rail
+        for (const e of [-1, 1]) box(.03, 1.95, .08, dtr, c + e * (iw / 2 - .005), F + .975, pz + .03); box(iw - .006, .03, .086, dtr, c, F + 1.943, pz + .03); box(iw, .012, .03, 0x3a3d41, c, F + 1.924, pz + .12); // frame of the opening, curtain rail
         for (const [g2, c2, m2] of O.wall) P.push([g2, c2, mul(m2)]); for (const [g2, c2, m2] of O.grain) fp('grain', g2, c2, mul(m2)); for (const [g2, c2, m2] of O.lamps) L.push([g2, c2, mul(m2)]); for (const q of O.prints) pfix.push({ ...q, m: mul(q.m) });
         for (const [g2, c2, m2] of O.chrome) CHR.push([g2, c2, mul(m2)]); for (const [g2, c2, m2] of O.ceramic) CER.push([g2, c2, mul(m2)]);
         const sp = new THREE.Vector3(...O.spout).applyMatrix4(M), w = { M, O, c, iw, room: null }; taps.push({ x: sp.x, y: sp.y, z: sp.z, w }); solid.push([c - iw / 2, c + iw / 2, WI - O.solid - .01, WI + 1]);
@@ -1261,7 +1266,7 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
   const vW = pal.deckWall || pal.wall, binsAt = [], vest = (x0, x1, endX) => { const xm = (x0 + x1) / 2; box(x1 - x0, .04, 2 * WI + .1, dfl, xm, F - .02, 0); box(x1 - x0, .04, 2 * WI, pal.ceil, xm, yc - .05, 0);
     lamp(x1 - x0 - .3, .02, .3, 0xfffaf0, xm, yc - .08, 0);
     for (const s of [-1, 1]) { let a0 = x0; for (const d of doors) { const a = d.x - d.w / 2, b = d.x + d.w / 2; if (b < x0 || a > x1) continue; if (a > a0) wbox(a - a0, yc - F, .06, vW, (a0 + a) / 2, (F + yc) / 2, s * (WI + .03)); wbox(d.w, yc - F - 1.95, .06, vW, d.x, (F + 1.95 + yc) / 2, s * (WI + .03));
-        for (const e of [a, b]) box(.04, 1.95, .16, dtr, e, F + .975, s * (WI + .08)); box(d.w + .08, .04, .16, dtr, d.x, F + 1.97, s * (WI + .08)); box(d.w, .03, .2, 0x9ea2a8, d.x, F + .01, s * (WI + .08));
+        for (const e of [a, b]) box(.04, 1.95, .185, dtr, e, F + .975, s * (WI + .0675)); box(d.w + .08, .044, .185, dtr, d.x, F + 1.966, s * (WI + .0675)); box(d.w - .04, .03, .22, 0x9ea2a8, d.x, F + .01, s * (WI + .08)); // the frame stands 2.5 cm proud of the wall: two faces in one plane flicker
         box(.03, 1.1, .03, 0xc4c8cd, d.x + (a < xm ? -1 : 1) * (d.w / 2 + .12), F + 1.0, s * (WI - .04)); a0 = b; }
       if (x1 > a0) wbox(x1 - a0, yc - F, .06, vW, (a0 + x1) / 2, (F + yc) / 2, s * (WI + .03)); }
     // end wall with the gangway opening, rubber bellows ribs through to the next car
