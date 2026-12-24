@@ -65,9 +65,9 @@
     if (!tr.path) SK.build(tr); const P = tr.path, L0 = P.km[0], L1 = P.km[P.km.length - 1], len = lenKm(tr), tv = Math.max(0, p.kmh || 0);
     const ser = SERS[Math.floor(Math.random() * SERS.length)], R = Object.assign({}, tr, { ser, kana: '暴走列車', no: '???', c: '#ff2a2a', rogue: true, t0: -1e6, t1: -1e6, pre: null, post: null, latAs: tr });
     const rl = lenKm(R), want = s => Math.max(.7, Math.min(3, s / 3600 * 13)); // about 13 s until impact
-    const tryHead = () => { const v = 270, km = p.km + len / 2 + want(v + tv) + rl / 2; if (km + rl / 2 > L1 - .02) return false;
+    const tryHead = () => { const v = 270, km = p.km + len / 2 + want(v + tv) + rl / 2; if (km + rl / 2 > L1 - .02 || (P.sw && !p.tw && km > P.sw.km)) return false; // not through a switchback the train has yet to turn round in
       R.path = reversed(P); R.mirror = true; R.trkDir = -1; R.rg = { target: tr, kind: 'head', v, km0: L0 + L1 - km, t0: performance.now() }; return true; };
-    const tryRear = () => { const v = Math.max(tv + 200, 300), km = p.km - len / 2 - want(v - tv) - rl / 2; if (km - rl / 2 < L0 + .02) return false;
+    const tryRear = () => { const v = Math.max(tv + 200, 300), km = p.km - len / 2 - want(v - tv) - rl / 2; if (km - rl / 2 < L0 + .02 || (P.sw && p.tw && km < P.sw.km)) return false;
       R.path = P; R.mirror = false; R.rg = { target: tr, kind: 'rear', v, km0: km, t0: performance.now() }; return true; };
     const ok = kind === 'rear' ? (tryRear() || tryHead()) : (tryHead() || tryRear());
     if (!ok) return { ok: false, why: '這裡太靠近終點，沒有空間讓暴走列車開進來' };
@@ -80,6 +80,7 @@
   // ---------- the check ----------
   function crash(A, pa, oa, B, pb, ob) {
     const id = ++seq, aLow = oa.c < ob.c, closing = Math.round(Math.abs(oa.v - ob.v));
+    // the back that leads (after the switchback at Omagari) is still the back of the set: the front and back here are the ends the train runs with
     const hitA = (aLow ? oa.dir > 0 : oa.dir < 0) ? 'front' : 'back', hitB = (aLow ? ob.dir < 0 : ob.dir > 0) ? 'front' : 'back';
     const rec = { id, a: A, b: B, t: performance.now(), ll: [(pa.ll[0] + pb.ll[0]) / 2, (pa.ll[1] + pb.ll[1]) / 2], closing: Math.max(closing, 40), hitA, hitB, line: oa.k };
     crashes.push(rec); for (const t of [A, B]) { const c = window.SKDRV && SKDRV.get(t); if (c && c.halt) try { c.halt('collision'); } catch (e) { } }

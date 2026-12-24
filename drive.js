@@ -44,6 +44,9 @@
     buffer: '撞上車擋（扣 100 分）',
     conductor: '已到發車時間，車門已關',
     back: '後方已沒有路線',
+    ends: '大曲要換方向：請按「換到另一頭」，到另一端的駕駛室',
+    turned: '已換到另一頭的駕駛室，關門後往反方向開',
+    turnAuto: '到發車時間了，已自動換到另一頭的駕駛室',
     ff: '駕駛中不能倒轉，已回到 1 倍速（可以快轉或暫停）',
   };
 
@@ -58,6 +61,7 @@
       this.len = nCars(tr) * 25 / 1000; this.ev = P.ev; // the end stations must always be reachable, even where the line's stub past them is short
       this.kmin = Math.min(P.km[0] + this.len / 2, this.ev[0].km - .04); this.kmax = Math.max(P.km[P.km.length - 1] - this.len / 2, this.ev[this.ev.length - 1].km + .04);
       this.done = new Set(); this.v = 0; this.a = 0; this.acc = 0; this.dir = 1; this.notch = 0; this.atcBrk = false; this.atc = 0; this.score = 0; this.log = []; this.pen = []; this.sa = null; this.sd = null; this.cur = -1;
+      this.sw = P.sw || null; this.tw = this.sw ? !!p0.tw : false; // a switchback on the way (Omagari): tw = the driver has changed ends
       const sim = SK.simSec();
       if (p0.stop) { // standing at a station: carry on from its dwell
         this.km = p0.km; let j = this.ev.findIndex(e => tr.st[e.i][0] === p0.stop && Math.abs(e.km - p0.km) < .02); if (j < 0) j = 0;
@@ -66,12 +70,17 @@
       this.km = Math.max(this.kmin, Math.min(this.kmax, this.km)); this.sig = this.calcAtc();
     }
     next() { for (let j = 0; j < this.ev.length; j++) if (!this.done.has(j) && j !== this.cur) return j; return -1; }
+    // how far the train can go: at the switchback the track ends a little past the platform until the driver has changed ends
+    get hi() { return this.sw && !this.tw ? this.sw.km + this.sw.len - this.len / 2 - .003 : this.kmax; }
+    get lo() { return this.sw && this.tw ? this.sw.km - this.sw.len + this.len / 2 + .003 : this.kmin; }
+    get mustTurn() { return !!this.sw && !this.tw && this.state === 'dwell' && this.ev[this.cur] && this.ev[this.cur].i === this.sw.i; }
+    turn(auto) { if (!this.mustTurn) return false; this.tw = true; this.km = 2 * this.sw.km - this.km; if (this.player) { this.say(auto ? T.turnAuto : T.turned, 'good'); sfx('click'); } emit('turn', this); return true; } // the same place, seen from the other end
     calcAtc() {
       if (this.state !== 'run') return 0; if (this.dir < 0) return REV; const lim = Math.min(LINEMAX[lineAt(this.P, this.km)] || 260, SERMAX[this.tr.ser] || 300);
       let sig = lim; const j = this.next();
       // a continuous braking pattern toward the stop, like the digital ATC on today's lines, never under 30 along the platform
       if (j >= 0) { const d = (this.ev[j].km - this.km) * 1000; if (d < -40) sig = 0; else sig = Math.min(sig, Math.max(30, Math.floor(Math.sqrt(2 * .5 * (Math.max(0, d) + 50)) * 3.6 / 5) * 5)); }
-      const db = (this.kmax - this.km) * 1000; if (db < 2000) sig = Math.min(sig, db < 30 ? 0 : Math.max(30, Math.floor(Math.sqrt(2 * .55 * db) * 3.6 / 10) * 10)); // the buffer stop at the end of the line
+      const db = (this.hi - this.km) * 1000; if (db < 2000) sig = Math.min(sig, db < (this.hi < this.kmax ? 8 : 30) ? 0 : Math.max(30, Math.floor(Math.sqrt(2 * .55 * db) * 3.6 / 10) * 10)); // the buffer stop at the end of the line
       return sig;
     }
     setNotch(n) { n = Math.max(NMIN, Math.min(this.np, Math.round(n))); if (n === this.notch) return; if (n === EB && this.v > 1) { this.pen.push(['EB', -15]); this.score -= 15; this.say(T.eb, 'bad'); emit('eb', this); } const br = n < 0 || this.notch < 0; this.notch = n; if (this.player) sfx(br ? 'clack' : 'click'); }
@@ -88,13 +97,14 @@
       this.say(msg, ae <= 3 ? 'good' : ae <= 15 ? '' : 'bad'); sfx(ae <= 3 ? 'good' : 'door');
       this.cur = j; this.state = j === this.ev.length - 1 ? 'end' : 'dwell'; this.sa = sim; this.first = false; this.user = false; this.notch = Math.min(this.notch, -3); this.dir = 1;
       this.sched = e.d; this.sd = this.state === 'end' ? sim + 3600 : this.sa + Math.max(wrap(e.d - this.sa) + 4, 29); emit('arrive', { ctl: this, st: this.log[this.log.length - 1] });
+      if (this.mustTurn && this.player) setTimeout(() => this.mustTurn && this.say(T.ends), 2600);
       if (this.state === 'end') { emit('end', this); if (this.player) setTimeout(() => showSum(this), 1800); }
     }
     step(dt) {
       const sim = SK.simSec(); if (this.state === 'end') { this.v = 0; this.acc = 0; return; }
       if (this.state === 'dwell') { this.v = 0; this.acc = 0; if (this.notch > 0 && !this.warned) { this.warned = 1; this.say(T.doors, 'bad'); }
-        if (wrap(sim - (this.sd - 4)) >= 0) { // doors are shut: away we go
-          const early = wrap(this.sched - (this.sd - 4)); if (this.user && early > 10) { const pts = -Math.min(30, Math.round(early / 2)); this.score += pts; this.pen.push(['早發', pts]); this.say(fmt(T.early, { s: mmss(early) }), 'bad'); } else if (!this.user && this.player) this.say(T.conductor);
+        if (wrap(sim - (this.sd - 4)) >= 0) { const tn = this.mustTurn && this.turn(true); // doors are shut: away we go
+          const early = wrap(this.sched - (this.sd - 4)); if (this.user && early > 10) { const pts = -Math.min(30, Math.round(early / 2)); this.score += pts; this.pen.push(['早發', pts]); this.say(fmt(T.early, { s: mmss(early) }), 'bad'); } else if (!this.user && this.player && !tn) this.say(T.conductor);
           this.done.add(this.cur); this.cur = -1; this.state = 'run'; this.warned = 0; emit('depart', this); }
         return; }
       // ATC: signal from the next stop's braking pattern and the line's speed limit; over it, the brakes come on by themselves
@@ -107,8 +117,8 @@
       const res = v > 0 ? .04 + .0000055 * v * v : 0; let acc = this.a - res; if (v <= 0 && acc < 0) acc = 0; const was = v;
       this.v = Math.max(0, v + acc * dt); if (was > 0 && this.v === 0) this.a = 0; this.acc = this.v > 0 || acc > 0 ? acc : 0;
       const dk = this.dir * (was + this.v) / 2 / 3600 * dt; this.km += dk;
-      if (this.km >= this.kmax) { this.km = this.kmax; if (this.v > 8) { this.score -= 100; this.pen.push(['車擋', -100]); this.say(T.buffer, 'bad'); emit('crash', { ctl: this, reason: 'buffer' }); } this.v = 0; this.a = 0; }
-      if (this.km <= this.kmin) { this.km = this.kmin; if (this.v > 0) this.say(T.back, 'bad'); this.v = 0; this.a = 0; }
+      if (this.km >= this.hi) { this.km = this.hi; if (this.v > 8) { this.score -= 100; this.pen.push(['車擋', -100]); this.say(T.buffer, 'bad'); emit('crash', { ctl: this, reason: 'buffer' }); } this.v = 0; this.a = 0; }
+      if (this.km <= this.lo) { this.km = this.lo; if (this.v > 0) this.say(T.back, 'bad'); this.v = 0; this.a = 0; }
       // missed a stop altogether
       const j = this.next(); if (j >= 0 && this.dir > 0 && (this.km - this.ev[j].km) * 1000 > 400) { this.done.add(j); this.score -= 50; this.pen.push(['過站', -50]); this.log.push({ st: this.tr.st[this.ev[j].i][0], miss: 1, pts: -50 }); this.say(fmt(T.miss, { st: this.tr.st[this.ev[j].i][0] }), 'bad'); sfx('bad'); emit('miss', this); }
       // came to rest: at a platform, short of it, past it, or out in the country
@@ -118,8 +128,8 @@
     }
     pos() {
       const at = this.state !== 'run', e = at ? this.ev[this.cur] : null, j = this.next(), nx = j >= 0 ? this.ev[j] : null;
-      return { ll: locate(this.P, this.km), km: this.km, kmh: Math.round(this.v), stop: at && e ? this.tr.st[e.i][0] : null, ni: nx ? nx.i : null, arr: nx ? nx.a : null,
-        sa: at ? this.sa : undefined, sd: at ? this.sd : undefined, first: at && this.first ? 1 : 0, last: this.state === 'end' ? 1 : 0, drv: 1 };
+      const w = this.sw; return { ll: locate(this.P, w && (this.tw ? this.km < w.km : this.km > w.km) ? w.km : this.km), km: this.km, kmh: Math.round(this.v), stop: at && e ? this.tr.st[e.i][0] : null, ni: nx ? nx.i : null, arr: nx ? nx.a : null,
+        sa: at ? this.sa : undefined, sd: at ? this.sd : undefined, first: at && this.first ? 1 : 0, last: this.state === 'end' ? 1 : 0, drv: 1, ...(this.sw ? { tw: this.tw, rv: this.sw.out ? this.tw : !this.tw } : null) };
     }
   }
 
@@ -147,7 +157,7 @@
 
   // a driven half carries its coupled partner along with it, until the two split
   const RIDE = new Map();
-  const ridePos = (m, R) => { const c = R.c, q = c.pos(), o = Object.assign({}, q); o.km = q.km + R.dk;
+  const ridePos = (m, R) => { const c = R.c, q = c.pos(), o = Object.assign({}, q); o.km = q.km + R.dk; delete o.tw; delete o.rv; if (SK.swPos && m.path && m.path.sw) { o.tw = o.km > m.path.sw.km; SK.swPos(m, o); }
     if (q.ni != null) { const nm = c.tr.st[q.ni][0], k = m.st.findIndex(x => x[0] === nm); o.ni = k >= 0 ? k : null; } return o; };
   const ctlOf = tr => CTL.get(tr) || (RIDE.get(tr) || {}).c || null;
   SK.posOf = tr => { const c = CTL.get(tr); if (c) return c.pos(); const R = RIDE.get(tr); return R ? ridePos(tr, R) : base(tr); };
@@ -204,7 +214,7 @@
 #drv .tst{position:absolute;left:8px;right:76px;bottom:calc(var(--bb) + 46px);margin:0 auto;width:fit-content;max-width:440px;box-sizing:border-box;background:#0b1728ec;color:#fff;border:1px solid var(--ln);border-radius:12px;padding:6px 12px;font-size:13px;line-height:1.45;font-weight:600;text-align:center;opacity:0;transition:opacity .25s}#drv.l .tst{left:76px;right:8px}#drv .tst.on{opacity:1}#drv .tst.good{background:#0f5a32ee}#drv .tst.bad{background:#8a1f17ee}#drv .gg.on~.tst,#drv .door.on~.tst{bottom:calc(var(--bb) + 102px)}
 /* in the cab the handles do the work: only 緊急 stays, in the bottom row, and messages move up against the sky, clear of the handles and the track */
 #drv.hl .lv :is(.up,.ns,.dn,.dir){display:none}#drv.hl .lv{bottom:22px;width:66px}#drv.hl .lv .eb{height:44px}
-#drv.hl :is(.gg,.door,.tst){bottom:auto;top:calc(var(--th) + 8px)}#drv.hl :is(.gg,.tst),#drv.hl.l :is(.gg,.tst){left:8px;right:108px}#drv.hl .door{height:38px}.dvw #drv .cv{flex:0 0 auto;margin:0;padding:0 0 0 10px;border:0;border-left:1px solid var(--ln)}.dvw #drv.hl .gg{left:auto;right:108px;width:240px}#drv.hl .gg.on~.tst,#drv.hl .door.on~.tst{bottom:auto;top:calc(var(--th) + 62px)}
+#drv.hl :is(.gg,.door,.tst){bottom:auto;top:calc(var(--th) + 8px)}#drv.hl :is(.gg,.tst),#drv.hl.l :is(.gg,.tst){left:8px;right:108px}#drv.hl .door{height:38px;left:8px;transform:none;padding:0 14px;white-space:nowrap}.dvw #drv .cv{flex:0 0 auto;margin:0;padding:0 0 0 10px;border:0;border-left:1px solid var(--ln)}.dvw #drv.hl .gg{left:auto;right:108px;width:240px}#drv.hl .gg.on~.tst,#drv.hl .door.on~.tst{bottom:auto;top:calc(var(--th) + 62px)}
 /* away from the cab, walking through the train: the driving controls are put away, one button takes you back to the seat */
 #drv .bk{display:none;position:absolute;right:8px;bottom:calc(var(--bb) + 46px);height:44px;padding:0 16px;font-size:14px;font-weight:800;border-radius:12px;border:1px solid var(--ln);background:var(--blue);color:#fff;box-shadow:var(--gs);pointer-events:auto}#drv.l .bk{right:auto;left:8px}@media(max-height:560px){#drv .bk{right:108px}}
 #drv.aw.on .bk{display:block}#drv.aw :is(.lv,.gg,.door){display:none!important}#drv.aw .tst{bottom:calc(var(--bb) + 176px);right:108px}
@@ -227,7 +237,7 @@
     q('.dn').onclick = () => player && player.setNotch(player.notch <= -7 ? EB : player.notch - 1);
     q('.eb').onclick = () => player && player.setNotch(EB);
     q('.dir').onclick = () => { if (!player) return; if (!player.setDir(-player.dir)) toast('要先完全停下來才能切換前進／後退', 'bad'); };
-    q('.door').onclick = () => player && player.closeDoors(); q('.bk').onclick = () => window.__3d && window.__3d.setMode(3);
+    q('.door').onclick = () => { if (player && !player.turn()) player.closeDoors(); }; q('.bk').onclick = () => window.__3d && window.__3d.setMode(3);
     // tap or slide along the notch ladder
     const ol = q('.ns'); let drag = false; const at = e => { const li = document.elementFromPoint(e.clientX, e.clientY); if (li && li.dataset && li.dataset.n != null && player) player.setNotch(+li.dataset.n); };
     ol.addEventListener('pointerdown', e => { drag = true; ol.setPointerCapture(e.pointerId); at(e); e.preventDefault(); }); ol.addEventListener('pointermove', e => { if (drag) at(e); }); ['pointerup', 'pointercancel'].forEach(t => ol.addEventListener(t, () => { drag = false; }));
@@ -258,7 +268,7 @@
     const gg = q('.gg'), dm = e && c.state === 'run' ? (e.km - c.km) * 1000 : null;
     if (dm != null && dm < 800 && dm > -300) { gg.classList.add('on'); const a = Math.abs(dm); q('.gd').textContent = a < .05 ? '剛好' : (dm > 0 ? '還有 ' : '超過 ') + (a < 10 ? a.toFixed(2) : a.toFixed(0)) + ' m'; q('.gd').style.color = a <= 1 ? '#3ddc84' : a <= 30 ? '#ffe08a' : '#fff'; q('.bar s').style.left = (50 - Math.max(-50, Math.min(50, dm)) ) + '%'; }
     else gg.classList.remove('on');
-    const door = q('.door'); door.classList.toggle('on', c.state === 'dwell'); door.disabled = c.state !== 'dwell' || !!c.user || wrap(sim - c.sa) < 2; door.textContent = c.user ? '關門中…' : '關門發車';
+    const door = q('.door'); door.classList.toggle('on', c.state === 'dwell'); door.disabled = c.state !== 'dwell' || !!c.user || wrap(sim - c.sa) < 2; door.textContent = c.user ? '關門中…' : c.mustTurn ? '換到另一頭' : '關門發車';
   }
   function showSum(c) {
     if (!D || c !== player) return; const n = c.log.filter(x => !x.miss).length || 1, avg = c.log.reduce((s, x) => s + (x.miss ? 0 : x.pts), 0) / n + c.pen.reduce((s, x) => s + x[1], 0) / n;
