@@ -683,7 +683,7 @@ Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,
   // show another date and time (Japan date yyyy-mm-dd, seconds of the day); the clock runs on from there
   setTime:(ds,sec,rt)=>{const off=Math.round((Date.parse(ds)-Date.parse(jstDate(0)))/864e5);if(!isFinite(off))return;dayOff=off;sim=((sec%86400)+86400)%86400;live=false;wxView=null;setRate(rt??(rate===1||rate===0?rate:1));loadTT(kindOf(jstDate(dayOff)));sceneAt=0},
   step:d=>{live=false;sim+=d;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}},ttReady:()=>ttKind===kindOf(curDS()),load3D,fail3D,closeAll,setFollow:v=>setFollow(v)});
-let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=20')})().catch(e=>{threeP=null;throw e});return threeP}
+let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=21')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 let zoomAnim=null,back2D=null;
 $('go3d').onclick=async()=>{if(!sel||zoomAnim)return;const tr=sel;$('go3d').disabled=true;

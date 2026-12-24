@@ -1,6 +1,7 @@
 // 3D follow view: real terrain, track structures and procedurally modelled trains.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=19';
+import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
+import { deckBin } from './bin.js?v=20';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=19';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js';
 const SK = window.SK;
@@ -973,7 +974,7 @@ function fabTex(kind) { if (FABT[kind]) return FABT[kind]; const S = 256, c = do
   else if (kind === 'carpetK') { g.fillStyle = '#5a3a2c'; g.fillRect(0, 0, S, S); for (let x = 0; x < S; x += 32) for (let y = 0; y < S; y += 32) { g.fillStyle = (x + y) % 64 ? '#7a5238' : '#3e2820'; g.beginPath(); g.moveTo(x + 16, y + 3); g.lineTo(x + 29, y + 16); g.lineTo(x + 16, y + 29); g.lineTo(x + 3, y + 16); g.fill(); g.fillStyle = '#c9a26a'; g.fillRect(x + 14, y + 14, 4, 4); } }
   else if (kind === 'grain') { g.fillStyle = '#eeebe6'; g.fillRect(0, 0, S, S); for (let i = 0; i < 280; i++) { const y = rn() * S; g.strokeStyle = `rgba(120,110,100,${.03 + rn() * .075})`; g.lineWidth = .5 + rn() * 1.1; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= S; x += 16) g.lineTo(x, y + Math.sin(x * .02 + i) * 1.2); g.stroke(); } }
   else if (kind === 'steel') { g.fillStyle = '#eceae6'; g.fillRect(0, 0, S, S); for (let i = 0; i < 1100; i++) { const y = Math.floor(rn() * S), x = rn() * S, w = 60 + rn() * 190; g.fillStyle = `rgba(${rn() < .5 ? '90,88,84' : '255,255,255'},${.015 + rn() * .04})`; for (const dx of [-S, 0]) g.fillRect(x + dx, y, w, 1); } } // brushed metal
-  else if (kind === 'dot') { g.fillStyle = '#262238'; g.fillRect(0, 0, S, S); for (let r = 0; r < 16; r++) for (let q = 0; q < 16; q++) { g.fillStyle = '#c9c6d2'; g.beginPath(); g.arc(q * 16 + (r & 1 ? 12 : 4), r * 16 + 8, 1.5, 0, 7); g.fill(); } } // 800 decks: indigo with a fine dot pattern
+  else if (kind === 'dot') { g.fillStyle = '#3d375a'; g.fillRect(0, 0, S, S); for (let r = 0; r < 16; r++) for (let q = 0; q < 16; q++) { g.fillStyle = '#c9c6d2'; g.beginPath(); g.arc(q * 16 + (r & 1 ? 12 : 4), r * 16 + 8, 1.5, 0, 7); g.fill(); } } // 800 decks: indigo with a fine dot pattern
   else { g.fillStyle = '#ececec'; g.fillRect(0, 0, S, S); dots(900, ['#d4d4d4', '#ffffff', '#c6c6c6'], .6, 1.6); for (let y = 0; y < S; y += 4) { g.fillStyle = 'rgba(0,0,0,.035)'; g.fillRect(0, y, S, 1); } } // moq
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; FABT_SET.add(t); return (FABT[kind] = t); }
 const FABS = { flora: 3.2, gold: 4, quilt: 4.2, check: 7, carpetK: 1.6, grain: 1.2, dot: 1.6, steel: 1.9, moq: 5 }; // texture repeats per metre
@@ -1226,7 +1227,7 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
     else { mpToilet(x0, x1); const xr = s > 0 ? x0 + Lb * .55 : x1 - Lb * .55; if (s > 0) { mpRoom(x0, xr); washroom(xr, x1, 1); } else { washroom(x0, xr, 1); mpRoom(xr, x1); } } };
   // vestibule: floor, plain walls with the side door openings, a gangway opening in the end wall
   const doors = doorDefs(key, lead).filter(d => d.side > 0).map(d => { const tail = nose === -1; return { x: tail ? -d.xc : d.xc, w: d.w, sl: tail ? -d.sl : d.sl }; });
-  const vW = pal.deckWall || pal.wall, vest = (x0, x1, endX) => { const xm = (x0 + x1) / 2; box(x1 - x0, .04, 2 * WI + .1, dfl, xm, F - .02, 0); box(x1 - x0, .04, 2 * WI, pal.ceil, xm, yc - .05, 0);
+  const vW = pal.deckWall || pal.wall, binsAt = [], vest = (x0, x1, endX) => { const xm = (x0 + x1) / 2; box(x1 - x0, .04, 2 * WI + .1, dfl, xm, F - .02, 0); box(x1 - x0, .04, 2 * WI, pal.ceil, xm, yc - .05, 0);
     lamp(x1 - x0 - .3, .02, .3, 0xfffaf0, xm, yc - .08, 0);
     for (const s of [-1, 1]) { let a0 = x0; for (const d of doors) { const a = d.x - d.w / 2, b = d.x + d.w / 2; if (b < x0 || a > x1) continue; if (a > a0) wbox(a - a0, yc - F, .06, vW, (a0 + a) / 2, (F + yc) / 2, s * (WI + .03)); wbox(d.w, yc - F - 1.95, .06, vW, d.x, (F + 1.95 + yc) / 2, s * (WI + .03));
         for (const e of [a, b]) box(.04, 1.95, .16, dtr, e, F + .975, s * (WI + .08)); box(d.w + .08, .04, .16, dtr, d.x, F + 1.97, s * (WI + .08)); box(d.w, .03, .2, 0x9ea2a8, d.x, F + .01, s * (WI + .08));
@@ -1238,7 +1239,10 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
     box(.3, .02, gw, 0x8e9196, endX + eS * .15, F, 0); for (const s of [-1, 1]) box(.3, gh + .1, .02, 0x1c1d20, endX + eS * .15, F + gh / 2, s * (gw / 2 + .09)); box(.3, .02, gw + .2, 0x1c1d20, endX + eS * .15, F + gh + .09, 0);
     solid.push([Math.min(endX, endX + eS * .4) - .06, Math.max(endX, endX + eS * .4) + .06, -WI - 1, -gw / 2], [Math.min(endX, endX + eS * .4) - .06, Math.max(endX, endX + eS * .4) + .06, gw / 2, WI + 1]);
     if (o.vend === eS) { const xvm = endX - eS * .4; box(.62, 1.83, .6, 0x2a3442, xvm, F + .915, -WI + .3); vends.push({ x: xvm, y: F + 1.05, z: -WI + .61 }); solid.push([xvm - .32, xvm + .32, -WI - 1, -WI + .62]); }
-    const xi = (endX > 0 ? x0 : x1) + eS * .2; box(.28, .62, .3, 0x9da1a7, xi, F + .31, -WI + .2); box(.24, .02, .24, 0x2b2d31, xi, F + .63, -WI + .2); solid.push([xi - .16, xi + .16, -WI - 1, -WI + .38]); }; // dust bin by the partition
+    // the waste bin (bin.js), in the wall between the saloon end and the side door; on the end cars the wider piece of wall past the door
+    const dn = doors.find(d => d.x > x0 && d.x < x1), inn = endX > 0 ? x0 : x1, W2 = .8, near = !dn || Math.abs(dn.x - inn) - dn.w / 2 > W2 + .16, bx = near ? inn + eS * .02 : endX - eS * .05, d2 = near ? eS : -eS, bw0 = Math.min(bx, bx + d2 * W2), Q = deckBin(key, W2, yc - F, d2, { wall: vW, trim: dtr, cls }), QM = MX(bw0, F, -WI);
+    for (const [g2, c2, m2] of Q.body) (Q.oak || pal.grain) ? fp(Q.oak || pal.grain === 1 ? 'grain' : pal.grain, g2, c2, QM.clone().multiply(m2)) : P.push([g2, c2, QM.clone().multiply(m2)]); for (const [g2, c2, m2] of Q.paint) P.push([g2, c2, QM.clone().multiply(m2)]); for (const [g2, c2, m2] of Q.chrome) CHR.push([g2, c2, QM.clone().multiply(m2)]); for (const q of Q.prints) pfix.push({ ...q, m: QM.clone().multiply(q.m) });
+    solid.push([bw0 - .02, bw0 + W2 + .02, -WI - 1, -WI + Q.solid]); binsAt.push({ x: bw0 + W2 / 2, w: W2, s: eS }); };
   if (nose !== 1) { vest(xv, h, h); facBlock(xvP, xv, 1, o.pE); partition(xvP, -1); }
   if (nose !== -1) { vest(-h, -xv, -h); facBlock(-xv, -xvN, -1, o.nE); partition(-xvN, 1); }
   let crew = null; if (lead) { // bulkhead with the crew door: it opens by itself when you walk up, and the cab is behind it
@@ -1251,7 +1255,7 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
   // the saloon ends, sealed between ceiling and racks above the partitions and between floor and seats below: nothing of the world shows through
   const geo = merge(P), lgeo = L.length ? merge(L) : null, fab = Object.entries(FPk).map(([k, parts]) => [k, mergeUV(parts, k)]);
   for (const q of gsign) { const x = q.x + q.s * .16, inB = (b, z) => x > b[0] && x < b[1] && z + .2 > b[2] && z - .2 < b[3], hid = z => solid.some(b => inB(b, z)) || rooms.some(R => inB([R.r0, R.r1, R.sd > 0 ? pz : -9, R.sd > 0 ? 9 : -pz], z)) || wash.some(w => inB([w.c - w.iw / 2 - .06, w.c + w.iw / 2 + .06, pz, 9], z)); if (hid(q.z)) { const o = 2 * zAis - q.z; if (!hid(o)) q.z = o; else { q.z = zAis; q.top = 1; } } } // a room right behind the door would hide the sign: the other side, else above the door
-  const v = { geo, lgeo, fab, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, rooms, dsol, pz, fx, bowls, urinals, taps, wash, chr: CHR.length ? bake(CHR) : null, cer: CER.length ? bake(CER) : null, crew, pfix: pfix.length ? quads(pfix) : null, plit };
+  const v = { geo, lgeo, fab, gl: GL, solid, seats, parts, disp, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, bins: binsAt, rooms, dsol, pz, fx, bowls, urinals, taps, wash, chr: CHR.length ? bake(CHR) : null, cer: CER.length ? bake(CER) : null, crew, pfix: pfix.length ? quads(pfix) : null, plit };
   IN_.cache.set(ck, v); return v; }
 const INM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: .03 }), INL = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   ING = new THREE.MeshBasicMaterial({ color: 0x9fb6c6, transparent: true, opacity: .1, depthWrite: false }), INDR = new THREE.MeshStandardMaterial({ color: 0xc4c9d0, roughness: .55, metalness: .15 }), INDR2 = new THREE.MeshStandardMaterial({ color: 0xa9b4c2, roughness: .55, metalness: .15 }),
@@ -2058,15 +2062,30 @@ function washMirror() { const S = IN_.st; if (camState.mode !== 5 || !S || !S.I 
   if (!best) { if (mirrorOn) mirrorOn = mirrorPass(renderer, cabScene, cabCam, null); return; } mirrorOn = true; const st = best.w.room == null ? null : S.I.rd[best.w.room], near = IN_.G.children.filter(c => c !== S.I.g), tw = S.I.tp.find(t => t.t.w === best.w), q = QL();
   mirrorPass(renderer, cabScene, cabCam, best.m, { key: (st ? st.o.toFixed(3) : Math.floor(performance.now() / 200)) + S.I.rd.map(r => r.o.toFixed(2)).join() + (tw && tw.w && tw.w.live ? 'w' + Math.floor(performance.now() / 66) : '') + CAB.amb.intensity.toFixed(2), px: q.mir || 512, lit: Math.min(1, .35 + .6 * CAB.amb.intensity), hide: near }); }
 let mirrorOn = false;
+// Inside the car the walls hide most of the world, and drawing it is by far the dearest part of the picture. So only the part of the screen where a window, a side door,
+// the gangway at the far ends or the crew door can be is drawn: [x0, y0, x1, y1] from 0 to 1, y up. null = all of it (in the cab, on a torn-apart train), 0 = no opening in view.
+let holeOn = true; const HPL = [q => q[2] - .02, q => q[2] + q[0], q => q[2] - q[0], q => q[2] + q[1], q => q[2] - q[1]], _hs = new THREE.Vector2(), _hq = [0, 1, 2, 3].map(() => new THREE.Vector4()), _hm = new THREE.Matrix4();
+function worldHole() { const S = IN_.st; if (!holeOn || camState.mode !== 5 || !S || !S.I || !IN_.G || !IN_.G.visible || apart(S.cs) || Math.abs(S.p.x) > CL / 2 - 1) return null; const inC = cabAt(S); if (inC && inC.in) return null;
+  let x0 = 9, y0 = 9, x1 = -9, y1 = -9; cabCam.updateMatrixWorld(); const VP = _pm.multiplyMatrices(cabCam.projectionMatrix, cabCam.matrixWorldInverse);
+  const quad = (...P) => { let L = []; for (let i = 0; i < 4; i++) { const q = _hq[i].set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], 1).applyMatrix4(_hm); L.push([q.x, q.y, q.w]); } // cut to the screen first, then see how far what is left reaches
+    for (const f of HPL) { const M = []; for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length], da = f(a), db = f(b); if (da >= 0) M.push(a); if (da >= 0 !== db >= 0) { const t = da / (da - db); M.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); } } if (!M.length) return; L = M; }
+    for (const [x, y, w] of L) { x0 = Math.min(x0, x / w); x1 = Math.max(x1, x / w); y0 = Math.min(y0, y / w); y1 = Math.max(y1, y / w); } };
+  for (const j of [S.ci - 1, S.ci, S.ci + 1]) { const I = S.cs.ins[j]; if (!I || I.g.parent !== IN_.G) continue; const v = I.v, h = (CL - .5) / 2, F = IFY; _hm.multiplyMatrices(VP, I.g.matrix);
+    if (!v.holes) { v.holes = []; for (const s of [-1, 1]) { const g = v.gl.filter(q => Math.sign(q[2]) === s); if (g.length) v.holes.push([Math.min(...g.map(q => q[0] - q[3] / 2)) - .06, Math.min(...g.map(q => q[1] - q[4] / 2)) - .06, Math.max(...g.map(q => q[0] + q[3] / 2)) + .06, Math.max(...g.map(q => q[1] + q[4] / 2)) + .06, s * v.WI]); for (const d of v.doors) v.holes.push([d.x - d.w / 2 - .08, F - .05, d.x + d.w / 2 + .08, F + 2.02, s * v.WI]); } }
+    for (const [a, b, c, d, z] of v.holes) for (const zz of [z, z + Math.sign(z) * .2]) quad(a, b, zz, c, b, zz, c, d, zz, a, d, zz); // the inner and outer edge of the opening
+    for (const e of [-1, 1]) for (const x of [h, h + .5]) quad(e * x, F - .1, -.62, e * x, F - .1, .62, e * x, F + 2.15, .62, e * x, F + 2.15, -.62); if (v.crew) { const c = v.crew; quad(c.x, F - .1, c.z - c.w / 2 - .1, c.x, F - .1, c.z + c.w / 2 + .1, c.x, F + 2.05, c.z + c.w / 2 + .1, c.x, F + 2.05, c.z - c.w / 2 - .1); } }
+  return x1 - x0 < 1e-4 || y1 - y0 < 1e-4 ? 0 : [x0, y0, x1, y1].map(q => q * .5 + .5); }
 function draw() { const bg = scene.background; scene.background = null; renderer.setClearColor(bg || 0x9fb8d0); fhemi.color.copy(hemi.color); fhemi.groundColor.copy(hemi.groundColor); fhemi.intensity = hemi.intensity; fsun.color.copy(sun.color); fsun.intensity = sun.intensity; fsun.position.copy(sun.position); fsun.target.position.copy(sun.target.position);
   const q = QL(); if (sun.shadow.mapSize.x !== q.sh) sunShadow(q.sh);
   if (cabOn && cabScene) washMirror();
   const rt = MB.ok !== false && (MB.cs || followSt) && mbInit(); // the world goes through a texture, sharp when nothing moves, so starting and stopping never switches shaders
+  const hole = cabOn ? worldHole() : null, cut = (m, w, h) => { const x = Math.max(0, Math.floor((hole[0] - m) * w)), y = Math.max(0, Math.floor((hole[1] - m) * h)); return [x, y, Math.min(w, Math.ceil((hole[2] + m) * w)) - x, Math.min(h, Math.ceil((hole[3] + m) * h)) - y]; };
+  let win = null; if (rt) { const w = MB.rt.width, h = MB.rt.height; win = hole ? cut(GLU.uAmt.value > .01 ? .21 : .08, w, h) : [0, 0, w, h]; MB.rt.scissorTest = !!hole; MB.rt.scissor.set(...win); MB.rt.viewport.set(...win); if (hole) camera.setViewOffset(w, h, win[0], h - win[1] - win[3], win[2], win[3]); } // same picture, only that window of it: what lies outside is not even sent to the graphics chip. The margin is what the blur and the raindrops fetch from beside a window
   TBB = !followSt && camState.mode > 0 && camera.position.distanceTo(tgt) < 260 || cabOn; camera.updateMatrixWorld(); trainInst(rt && MB.cs ? [MB.cs, MB.mate] : []); cullChunks(); scene.updateMatrixWorld(); farScene.updateMatrixWorld();
-  if (rt) renderer.setRenderTarget(MB.rt); renderer.clear();
-  renderer.render(farScene, camera); renderer.clearDepth(); renderer.render(scene, camera);
+  if (rt) renderer.setRenderTarget(MB.rt); else if (hole) { renderer.clear(); const z = renderer.getSize(_hs); renderer.setScissor(...cut(.01, z.x, z.y)); renderer.setScissorTest(true); }
+  if (hole !== 0) { renderer.clear(); renderer.render(farScene, camera); renderer.clearDepth(); renderer.render(scene, camera); }
   if (!cabOn && CRX.fx.some(f => f.tun && SKCOL.crashes.includes(f.C))) { const sm = renderer.shadowMap.autoUpdate; if (!CRX.lit) { CRX.lit = 1; scene.traverse(o => { if (o.isLight) o.layers.enable(CRL); }); } renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); camera.layers.set(CRL); renderer.render(scene, camera); camera.layers.set(0); renderer.shadowMap.autoUpdate = sm; } // a wreck inside a tunnel: draw it once more on top of the hill
-  if (rt) { renderer.setRenderTarget(null); renderer.clear(); mbPass(); }
+  if (rt) { if (hole) camera.clearViewOffset(); renderer.setRenderTarget(null); renderer.clear(); if (hole) { const z = renderer.getSize(_hs); renderer.setScissor(...cut(.01, z.x, z.y)); renderer.setScissorTest(true); } if (hole !== 0) mbPass(); } else if (hole === 0) renderer.clear(); if (hole) renderer.setScissorTest(false);
   if (cabOn && cabScene) { renderer.clearDepth(); renderer.render(cabScene, cabCam); } scene.background = bg; if (SKCLK.off && SKCLK.fast()) { const gl = renderer.getContext(); if (gl.fenceSync) { GPUQ.push([gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), performance.now()]); gl.flush(); } } }
 // ---------- speed feel ----------
 // The world is at true scale and trains run at their real speed, but a screen hides most of the cues the eye uses: there is no
