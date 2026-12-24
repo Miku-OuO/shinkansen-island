@@ -1,6 +1,6 @@
 // The emergency button in the toilets: a member of staff (always a woman) walks down the car to that door, knocks, asks if you are all right, is there when the door
 // opens, and goes back once you have answered. She moves in the frame of the car the toilet is in and is drawn with that car.
-import { Walker, prep } from './body.js?v=2';
+import { Walker, prep } from './body.js?v=3';
 const SIZE = .95, SP = 1.55, WAIT = 22, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), cl = v => Math.max(0, Math.min(1, v));
 export const T = { call: '已按下非常按鈕，站務員正在過來', cancel: '已取消，站務員不過來了', here: '站務員已經在門外了', ask: '站務員敲門：「請問您還好嗎？」', ask2: '站務員又敲了敲門：「您聽得到嗎？還好嗎？」', met: '站務員：「剛才是您按的嗎？還好嗎？」', open: '站務員：「不好意思，我開門確認一下。」', helped: '站務員：「門開了，請慢慢來。還好嗎？」', bye: '站務員：「好的，有需要請再按按鈕。」', empty: '站務員看了看，裡面沒有人，按鈕已復位', fine: '我沒事，謝謝', help: '請幫我開門' };
 // api: { msg(text), ask(text or null, withHelp), knock(gain), blocked(v, x, z, I), openDoor(st), CL, F }
