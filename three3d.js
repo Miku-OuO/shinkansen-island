@@ -434,7 +434,7 @@ function facPatch(m, kind = 0) { const prev = m.onBeforeCompile, arr = kind === 
       totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=19', import.meta.url), { type: 'module' });
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=20', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
@@ -1979,7 +1979,8 @@ let trayOn = false; const layV = {};
 function layTop() { if (!hud || !el.classList.contains('on')) return; const W = el.clientWidth, t = hud.querySelector('.t3'), tr = hud.querySelector('.tb3'), dp = document.querySelector('#drv.on .dp'), wide = W >= 700, xl = W >= 1100, set = (k, v) => { if (layV[k] !== v) { layV[k] = v; document.documentElement.style.setProperty(k, v + 'px'); } };
   el.classList.toggle('wd', wide); el.classList.toggle('xl', xl); hud.classList.toggle('dv', !!dp); hud.classList.toggle('jr', !!dp && !!(window.SISET && window.SISET.drvL)); document.body.classList.toggle('dvw', wide); const op = xl || trayOn; tr.classList.toggle('op', op); hud.querySelector('.mo').setAttribute('aria-expanded', op);
   const a = t.getBoundingClientRect(); set('--dpt', wide ? a.top : a.bottom - 1); set('--dpl', wide ? a.right + 6 : a.left); set('--dph', wide ? a.height : 0);
-  const b = Math.max(a.bottom, dp ? dp.getBoundingClientRect().bottom : 0); set('--ty', xl ? a.top : b + 6); set('--th', op && !xl ? tr.getBoundingClientRect().bottom : b);
+  const b = Math.max(a.bottom, dp ? dp.getBoundingClientRect().bottom : 0); const fl = window.SISET && window.SISET.fps ? 17 : 0; set('--fpt', b + 3); // the fps line, when it is on, has its own row here
+  set('--ty', xl ? a.top : b + 6 + (fl && fl - 1)); set('--th', op && !xl ? tr.getBoundingClientRect().bottom : b + fl);
   LEV.res = el.clientHeight - hud.querySelector('.b3').getBoundingClientRect().top; }
 window.__3dLay = layTop;
 function init() {
