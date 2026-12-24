@@ -69,7 +69,7 @@ export function alcove(key, W, D, H, { low = false } = {}) { const s = washLook(
   else { box(cabF, W, fy - .07, .02, s.cab, 0, (fy + .07) / 2, fz - .01); const dw = W - (s.kind === 'n7' ? .12 : .02), dh = fy - .07 - (s.kind === 'n7' ? .06 : .02), dy = .07 + dh / 2 + .012, sm = s.kind === 'e' ? 0x0e0d0c : 0xb9b3a7; // cabinet door: a thin seam, lock and finger pull
     for (const e of [-1, 1]) { box(O.wall, dw, .003, .002, sm, 0, dy + e * dh / 2, fz + .001); box(O.wall, .003, dh, .002, sm, e * dw / 2, dy, fz + .001); }
     if (s.kind === 'e') box(O.wall, .003, dh, .002, sm, 0, dy, fz + .001);
-    const lx = s.kind === 'e' ? .06 : -dw / 2 + .05, ly = dy + dh / 2 - (s.kind === 'e' ? .09 : .05); cyl(O.chrome, .013, .008, 0xd9dcdf, lx, ly, fz + .003, PI / 2); box(O.wall, .022, .036, .003, s.kind === 'e' ? 0x9a9da1 : 0xcfc8b8, lx + .045, ly, fz + .001); box(O.wall, .014, .022, .004, 0x3a3733, lx + .045, ly - .004, fz + .001); }
+    const lx = s.kind === 'e' ? .06 : -dw / 2 + .05, ly = dy + dh / 2 - (s.kind === 'e' ? .09 : .05); cyl(O.chrome, .013, .008, 0xd9dcdf, lx, ly, fz + .003, PI / 2); box(O.wall, .022, .036, .004, s.kind === 'e' ? 0x9a9da1 : 0xcfc8b8, lx + .045, ly, fz + .002); box(O.wall, .014, .022, .004, 0x3a3733, lx + .045, ly - .004, fz + .0035); }
   box(O.wall, W, .07, .02, s.plinth, 0, .035, fz - .005); for (const e of [-1, 1]) box(O.wall, .008, .07, D - .06, s.plinth, e * (w2 - .004), .035, (D - .06) / 2);
   // drain: metal strainer, printed holes
   const [dx, dyy, dz] = b.drain; cyl(O.chrome, .023, .004, 0xdfe2e5, dx, dyy + .001, dz); print('drain', .038, .038, M4(dx, dyy + .0036, dz, -PI / 2));
