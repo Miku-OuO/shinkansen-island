@@ -65,7 +65,10 @@ function trackFor(k, q, tr, plus) { const key = q.nm + '|' + q.tk.join(','), now
   if (idx < 0) for (const o of mate) { const m = TRKOF.get(o); if (m && m.key === key && A[m.idx] && A[m.idx].tr === o && now - A[m.idx].t < 4000) { idx = m.idx; break; } }
   if (idx < 0) { const P = q.pref ? q.pref[plus ? 0 : 1] : null, ord = P ? [...P, ...q.tk.map((_, j) => j).filter(j => !P.includes(j))] : q.tk.map((_, j) => j), m = P ? P.length : n, h = Math.abs((tr.no | 0) * 7) % m;
     const cand = [...ord.slice(h, m), ...ord.slice(0, h), ...ord.slice(m)]; for (const j of cand) if (!held(j)) { idx = j; break; } if (idx < 0) idx = cand[0]; }
-  if (!mine || mine.key !== key || mine.idx !== idx) TRKOF.set(tr, { key, idx }); if (!held(idx)) A[idx] = { tr, t: now }; return idx; }
+  if (!mine || mine.key !== key || mine.idx !== idx) TRKOF.set(tr, { key, idx }); if (!held(idx)) { A[idx] = { tr, t: now }; OVER.delete(tr); } else OVER.set(tr, { by: A[idx].tr, t: now }); return idx; }
+// more trains than tracks (Tokyo at busy times): two of them would stand inside each other. Only one is shown, yours if it is one of them
+const OVER = new Map(), yours = tr => tr === followTr || tr === FT.left || !!(FT.S && FT.S.tr === tr) || !!(window.SKDRV && SKDRV.player() && SKDRV.player().tr === tr);
+function offStage(tr) { if (!OVER.size) return false; const now = performance.now(), o = OVER.get(tr); if (o && now - o.t < 1500) return !yours(tr); for (const [a, q] of OVER) { if (now - q.t > 1500) OVER.delete(a); else if (q.by === tr && yours(a)) return true; } return false; }
 // ---------- train models ----------
 const DIM = { // body width, height, nose length (m), nose kind, cars per default
   N700S: [3.38, 3.6, 10.7, 'duck'], N700A: [3.38, 3.6, 10.7, 'duck'], N700K: [3.38, 3.6, 10.7, 'duck'], N700KM: [3.38, 3.6, 10.7, 'duck'],
@@ -2093,7 +2096,7 @@ function frame(t) {
     // timetable puts the train, the mini on the Tokyo side (in front going to Tokyo, behind going away from it)
     let off = 0; const pr = SK.pairNow ? SK.pairNow(r.tr, r.p) : null;
     if (pr && near.some(o => o.tr === pr.mate)) { const lm = (cars(pr.mate) * CL + CPL) / 1000; off = pr.lead ? -lm / 2 : lm / 2; }
-    const tun = placeConsist(cs, r.tr, r.p, off); crashPose(cs, r.tr); cs.tun = tun; stopScene(cs, r); cs.grp.visible = !(tun && !isF(r.tr) && !cs.crId);
+    const tun = placeConsist(cs, r.tr, r.p, off); crashPose(cs, r.tr); cs.tun = tun; const offs = offStage(r.tr); if (!offs) stopScene(cs, r); cs.grp.visible = !offs && !(tun && !isF(r.tr) && !cs.crId);
     const xr0 = isF(r.tr) && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const xr = c.xr = xr0 && c.tun && !cs.crId, want = c.burnt && c.lead ? MAT[cs.key].burnt : c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } if (cs.links) cs.links.forEach((l, i) => { const x = xr0 && cs.list[i].tun && cs.list[i + 1].tun; l.material = x ? LINKMX : LINKM; l.renderOrder = x ? 5 : 0; }); }
   for (const [k, cs] of consists) if (!seen.has(k)) { root.remove(cs.grp); consists.delete(k); }
   WCR.end(); // only the people who are there are sent to the GPU
