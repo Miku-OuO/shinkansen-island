@@ -2,7 +2,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
 import { deckBin } from './bin.js?v=20';
-import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=19';
+import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=20';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -1345,7 +1345,7 @@ function wcSound(kind) { if (!SND.on || !SND.ctx || !SND.out) return null; const
   return { stop: () => { const n = C.currentTime; g2.gain.setTargetAtTime(0, n, .06); src.stop(n + .4); } }; }
 const curRoom = S => S && S.I.rd ? S.I.rd.find(st => inRoom(st.R, S.p.x, S.p.z)) : null;
 // what a press does: a remote button, the flush plate, the urinal sensor or a call button (from a tap in 3D or the panel on screen)
-function wcAct(a, f) { const S = IN_.st; if (!S || !S.I.bw) return; const rin = f ? S.I.rd[f.k] : curRoom(S); if (!rin) return; if (f && f.door) { doorPress(rin, a.slice(1)); return; } const k = rin.R.k, now = performance.now();
+function wcAct(a, f) { const S = IN_.st; if (!S || !S.I.bw) return; if (a === 'wash') { washHands(); return; } const rin = f ? S.I.rd[f.k] : curRoom(S); if (!rin) return; if (f && f.door) { doorPress(rin, a.slice(1)); return; } const k = rin.R.k, now = performance.now();
   if (a === 'sos') { if (rin.sos) { rin.sos = 0; inMsg('非常通報已取消'); } else { rin.sos = now; rin.sosStep = 0; wcSound('beep'); inMsg('已按下非常通報按鈕，正在呼叫乘務員'); } return; }
   const u = S.I.ur.find(q => q.u.k === k); if (u && (a === 'flush' || a === 'uflush')) { if (!u.w || u.w.t < 0 || u.w.t > 2.4) { wcFlush(S.I, u, 'ur'); wcSound('uflush'); } return; }
   const B = S.I.bw.find(q => q.b.k === k); if (!B) return;
@@ -1354,6 +1354,9 @@ function wcAct(a, f) { const S = IN_.st; if (!S || !S.I.bw) return; const rin = 
   if (a === 'stop') { if (B.jet) { wcJet(B, null); inMsg('已停止'); } return; }
   if (a === 'oshiri' || a === 'bidet') { wcJet(B, B.jet === a ? null : a); if (B.jet) inMsg(a === 'oshiri' ? 'おしり洗淨中（按「止」停止）' : 'ビデ洗淨中（按「止」停止）'); } }
 function wcJet(B, kind) { B.jet = kind; B.jt = performance.now(); B.pts.visible = B.nz.visible = !!kind; if (kind && !B.snd) B.snd = wcSound('jet'); if (!kind && B.snd) { B.snd.stop(); B.snd = null; } }
+// the tap within reach; washing hands runs the water for a few seconds and turns your eyes to the basin
+function nearTap(S) { if (!S || S.seat != null || !S.I || !S.I.tp) return null; let b = null, bd = 1.1; for (const q of S.I.tp) { const dx = Math.abs(S.p.x - q.t.x), dz = Math.abs(S.p.z - q.t.z), d = Math.hypot(dx, dz); if (dx < .62 && d < bd && Math.sign(q.t.z) * S.p.z > S.I.v.pz - .25) { bd = d; b = q; } } return b; }
+function washHands(q) { const S = IN_.st; q = q || nearTap(S); if (!q) return; const now = performance.now(); if (q.hold > now + 800) { q.hold = 0; return; } q.hold = now + 8000; const t = q.t, dx = t.x - S.p.x, dz = t.z - S.p.z, y = t.y - .1 - S.p.y; IN_.look = { yaw: Math.atan2(-dz, dx), pitch: Math.max(-1, Math.atan2(y, Math.hypot(dx, dz))), t: now }; }
 function toggleLock() { const S = IN_.st, rin = curRoom(S); if (rin && !rin.R.curtain) doorPress(rin, 'lock'); }
 // per frame, the car you are in: water in the bowls, the spray, urinal film, faucets, call buttons
 function wcFrame(I, S, dt) { const now = performance.now(), tS = now / 1000, lit = Math.min(1, .35 + .6 * CAB.amb.intensity), rin = curRoom(S);
@@ -1368,7 +1371,7 @@ function wcFrame(I, S, dt) { const now = performance.now(), tS = now / 1000, lit
   for (const U of I.ur || []) { const u = U.u, d = Math.hypot(S.p.x - u.x, S.p.z - u.z);
     if (d < .8 && S.seat == null) U.nearT += dt; else { if (U.nearT > 1.5) { wcFlush(I, U, 'ur'); wcSound('uflush'); } U.nearT = 0; } // the sensor flushes once you step away
     if (U.w) waterStep(U.w, dt, lit); }
-  washLit(lit); for (const Tp of I.tp || []) { const t = Tp.t, dx = Math.abs(S.p.x - t.x), dz = Math.abs(S.p.z - t.z), on = S.seat == null && dx < .32 && dz < .62; if (!Tp.w && dx < .6 && dz < 1.2) { const O = t.w.O; Tp.w = tapWater(I.g, { spout: O.spout, hit: O.hit, fwd: O.throw, b: O.b, m: t.w.M, dark: O.look.kind === 's5' }); } // the sensor tap runs while you stand at it
+  washLit(lit); for (const Tp of I.tp || []) { const t = Tp.t, dx = Math.abs(S.p.x - t.x), dz = Math.abs(S.p.z - t.z), hold = Tp.hold > now && dx < .7 && dz < 1.2, on = S.seat == null && (hold || dx < .32 && dz < .62); if (!Tp.w && dx < .7 && dz < 1.2) { const O = t.w.O; Tp.w = tapWater(I.g, { spout: O.spout, hit: O.hit, fwd: O.throw, b: O.b, m: t.w.M, dark: O.look.kind === 's5' }); } // the sensor tap runs while you stand at it
     if (Tp.w) tapStep(Tp.w, on, dt, lit); if (on !== Tp.on) { Tp.on = on; if (on) Tp.snd = wcSound('tap'); else if (Tp.snd) { Tp.snd.stop(); Tp.snd = null; } } }
   if (I.wash) { const q = I.wash.find(q => q.cords && Math.abs(S.p.x - q.w.c) < 1.2); if (q) norenStep(new THREE.Vector3(S.p.x - q.w.c, 0, S.p.z - q.cords.position.z), tS % 1000); }
   for (const st of I.rd || []) if (st.sos) { const e = now - st.sos; if (st.sosStep === 0 && e > 3500) { st.sosStep = 1; inMsg('乘務員：「どうされましたか？」（非常通話中，再按一次按鈕結束）'); } if (e > 20000) { st.sos = 0; inMsg('非常通話已結束'); } } }
@@ -1423,7 +1426,7 @@ function updInsideUI() { if (!hud) return; const S = IN_.st, on = camState.mode 
   if (sb && ht && !sb.ro && window.ResizeObserver) { sb.ro = new ResizeObserver(() => { if (sb.offsetWidth) ht.style.maxWidth = `calc(100% - ${Math.max(130, sb.offsetWidth + 38)}px)`; }); sb.ro.observe(sb); } // the hint keeps clear of the button beside it in every language
   const rin = on && S && S.I ? curRoom(S) : null, lk = hud.querySelector('.lk'), wp = hud.querySelector('.wcp');
   if (lk) { lk.hidden = !(rin && rin.R.el && !rin.open && rin.q === 0); lk.textContent = rin && rin.locked ? '開鎖' : '上鎖'; }
-  if (wp) { const hasB = rin && S.I.bw && S.I.bw.some(q => q.b.k === rin.R.k), hasU = rin && S.I.ur && S.I.ur.some(q => q.u.k === rin.R.k); wp.hidden = !(hasB || hasU); for (const b of wp.querySelectorAll('button')) b.hidden = !hasB && !/flush|sos/.test(b.dataset.a); }
+  if (wp) { const hasB = rin && S.I.bw && S.I.bw.some(q => q.b.k === rin.R.k), hasU = rin && S.I.ur && S.I.ur.some(q => q.u.k === rin.R.k); const tap = on && !!nearTap(S); wp.hidden = !(hasB || hasU || tap); for (const b of wp.querySelectorAll('button')) { const a = b.dataset.a; b.hidden = a === 'wash' ? !tap : /flush|sos/.test(a) ? !(hasB || hasU) : !hasB; } }
   const nd = on ? doorNear(S) : null, cv = (camState.mode === 3 || camState.mode === 4) && !followSt, cb = on && S ? cabAt(S) : null; if (sb) { sb.hidden = !on && !cv; sb.textContent = cv ? '離開座位' : cb && cb.in ? '坐上駕駛座' : S && S.seat != null ? '起身走動' : nd ? doorLabel(nd) : '坐下'; } if (jy) jy.hidden = !on || !(IN_.touch || matchMedia('(pointer:coarse)').matches); if (ht) { const msg = IN_.msg && performance.now() < IN_.msg.until; ht.hidden = !on || (!msg && performance.now() > IN_.hintT); ht.textContent = msg ? IN_.msg.t : IN_.touch || matchMedia('(pointer:coarse)').matches ? '左下搖桿走動・拖曳轉頭・點座位坐下・按門邊的按鈕開關門・右上 ⋯ 設定可改方向與速度' : 'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・右上 ⋯ 設定可改方向與速度'; } }
 // how car i+1 sits against car i for someone inside: the two gangways always meet in the middle, and the next car only turns and tips a
 // little about that point, eased, as the rubber gangway and the dampers between real cars allow
@@ -1469,6 +1472,7 @@ function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
   S.no = camState.car; if (S.seat == null) unstick(S);
   if (S.seat == null) for (const t of S.I.rd || []) { const R = t.R, d = S.p.z - R.z; if (R.curtain && t.o > .3 && Math.abs(d) < .11 && S.p.x > R.a && S.p.x < R.b) S.p.z += Math.sign(d || 1) * Math.min(dt * .35, .11 - Math.abs(d)); } // never stop with your face in a drawn curtain
   const inC = cabAt(S), ey = S.seat != null ? IFY + 1.17 : inC && inC.in ? CABY + cabFloorY(inC.z) + 1.6 : IFY + 1.6; S.eyeY += (ey - S.eyeY) * ez(dt, 6); S.p.y = S.eyeY + (S.seat == null ? Math.sin(S.ph) * .018 : 0);
+  if (IN_.look) { const L = IN_.look; if (ptrs.size || mv > .08 || performance.now() - L.t > 1600) IN_.look = null; else { const k = ez(dt, 7), d = Math.atan2(Math.sin(L.yaw - S.yaw), Math.cos(L.yaw - S.yaw)); S.yaw += d * k; S.pitch += (L.pitch - S.pitch) * k; } }
   // place this car's saloon at the origin and its neighbours where they really are, relative to it
   const h = cs.list[S.ci].holder; h.updateMatrixWorld(true); if (!IN_.G) { IN_.G = new THREE.Group(); cabScene.add(IN_.G); }
   IN_.G.visible = true; IN_.G.children.slice().forEach(c => IN_.G.remove(c));
@@ -1488,12 +1492,13 @@ function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
     const tail = car.tail; for (const sd of I.sd) { const dd = car.doors.find(x => (tail ? -x.d.xc : x.d.xc) === sd.d.x && (tail ? -x.d.side : x.d.side) === sd.s), o = dd ? dd.o || 0 : 0, e2 = cl01((o - .25) / .75); sd.m.position.x = sd.d.x + sd.d.sl * sd.d.w * .98 * e2; } }
   ledText(tr, p);
   if (performance.now() > Math.max(IN_.hintT, IN_.msg ? IN_.msg.until : 0) && hud.querySelector('.ih') && !hud.querySelector('.ih').hidden) { IN_.msg = null; updInsideUI(); }
-  { const nd = doorNear(S), rin = curRoom(S), key = (inC && inC.in ? 'c' : '') + (nd ? nd.R.k + ':' + doorLabel(nd) : '') + '|' + (rin ? rin.R.k + ':' + rin.open + ':' + (rin.o < .05 && rin.q === 0) + ':' + !!rin.locked : '') + (S.seat != null); if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
+  { const nd = doorNear(S), rin = curRoom(S), key = (inC && inC.in ? 'c' : '') + (nd ? nd.R.k + ':' + doorLabel(nd) : '') + '|' + (rin ? rin.R.k + ':' + rin.open + ':' + (rin.o < .05 && rin.q === 0) + ':' + !!rin.locked : '') + (S.seat != null) + !!nearTap(S); if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
   const ql = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2 + S.yaw).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(S.pitch, 0, 0)));
   cabCam.position.copy(S.p); cabCam.quaternion.copy(ql);
   return { h, inCab: !!(inC && inC.z < 1.2), eye: S.p.clone().applyMatrix4(h.matrixWorld), tq: h.getWorldQuaternion(new THREE.Quaternion()).multiply(ql) }; }
 // tap on a seat to sit down
 function insideTap(cx, cy) { const S = IN_.st; if (!S || !cabCam) return; const r = cv3.getBoundingClientRect(), nd = new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1), rc = new THREE.Raycaster(); rc.setFromCamera(nd, cabCam);
+  { const q = nearTap(S); if (q) { const v = new THREE.Vector3(q.t.x, q.t.y - .06, q.t.z); if (rc.ray.distanceToPoint(v) < .17) { washHands(q); return; } } } // the tap or its basin
   // what the finger is on: the button whose centre is nearest to the ray, a little more forgiving from further away. Only what you can see from here: the outside panels, and a room's own things from inside it or through its open door
   let fbd = 1, fbest = null; const rm = curRoom(S), v3 = new THREE.Vector3(); for (const f of S.I.v.fx || []) { const st = S.I.rd[f.k]; if (rm ? f.k !== rm.R.k || f.out : !f.out && st && !st.R.curtain && st.o < .5) continue; if (f.door && !f.out && !rm) continue;
     v3.set(f.x, f.y, f.z); const d = v3.distanceTo(rc.ray.origin); if (d > (f.door ? 2.2 : 2.5)) continue; const e = rc.ray.distanceToPoint(v3) / Math.max(f.r, d * .05); if (e < fbd) { fbd = e; fbest = f; } }
@@ -1980,7 +1985,7 @@ window.__3dLay = layTop;
 function init() {
   if (!GLOK) throw new Error('WebGL 無法使用');
   el = document.createElement('div'); el.id = 'v3d'; el.innerHTML = `<canvas></canvas><div class="h3"><div class="t3"><div class="tl"><div class="l1"><b class="nm"></b><small class="sr"></small></div><div class="st"></div></div><button class="tc" aria-label="時間、天氣、音效和設定"><b class="tm"></b><span class="md"></span></button><button class="mo" aria-label="時間、天氣、音效和設定" aria-expanded="false">${ICO.more}</button></div><div class="ld"></div><div class="tb3"><button data-r="-60" aria-label="倒轉">${ICO.rew}</button><button class="pp" aria-label="暫停">${ICO.pause}</button><button data-r="60" aria-label="快轉">${ICO.ff}</button><button class="lv">現在</button><button class="dt" aria-label="日期和時間"></button><button class="sv snb">看雪景</button><button class="wx" aria-label="切換天氣"></button><button class="snd" aria-label="音效"></button><button class="set" aria-label="設定">${ICO.set}</button></div>
-  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><button class="lk" hidden>上鎖</button><div class="wcp" hidden><button data-a="oshiri">おしり</button><button data-a="bidet">ビデ</button><button data-a="stop">止</button><button data-a="flush">沖水</button><button data-a="sos">非常按鈕</button></div><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="drv" hidden></button><button class="cl">回到地圖</button></div><div class="nt" role="button" aria-label="資料來源"><span class="ns">© OpenStreetMap・國土地理院・PLATEAU ⓘ</span><span class="nl">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜積雪、氣溫：氣象廳 1991–2020 年平均與AMeDAS 觀測（站間為推估）｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</span></div></div>`;
+  <div class="cars"><button class="cp" aria-label="前一節">◀</button><button class="cn">全編成</button><button class="cx" aria-label="後一節">▶</button></div><button class="sit" hidden>坐下</button><button class="lk" hidden>上鎖</button><div class="wcp" hidden><button data-a="wash">洗手</button><button data-a="oshiri">おしり</button><button data-a="bidet">ビデ</button><button data-a="stop">止</button><button data-a="flush">沖水</button><button data-a="sos">非常按鈕</button></div><div class="joy" hidden aria-label="移動搖桿"><i></i></div><div class="ih" hidden></div><div class="b3"><button class="cam">視角：空拍</button><button class="drv" hidden></button><button class="cl">回到地圖</button></div><div class="nt" role="button" aria-label="資料來源"><span class="ns">© OpenStreetMap・國土地理院・PLATEAU ⓘ</span><span class="nl">地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜積雪、氣溫：氣象廳 1991–2020 年平均與AMeDAS 觀測（站間為推估）｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算</span></div></div>`;
   document.body.appendChild(el); cv3 = el.querySelector('canvas'); hud = el.querySelector('.h3');
   let cvo = cv3; if (SKCLK.want()) try { cvo = cv3.transferControlToOffscreen(); cvo.style = {}; SKCLK.off = true; SKCLK.busy = gpuBusy; } catch (e) { cvo = cv3; SKCLK.off = false; }
   renderer = new THREE.WebGLRenderer({ canvas: cvo, antialias: true }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); hwShadows(); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;

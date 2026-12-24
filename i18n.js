@@ -155,7 +155,7 @@
     'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・右上 ⋯ 設定可改方向與速度': ['WASD／矢印キーで移動・Shift で早歩き・ドラッグで見回す・座席をクリックで着席・F でドア開閉・L で鍵・スペースで 座る／立つ／ドア・右上 ⋯ の設定で向きと速さを変更', 'WASD / arrow keys to walk · Shift to hurry · drag to look · click a seat to sit · F opens doors · L locks · Space to sit / stand / open · ⋯ at the top right, then settings, for direction and speed'],
     // 廁所：上鎖、沖水、免治、非常按鈕
     '開鎖開門': ['鍵を開けて出る', 'Unlock and open'], '使用中': ['使用中', 'Occupied'], '上鎖': ['鍵をかける', 'Lock'], '開鎖': ['鍵を開ける', 'Unlock'],
-    '沖水': ['流す', 'Flush'], '非常按鈕': ['非常ボタン', 'Emergency call'], 'おしり': ['おしり', 'Rear wash'], 'ビデ': ['ビデ', 'Bidet'], '止': ['止', 'Stop'],
+    '洗手': ['手を洗う', 'Wash hands'], '沖水': ['流す', 'Flush'], '非常按鈕': ['非常ボタン', 'Emergency call'], 'おしり': ['おしり', 'Rear wash'], 'ビデ': ['ビデ', 'Bidet'], '止': ['止', 'Stop'],
     '請按門邊的「開」按鈕開門': ['ドア横の「開」ボタンを押してください', 'Press the open button beside the door'], '請按門邊的「閉」按鈕關門': ['ドア横の「閉」ボタンを押してください', 'Press the close button beside the door'],
     '門關好了，已上鎖，門外亮「使用中」': ['ドアが閉まり、鍵がかかりました。外に「使用中」と表示されます', 'Door closed and locked. The sign outside shows "Occupied"'],
     '門自動關上了，還沒上鎖（按「閉」或「鍵」上鎖）': ['ドアが自動で閉まりました。まだ鍵はかかっていません（「閉」か「鍵」で施錠）', 'The door closed by itself and is not locked yet (press close or lock)'],
