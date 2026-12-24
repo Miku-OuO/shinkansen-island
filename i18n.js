@@ -205,7 +205,7 @@
       ['操作：左手のブレーキハンドルを奥へ回すと制動、「運転」へ戻すと緩解。右手の主幹制御器は手前に引くと力行、1ノッチずつ入ります。キーボードは ↑↓、スペースで非常ブレーキ、Enter でドア閉め、R で前進／後進。ホーム中央の停止位置に近いほど高得点！',
        'Controls: the left-hand brake turns away from you to brake and back to 運転 to release; pull the right-hand master controller toward you for power, one notch at a time. Keys: up/down, Space for the emergency brake, Enter closes the doors, R forward/reverse. The closer you stop to the marker, the higher the score!'],
     '先把左手的制動桿轉回「運轉」才能加速': ['先に左手のブレーキハンドルを「運転」に戻してください', 'Turn the left-hand brake back to 運転 first, then take power'],
-    '離開座位': ['席を立つ', 'Leave the seat'], '坐上駕駛座': ['運転席に座る', "Sit in the driver's seat"],
+    '離開座位': ['席を立つ', 'Leave the seat'], '回駕駛座': ['運転席に戻る', 'Back to the cab'], '坐上駕駛座': ['運転席に座る', "Sit in the driver's seat"],
     '自動煞車': ['自動ブレーキ', 'auto brake'], '操作桿': ['マスコン', 'Control lever'],
     '操作桿往加速': ['マスコンを力行側へ', 'Lever toward power'], '操作桿往煞車': ['マスコンをブレーキ側へ', 'Lever toward brake'],
     '緊急煞車': ['非常ブレーキ', 'Emergency brake'], '緊急': ['非常', 'EB'], '切換前進後退': ['前進・後進の切り替え', 'Switch forward/reverse'],

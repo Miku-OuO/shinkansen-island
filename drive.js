@@ -205,6 +205,9 @@
 /* in the cab the handles do the work: only 緊急 stays, in the bottom row, and messages move up against the sky, clear of the handles and the track */
 #drv.hl .lv :is(.up,.ns,.dn,.dir){display:none}#drv.hl .lv{bottom:22px;width:66px}#drv.hl .lv .eb{height:44px}
 #drv.hl :is(.gg,.door,.tst){bottom:auto;top:calc(var(--th) + 8px)}#drv.hl :is(.gg,.tst),#drv.hl.l :is(.gg,.tst){left:8px;right:108px}#drv.hl .door{height:38px}.dvw #drv .cv{flex:0 0 auto;margin:0;padding:0 0 0 10px;border:0;border-left:1px solid var(--ln)}.dvw #drv.hl .gg{left:auto;right:108px;width:240px}#drv.hl .gg.on~.tst,#drv.hl .door.on~.tst{bottom:auto;top:calc(var(--th) + 62px)}
+/* away from the cab, walking through the train: the driving controls are put away, one button takes you back to the seat */
+#drv .bk{display:none;position:absolute;right:8px;bottom:calc(var(--bb) + 46px);height:44px;padding:0 16px;font-size:14px;font-weight:800;border-radius:12px;border:1px solid var(--ln);background:var(--blue);color:#fff;box-shadow:var(--gs);pointer-events:auto}#drv.l .bk{right:auto;left:8px}@media(max-height:560px){#drv .bk{right:108px}}
+#drv.aw.on .bk{display:block}#drv.aw :is(.lv,.gg,.door){display:none!important}#drv.aw .tst{bottom:calc(var(--bb) + 176px);right:108px}
 #drv .sum{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0007;pointer-events:auto;padding:12px}#drv .sum.on{display:flex}
 #drv .sum .bx{width:100%;max-width:380px;max-height:100%;overflow:auto;background:var(--card);color:var(--cardink);border-radius:16px;padding:14px 16px;box-shadow:0 8px 30px #000a}
 #drv .sum h2{margin:0;font-size:18px}#drv .sum .rk{display:flex;align-items:center;gap:12px;margin:8px 0}#drv .sum .rk b{font-size:54px;line-height:1;color:var(--red)}#drv .sum .rk span{font-weight:800}
@@ -216,7 +219,7 @@
     D.innerHTML = `<div class="dp" aria-live="off"><div class="r1"><b class="v">0</b><small>km/h</small></div><span class="nt">N</span><div class="atc"><span>ATC</span><b class="ac">0</b><i class="ab">自動煞車</i></div><div class="r2"><div class="nx"></div><div class="tt"></div></div></div>
 <div class="lv" role="group" aria-label="操作桿"><button class="up" aria-label="操作桿往加速">▲</button><ol class="ns"></ol><button class="dn" aria-label="操作桿往煞車">▼</button><button class="eb" aria-label="緊急煞車">緊急</button><button class="dir" aria-label="切換前進後退">前進</button></div>
 <div class="gg"><div class="gt"><span class="gl">停止位置</span><b class="gd"></b></div><div class="bar"><i></i><s></s></div></div>
-<button class="door">關門發車</button><div class="tst" role="status"></div>
+<button class="door">關門發車</button><button class="bk">回駕駛座</button><div class="tst" role="status"></div>
 <div class="sum" role="dialog" aria-modal="true" aria-label="駕駛成績"><div class="bx"></div></div>`;
     document.body.appendChild(D);
     const q = s => D.querySelector(s);
@@ -224,7 +227,7 @@
     q('.dn').onclick = () => player && player.setNotch(player.notch <= -7 ? EB : player.notch - 1);
     q('.eb').onclick = () => player && player.setNotch(EB);
     q('.dir').onclick = () => { if (!player) return; if (!player.setDir(-player.dir)) toast('要先完全停下來才能切換前進／後退', 'bad'); };
-    q('.door').onclick = () => player && player.closeDoors();
+    q('.door').onclick = () => player && player.closeDoors(); q('.bk').onclick = () => window.__3d && window.__3d.setMode(3);
     // tap or slide along the notch ladder
     const ol = q('.ns'); let drag = false; const at = e => { const li = document.elementFromPoint(e.clientX, e.clientY); if (li && li.dataset && li.dataset.n != null && player) player.setNotch(+li.dataset.n); };
     ol.addEventListener('pointerdown', e => { drag = true; ol.setPointerCapture(e.pointerId); at(e); e.preventDefault(); }); ol.addEventListener('pointermove', e => { if (drag) at(e); }); ['pointerup', 'pointercancel'].forEach(t => ol.addEventListener(t, () => { drag = false; }));
@@ -236,7 +239,7 @@
       if (used) { e.preventDefault(); e.stopPropagation(); } }, true);
     (window.SISET_HOOKS = window.SISET_HOOKS || []).push(() => D.classList.toggle('l', !!SET().drvL)); D.classList.toggle('l', !!SET().drvL);
   }
-  function hud(on) { if (!D) return; const v3 = document.getElementById('v3d'); D.classList.toggle('on', !!on && !!v3 && v3.classList.contains('on')); if (window.__3dLay) window.__3dLay(); }
+  function hud(on) { if (!D) return; const v3 = document.getElementById('v3d'); D.classList.toggle('on', !!on && !!v3 && v3.classList.contains('on')); { const c = window.__3d && window.__3d.cam ? window.__3d.cam() : null; D.classList.toggle('aw', !!c && c.mode === 5); } if (window.__3dLay) window.__3dLay(); }
   let tT = 0;
   function toast(t, kind = '', ms) { if (!D) mkHud(); const e = D.querySelector('.tst'); e.textContent = t; e.className = 'tst on ' + (kind || ''); clearTimeout(tT); tT = setTimeout(() => e.classList.remove('on'), ms || Math.max(2600, t.length * 110)); if (kind === 'bad') sfx('bad'); }
   function updHud() {
