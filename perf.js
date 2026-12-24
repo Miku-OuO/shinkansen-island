@@ -31,7 +31,8 @@ onmessage=e=>{const m=e.data;if(m.ok)busy=0;if('on' in m){on=m.on;busy=0}if('smp
   // ---------- picture quality that follows the phone ----------
   // s: sharpness of the outside world (share of the full number of pixels each way; the cab, the instruments and all text stay sharp),
   // sh: size of the sun's shadow picture, smp: edge smoothing, lod: how far away trees and train undersides keep all their detail
-  const L = [{ s: .5, sh: 1024, smp: 2, lod: .5 }, { s: .62, sh: 1024, smp: 2, lod: .65 }, { s: .74, sh: 1536, smp: 4, lod: .8 }, { s: .87, sh: 2048, smp: 4, lod: 1 }, { s: 1, sh: 2048, smp: 4, lod: 1 }], TOP = L.length - 1, FIX = { high: TOP, mid: 2, low: 0 };
+  // pr: on the lowest step the whole 3D picture, the inside of the car included, has fewer pixels too: in a full car the inside is the greater part of the work
+  const L = [{ s: .62, pr: .8, sh: 1024, smp: 2, lod: .5 }, { s: .62, sh: 1024, smp: 2, lod: .65 }, { s: .74, sh: 1536, smp: 4, lod: .8 }, { s: .87, sh: 2048, smp: 4, lod: 1 }, { s: 1, sh: 2048, smp: 4, lod: 1 }], TOP = L.length - 1, FIX = { high: TOP, mid: 2, low: 0 };
   const st = { lv: TOP, sum: [], t0: 0, bad: 0, good: 0, need: 20, upAt: -1e9, hold: 0, wait: 60000, ev: false, from: null, futile: 0, quick: false };
   try { const v = localStorage.getItem('si_q'); if (v !== null && L[+v]) st.lv = +v; else if ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)) st.lv = 2; } catch (e) { }
   const pick = () => { const q = window.SISET && window.SISET.qual; return q in FIX ? FIX[q] : -1; };
@@ -41,14 +42,15 @@ onmessage=e=>{const m=e.data;if(m.ok)busy=0;if('on' in m){on=m.on;busy=0}if('smp
   // before the next try if that was too much, so the picture never swings back and forth
   function judge(mean, t) { const lim = st.quick ? 14.6 : 17.9; // on a fast screen keep a margin above 60
     if (mean > lim) { st.good = 0; st.bad++; if (t < st.hold) return; if (st.bad >= 2 || mean > 30) { st.bad = 0;
-        if (st.ev) { st.ev = false; if (mean > st.from.mean * .95) { if (++st.futile >= 2) { setLv(st.from.lv); st.hold = t + st.wait; st.wait = Math.min(3600000, st.wait * 4); st.from = null; st.futile = 0; return; } } else { st.futile = 0; st.from.mean = mean; } } // a softer picture didn't help (say, battery saver holds the screen at 30): give the sharp one back
+        if (st.ev) { st.ev = false; if (mean > st.from.mean * .95) { if (++st.futile >= 2 && !st.lv) { /* only after the last step too: inside a car that one does the most */ setLv(st.from.lv); st.hold = t + st.wait; st.wait = Math.min(3600000, st.wait * 4); st.from = null; st.futile = 0; return; } } else { st.futile = 0; st.from.mean = mean; } } // a softer picture didn't help (say, battery saver holds the screen at 30): give the sharp one back
         const back = t - st.upAt < 15000; if (back) st.need = Math.min(1800, st.need * 3); if (st.lv > 0) { if (!st.from) st.from = { mean, lv: st.lv }; st.ev = true; setLv(st.lv - (mean > 30 && !back ? 2 : 1)); } } }
     else { st.bad = 0; st.from = null; st.ev = false; st.futile = 0; if (st.lv < TOP && ++st.good >= st.need) { st.good = 0; st.upAt = t; setLv(st.lv + 1); } } }
-  let fT = 0, skip = 0; const F = [];
+  let fT = 0, skip = 0; const F = []; let mq = 0; // mq: how clearly the light 2D map has shown that the screen refreshes faster than 60 times a second
   // called once for every picture drawn; d3 = it was the 3D view
   window.SKPERF = { q: () => L[level()], level, judge, st, levels: L, TOP,
     fresh: () => { skip = now() + 2500; }, // just opened: loading, not a sign of a slow phone
     drawn(t, d3) { const d = t - fT; fT = t; if (d <= 0 || d > 1000) { st.sum.length = 0; st.t0 = t; F.length = 0; return; } F.push([t, d]); while (F.length && t - F[0][0] > 1000) F.shift();
+      if (!d3 && !st.quick && !doc.hidden) { mq = Math.max(0, mq + (d < 14 ? 1 : -2)); if (mq > 60) st.quick = true; }
       if (d3 && !doc.hidden && t > skip) { st.sum.push(d); if (t - st.t0 >= 1000) { const a = st.sum.sort((x, y) => x - y), n = Math.max(1, Math.floor(a.length * .95)); let s = 0; for (let i = 0; i < n; i++) s += a[i]; if (a.length > 8 && a[Math.floor(a.length * .1)] < 12) st.quick = true; if (pick() < 0 && a.length > 5) judge(s / n, t); st.sum = []; st.t0 = t; } } else { st.sum.length = 0; st.t0 = t; }
       meter(t, d3); } };
 
@@ -61,5 +63,5 @@ onmessage=e=>{const m=e.data;if(m.ok)busy=0;if('on' in m){on=m.on;busy=0}if('smp
     if (box.hidden || box.d3 !== d3) { box.hidden = false; box.d3 = d3; mT = 0; box.style.zIndex = d3 ? '' : 1; if (d3) box.style.top = ''; } // on the map an open card goes over it
     if (t - mT < 500 || F.length < 2) return; mT = t; if (!d3) { const q = doc.querySelector('.top'); box.style.top = (q ? Math.round(q.getBoundingClientRect().bottom) + 5 : 90) + 'px'; }
     const T = F[F.length - 1][0] - F[0][0] + F[0][1]; let mx = 0; for (const f of F) mx = Math.max(mx, f[1]);
-    box.querySelector('b').textContent = Math.round(F.length / T * 1000); const I = box.querySelectorAll('i'); I[0].textContent = Math.round(mx); I[1].textContent = Math.round(L[level()].s * 100); box.querySelector('.q').hidden = !d3; }
+    box.querySelector('b').textContent = Math.round(F.length / T * 1000); const I = box.querySelectorAll('i'); I[0].textContent = Math.round(mx); I[1].textContent = Math.round(L[level()].s * (L[level()].pr || 1) * 100); box.querySelector('.q').hidden = !d3; }
 })();
