@@ -221,5 +221,5 @@ export function makeCab(key, H) { // H: rbox, seatBack, withUV, fabTex, screenTe
   pose(0, 7, 1); const marks = (p, b) => { if (pM.hl !== p) { pM.hl = p; pM.draw(p); } if (rt.hl !== b) { rt.hl = b; drum(b); } };
   const place = port => { for (const g of lev) { const a = g.userData.at[port ? 1 : 0]; g.position.set(...a); g.scale.setScalar(port ? .84 : 1); } };
   const dispose = () => { G.traverse(o => { if (o.geometry && !o.geometry.userData.sh) o.geometry.dispose(); if (o.material && !Array.isArray(o.material)) { const t = o.material.map; if (t && !(t.userData && t.userData.keep)) t.dispose(); o.material.dispose(); } }); };
-  return { G, scr, lampsM, pose, marks, place, hitM, hitB, hitR, gM, gB, gR, lamp, back, np, brakeA: BA, seat1, dispose };
+  return { G, mascon, brake, scr, lampsM, pose, marks, place, hitM, hitB, hitR, gM, gB, gR, lamp, back, np, brakeA: BA, seat1, dispose };
 }

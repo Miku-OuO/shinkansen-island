@@ -137,7 +137,7 @@
     // 3D 畫面
     '倒轉': ['巻き戻し', 'Rewind'], '快轉': ['早送り', 'Fast-forward'], '音效': ['効果音', 'Sound'],
     '前一節': ['前の車両', 'Previous car'], '後一節': ['次の車両', 'Next car'], '全編成': ['全編成', 'Whole train'],
-    '坐下': ['座る', 'Sit'], '起身走動': ['立って歩く', 'Stand up'], '移動搖桿': ['移動スティック', 'Move stick'], '回到地圖': ['地図に戻る', 'Back to map'],
+    '坐下': ['座る', 'Sit'], '起身': ['立つ', 'Stand up'], '起身走動': ['立って歩く', 'Stand up'], '移動搖桿': ['移動スティック', 'Move stick'], '回到地圖': ['地図に戻る', 'Back to map'],
     '地面：國土地理院航空照片｜建築道路：© OpenStreetMap／OpenFreeMap、國土交通省 PLATEAU｜天氣：Open-Meteo｜積雪、氣溫：氣象廳 1991–2020 年平均與 AMeDAS 觀測（站間為推估）｜上下車人數：國土數值情報（駅別乗降客数）｜延誤：JR東海「東海道新幹線旅客案内」｜高架與隧道依地形推算':
       ['地面：国土地理院 航空写真｜建物・道路：© OpenStreetMap／OpenFreeMap、国土交通省 PLATEAU｜天気：Open-Meteo｜積雪・気温：気象庁 1991〜2020年平年値とアメダス観測（地点間は推定）｜乗降客数：国土数値情報（駅別乗降客数）｜遅延：JR東海「東海道新幹線旅客案内」｜高架・トンネルは地形から推定',
         'Ground: GSI Japan aerial photos | Buildings & roads: © OpenStreetMap / OpenFreeMap, MLIT PLATEAU | Weather: Open-Meteo | Snow depth and temperature: JMA 1991–2020 normals and AMeDAS readings (estimated between stations) | Passenger counts: National Land Numerical Information | Delays: JR Central Tokaido Shinkansen info | Viaducts and tunnels estimated from terrain'],
@@ -153,7 +153,14 @@
     '拉開簾子': ['カーテンを開ける', 'Open curtain'], '拉上簾子': ['カーテンを閉める', 'Close curtain'], '關門': ['ドアを閉める', 'Close door'],
     '請車掌開門': ['車掌に開けてもらう', 'Ask the conductor to open'], '開門': ['ドアを開ける', 'Open door'],
     '左下搖桿走動・拖曳轉頭・點座位坐下・按門邊的按鈕開關門・右上 ⋯ 設定可改方向與速度': ['左下のスティックで移動・ドラッグで見回す・座席をタップで着席・ドア横のボタンで開閉・右上 ⋯ の設定で向きと速さを変更', 'Stick at lower left to walk · drag to look · tap a seat to sit · press the buttons beside a door to open/close · ⋯ at the top right, then settings, for direction and speed'],
-    'WASD／方向鍵走動・Shift 快走・拖曳轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・右上 ⋯ 設定可改方向與速度': ['WASD／矢印キーで移動・Shift で早歩き・ドラッグで見回す・座席をクリックで着席・F でドア開閉・L で鍵・スペースで 座る／立つ／ドア・右上 ⋯ の設定で向きと速さを変更', 'WASD / arrow keys to walk · Shift to hurry · drag to look · click a seat to sit · F opens doors · L locks · Space to sit / stand / open · ⋯ at the top right, then settings, for direction and speed'],
+    'WASD／方向鍵走動・Shift 快走・滑鼠轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・右上 ⋯ 設定可改方向與速度': ['WASD／矢印キーで移動・Shift で早歩き・マウスで見回す・座席をクリックで着席・F でドア開閉・L で鍵・スペースで 座る／立つ／ドア・右上 ⋯ の設定で向きと速さを変更', 'WASD / arrow keys to walk · Shift to hurry · mouse to look · click a seat to sit · F opens doors · L locks · Space to sit / stand / open · ⋯ at the top right, then settings, for direction and speed'],
+    // 電腦：滑鼠直接轉視角
+    '點一下畫面，滑鼠移動就會轉視角': ['画面をクリックすると、マウスを動かすだけで視点が回ります', 'Click the picture, then just move the mouse to look around'],
+    '滑鼠轉視角・滾輪遠近・右鍵或 Esc 叫回游標・V 換視角': ['マウスで視点を回す・ホイールで遠近・右クリックか Esc でカーソルを戻す・V で視点切替', 'Mouse to look · wheel to zoom · right-click or Esc brings the cursor back · V changes view'],
+    '滑鼠轉頭・左鍵按中間白點對準的按鈕、門或座位・右鍵或 Esc 叫回游標・V 換視角': ['マウスで見回す・左クリックで中央の白い点が指すボタン・ドア・座席を操作・右クリックか Esc でカーソルを戻す・V で視点切替', 'Mouse to look · left-click works the button, door or seat under the white dot · right-click or Esc brings the cursor back · V changes view'],
+    '滑鼠轉頭・白點對準桿子按住左鍵就能拉・右鍵或 Esc 叫回游標・V 換視角': ['マウスで見回す・白い点をハンドルに合わせ、左ボタンを押したまま動かして操作・右クリックか Esc でカーソルを戻す・V で視点切替', 'Mouse to look · put the white dot on a handle and hold the left button to move it · right-click or Esc brings the cursor back · V changes view'],
+    '右鍵 叫回游標・V 換視角': ['右クリック カーソルを戻す・V 視点切替', 'Right-click: cursor · V: change view'],
+    '這個瀏覽器不能鎖定滑鼠，按住左鍵拖曳來轉視角': ['このブラウザはマウスを固定できません。左ボタンを押したままドラッグして視点を回します', "This browser can't capture the mouse. Hold the left button and drag to look around"],
     // 廁所：上鎖、沖水、免治、非常按鈕
     '開鎖開門': ['鍵を開けて出る', 'Unlock and open'], '使用中': ['使用中', 'Occupied'], '上鎖': ['鍵をかける', 'Lock'], '開鎖': ['鍵を開ける', 'Unlock'],
     '洗手': ['手を洗う', 'Wash hands'], '沖水': ['流す', 'Flush'], '非常按鈕': ['非常ボタン', 'Emergency call'], 'おしり': ['おしり', 'Rear wash'], 'ビデ': ['ビデ', 'Bidet'], '止': ['止', 'Stop'],
@@ -169,7 +176,7 @@
     '非常通報已取消': ['非常通報を取り消しました', 'Emergency call cancelled'], '非常通話已結束': ['非常通話を終了しました', 'Emergency call ended'],
     // 碰撞、出軌
     '列車出軌': ['列車が脱線', 'Derailment'], '列車相撞': ['列車衝突', 'Collision'],
-    '車站 3D': ['駅 3D', 'Station in 3D'], '單指旋轉／雙指縮放、移動、轉向': ['1本指で回転／2本指で拡大・移動・向き', 'One finger turns, two fingers zoom, move and rotate'],
+    '滑鼠旋轉／滾輪縮放／按住 Shift 移動': ['マウスで回転／ホイールで拡大／Shift を押しながら移動', 'Mouse turns, wheel zooms, hold Shift to move'], '車站 3D': ['駅 3D', 'Station in 3D'], '單指旋轉／雙指縮放、移動、轉向': ['1本指で回転／2本指で拡大・移動・向き', 'One finger turns, two fingers zoom, move and rotate'],
     '時間、天氣、音效和設定': ['時間・天気・音・設定', 'Time, weather, sound and settings'], '資料來源': ['データ出典', 'Data sources'],
     '© OpenStreetMap・國土地理院・PLATEAU ⓘ': ['© OpenStreetMap・国土地理院・PLATEAU ⓘ', '© OpenStreetMap · GSI Japan · PLATEAU ⓘ'],
     '叫暴走列車來撞': ['暴走列車を呼んで衝突させる', 'Send a runaway train'], '叫一班暴走列車來撞': ['暴走列車を呼ぶ', 'Send a runaway train'],
@@ -274,11 +281,13 @@
     '兩班車都停下來了。現場清除後可以再操縱，或交還時刻表。': ['2本とも停止しました。片付けが終われば再び操作するか、時刻表に戻せます。', 'Both trains have stopped. Once cleared you can control them again or hand them back to the timetable.'],
     '指': ['指', 'C'],
     // 設定選單
-    '操作方向': ['操作の向き', 'Controls'], '上下反轉': ['上下反転', 'Invert up/down'], '拖動畫面看上看下的方向相反': ['ドラッグで上下を見る向きを逆にします', 'Reverse the up/down direction when dragging'],
-    '左右反轉': ['左右反転', 'Invert left/right'], '拖動畫面轉左轉右的方向相反': ['ドラッグで左右を向く向きを逆にします', 'Reverse the left/right direction when dragging'],
-    '視角與走路': ['視点と歩行', 'View and walking'], '視角靈敏度': ['視点の感度', 'Look sensitivity'], '拖動時畫面轉多快': ['ドラッグしたときの回転の速さ', 'How fast the view turns when you drag'],
+    '操作方向': ['操作の向き', 'Controls'], '上下反轉': ['上下反転', 'Invert up/down'], '看上看下的方向相反，手指和滑鼠都適用': ['上下を見る向きを逆にします（指でもマウスでも）', 'Reverse looking up and down, for fingers and mouse alike'],
+    '左右反轉': ['左右反転', 'Invert left/right'], '轉左轉右的方向相反，手指和滑鼠都適用': ['左右を向く向きを逆にします（指でもマウスでも）', 'Reverse looking left and right, for fingers and mouse alike'],
+    '視角與走路': ['視点と歩行', 'View and walking'], '視角靈敏度': ['視点の感度', 'Look sensitivity'], '手指拖動或滑鼠移動時畫面轉多快': ['指やマウスを動かしたときの回転の速さ', 'How fast the view turns as you drag or move the mouse'],
     '走路速度': ['歩く速さ', 'Walking speed'], '在車廂內走動的速度': ['車内を歩くときの速さ', 'How fast you walk inside the train'],
     '駕駛室視野': ['運転台の視野', 'Cab view'], '數字越大越靠近車窗；在駕駛室也能用雙指或滑鼠滾輪縮放': ['大きいほど前面窓に近づきます。運転台では2本指やマウスホイールでも拡大・縮小できます', 'Higher puts you closer to the windscreen; in the cab you can also pinch or use the mouse wheel to zoom'],
+    '自己的樣子': ['自分の姿', 'Your body'], '在車裡看得到自己': ['車内で自分が見える', 'See yourself in the train'], '低頭和照鏡子時看得到，坐下、走路、駕駛都會跟著動': ['下を向いたときや鏡に映ります。座る、歩く、運転する動きにも合わせます', 'Seen when you look down and in mirrors; it sits, walks and drives with you'], '男生': ['男性', 'Man'], '女生': ['女性', 'Woman'], '不顯示': ['表示しない', 'Hidden'],
+    '站到小便斗前': ['小便器の前に立つ', 'Stand at the urinal'], '離開小便斗': ['小便器から離れる', 'Step away'],
     '畫面': ['画面', 'Picture'], '3D 畫質': ['3D画質', '3D quality'], '自動：畫面變慢時先降低遠景的清晰度，順了再調回來': ['自動：動きが重くなると遠景の鮮明さを下げ、軽くなると戻します', 'Auto: lowers the sharpness of the scenery when the picture slows down, and brings it back when it runs smoothly'],
     '自動': ['自動', 'Auto'], '高': ['高', 'High'], '中': ['中', 'Medium'], '低': ['低', 'Low'], '顯示 fps': ['fpsを表示', 'Show fps'], '在上方用一小行顯示每秒畫了幾格': ['1秒間に描いたコマ数を上のほうに1行で表示します', 'Shows how many frames are drawn each second, in one small line at the top'],
     '最慢一格': ['最も遅いコマ', 'Slowest frame'], '畫質': ['画質', 'Quality'],
