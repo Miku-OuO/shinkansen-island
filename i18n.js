@@ -147,6 +147,7 @@
     '駕駛': ['運転', 'Drive'], '結束駕駛': ['運転を終える', 'End driving'],
     '已結束駕駛，列車回到時刻表上的位置': ['運転を終了しました。列車は時刻表どおりの位置に戻ります', 'Driving ended. The train is back at its timetable position'],
     '車站 3D・單指旋轉／雙指縮放、移動、轉向': ['駅3D・1本指で回転／2本指でズーム・移動・回転', 'Station 3D · drag to rotate, two fingers to zoom, pan and turn'],
+    '這個位子有人坐了': ['この席はふさがっています', 'This seat is taken'],
     '站在門口關不了門，往裡面或外面走一步': ['入口に立っているとドアを閉められません。一歩動いてください', "You're in the doorway. Step in or out to close it"],
     '多目的室平常是鎖著的，車掌幫你開鎖了': ['多目的室はふだん施錠されています。車掌が開けてくれました', 'The multipurpose room is normally locked. The conductor unlocked it for you'],
     '拉開簾子': ['カーテンを開ける', 'Open curtain'], '拉上簾子': ['カーテンを閉める', 'Close curtain'], '關門': ['ドアを閉める', 'Close door'],

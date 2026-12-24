@@ -191,7 +191,7 @@ function patch(m, cars, depth) { m.onBeforeCompile = s => { s.uniforms.uCar = ca
     else { s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', body + 'vec3 objectNormal = pN; vPC = pCol(position); { float sf = floor(aB.w + .001), pt = mod(iC1.w, 4.); vPt = (sf == 2. || (sf == 7. && mod(floor(iC1.w / 4.), 2.) < .5)) ? pt : 0.; vPR = position; if (aB.x > 2.5 && aB.x < 6.5) vPR.z = abs(position.z) - .195; }').replace('#include <begin_vertex>', 'vec3 transformed = pP;').replace('#include <common>', '#include <common>\nvarying vec3 vCol2;');
       s.vertexShader = s.vertexShader.replace('vPC = pCol(position);', 'vPC = pCol(position); vCol2 = pUn(iC1.y);');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPC, vPR, vCol2; varying float vPt;').replace('#include <color_fragment>', `vec3 pc = vPC; if (vPt > .5) { float k = 0.; if (vPt < 1.5) { float d = fwidth(vPR.y) * 30.; k = mix(smoothstep(.42, .58, abs(fract(vPR.y * 15.) - .5) * 2.), .5, clamp(d * 1.4 - .3, 0., 1.)); } else if (vPt < 2.5) { float d = fwidth(vPR.y) * 14. + fwidth(vPR.z) * 14.; float a = step(.72, fract(vPR.y * 14.)), b = step(.72, fract(vPR.z * 14. + .14)); k = mix((a + b) * .42, .24, clamp(d * 1.5 - .3, 0., 1.)); } else k = smoothstep(1.24, 1.25, vPR.y) * (1. - smoothstep(1.29, 1.30, vPR.y)); pc = mix(pc, vCol2, k); } diffuseColor.rgb *= pc;`); } };
-  m.customProgramCacheKey = () => 'person' + (depth ? 'd' : ''); return m; }
+  m.extensions = { derivatives: true }; m.customProgramCacheKey = () => 'person' + (depth ? 'd' : ''); return m; }
 const N36 = 36, ATT = ['iA', 'iB', 'iP0', 'iP1', 'iP2', 'iP3', 'iC0', 'iC1', 'iS'];
 export class Crowd {
   // parent: a scene or group; cars: up to 3 matrices (THREE uniform { value: [Matrix4 x3] }) that each person's place is measured in
@@ -200,7 +200,7 @@ export class Crowd {
   grow(q, cap) { const a = new Float32Array(cap * N36); if (q.a) a.set(q.a); const b = new THREE.InstancedInterleavedBuffer(a, N36, 1); b.setUsage(THREE.DynamicDrawUsage); q.g.dispose(); ATT.forEach((n, j) => q.g.setAttribute(n, new THREE.InterleavedBufferAttribute(b, 4, j * 4))); q.a = a; q.b = b; q.cap = cap; }
   put(name, L, d) { const q = this.kind(name, L); if (q.n >= q.cap) this.grow(q, q.cap * 2); q.a.set(d, q.n * N36); q.n++; }
   begin() { for (const q of this.k.values()) q.n = 0; this.n = 0; }
-  add(p, d, L = 0, extra = null) { this.n++; if (L > 2) { this.put(/skirt|coat/.test(p.out) ? 'farb' : 'fara', 2, d); return; } this.put(p.out, L, d); if (p.hair) this.put(p.hair, L, d); if (L < 2) { if (p.wear) for (const w of p.wear) this.put(w, 0, d); if (extra) for (const w of extra) this.put(w, 0, d); } else if (extra) for (const w of extra) if (w === 'roll' || w === 'pack') this.put(w, 0, d); }
+  add(p, d, L = 0, extra = null) { this.n++; if (L > 2) { this.put(/skirt|coat/.test(p.out) ? 'farb' : 'fara', 2, d); return; } this.put(p.out, L, d); if (p.hair) this.put(p.hair, L, d); if (L < 2) { if (p.wear) for (const w of p.wear) if (!L || w !== 'glasses') this.put(w, 0, d); if (extra) for (const w of extra) this.put(w, 0, d); } else if (extra) for (const w of extra) if (w === 'roll' || w === 'pack') this.put(w, 0, d); }
   end() { for (const q of this.k.values()) { q.m.visible = q.n > 0; q.g.instanceCount = q.n; if (q.n) { q.b.clearUpdateRanges ? (q.b.clearUpdateRanges(), q.b.addUpdateRange(0, q.n * N36)) : 0; q.b.needsUpdate = true; } } }
   warm(names) { for (const n of names) for (const L of [0, 1, 2]) this.kind(n, L); } }
 
