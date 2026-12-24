@@ -49,11 +49,11 @@ function fabric(kind) { return FT[kind] || (FT[kind] = (() => { const t = canv(1
   for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(${rn() < .5 ? '0,0,0' : '255,255,255'},.07)`; g.fillRect(rn() * S1, rn() * S1, 2, 2); } }); t.wrapS = t.wrapT = T.RepeatWrapping; t.userData = { keep: 1 }; return t; })()); }
 
 // ---------- geometry helpers ----------
-function grid(nu, nv, f, uv) { const P = [], U = [], I = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { P.push(...f(i / nu, j / nv)); U.push(...(uv ? uv(i / nu, j / nv) : [i / nu, j / nv])); }
+export function grid(nu, nv, f, uv) { const P = [], U = [], I = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { P.push(...f(i / nu, j / nv)); U.push(...(uv ? uv(i / nu, j / nv) : [i / nu, j / nv])); }
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; I.push(a, b, d, a, d, c); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g; }
 // the shell: angle a (degrees, 0 at the right sill, 90 overhead, 180 at the left sill) at z, moved inward by off
-function shellPt(a, z, k, off = 0) { const c = Math.cos(R(a)), s = Math.sin(R(a)), e = .78, t = tab(TOP, z), w = tab(WID, z) * k, h = Math.max(.001, t - SILL);
+export function shellPt(a, z, k, off = 0) { const c = Math.cos(R(a)), s = Math.sin(R(a)), e = .78, t = tab(TOP, z), w = tab(WID, z) * k, h = Math.max(.001, t - SILL);
   const x = XC + (w - off) * Math.sign(c) * Math.pow(Math.abs(c), e), y = SILL + Math.max(.001, h - off) * Math.pow(Math.max(0, s), e); return [x, y, z]; }
 function roundPoly(p, r, n = 9) { const o = [], N = p.length; for (let i = 0; i < N; i++) { const a = p[(i + N - 1) % N], b = p[i], c = p[(i + 1) % N], A = [b[0] + (a[0] - b[0]) * r, b[1] + (a[1] - b[1]) * r], C = [b[0] + (c[0] - b[0]) * r, b[1] + (c[1] - b[1]) * r];
     for (let k = 0; k <= n; k++) { const u = k / n, v = 1 - u; o.push([v * v * A[0] + 2 * u * v * b[0] + u * u * C[0], v * v * A[1] + 2 * u * v * b[1] + u * u * C[1]]); }
@@ -94,10 +94,6 @@ export function makeCab(key, H) { // H: rbox, seatBack, withUV, fabTex, screenTe
   for (const p of polys) { const cx = p.reduce((s, q) => s + q[0], 0) / p.length, cz = p.reduce((s, q) => s + q[1], 0) / p.length, grow = d => p.map(([a, z]) => { const dx = a - cx, dz = (z - cz) * 60, l = Math.hypot(dx, dz) || 1; return [a + dx / l * d * 60, Math.max(ZF + .02, z + dz / l * d)]; });
     put(tube(grow(.034).map(([a, z]) => shellPt(a, z, k, .012)), .042, 110, 9, true), mTrim); put(tube(grow(.002).map(([a, z]) => shellPt(a, z, k, .006)), .016, 110, 6, true), seal); } // padded surround and its black seal
   if (st.pillar) put(tube([-1.72, -1.5, -1.25, -1, -.75, -.5, -.25, .02].map(z => shellPt(90, z, k, .02)), .05, 30, 10), mTrim);
-  // wipers: parked along the lower edge of the windscreen. Every point is taken from the glass itself, so blade and arm lie on it
-  for (const [a0, a1] of [[87, 58], [93, 122]]) { const on = (a, z, off) => shellPt(a, z, k, -.012 - off), at = u => a0 + (a1 - a0) * u, zb = u => -1.655 + .03 * u * u, seg = (f, r0, n = 14) => { const p = []; for (let i = 0; i <= n; i++) p.push(f(i / n)); return tube(p, r0, 28, 6); };
-    put(seg(u => on(at(u), zb(u), .006), .0055), black); put(seg(u => on(at(.06 + .88 * u), zb(.06 + .88 * u), .014), .0035), chromeD); // rubber and its spine
-    put(seg(u => on(at(-.02 + .5 * u), -1.7 + (zb(.48) + 1.7) * u, .02 + .004 * Math.sin(u * PI)), .006), dark); const c = on(at(.48), zb(.48), .018), q = on(at(-.02), -1.705, .02); rb(.02, .012, .016, .003, dark, c[0], c[1], c[2]); rb(.036, .026, .036, .01, dark, q[0], q[1], q[2]); } // arm, its clip and the pivot at the foot of the glass
   // below the sill: the curved lower wall down to the floor, all the way round the front
   { const ring = []; for (let i = 0; i <= 40; i++) { const z = ZB + (ZF - ZB) * i / 40; ring.push([XC - tab(WID, z) * k, z]); } for (let i = 1; i < 12; i++) ring.push([XC + tab(WID, ZF) * k * (i / 6 - 1), ZF]); for (let i = 40; i >= 0; i--) { const z = ZB + (ZF - ZB) * i / 40; ring.push([XC + tab(WID, z) * k, z]); }
     put(grid(ring.length - 1, 1, (u, v) => { const p = ring[Math.round(u * (ring.length - 1))]; return [p[0], SILL + (LOW - SILL) * v, p[1]]; }), mWall); }
@@ -106,7 +102,7 @@ export function makeCab(key, H) { // H: rbox, seatBack, withUV, fabTex, screenTe
   if (st.over === 'pad') { pillow(55, 125, -.02, -.77, .095, M(mixc(pal.wall, 0xffffff, .3), .6), .1); const o = shellPt(94, -.42, k, .103), sl = -Math.atan2(tab(TOP, -.3) - tab(TOP, -.55), .25);
     rb(.13, .006, .06, .003, M(mixc(pal.wall, 0xffffff, .3), .4), o[0], o[1], o[2], -sl); for (const s of [-1, 1]) rb(.022, .014, .03, .004, black, o[0] + s * .026, o[1] - .006, o[2], -sl);
     const e = shellPt(90, -.8, k, .05); rb(1.02 * k, .012, .1, .005, M(mixc(pal.trim, 0xffffff, .15), .5), XC, e[1] - .012, e[2], .5); }
-  else if (st.over === 'shade') { pillow(63, 117, -.72, -.85, .03, M(0x2747a8, .7), .1); put(tube([shellPt(56, -.85, k, .04), shellPt(90, -.85, k, .045), shellPt(124, -.85, k, .04)], .009, 16, 6), black); const o = shellPt(100, .1, k, .02); rb(.26, .012, .05, .005, new T.MeshBasicMaterial({ color: 0xf4f6f8 }), o[0], o[1], o[2], -.1, .5); }
+  else if (st.over === 'shade') { const o = shellPt(100, .1, k, .02); rb(.26, .012, .05, .005, new T.MeshBasicMaterial({ color: 0xf4f6f8 }), o[0], o[1], o[2], -.1, .5); }
   else { const o = shellPt(100, -.72, k, .09); rb(.34, .07, .12, .02, mHood, o[0], o[1], o[2], .5); for (let i = 0; i < 6; i++) { rb(.014, .05, .014, .005, i ? dark : red, o[0] - .125 + i * .05, o[1] - .05, o[2] + .05, .5); } rb(.2, .02, .1, .006, new T.MeshBasicMaterial({ color: 0xfff4dc }), o[0] + .1, shellPt(96, -.42, k, .03)[1], -.42, .35); }
   if (st.rail) for (const s of [0, 1]) { const pt = z => { const p = shellPt(s ? 4 : 176, z, k, .06); return [p[0], -.215 + (z + .5) * .06, p[2]]; }; put(tube([pt(-.12), pt(-.45), pt(-.8)], .02, 14, 10), white); for (const z of [-.12, -.8]) { const p = pt(z); rb(.06, .05, .05, .015, black, p[0], p[1], p[2]); } } // rolled-up side blinds
 
@@ -209,7 +205,7 @@ export function makeCab(key, H) { // H: rbox, seatBack, withUV, fabTex, screenTe
   const seat1 = seat(0, .2); if (st.seats > 1) seat(1.2 * (H.narrow ? .95 : 1), .2);
   const mFl = M(pal.floor, .95, { map: fabric('spk') }), ftile = (w, d) => { const g = new T.PlaneGeometry(w, d); g.rotateX(-PI / 2); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * w * 2, u.getY(i) * d * 2); return g; };
   put(ftile(3, 2.7), mFl, XC, FLOOR, -.51); const rise = (FLOOR - LOW) / 3; for (let i = 0; i < 3; i++) { const z0 = .84 + i * .22, y = FLOOR - i * rise; put(grid(1, 1, (u, v) => [XC - 1.5 + 3 * u, y - rise * v, z0]), mWall); if (i < 2) { put(ftile(3, .22), mFl, XC, y - rise, z0 + .11); rb(2.7, .012, .03, .004, M(0xd8b23a, .6), XC, y + .001, z0 - .012); } } put(ftile(3, .5), mFl, XC, LOW + .002, 1.5);
-  if (st.seats < 2) { rb(.5, .72, .5, .03, mSide, 1.42 * k, FLOOR + .36, .2); rb(.36, .5, .1, .03, mWall, 1.08, FLOOR + .5, .42, .1); } // cabinet and folded jump seat on the right
+  if (st.seats < 2) { rb(.5, .72, .5, .03, mSide, 1.42 * k, FLOOR + .36, .2); } // cabinet on the right; the folding seat beside it is in cabgear.js
   for (const s of [-1, 1]) rb(.34, 1.5, .5, .02, mSide, XC + s * (1.4 * k - .12), LOW + .78, 1.44); // equipment lockers beside the door
   const back = new T.Group(); G.add(back); { const m = new T.Mesh(new T.PlaneGeometry(3.4, 2.9), mWall); m.position.set(XC, -.5, ZB - .01); m.rotation.y = PI; back.add(m); const d = new T.Mesh(RB(.66, 1.95, .03, .01), mSide); d.position.set(XC + .2, LOW + .97, ZB - .03); back.add(d); }
   const lamp = new T.PointLight(0xfff1dc, 0, 2.6, 1.3); lamp.position.set(.1, .5, -.3); G.add(lamp);
@@ -221,5 +217,5 @@ export function makeCab(key, H) { // H: rbox, seatBack, withUV, fabTex, screenTe
   pose(0, 7, 1); const marks = (p, b) => { if (pM.hl !== p) { pM.hl = p; pM.draw(p); } if (rt.hl !== b) { rt.hl = b; drum(b); } };
   const place = port => { for (const g of lev) { const a = g.userData.at[port ? 1 : 0]; g.position.set(...a); g.scale.setScalar(port ? .84 : 1); } };
   const dispose = () => { G.traverse(o => { if (o.geometry && !o.geometry.userData.sh) o.geometry.dispose(); if (o.material && !Array.isArray(o.material)) { const t = o.material.map; if (t && !(t.userData && t.userData.keep)) t.dispose(); o.material.dispose(); } }); };
-  return { hold: { p: [0, .225, 0], b: [.118, (st.brake === 'dome' ? .054 : .07) + .0125, 0] }, G, mascon, brake, scr, lampsM, pose, marks, place, hitM, hitB, hitR, gM, gB, gR, lamp, back, np, brakeA: BA, seat1, dispose };
+  return { lk, k, pal, over: st.over, one: st.seats < 2, hold: { p: [0, .225, 0], b: [.118, (st.brake === 'dome' ? .054 : .07) + .0125, 0] }, G, mascon, brake, scr, lampsM, pose, marks, place, hitM, hitB, hitR, gM, gB, gR, lamp, back, np, brakeA: BA, seat1, dispose };
 }

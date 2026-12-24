@@ -4,7 +4,7 @@
 // How it stays cheap: untouched rows are drawn together as before. A row somebody has touched leaves that group and becomes one mesh of its own, drawn from the
 // same geometry: every corner knows its part, and the shader turns and shifts each part (one vec4 a part), so a moving row is still a single draw.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { bagMat } from './interior.js?v=3';
+import { bagMat } from './interior.js?v=4';
 const PI = Math.PI, cl = v => Math.max(0, Math.min(1, v)), sst = v => { v = cl(v); return v * v * (3 - 2 * v); }, NP = 27;
 // arm: the middle armrests fold up; sink / slide: what the cushion does when you lean back; rec: how far the back leans (radians); pil: pillow goes up and down;
 // near: the back table can be pulled closer; side: table in the armrest
@@ -85,7 +85,7 @@ export class Blinds { constructor(list, wood, st, parent) { this.L = list; this.
   hit(o, d) { let b = null; this.L.forEach((w, k) => { const h = rayBox([o.x, o.y, o.z], [d.x, d.y, d.z], [w.x - w.w / 2, w.y1 - w.H, w.z - .03, w.x + w.w / 2, w.y1, w.z + .03], 0); if (h != null && (!b || h < b.d)) b = { d: h, k }; }); return b; } }
 
 // ---------- waste bins: the flap swings in, something drops, it springs back ----------
-const JUNK = {}; function junk(kind) { if (JUNK[kind]) return JUNK[kind].clone(); let m; const M = (c, o = {}) => new T.MeshLambertMaterial({ color: c, ...o });
+const JUNK = {}; export function junk(kind) { if (JUNK[kind]) return JUNK[kind].clone(); let m; const M = (c, o = {}) => new T.MeshLambertMaterial({ color: c, ...o });
   if (kind === 'paper') { const g = new T.IcosahedronGeometry(.034, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = .78 + .3 * Math.abs(Math.sin(p.getX(i) * 210 + p.getY(i) * 330) * Math.cos(p.getZ(i) * 270)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } g.computeVertexNormals(); m = new T.Mesh(g, M(0xf4f1ea, { flatShading: true })); }
   else if (kind === 'can') { m = new T.Mesh(new T.CylinderGeometry(.026, .026, .1, 18), M(0xc8202c)); for (const y of [-1, 1]) { const e = new T.Mesh(new T.CylinderGeometry(.022, .026, .006, 18), M(0xd9dcdf)); e.position.y = y * .053; if (y < 0) e.rotation.x = PI; m.add(e); } }
   else { m = new T.Mesh(new T.LatheGeometry([[0, -.1], [.028, -.1], [.031, -.09], [.031, .02], [.026, .05], [.012, .078], [.012, .1], [0, .1]].map(q => new T.Vector2(...q)), 18), M(0xbfe0ea, { transparent: true, opacity: .55 })); const c = new T.Mesh(new T.CylinderGeometry(.0135, .0135, .016, 14), M(0xf2f2f2)), l = new T.Mesh(new T.CylinderGeometry(.0316, .0316, .05, 18, 1, true), M(0x2f8f5a)); c.position.y = .1; l.position.y = -.02; m.add(c, l); }
@@ -99,3 +99,13 @@ export class Bins { constructor(list, mats, parent) { this.F = []; this.fly = []
       if (f.t < .62) f.a = MAX * sst(f.t / .22); else { const u = f.t - .62; f.a = MAX * Math.exp(-u * 7) * Math.abs(Math.cos(u * 11)); } if (t0 < .02 && !f.q.hole) snd('flap', .6); if (t0 < .66 && f.t >= .66 && !f.q.hole) snd('flap', 1); if (f.t > 1.35) { f.t = 0; f.a = 0; } if (f.G) f.G.children.forEach(c => { c.rotation.x = f.a; }); }
     for (let i = this.fly.length - 1; i >= 0; i--) { const j = this.fly[i]; j.t += dt; const a = j.f.at, u = cl(j.t / .46), e = u * u * (3 - 2 * u), deep = j.t > .46 ? (j.t - .46) : 0; j.m.position.lerpVectors(j.from, a, e); j.m.position.y += .16 * 4 * u * (1 - u) * .6 - .1 * deep / .16; j.m.position.z -= .075 * cl(deep / .1); j.m.rotation.set(j.t * j.sp, 0, PI / 2 * (j.f.q.hole ? 1 - .1 * u : j.t)); if (j.f.q.hole) j.m.rotation.set(-PI / 2, 0, 0); if (j.t > .62) { snd(j.f.q.item === 'paper' ? 'paper' : 'bottle', 1); j.m.removeFromParent(); this.fly.splice(i, 1); } } }
   hit(o, d) { let b = null; for (const f of this.F) { const a = f.at, w = f.q.w / 2, h = f.q.h / 2, r = rayBox([o.x, o.y, o.z], [d.x, d.y, d.z], [a.x - w, a.y - h, a.z - .05, a.x + w, a.y + h, a.z + .03], f.q.hole || f.q.w < .15 ? .025 : .01); if (r != null && (!b || r < b.d)) b = { d: r, f }; } return b; } }
+
+// ---------- things in the rooms that fold: the grab bar, the baby chair, the nappy table, the bed, the helper's seat ----------
+// list items: { k: room, n: name, p: pivot, ax: 'x' or 'z', a: angle when it is open, T: seconds, parts: [shape, colour, matrix from the pivot], solid: floor it takes when open, on: open to begin with }
+// the lid of a closed luggage rack: it follows the slope of the rack and swings up round its top edge
+export const hat = (q, box, M) => ({ k: 'hat', n: 'hat', x: q.x, s: q.s, p: [q.x, q.y, q.z], ax: 'x', a: q.s * 1.35, T: .8, parts: [...[[.405, .046, .38, .1], [.38, .1, .345, .2], [.345, .2, .33, .3]].map(([u0, y0, u1, y1]) => [box, q.c, M(0, (y0 + y1) / 2 - .3, -q.s * ((u0 + u1) / 2 - .33), Math.atan2(q.s * (u0 - u1), y1 - y0), 0, 0, q.w, Math.hypot(u1 - u0, y1 - y0) + .004, .014)]), [box, 0xc7b89f, M(0, -.215, -q.s * (.394 - .33 + .012), 0, 0, 0, .16, .016, .012)]] });
+export class Folds { constructor(list, bake, mat, st, parent) { this.L = list.map((f, i) => { const g = bake(f.parts); g.computeBoundingBox(); const m = new T.Mesh(g, mat), b = g.boundingBox; m.position.set(...f.p); parent.add(m); if (st[i] == null && f.on) st[i] = 1; const o = { f, i, m, q: st[i] || 0, b: [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z] }; this.put(o); return o; }); this.st = st; }
+  put(o) { const u = o.q, e = u * u * (3 - 2 * u); o.m.rotation[o.f.ax] = o.f.a * e; o.m.updateMatrix(); }
+  step(dt, show) { for (const o of this.L) { const t = this.st[o.i] || 0; if (o.q !== t) { o.q = toward(o.q, t, dt / o.f.T); this.put(o); } o.m.visible = show(o.f.k); } }
+  blocks(x, z, r, p) { for (const o of this.L) { const b = o.f.solid; if (p && b && p.x > b[0] - r && p.x < b[1] + r && p.z > b[2] - r && p.z < b[3] + r) continue; /* you were already standing there: you may always walk out */ if (b && this.st[o.i] && x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) return true; } return false; }
+  hit(k, o, d) { let best = null; for (const q of this.L) { if (q.f.k !== k) continue; const M = q.m.matrix.clone().invert(), a = o.clone().applyMatrix4(M), e = d.clone().transformDirection(M), h = rayBox([a.x, a.y, a.z], [e.x, e.y, e.z], q.b, .015); if (h != null && (!best || h < best.d)) best = { d: h, o: q }; } return best; } }
