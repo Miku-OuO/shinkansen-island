@@ -152,13 +152,14 @@
     '多目的室平常是鎖著的，車掌幫你開鎖了': ['多目的室はふだん施錠されています。車掌が開けてくれました', 'The multipurpose room is normally locked. The conductor unlocked it for you'],
     '拉開簾子': ['カーテンを開ける', 'Open curtain'], '拉上簾子': ['カーテンを閉める', 'Close curtain'], '關門': ['ドアを閉める', 'Close door'],
     '請車掌開門': ['車掌に開けてもらう', 'Ask the conductor to open'], '開門': ['ドアを開ける', 'Open door'],
-    '左下搖桿走動・拖曳轉頭・點座位坐下・按門邊的按鈕開關門・右上 ⋯ 設定可改方向與速度': ['左下のスティックで移動・ドラッグで見回す・座席をタップで着席・ドア横のボタンで開閉・右上 ⋯ の設定で向きと速さを変更', 'Stick at lower left to walk · drag to look · tap a seat to sit · press the buttons beside a door to open/close · ⋯ at the top right, then settings, for direction and speed'],
+    '搖桿走動，推到底是快走・拖曳轉頭・雙指放大縮小・點座位坐下・按門邊的按鈕開關門・右上 ⋯ 設定可改方向與速度': ['スティックで移動、端まで倒すと早歩き・ドラッグで見回す・2本指で拡大縮小・座席をタップで着席・ドア横のボタンで開閉・右上 ⋯ の設定で向きと速さを変更', 'Stick to walk, push it to the edge to hurry · drag to look · pinch to zoom · tap a seat to sit · press the buttons beside a door to open/close · ⋯ at the top right, then settings, for direction and speed'],
+    '快走': ['早歩き', 'Hurry'], '還原': ['戻す', 'Reset'], '回到正常大小': ['元の大きさに戻す', 'Back to normal size'],
     'WASD／方向鍵走動・Shift 快走・滑鼠轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・右上 ⋯ 設定可改方向與速度': ['WASD／矢印キーで移動・Shift で早歩き・マウスで見回す・座席をクリックで着席・F でドア開閉・L で鍵・スペースで 座る／立つ／ドア・右上 ⋯ の設定で向きと速さを変更', 'WASD / arrow keys to walk · Shift to hurry · mouse to look · click a seat to sit · F opens doors · L locks · Space to sit / stand / open · ⋯ at the top right, then settings, for direction and speed'],
     // 電腦：滑鼠直接轉視角
     '點一下畫面，滑鼠移動就會轉視角': ['画面をクリックすると、マウスを動かすだけで視点が回ります', 'Click the picture, then just move the mouse to look around'],
-    '滑鼠轉視角・滾輪遠近・右鍵或 Esc 叫回游標・V 換視角': ['マウスで視点を回す・ホイールで遠近・右クリックか Esc でカーソルを戻す・V で視点切替', 'Mouse to look · wheel to zoom · right-click or Esc brings the cursor back · V changes view'],
-    '滑鼠轉頭・左鍵按中間白點對準的按鈕、門或座位・右鍵或 Esc 叫回游標・V 換視角': ['マウスで見回す・左クリックで中央の白い点が指すボタン・ドア・座席を操作・右クリックか Esc でカーソルを戻す・V で視点切替', 'Mouse to look · left-click works the button, door or seat under the white dot · right-click or Esc brings the cursor back · V changes view'],
-    '滑鼠轉頭・白點對準桿子按住左鍵就能拉・右鍵或 Esc 叫回游標・V 換視角': ['マウスで見回す・白い点をハンドルに合わせ、左ボタンを押したまま動かして操作・右クリックか Esc でカーソルを戻す・V で視点切替', 'Mouse to look · put the white dot on a handle and hold the left button to move it · right-click or Esc brings the cursor back · V changes view'],
+    '滑鼠轉視角・滾輪放大縮小，Z 還原・右鍵或 Esc 叫回游標・V 換視角': ['マウスで視点を回す・ホイールで拡大縮小、Z で戻す・右クリックか Esc でカーソルを戻す・V で視点切替', 'Mouse to look · wheel to zoom, Z resets · right-click or Esc brings the cursor back · V changes view'],
+    '滑鼠轉頭・滾輪放大縮小，Z 還原・左鍵按中間白點對準的東西・右鍵或 Esc 叫回游標・V 換視角': ['マウスで見回す・ホイールで拡大縮小、Z で戻す・左クリックで中央の白い点が指すものを操作・右クリックか Esc でカーソルを戻す・V で視点切替', 'Mouse to look · wheel to zoom, Z resets · left-click works whatever is under the white dot · right-click or Esc brings the cursor back · V changes view'],
+    '滑鼠轉頭・滾輪放大縮小，Z 還原・白點對準桿子按住左鍵就能拉・右鍵或 Esc 叫回游標・V 換視角': ['マウスで見回す・ホイールで拡大縮小、Z で戻す・白い点をハンドルに合わせ、左ボタンを押したまま動かして操作・右クリックか Esc でカーソルを戻す・V で視点切替', 'Mouse to look · wheel to zoom, Z resets · put the white dot on a handle and hold the left button to move it · right-click or Esc brings the cursor back · V changes view'],
     '右鍵 叫回游標・V 換視角': ['右クリック カーソルを戻す・V 視点切替', 'Right-click: cursor · V: change view'],
     '這個瀏覽器不能鎖定滑鼠，按住左鍵拖曳來轉視角': ['このブラウザはマウスを固定できません。左ボタンを押したままドラッグして視点を回します', "This browser can't capture the mouse. Hold the left button and drag to look around"],
     // 廁所：上鎖、沖水、免治、非常按鈕
