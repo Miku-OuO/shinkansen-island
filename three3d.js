@@ -434,7 +434,7 @@ function facPatch(m, kind = 0) { const prev = m.onBeforeCompile, arr = kind === 
       totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=20', import.meta.url), { type: 'module' });
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=21', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
@@ -1907,7 +1907,7 @@ function frame(t) {
   let yaw = heading + camState.yaw, pitch = camState.pitch, dist = camState.dist;
   if (anim) { if (!anim.h0) { anim.h0 = 1; heading = cs.heading; tgt.copy(head); } const u = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
     const T0 = anim.st ? [camState.yaw, camState.pitch, camState.dist] : PRE[0], y0 = anim.abs, y1 = heading + T0[0]; let dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); yaw = y0 + dy * e; pitch = 1.52 + (T0[1] - 1.52) * e; dist = Math.exp(Math.log(anim.dist0) + (Math.log(T0[2]) - Math.log(anim.dist0)) * e); if (u >= 1) anim = null; }
-  cabOn = !followSt && camState.mode >= 3; if (TUN.grp) TUN.grp.visible = cabOn; if (M.holeM) M.holeM.visible = !cabOn; /* the dark plug in tunnel mouths is for outside views; in the cab the lined tube takes over, so the train no longer runs into a black wall */ let fv = 45;
+  cabOn = !followSt && camState.mode >= 3; if (TUN.grp) TUN.grp.visible = cabOn; if (M.holeM) M.holeM.visible = farMat(M.holeM).visible = !cabOn; /* the dark plug in tunnel mouths is for outside views; in the cab the lined tube takes over, so the train no longer runs into a black wall */ let fv = 45;
   if (cabOn) { if (!CAB) buildCab(cs.key); const seatV = camState.mode === 5; if (!seatV) { cabHome(null); CAB.G.visible = true; } if (IN_.G) IN_.G.visible = seatV;
     const rear = camState.mode === 4, pr = SK.pairNow ? SK.pairNow(tr, p) : null, mcs = pr ? consists.get(pr.mate) : null,
       ccs = mcs && mcs.list && (rear ? pr.lead : !pr.lead) ? mcs : cs, // in a coupled set the cab at that end may be in the other half
