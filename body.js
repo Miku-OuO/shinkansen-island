@@ -12,7 +12,7 @@ export const EYEP = [0, 1.6, -.088], HEADL = 5; // the point between the eyes in
 const LOOKS = {
   m: { sh: .162, wide: .97, waist: .96, skin: '#f0c8a2', type: 'm', hair: '#33304a', cut: 'side', age: 27, smile: .55, make: 0, seed: .613, top: '#46586b', trou: 0x4b5466, shoe: 0xe9e8e4, sole: 0xffffff, kind: 'knit' },
   f: { sh: .142, wide: .84, waist: .80, skin: '#f8d2b2', type: 'f', hair: '#7a4a34', cut: 'bob', age: 25, smile: .5, make: .45, seed: .241, top: '#c9b89b', trou: 0x46506a, shoe: 0x6b4a36, sole: 0x2a211b, kind: 'cardigan' },
-  s: { sh: .142, wide: .84, waist: .79, skin: '#ffd9bd', type: 'f', hair: '#4a3033', cut: 'staff', eye: 4, age: 25, smile: .9, make: 1, seed: .377, top: '#27334f', trou: 0x222d47, shoe: 0x15161a, sole: 0x0d0e10, kind: 'uniform', cap: 1 } };
+  s: { sh: .142, wide: .84, waist: .79, skin: '#ffdcc6', type: 'f', hair: '#5a3730', cut: 'staff', eye: 4, age: 25, smile: .9, make: 1, seed: .377, top: '#27334f', trou: 0x222d47, shoe: 0x15161a, sole: 0x0d0e10, kind: 'uniform', cap: 1 } };
 
 // ---------- pictures: one 1024 sheet per person: the torso all round, the face, cloth and hair ----------
 const SH = 1024, R_T = [0, 0, 1024, 512], R_F = [0, 512, 512, 512], R_C = [512, 512, 256, 256], R_H = [768, 512, 256, 256];
