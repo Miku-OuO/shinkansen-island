@@ -3,7 +3,7 @@
 // The uniform follows the written description JR East published in 2019: dark navy jacket with grey lines on the collar, one line round the sleeve for ordinary staff,
 // the same shirt and necktie for women and men, a peaked cap, trousers and no skirt. It carries no logo. Faces, builds and everyday clothes are invented.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { headLists, FS_FACE } from './people.js?v=28';
+import { headLists, FS_FACE } from './people.js?v=29';
 import { handSteps, skel, HP, mixPose, turns, grip, FN } from './hand.js?v=1';
 const PI = Math.PI, lerp = (a, b, k) => a + (b - a) * k, cl = v => Math.max(0, Math.min(1, v)), sm = (a, b, v) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v); }, ga = (v, s) => Math.exp(-v * v / s / s), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 export const EYEP = [0, 1.6, -.088], HEADL = 5; // the point between the eyes in the rest pose (feet on 0, facing -z); your own head lives on this layer, which only mirrors look at
@@ -161,7 +161,7 @@ function gait(S, ph, w, w2, md) { const c = ph / .92; for (const [n, x] of [['R'
 export class Walker { constructor(kind, size = 1) { this.P = person(kind, false); this.P.G.scale.setScalar(size); this.size = size; this.ph = 0; this.w = 0; this.y = null; this.hy = 0; this.hp = 0; this.t = 0; this.mo = 0; this.bl = 1; }
   update(o, dt) { const G = this.P.G, z = this.size; if (this.y == null) this.y = o.yaw; const d = wrap(o.yaw - this.y), tn = Math.abs(d) > .12; this.y += Math.sign(d) * Math.min(Math.abs(d), dt * 3.4); this.ph += (Math.abs(o.v) + (tn && o.v < .2 ? .7 : 0)) * dt / z; this.w += ((o.v > .1 ? 1 : 0) - this.w) * ez(dt, 9); const S = { feet: {}, hands: {}, lean: .03 * this.w + .62 * (o.bow || 0) };
     gait(S, this.ph, this.w, Math.max(this.w, tn ? .4 : 0), [0, -1]); let hy = 0, hp = 0; if (o.look) { const q = _v.copy(o.look); q.x -= o.x; q.y -= o.floor + 1.6 * z; q.z -= o.z; hy = Math.max(-1.1, Math.min(1.1, wrap(Math.atan2(-q.x, -q.z) - this.y))); hp = Math.max(-.6, Math.min(.5, Math.atan2(q.y, Math.hypot(q.x, q.z)))); }
-    this.hy += (hy - this.hy) * ez(dt, 5); this.hp += (hp - this.hp) * ez(dt, 5); S.head = [this.hy, this.hp - .55 * (o.bow || 0)]; this.t += dt; { const T = this.t, m = o.talk ? Math.abs(Math.sin(T * 8.3)) * (.45 + .4 * Math.sin(T * 3.1 + 1) ** 2) : 0; this.mo += (m - this.mo) * ez(dt, 22); face(this.P, blink(T), -Math.max(-.0028, Math.min(.0028, (hy - this.hy) * .011)), Math.max(-.0016, Math.min(.0016, (hp - this.hp) * .008)), this.mo); } /* the eyes go to you before the head does; she blinks */ const k = sm(0, 1, o.knock || 0);
+    this.hy += (hy - this.hy) * ez(dt, 5); this.hp += (hp - this.hp) * ez(dt, 5); S.head = [this.hy, this.hp - .55 * (o.bow || 0)]; this.t += dt; { const T = this.t, m = o.talk ? Math.abs(Math.sin(T * 8.3)) * (.45 + .4 * Math.sin(T * 3.1 + 1) ** 2) : 0; this.mo += (m - this.mo) * ez(dt, 22); face(this.P, blink(T), -Math.max(-.0018, Math.min(.0018, (hy - this.hy) * .008)), Math.max(-.0010, Math.min(.0008, (hp - this.hp) * .005 - (o.look ? 0 : .0006))), this.mo); } /* the eyes go to you before the head does; she blinks */ const k = sm(0, 1, o.knock || 0);
     if (k > .01) S.hands.R = { at: [lerp(.2, .13, k), lerp(.95, 1.36, k), lerp(-.12, -.3, k) - .045 * (o.tap || 0)], f: [-.25, lerp(-.4, .75, k), -.8], p: [-.6, -.5, -.6], curl: lerp(.4, .95, k), pole: [.7, -.7, .2] };
     if (o.bow > .02) for (const [n, x] of [['R', 1], ['L', -1]]) S.hands[n] = { at: [x * .1, .9 - .06 * o.bow, -.17 - .12 * o.bow], f: [-x * .5, -1, -.2], p: [-x * .3, 0, 1], curl: .15 }; // hands together in front
     G.rotation.y = this.y; G.position.set(o.x, o.floor, o.z); pose(this.P, S); }
@@ -175,7 +175,7 @@ function reachTo(a, b, k) { const u = sm(0, .82, k), g = sm(.62, 1, k), up = 4 *
    seatYaw, move: [x, z] m/s in the scene, ph: metres walked, hands: { R, L } points in the scene to hold, lean } */
 export class Me { constructor(kind) { this.P = person(kind, true); this.kind = kind; this.y = null; this.w = 0; this.k = {}; this.t = 0; this.md = [0, -1]; }
   update(o, dt) { const P = this.P, G = P.G, a = o.act, seat = a === 'sit' || a === 'loo' || a === 'drive', mv = Math.hypot(...(o.move || [0, 0])), k = ez(dt, 9); this.t += dt;
-    if (this.y == null || Math.abs(wrap(o.yaw - this.y)) > 2.6 && a !== this.act) this.y = seat ? o.seatYaw : o.yaw; this.act = a; face(P, blink(this.t), 0, 0, 0);
+    if (this.y == null || Math.abs(wrap(o.yaw - this.y)) > 2.6 && a !== this.act) this.y = seat ? o.seatYaw : o.yaw; this.act = a; face(P, blink(this.t), 0, -.0004, 0);
     if (seat || a === 'urinal') this.y += wrap(o.seatYaw - this.y) * ez(dt, 12); else { const d = wrap(o.yaw - this.y); if (mv > .1 || a === 'wash') this.y += d * k; else { if (Math.abs(d) > .7) this.turn = true; if (this.turn) { this.y += d * ez(dt, 6); if (Math.abs(d) < .08) this.turn = false; } } } // the feet follow once you have looked round far enough
     this.w += ((mv > .1 ? 1 : 0) - this.w) * ez(dt, 10); const c = Math.cos(this.y), s = Math.sin(this.y), loc = (x, z) => [c * x - s * z, s * x + c * z]; // scene to body
     if (mv > .1) { const q = loc(o.move[0] / mv, o.move[1] / mv); this.md[0] += (q[0] - this.md[0]) * k; this.md[1] += (q[1] - this.md[1]) * k; }
