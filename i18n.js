@@ -152,6 +152,12 @@
     '多目的室平常是鎖著的，車掌幫你開鎖了': ['多目的室はふだん施錠されています。車掌が開けてくれました', 'The multipurpose room is normally locked. The conductor unlocked it for you'],
     '拉開簾子': ['カーテンを開ける', 'Open curtain'], '拉上簾子': ['カーテンを閉める', 'Close curtain'], '關門': ['ドアを閉める', 'Close door'],
     '請車掌開門': ['車掌に開けてもらう', 'Ask the conductor to open'], '開門': ['ドアを開ける', 'Open door'],
+    // 下車、月台（platform.js）
+    '上車': ['乗る', 'Board'], '下車': ['降りる', 'Get off'], '月台': ['ホーム', 'Platform'], '月台上': ['ホームの上', 'On foot'], '等下一班': ['次の列車を待つ', 'Next train'], '換月台': ['別のホームへ', 'Other platform'],
+    '你開的車在等你': ['運転していた列車が待っています', 'Your train is waiting for you'], '今天沒有下一班車了': ['本日の列車は終わりました', 'No more trains today'],
+    '車門開了，走出去就是月台': ['ドアが開きました。外はホームです', 'The doors are open. Step out onto the platform'], '車門開了，起身走到門口就能下車': ['ドアが開きました。立ってドアまで歩くと降りられます', 'The doors are open. Stand up and walk to the door to get off'],
+    '左下搖桿走動・拖曳轉頭・車門開著就能走進去，或按「上車」': ['左下のスティックで移動・ドラッグで見回す・開いているドアから乗れます。「乗る」でも乗れます', 'Stick at lower left to walk · drag to look around · walk in through any open door, or press Board'],
+    'WASD／方向鍵走動・Shift 快走・滑鼠轉頭・車門開著就能走進去，或按空白鍵上車': ['WASD／矢印キーで移動・Shift で早歩き・マウスで見回す・開いているドアから乗れます。スペースキーでも乗れます', 'WASD or arrow keys to walk · Shift to hurry · mouse to look · walk in through any open door, or press Space to board'],
     '左下搖桿走動・拖曳轉頭・點座位坐下・按門邊的按鈕開關門・右上 ⋯ 設定可改方向與速度': ['左下のスティックで移動・ドラッグで見回す・座席をタップで着席・ドア横のボタンで開閉・右上 ⋯ の設定で向きと速さを変更', 'Stick at lower left to walk · drag to look · tap a seat to sit · press the buttons beside a door to open/close · ⋯ at the top right, then settings, for direction and speed'],
     'WASD／方向鍵走動・Shift 快走・滑鼠轉頭・點座位坐下・F 開關門・L 上鎖・空白鍵 坐下／起身／開門・右上 ⋯ 設定可改方向與速度': ['WASD／矢印キーで移動・Shift で早歩き・マウスで見回す・座席をクリックで着席・F でドア開閉・L で鍵・スペースで 座る／立つ／ドア・右上 ⋯ の設定で向きと速さを変更', 'WASD / arrow keys to walk · Shift to hurry · mouse to look · click a seat to sit · F opens doors · L locks · Space to sit / stand / open · ⋯ at the top right, then settings, for direction and speed'],
     // 電腦：滑鼠直接轉視角
@@ -380,6 +386,11 @@
     ['{0}（手動）', '{0}（手動）', '{0} (manual)'],
     // 3D 畫面
     ['附近列車 {0} 班', '付近の列車 {0} 本', '{0} trains nearby'],
+    ['下一班 {0} {1#}號 {2}', '次は {0}{1}号 {2}発', 'Next: {0} {1}, {2}'],
+    ['{0} {1#}號 停車中', '{0}{1}号 停車中', '{0} {1} at the platform'],
+    ['{0} {1#}號 開走了', '{0}{1}号が発車しました', '{0} {1} has left'],
+    ['{0} {1#}號 快進站了', '{0}{1}号がまもなく到着します', '{0} {1} is about to arrive'],
+    ['{0} {1#}號 停在另一個月台，已經帶你過去', '{0}{1}号は別のホームに着くので、そちらへ移動しました', '{0} {1} stops at another platform, so you have been taken there'],
     ['{0} km/h', '{0} km/h', '{0} km/h'],
     ['{0} 號車（共 {1} 節）', '{0}号車（全{1}両）', 'Car {0} of {1}'],
     ['視角：{0}', '視点：{0}', 'View: {0}'],
