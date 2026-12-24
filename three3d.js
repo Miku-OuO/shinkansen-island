@@ -6,8 +6,8 @@ import { Me, prep } from './body.js?v=2';
 import { CrewCall } from './crewcall.js?v=1';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=21';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=2';
-import { Crowd, pack, walkPose, POSE as PPOSE, rng as pRng, tick as pTick } from './people.js?v=26';
-import * as RID from './riders.js?v=26';
+import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=27';
+import * as RID from './riders.js?v=27';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
 const R2 = Math.PI / 180;
@@ -1597,14 +1597,14 @@ function doorDefs(key, lead) { // door panels carry the body's own texture, so c
 }
 function addDoors(car, key) { car.doors = doorDefs(key, car.lead).map(d => ({ d, px: d.xc, pz: d.side * (d.a + .02), o: 0 })); } // drawn by trainInst: panels and the dark doorway behind them, only while a door of the car is open
 // people on the platforms: the same figures as inside the cars (people.js), simpler the further away they are
-let WCR = null, ICR = null, pn = 0; const PMAX = 1600, WPP = new Map(), P36 = new Float32Array(36), WPO = [];
+let WCR = null, ICR = null, pn = 0; const PMAX = 1600, WPP = new Map(), P36 = new Float32Array(40), WPO = [];
 const pTime = p => p.now ?? SK.simSec(); // the train's own clock: the timetable's, less the delay it runs with
 function peopleMeshes() { if (!WCR) { WCR = new Crowd(scene, { shadow: true }); WCR.warm(['fara']); } }
 // who waits or gets off at one door of a train whose cars have no seating plan (made up from its number, always the same people)
 function doorCrowd(seed, n) { const k = seed + '|' + n; let L = WPP.get(k); if (L) return L; if (WPP.size > 900) WPP.clear(); const R = pRng(seed), cold = RID.coldOf(SK.ds()); L = []; while (L.length < n) { const g = RID.party(R, cold, SK.simSec() / 3600 % 24).L; if (L.length + g.length <= n) L.push(...g); else if (g.length === 1) break; } WPP.set(k, L); return L; }
 // one figure at (x, y, z) of a car, facing yaw there. v: how fast it walks (m/s), w: how far it has walked
 function putPerson(H, p, x, y, z, yaw, v, w, pxm, dy = 0) { if (pn >= PMAX) return; const e = H.elements, wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14], d = Math.hypot(wx - camera.position.x, wy + 1 - camera.position.y, wz - camera.position.z), px = 1.6 * pxm / Math.max(.3, d) * QL().lod, L = px > 330 ? 0 : px > 100 ? 1 : px > 38 ? 2 : 3;
-  const ph = w / (.70 * p.S * p.ls) * Math.PI, sp = Math.min(1.1, v / 1.1); let ex = p.car || (p.car = [p.bag, p.cane ? 'cane' : null].filter(Boolean)); if (v > .05) walkPose(WPO, ph, sp, p, { roll: p.bag === 'roll', cane: p.cane, pack: p.bag === 'pack', hold: !!p.baby }); else { const S = p.baby ? PPOSE.hold : PPOSE.stand; for (let j = 0; j < 16; j++) WPO[j] = j < 4 ? 0 : S[j]; WPO[12] = Math.sin(performance.now() / 4100 + p.ph * 40) * .45; WPO[14] = -p.stoop; if (!p.baby && p.age > 12 && p.age < 60 && p.ph < .4 && L < 3) { WPO[4] = .42; WPO[5] = .44; WPO[6] = 1.4; WPO[7] = 1.52; WPO[10] = .62; WPO[11] = .55; WPO[12] = 0; WPO[13] = -.42; if (L < 2) ex = [...ex.filter(k => k !== 'tote'), 'phone']; } }
+  const ph = w / (.70 * p.S * p.ls) * Math.PI, sp = Math.min(1.1, v / 1.1); let ex = p.car || (p.car = [p.bag, p.cane ? 'cane' : null].filter(Boolean)); if (v > .05) walkPose(WPO, ph, sp, p, { roll: p.bag === 'roll', cane: p.cane, pack: p.bag === 'pack', hold: !!p.baby }); else { const ph1 = !p.baby && p.age > 12 && p.age < 60 && p.ph < .4 && L < 3, S = p.baby ? PPOSE.hold : ph1 ? PPHONE : PPOSE.stand; for (let j = 0; j < S.length; j++) WPO[j] = j < 4 ? 0 : S[j]; WPO[12] = Math.sin(performance.now() / 4100 + p.ph * 40) * (ph1 ? 0 : .45); WPO[14] = -p.stoop; if (ph1) { if (L < 2) ex = [...ex.filter(k => k !== 'tote'), 'phone']; } }
   const yw = yaw + Math.atan2(-e[2], e[0]); pack(p, wx, wy + (v > .05 ? Math.abs(Math.sin(ph)) * .022 * sp : 0) + dy, wz, yw, WPO, undefined, P36); WCR.add(p, P36, L, L < 3 ? ex : null); pn++;
   if (p.baby && L < 3) { const b = p.baby, c = Math.cos(yw), s = -Math.sin(yw); pack(b, wx + c * .17, wy + 1.02 * p.S - .9 * b.ls * b.S, wz + s * .17, yw + Math.PI, PPOSE.baby, { apart: .3 }, P36); WCR.add(b, P36, L); } }
 const lerp = (a, b, u) => a + (b - a) * u, cl01 = u => Math.max(0, Math.min(1, u));
