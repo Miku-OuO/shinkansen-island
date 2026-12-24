@@ -102,7 +102,7 @@
     }
     step(dt) {
       const sim = SK.simSec(); if (this.state === 'end') { this.v = 0; this.acc = 0; return; }
-      if (this.state === 'dwell') { this.v = 0; this.acc = 0; if (this.notch > 0 && !this.warned) { this.warned = 1; this.say(T.doors, 'bad'); }
+      if (this.state === 'dwell') { this.v = 0; this.acc = 0; if (this.hold && wrap(this.sd - sim) < 12) { this.sd = sim + 12; this.user = false; } /* the driver has got off: the train waits */ if (this.notch > 0 && !this.warned) { this.warned = 1; this.say(T.doors, 'bad'); }
         if (wrap(sim - (this.sd - 4)) >= 0) { const tn = this.mustTurn && this.turn(true); // doors are shut: away we go
           const early = wrap(this.sched - (this.sd - 4)); if (this.user && early > 10) { const pts = -Math.min(30, Math.round(early / 2)); this.score += pts; this.pen.push(['早發', pts]); this.say(fmt(T.early, { s: mmss(early) }), 'bad'); } else if (!this.user && this.player && !tn) this.say(T.conductor);
           this.done.add(this.cur); this.cur = -1; this.state = 'run'; this.warned = 0; emit('depart', this); }
