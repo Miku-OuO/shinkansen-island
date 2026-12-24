@@ -447,72 +447,109 @@ const proj=(lat,lon,v,ox,oy)=>{const ux=(lon-v.lon)*K*v.z,uy=(v.lat-lat)*v.z;ret
 const P=(lat,lon)=>proj(lat,lon,view,OX,OY);
 const toU=(dx,dy)=>[dx*CS+dy*SN,-dx*SN+dy*CS];
 let follow=false,sel=null,zen=false,zenAt=0,board=null;
-function resize(){DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;uprightRot=W<H*0.9?-0.66:0;OX=W<600?W/2-20:W/2;OY=72+(H-262)/2;vecDirty=true}
+function resize(){DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;uprightRot=W<H*0.9?-0.66:0;OX=W<600?W/2-20:W/2;OY=72+(H-262)/2;mapDirty=true}
 function fitAll(){setRot(0);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;const c=[136,36.5];
   for(const n in S){const [la,lo]=S[n].ll,ux=(lo-c[0])*K,uy=c[1]-la,x=ux*CS-uy*SN,y=ux*SN+uy*CS;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
-  const [ux,uy]=toU((x0+x1)/2,(y0+y1)/2);view.lon=c[0]+ux/K;view.lat=c[1]-uy;FZ=Math.min((W-(W<600?84:160))/(x1-x0),(H-270)/(y1-y0));view.z=FZ;vecDirty=true}
+  const [ux,uy]=toU((x0+x1)/2,(y0+y1)/2);view.lon=c[0]+ux/K;view.lat=c[1]-uy;FZ=Math.min((W-(W<600?84:160))/(x1-x0),(H-270)/(y1-y0));view.z=FZ;mapDirty=true}
 // ===== terrain tiles
-let bgTick=0;const IMG={};function img(n){let i=IMG[n];if(!i){i=new Image();i.decoding='async';i.src='tiles/'+n+'.webp';i.onload=()=>{i.ok=1;bgTick++};IMG[n]=i}return i.ok?i:null}
+let bgTick=0,bgTickT=0;const IMG={};function img(n){let i=IMG[n];if(!i){i=new Image();i.decoding='async';i.src='tiles/'+n+'.webp';i.onload=()=>{i.ok=1;bgTick++;bgTickT++};IMG[n]=i}return i.ok?i:null}
 function drawLevel(key,lv){const L=TER.levels[lv],r=(TER.lon1-TER.lon0)/L.w,T=L.T,s=view.z*r,a=s*K*CS,b=s*K*SN,c=-s*SN,d=s*CS;
   for(let i=0;i<L.nx;i++)for(let j=0;j<L.ny;j++){const lon=TER.lon0+i*T*r,lat=TER.lat1-j*T*r,[X,Y]=P(lat,lon),tw=Math.min(T,L.w-i*T),th=Math.min(T,L.h-j*T);
     let mnx=1e9,mny=1e9,mxx=-1e9,mxy=-1e9;for(const [u,v] of [[0,0],[tw,0],[0,th],[tw,th]]){const x=X+a*u+c*v,y=Y+b*u+d*v;mnx=Math.min(mnx,x);mxx=Math.max(mxx,x);mny=Math.min(mny,y);mxy=Math.max(mxy,y)}
     if(mxx<0||mny>H||mnx>W||mxy<0)continue;const im=img(key+lv+'_'+i+'_'+j);if(!im)continue;
     cx.setTransform(a*DPR,b*DPR,c*DPR,d*DPR,X*DPR,Y*DPR);cx.drawImage(im,0,0,tw+.8,th+.8)}cx.setTransform(DPR,0,0,DPR,0,0)}
-const XYZ={};function xyzImg(u){let i=XYZ[u];if(!i){i=new Image();i.crossOrigin='anonymous';i.onload=()=>{i.ok=1;bgTick++};i.onerror=()=>i.bad=1;i.src=u;XYZ[u]=i}return i.ok?i:null}
-function drawXYZ(tm,zmin,zmax,alpha){const zf=Math.log2(view.z*K*DPR*360/256);let z=Math.round(zf);if(z<zmin)return;z=Math.min(zmax,z);const n=2**z;
+// photo tiles are fetched and unpacked away from the page's own thread; at most 500 are kept
+const XYZ=new Map();function xyzImg(u,ask){let i=XYZ.get(u);if(i){i.t=++xyzT;return i.im||null}if(!ask)return null;i={t:++xyzT};XYZ.set(u,i);const ok=im=>{i.im=im;bgTick++},el=()=>{const e=new Image();e.crossOrigin='anonymous';e.onload=()=>ok(e);e.onerror=()=>i.bad=1;e.src=u};
+  if(window.createImageBitmap&&window.fetch)fetch(u).then(r=>r.ok?r.blob():null).then(b=>b?createImageBitmap(b).then(ok):(i.bad=1)).catch(el);else el();
+  if(XYZ.size>560){const L=[...XYZ.entries()].sort((a,b)=>a[1].t-b[1].t);for(const [k,v] of L.slice(0,L.length-500)){if(v.im&&v.im.close)v.im.close();XYZ.delete(k)}}return null}
+let xyzT=0;
+function* drawXYZ(tm,zmin,zmax,ask){const zf=Math.log2(view.z*K*DPR*360/256);let z=Math.round(zf);if(z<zmin)return;z=Math.min(zmax,z);const n=2**z;
   let la0=90,la1=-90,lo0=180,lo1=-180;for(const [x,y] of [[0,0],[W,0],[0,H],[W,H]]){const [lo,la]=anchor(x,y);la0=Math.min(la0,la);la1=Math.max(la1,la);lo0=Math.min(lo0,lo);lo1=Math.max(lo1,lo)}
   const tx=lo=>Math.floor((lo+180)/360*n),ty=la=>{const r=la*R2;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n)},ll=(x,y)=>[Math.atan(Math.sinh(Math.PI*(1-2*y/n)))/R2,x/n*360-180];
-  const x0=tx(lo0),x1=tx(lo1),y0=ty(la1),y1=ty(la0);if((x1-x0+1)*(y1-y0+1)>160)return;cx.globalAlpha=alpha;
-  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const im=xyzImg(tm.replace('{z}',z).replace('{x}',x).replace('{y}',y));if(!im)continue;const [A,B,C]=[ll(x,y),ll(x+1,y),ll(x,y+1)].map(q=>P(q[0],q[1]));
-    cx.setTransform((B[0]-A[0])/256*DPR,(B[1]-A[1])/256*DPR,(C[0]-A[0])/256*DPR,(C[1]-A[1])/256*DPR,A[0]*DPR,A[1]*DPR);cx.drawImage(im,0,0,256.6,256.6)}
-  cx.setTransform(DPR,0,0,DPR,0,0);cx.globalAlpha=1}
+  const x0=tx(lo0),x1=tx(lo1),y0=ty(la1),y1=ty(la0);if((x1-x0+1)*(y1-y0+1)>160)return;const url=(z,x,y)=>tm.replace('{z}',z).replace('{x}',x).replace('{y}',y);
+  // the ones in the middle are asked for and drawn first
+  const L=[];for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const [A,B,C]=[ll(x,y),ll(x+1,y),ll(x,y+1)].map(q=>P(q[0],q[1])),mx=(B[0]+C[0])/2,my=(B[1]+C[1])/2,r=Math.hypot(B[0]-C[0],B[1]-C[1])/2;if(mx+r<0||my+r<0||mx-r>W||my-r>H)continue;L.push([Math.hypot(mx-W/2,my-H/2),x,y,A,B,C])}L.sort((a,b)=>a[0]-b[0]);let k=0;
+  for(const [,x,y,A,B,C] of L){let im=xyzImg(url(z,x,y),ask===1),sx=0,sy=0,sw=256;if(ask===2&&!im&&z>zmin)xyzImg(url(z-1,x>>1,y>>1),true); /* while zooming only a coarser, four times smaller set is asked for */if(!im)for(let u=1;u<5&&z-u>=zmin&&!im;u++){const f=2**u;im=xyzImg(url(z-u,x>>u,y>>u));if(im){sw=256/f;sx=(x%f)*sw;sy=(y%f)*sw}}if(!im)continue; // until it arrives, its part of a coarser tile seen on the way stands in
+    cx.setTransform((B[0]-A[0])/256*DPR,(B[1]-A[1])/256*DPR,(C[0]-A[0])/256*DPR,(C[1]-A[1])/256*DPR,A[0]*DPR,A[1]*DPR);cx.drawImage(im,sx,sy,sw,sw,0,0,256.6,256.6);if(++k%8===0){cx.setTransform(DPR,0,0,DPR,0,0);yield}}
+  cx.setTransform(DPR,0,0,DPR,0,0)}
 let RADAR=null,radarOn=true;function radarRefresh(){fetch('https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json').then(r=>r.json()).then(d=>{const t=d.find(x=>x.elements.includes('hrpns'))||d[0];RADAR={tm:`https://www.jma.go.jp/bosai/jmatile/data/nowc/${t.basetime}/none/${t.validtime}/surf/hrpns/{z}/{x}/{y}.png`,t:t.validtime}}).catch(()=>{})}
 function terLevel(){let lv=0;for(let i=0;i<TER.levels.length;i++){const r=(TER.lon1-TER.lon0)/TER.levels[i].w;lv=i;if(view.z*r*DPR<=1.25)break}return lv}
 // sea first (water, not a black hole), then the bundled overview tiles inside the coastline, then the aerial photo over everything it covers
 function seaFill(day){const n=1-day;cx.fillStyle=`rgb(${Math.round(30-22*n)},${Math.round(68-50*n)},${Math.round(102-70*n)})`;cx.fillRect(0,0,W,H)}
 function drawTerrain(day){const lv=terLevel();drawLevel('d',0);if(lv>0)drawLevel('d',lv)}
-function drawTerrainTop(day){const lv=terLevel();drawXYZ('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',8,18,1);
+// shapes are kept once for every doubling of the zoom, without the points that would fall within about a pixel of each other: the graphics chip
+// works for every point of a line, and with ten of them on one pixel a line costs thirty times as much and looks no different
+const lodOf=()=>Math.ceil(Math.log2(view.z*DPR));function thinTo(p,a,tol){const n=a.length;let px=a[0],py=a[1];p.moveTo(px,py);for(let i=2;i<n;i+=2){const x=a[i],y=a[i+1],dx=x-px,dy=y-py;if(i<n-2&&dx*dx+dy*dy<tol)continue;p.lineTo(x,y);px=x;py=y}}
+function lodPath(o,lines,close){const l=lodOf();let p=o[l];if(!p){p=o[l]=new Path2D();const t=(2/2**l)**2;for(const a of lines){thinTo(p,a,t);if(close)p.closePath()}}return p}
+let COASTP=null;const COASTL={};function clipCoast(){if(!COASTP)COASTP=COAST.map(r=>{const a=new Float32Array(r.length*2);r.forEach(([lo,la],i)=>{a[2*i]=(lo-138)*K;a[2*i+1]=36-la});return a});const p=lodPath(COASTL,COASTP,true);geoAt(138,36);cx.clip(p);cx.setTransform(DPR,0,0,DPR,0,0)}
+// lets ready-made shapes (x = degrees east of lon0 times K, y = degrees south of lat0) be drawn at the present view
+function geoAt(lon0,lat0){const [X,Y]=P(lat0,lon0),a=view.z*CS*DPR,b=view.z*SN*DPR;cx.setTransform(a,b,-b,a,X*DPR,Y*DPR)}
   // night: darken, then city lights from the overview tiles. Those are ~2 km a pixel, so close in they smear into a white glow (and the
   // tile overlaps add up into bright bands): fade them out as the map zooms in, and blend with screen, which cannot burn out to white
-  if(day<1){cx.fillStyle=`rgba(3,8,22,${(1-day)*.6})`;cx.fillRect(0,0,W,H);const fade=Math.max(0,Math.min(1,1-Math.log2(Math.max(1,view.z/FZ))/4));
-    if(fade>0){cx.save();cx.beginPath();for(const r of COAST){r.forEach(([lo,la],i)=>{const [x,y]=P(la,lo);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.closePath()}cx.clip();cx.globalCompositeOperation='screen';cx.globalAlpha=(1-day)*.38*fade;drawLevel('n',0);if(lv>0)drawLevel('n',lv);cx.restore()}
+function drawNight(day){const lv=terLevel();if(day<1){cx.fillStyle=`rgba(3,8,22,${(1-day)*.6})`;cx.fillRect(0,0,W,H);const fade=Math.max(0,Math.min(1,1-Math.log2(Math.max(1,view.z/FZ))/4));
+    if(fade>0){cx.save();clipCoast();cx.globalCompositeOperation='screen';cx.globalAlpha=(1-day)*.38*fade;drawLevel('n',0);if(lv>0)drawLevel('n',lv);cx.restore()}
     cx.globalAlpha=1;cx.globalCompositeOperation='source-over'}}
-function sunAlt(lat,lon,simSec){const ds=curDS();if(ds!==decDS){decDS=ds;decV=SKSEA.dec(ds)/R2}const dec=decV,
+let BGNET=null;function sunAlt(lat,lon,simSec){const ds=curDS();if(ds!==decDS){decDS=ds;decV=SKSEA.dec(ds)/R2}const dec=decV,
   st=simSec/3600+(lon-135)/15,Hh=(st-12)*15;return Math.asin(Math.sin(lat*R2)*Math.sin(dec*R2)+Math.cos(lat*R2)*Math.cos(dec*R2)*Math.cos(Hh*R2))/R2}
-// ===== cached vector layer (rail network + shinkansen)
-const vc=document.createElement('canvas'),vx=vc.getContext('2d');let vcV=null,vecDirty=true,BGNET=null;
-function drawVec(){const bw=Math.round(Math.max(W,H)*1.9),bh=bw;if(vc.width!==Math.floor(bw*DPR)||vc.height!==Math.floor(bh*DPR)){vc.width=bw*DPR;vc.height=bh*DPR}vcV={lon:view.lon,lat:view.lat,z:view.z,rot:view.rot,bw,bh};
-  vx.setTransform(DPR,0,0,DPR,0,0);vx.clearRect(0,0,bw,bh);const pr=(la,lo)=>proj(la,lo,vcV,bw/2,bh/2);const zr=view.z/FZ;vx.lineCap=vx.lineJoin='round';
-  if(BGNET&&zr>1.4){vx.strokeStyle=zr>3?'#ffffff55':'#ffffff30';vx.lineWidth=zr>3?1.1:.8;vx.beginPath();
-    for(const f of BGNET){let lo=f[0],la=f[1],[x,y]=pr(la/1000,lo/1000);vx.moveTo(x,y);for(let i=2;i<f.length;i+=2){lo+=f[i];la+=f[i+1];[x,y]=pr(la/1000,lo/1000);vx.lineTo(x,y)}}vx.stroke()}
-  const path=a=>{vx.beginPath();a.forEach(([lo,la],i)=>{const [x,y]=pr(la,lo);i?vx.lineTo(x,y):vx.moveTo(x,y)})};
-  for(const k in RAIL){const ln=RAIL[k];vx.strokeStyle='#00000066';vx.lineWidth=5;path(ln.xy);vx.stroke();vx.strokeStyle='#ffffffd0';vx.lineWidth=ln.mini?2:3;path(ln.xy);vx.stroke()}
-  vecDirty=false}
-let vecZ=0,vecZt=0;function blitVec(){const now=performance.now();if(view.z!==vecZ){vecZ=view.z;vecZt=now}
-  // while fingers are still zooming, the lines drawn a moment ago are stretched; they are drawn afresh as soon as the zoom rests or has gone far
-  if(!vecDirty&&vcV&&vcV.rot===view.rot&&vcV.z!==view.z&&now-vecZt<140){const k=view.z/vcV.z;if(k>.62&&k<1.6){const [sx,sy]=P(vcV.lat,vcV.lon),bw=vcV.bw*k,bh=vcV.bh*k;if(sx-bw/2<=0&&sx+bw/2>=W&&sy-bh/2<=0&&sy+bh/2>=H){cx.drawImage(vc,sx-bw/2,sy-bh/2,bw,bh);return}}}
-  if(vecDirty||!vcV||vcV.z!==view.z||vcV.rot!==view.rot)drawVec();let [sx,sy]=P(vcV.lat,vcV.lon);
-  if(sx-vcV.bw/2>0||sx+vcV.bw/2<W||sy-vcV.bh/2>0||sy+vcV.bh/2<H){drawVec();[sx,sy]=P(vcV.lat,vcV.lon)}cx.drawImage(vc,sx-vcV.bw/2,sy-vcV.bh/2,vcV.bw,vcV.bh)}
-// ===== the still part of the map (sea, terrain, photo, lines) is kept as one picture a little larger than the screen, and drawn again only
-// when it runs out of margin, the zoom or the light changes, or another tile has arrived. While zooming or turning it is drawn directly
-const bgc=document.createElement('canvas'),bgx=bgc.getContext('2d');let bgV=null,bgZ=0,bgR=0;
-function paintStill(day){seaFill(day);cx.save();cx.beginPath();for(const r of COAST){r.forEach(([lo,la],i)=>{const [x,y]=P(la,lo);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.closePath()}cx.clip();drawTerrain(day);cx.restore();drawTerrainTop(day)}
-function paintPath(){if(!sel||!sel.path)return;cx.lineCap=cx.lineJoin='round';cx.strokeStyle=sel.c;cx.lineWidth=5;cx.globalAlpha=.85;cx.beginPath();sel.path.pts.forEach(([lo,la],i)=>{const [x,y]=P(la,lo);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();cx.globalAlpha=1}
-function drawStill(day,t){const moving=view.z!==bgZ||view.rot!==bgR;bgZ=view.z;bgR=view.rot;if(moving||zoomAnim){paintStill(day);if(!zoomAnim)blitVec();paintPath();return}
-  const mx=Math.round(W*.14),my=Math.round(H*.1),dk=Math.round(day*150);let x=0,y=0;if(bgV){[x,y]=P(bgV.lat,bgV.lon);x-=bgV.ox;y-=bgV.oy}
-  const V=bgV,out=!V||V.z!==view.z||V.rot!==view.rot||V.W!==W||V.H!==H||x>0||y>0||x+V.w<W||y+V.h<H;
-  if(out||V.dk!==dk||V.sel!==sel||V.pt!==(sel&&sel.path)||vecDirty||(V.tick!==bgTick&&t-V.t>120)){const w=W+2*mx,h=H+2*my,S=[cx,W,H,OX,OY],pw=Math.round(w*DPR),ph=Math.round(h*DPR);if(bgc.width!==pw||bgc.height!==ph){bgc.width=pw;bgc.height=ph}
-    bgV={lat:view.lat,lon:view.lon,z:view.z,rot:view.rot,W,H,w,h,ox:OX+mx,oy:OY+my,dk,sel,pt:sel&&sel.path,tick:bgTick,t};cx=bgx;W=w;H=h;OX+=mx;OY+=my;cx.setTransform(DPR,0,0,DPR,0,0);try{paintStill(day);blitVec();paintPath()}finally{[cx,W,H,OX,OY]=S}[x,y]=P(bgV.lat,bgV.lon);x-=bgV.ox;y-=bgV.oy}
-  cx.drawImage(bgc,Math.round(x*DPR)/DPR,Math.round(y*DPR)/DPR,bgV.w,bgV.h)}
+// ===== lines: the country's rail network sits in ready-made shapes, one for every 2 x 2 degrees, so nothing is worked out point by point again
+let mapDirty=true,NETC=null;
+function netCells(net){const M=new Map();for(const f of net){let lo=f[0]/1000,la=f[1]/1000;const a=Math.floor(lo/2)*2+1,b=Math.floor(la/2)*2+1,k=a+','+b;let c=M.get(k);if(!c)M.set(k,c={lo:a,la:b,L:[],S:{},x0:9,x1:-9,y0:9,y1:-9,n:0});
+    const A=new Float32Array(f.length);c.L.push(A);for(let i=0;;i+=2){const x=(lo-a)*K,y=b-la;A[i]=x;A[i+1]=y;c.x0=Math.min(c.x0,x);c.x1=Math.max(c.x1,x);c.y0=Math.min(c.y0,y);c.y1=Math.max(c.y1,y);c.n++;if(i+3>=f.length)break;lo+=f[i+2]/1000;la+=f[i+3]/1000}}
+  return [...M.values()]}
+function offPic(c){const [X,Y]=P(c.la,c.lo),mx=(c.x0+c.x1)/2,my=(c.y0+c.y1)/2,r=Math.hypot(c.x1-c.x0,c.y1-c.y0)/2*view.z+4,sx=X+(mx*CS-my*SN)*view.z,sy=Y+(mx*SN+my*CS)*view.z;return sx+r<0||sy+r<0||sx-r>W||sy-r>H}
+function* drawNet(){const zr=view.z/FZ;if(!NETC||zr<=1.4)return;cx.lineCap='butt';cx.lineJoin='bevel';let n=0;
+  for(const c of NETC){if(offPic(c))continue;
+    if(n&&n+c.n>2500){yield;n=0}n+=c.n;geoAt(c.lo,c.la);cx.strokeStyle=zr>3?'#ffffff55':'#ffffff30';cx.lineWidth=(zr>3?1.1:.8)/view.z;cx.stroke(lodPath(c.S,c.L));cx.setTransform(DPR,0,0,DPR,0,0)}}
+// only the part of a line near the picture is put on the canvas
+function geoLine(pts){cx.beginPath();const m=40;let px=0,py=0,on=false,first=true;const t=(1.4/DPR)**2,e=pts[pts.length-1];for(const q of pts){const [x,y]=P(q[1],q[0]);if(!first){if(q!==e&&(x-px)*(x-px)+(y-py)*(y-py)<t)continue;if(!((x<-m&&px<-m)||(y<-m&&py<-m)||(x>W+m&&px>W+m)||(y>H+m&&py>H+m))){if(!on)cx.moveTo(px,py);cx.lineTo(x,y);on=true}else on=false}first=false;px=x;py=y}}
+// a long line as a ready-made shape; close in, where most of it is far off the screen, only the near part is worked out instead
+const SHAPE=new WeakMap();function shapeOf(pts){let q=SHAPE.get(pts);if(!q){const m=pts[pts.length>>1],A=new Float32Array(pts.length*2);pts.forEach((a,i)=>{A[2*i]=(a[0]-m[0])*K;A[2*i+1]=m[1]-a[1]});let x0=9e9,x1=-9e9,y0=9e9,y1=-9e9;for(let i=0;i<A.length;i+=2){x0=Math.min(x0,A[i]);x1=Math.max(x1,A[i]);y0=Math.min(y0,A[i+1]);y1=Math.max(y1,A[i+1])}SHAPE.set(pts,q={L:[A],S:{},lo:m[0],la:m[1],x0,x1,y0,y1})}return q}
+function strokeGeo(pts,...L){cx.lineCap=cx.lineJoin='round';const near=view.z>FZ*5,q=shapeOf(pts);if(offPic(q)){return}if(near)geoLine(pts);const p=near?null:lodPath(q.S,q.L);if(!near)geoAt(q.lo,q.la);for(const [c,w] of L){cx.strokeStyle=c;cx.lineWidth=near?w:w/view.z;near?cx.stroke():cx.stroke(p)}cx.setTransform(DPR,0,0,DPR,0,0)}
+function drawRails(){for(const k in RAIL){const ln=RAIL[k];strokeGeo(ln.xy,['#00000066',5],['#ffffffd0',ln.mini?2:3])}}
+function paintPath(){if(!sel||!sel.path)return;cx.globalAlpha=.85;strokeGeo(sel.path.pts,[sel.c,5]);cx.globalAlpha=1}
+// ===== the still part of the map (sea, terrain, photo, lines) is one picture a little larger than the screen. Moving, zooming and turning only
+// shift and stretch it, which costs next to nothing; a fresh one for the new place is painted meanwhile on a second canvas, a small slice on
+// each frame, and takes over when it is ready. Where the picture doesn't reach (zooming out), a coarse one of the whole country shows
+const mkPic=()=>{const c=document.createElement('canvas');return {c,x:c.getContext('2d'),v:null}};let pic=mkPic(),pic2=mkPic(),far=mkPic(),job=null;const MV={z:0,rot:0,lat:0,lon:0,vz:0,vx:0,vy:0,still:0};
+function inView(p,f){const v=p.v,S=[cx,W,H,OX,OY,view.lat,view.lon,view.z,view.rot,CS,SN];cx=p.x;W=v.w;H=v.h;OX=v.ox;OY=v.oy;view.lat=v.lat;view.lon=v.lon;view.z=v.z;view.rot=v.rot;CS=Math.cos(v.rot);SN=Math.sin(v.rot);try{return f()}finally{[cx,W,H,OX,OY,view.lat,view.lon,view.z,view.rot,CS,SN]=S}}
+function* paintAll(day,ask,isFar){seaFill(day);cx.save();clipCoast();drawTerrain(day);cx.restore();if(isFar){drawNight(day);return}yield;yield* drawXYZ('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',8,18,ask);if(day<1){yield;drawNight(day)}yield;yield* drawNet()}
+function setPic(p,v){p.v=v;const w=Math.round(v.w*DPR),h=Math.round(v.h*DPR);if(p.c.width!==w||p.c.height!==h){p.c.width=w;p.c.height=h}p.x.setTransform(DPR,0,0,DPR,0,0)}
+const stillKey=dk=>dk+'|'+W+'|'+H+'|'+DPR;
+function startJob(day,dk,ask,v){const mx=Math.round(W*.24),my=Math.round(H*.18);v={lat:view.lat,lon:view.lon,z:view.z,rot:view.rot,...v,w:W+2*mx,h:H+2*my,ox:OX+mx,oy:OY+my,mx,my,key:stillKey(dk),tick:bgTick,ask};setPic(pic2,v);mapDirty=false;job={p:pic2,g:null,day,ask}}
+function runJob(n){const J=job;inView(J.p,()=>{if(!J.g)J.g=paintAll(J.day,J.ask);while(n-->0)if(J.g.next().done){J.end=1;break}});if(J.end){job=null;pic2=pic;pic=J.p;pic.v.t=performance.now()}}
+// the four corners of the screen in a picture's own pixels: how far inside its edge they lie at worst
+function slackOf(p){const v=p.v,k=v.z/view.z,a=v.rot-view.rot,c=Math.cos(a)*k,s=Math.sin(a)*k,[X,Y]=P(v.lat,v.lon);let m=1e9;for(const [x,y] of [[0,0],[W,0],[0,H],[W,H]]){const dx=x-X,dy=y-Y,u=dx*c-dy*s+v.ox,w=dx*s+dy*c+v.oy;m=Math.min(m,u,w,v.w-u,v.h-w)}return m}
+function putPic(p){const v=p.v,k=view.z/v.z,a=view.rot-v.rot,[X,Y]=P(v.lat,v.lon);if(k===1&&!a){cx.drawImage(p.c,Math.round((X-v.ox)*DPR)/DPR,Math.round((Y-v.oy)*DPR)/DPR,v.w,v.h);return}
+  const c=Math.cos(a)*k*DPR,s=Math.sin(a)*k*DPR;cx.setTransform(c,s,-s,c,X*DPR,Y*DPR);cx.drawImage(p.c,-v.ox,-v.oy,v.w,v.h);cx.setTransform(DPR,0,0,DPR,0,0)}
+function makeFar(day,dk){const D=Math.min(2,DPR),lo=(TER.lon0+TER.lon1)/2,la=(TER.lat0+TER.lat1)/2,z=Math.min(FZ*1.3,1500/((TER.lat1-TER.lat0)*D)),key=Math.round(dk/6)+'|'+D+'|'+bgTickT;if(!far.v||far.v.key!==key){const w=Math.round((TER.lon1-TER.lon0)*K*z),h=Math.round((TER.lat1-TER.lat0)*z);setPic(far,{lat:la,lon:lo,z,rot:0,w,h,ox:w/2,oy:h/2,key});inView(far,()=>{for(const q of paintAll(day,false,true));})}}
+function putFar(day,dk){if(!far.v)makeFar(day,dk);seaFill(day);putPic(far)}
+function drawStill(day,t,dt){const M=MV,dk=Math.round(day*150),s=Math.max(.004,dt),lz=Math.log(view.z),moved=M.z!==view.z||M.rot!==view.rot,shift=M.lat!==view.lat||M.lon!==view.lon;
+  if(M.z){const q=Math.min(1,s*20);M.vz+=((lz-Math.log(M.z))/s-M.vz)*q;M.vx+=((view.lon-M.lon)/s-M.vx)*q;M.vy+=((view.lat-M.lat)/s-M.vy)*q}M.z=view.z;M.rot=view.rot;M.lat=view.lat;M.lon=view.lon;if(moved||zoomAnim)M.still=t;
+  const pace=Math.hypot(M.vx*K,M.vy)*view.z,rest=t-M.still>60,key=stillKey(dk);let sl=pic.v?slackOf(pic):-1e9;const k=pic.v?view.z/pic.v.z:0;
+  // nothing usable yet, or the view has jumped: paint it in one go, as there is no movement to disturb
+  if(!pic.v||pic.v.w<W||pic.v.h<H||(mapDirty&&!zoomAnim&&(sl<-Math.max(W,H)*.6||k<.2||k>6)&&!ptrs.size)){startJob(day,dk,1);runJob(1e9);sl=slackOf(pic)}
+  else{const now={z:view.z*Math.exp(Math.max(-.5,Math.min(.35,M.vz*.1)))},J=job&&job.p.v;
+    if(job&&rest&&(J.z!==view.z||J.rot!==view.rot))job=null; // the fingers have stopped: the one under way is for a place already passed
+    if(!job){const v=pic.v,kk=view.z/v.z,edge=.3*Math.min(v.mx,v.my),want=v.key!==key||mapDirty||(rest?v.z!==view.z||v.rot!==view.rot||v.ask!==1:kk>1.15||kk<.93||Math.abs(view.rot-v.rot)>.03)||sl<edge+Math.min(1.5*edge,pace*.16)||(v.tick!==bgTick&&t-v.t>(rest&&!shift?120:260));
+      if(want){const lim=(q,m)=>Math.max(-m,Math.min(m,q)),ml=(v.mx||0)*.85/view.z;startJob(day,dk,rest||Math.abs(M.vz)<1.2?1:2,rest?(shift?{lon:view.lon+lim(M.vx*.22,ml/K),lat:view.lat+lim(M.vy*.22,ml)}:null):now)}}
+    if(job){runJob(dt>.012&&dt<.021?2:1);sl=slackOf(pic)}else if(t-M.still>400)makeFar(day,dk)}
+  if(sl<0)putFar(day,dk);putPic(pic);drawOver(rest&&!zoomAnim)}
+// the Shinkansen lines lie on a clear sheet of their own, so they stay sharp however far the picture beneath is stretched: near the zoom they
+// were drawn for the sheet is used, further off they are drawn directly until the fingers rest
+const over=mkPic();function drawOver(rest){const key=W+'|'+H+'|'+DPR+'|'+(sel?sel.kana+sel.no+!!sel.path:''),v=over.v,k=v?view.z/v.z:0,sl=v?slackOf(over):-1,ok=v&&v.key===key&&sl>=0&&k>.75&&k<1.4;
+  if(rest&&!job&&(!ok||k!==1||v.rot!==view.rot||sl<Math.min(v.mx,v.my)*.1)){const mx=Math.round(W*.24),my=Math.round(H*.18);setPic(over,{lat:view.lat,lon:view.lon,z:view.z,rot:view.rot,w:W+2*mx,h:H+2*my,ox:OX+mx,oy:OY+my,mx,my,key});over.x.clearRect(0,0,over.v.w,over.v.h);over.x.fillStyle='#00000003';over.x.fillRect(0,0,1,1);/* Chrome keeps showing the old sheet when it is only cleared: put one speck in its hidden corner */inView(over,()=>{drawRails();paintPath()})}else if(!ok){drawRails();paintPath();return}putPic(over)}
 // round glows and station names are drawn once and then stamped
-const GLOW={},LAB=new Map();const glow=c=>GLOW[c]||(GLOW[c]=(()=>{const q=document.createElement('canvas');q.width=q.height=96;const g=q.getContext('2d'),r=g.createRadialGradient(48,48,0,48,48,48);r.addColorStop(0,c+'dd');r.addColorStop(1,c+'00');g.fillStyle=r;g.fillRect(0,0,96,96);return q})());
-function label(n,font,on){const k=n+'|'+font+'|'+on+'|'+DPR;let L=LAB.get(k);if(L)return L;if(LAB.size>600)LAB.clear();const q=document.createElement('canvas');Object.defineProperty(q,'isConnected',{value:true}); // counts as part of the page, so i18n.js translates it
+const GLOW={},LAB=new Map();let labN=0,labI=0;const NAMES=Object.keys(S),LF=[' "Noto Sans TC",sans-serif','800 13px','500 11px'];
+// names are made a few on each frame, and those of all stations ahead of time while the map rests, so zooming in never has to make a hundred at once
+function labAhead(){for(let i=0;i<6&&labN>2;i++){labI=(labI+1)%(NAMES.length*2);const n=NAMES[labI>>1];if(labI&1?!MAJOR.has(n)&&!TOP.has(n):false)continue;label(n,(labI&1?LF[1]:LF[2])+LF[0],0)}}
+const glow=c=>GLOW[c]||(GLOW[c]=(()=>{const q=document.createElement('canvas');q.width=q.height=96;const g=q.getContext('2d'),r=g.createRadialGradient(48,48,0,48,48,48);r.addColorStop(0,c+'dd');r.addColorStop(1,c+'00');g.fillStyle=r;g.fillRect(0,0,96,96);return q})());
+function label(n,font,on){const k=n+'|'+font+'|'+on+'|'+DPR;let L=LAB.get(k);if(L)return L;if(labN<=0)return null;labN--;if(LAB.size>600)LAB.clear();const q=document.createElement('canvas');Object.defineProperty(q,'isConnected',{value:true}); // counts as part of the page, so i18n.js translates it
   const g=q.getContext('2d');g.font=font;const w=g.measureText(n).width,iw=Math.ceil(w)+12;q.width=iw*DPR;q.height=24*DPR;g.setTransform(DPR,0,0,DPR,0,0);g.font=font;g.textBaseline='middle';g.lineCap=g.lineJoin='round';
   if(on){g.fillStyle='#f6f1e4';g.beginPath();g.roundRect(2,3,w+8,18,5);g.fill();g.fillStyle='#1c2230';g.fillText(n,6,12)}else{g.lineWidth=3.5;g.strokeStyle='#04101cdd';g.strokeText(n,6,12);g.fillStyle='#ffffff';g.fillText(n,6,12)}
   L={q,w,iw};LAB.set(k,L);return L}
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>LAB.clear());if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener('loadingdone',()=>LAB.clear());
 addEventListener('resize',()=>{resize();if(!follow)fitAll()});resize();fitAll();
-fetch('bg.json').then(r=>r.json()).then(d=>{BGNET=d;vecDirty=true}).catch(()=>{});
+fetch('bg.json').then(r=>r.json()).then(d=>{NETC=netCells(d);BGNET=d;mapDirty=true}).catch(()=>{});
 // ===== time
 const JST=()=>((Date.now()/1000+9*3600)%86400);
 // the shown time runs on the screen's own frame clock, held to the real time of day: reading Date.now() inside each frame makes the steps
@@ -613,10 +650,10 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   let sp=null;if(sel){const r=running.find(r=>r.tr===sel);sp=r?(r.p=SK.posOf(sel)||r.p):null}
   if(zen&&(t-zenAt>45000||(sel&&!sp))){zenAt=t;pickRandom()}
   const ci=$('info'),cardTop=ci.classList.contains('on')&&ci.style.visibility!=='hidden'?ci.getBoundingClientRect().top:H-70;
-  if(zoomAnim){const u=Math.min(1,(t-zoomAnim.t0)/zoomAnim.dur),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;view.z=Math.exp(Math.log(zoomAnim.z0)+(Math.log(zoomAnim.z1)-Math.log(zoomAnim.z0))*e);vecDirty=true}
+  if(zoomAnim){const u=Math.min(1,(t-zoomAnim.t0)/zoomAnim.dur),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;view.z=Math.exp(Math.log(zoomAnim.z0)+(Math.log(zoomAnim.z1)-Math.log(zoomAnim.z0))*e)}
   if(follow&&sp){const [x,y]=P(sp.ll[0],sp.ll[1]),ty=(70+cardTop)/2,fk=1-Math.pow(.82,dt*60),[ux,uy]=toU((x-OX)*fk,(y-ty)*fk);view.lon+=ux/(K*view.z);view.lat-=uy/view.z}
   cx.setTransform(DPR,0,0,DPR,0,0);
-  const sa=sunAlt(view.lat,view.lon,sim),day=Math.max(0,Math.min(1,(sa+5)/10));drawStill(day,t);
+  const sa=sunAlt(view.lat,view.lon,sim),day=Math.max(0,Math.min(1,(sa+5)/10));drawStill(day,t,dt);
   const zr=view.z/FZ;cx.lineCap=cx.lineJoin='round';
   const rz=Math.min(1.9,.8+zr*.1);cx.globalCompositeOperation='lighter';
   const live2=zr>2; // close enough to see them move: every train's place is worked out on every frame, not 5 times a second
@@ -628,11 +665,12 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;
   if(window.SKCOL)SKCOL.draw2d(cx,P,t,rz);
   if(window.SKDRAW)for(const f of window.SKDRAW)try{f(cx,P,t,zr)}catch(e){}
   const showAll=zr>3.2,selStops=sel?new Set(sel.st.filter(s=>s[2]!=null||s[1]!=null).map(s=>s[0])):null;cx.textBaseline='middle';
-  LBL.length=0;for(const n in S){const [x,y]=P(...S[n].ll);if(x<-60||y<-30||x>W+60||y>H+30)continue;const onSel=selStops&&selStops.has(n),maj=onSel||(zr<1.8?TOP.has(n):MAJOR.has(n));
+  labN=4;LBL.length=0;for(const n in S){const [x,y]=P(...S[n].ll);if(x<-60||y<-30||x>W+60||y>H+30)continue;const onSel=selStops&&selStops.has(n),maj=onSel||(zr<1.8?TOP.has(n):MAJOR.has(n));
     if(!maj&&!showAll){cx.fillStyle='#ffffffcc';cx.beginPath();cx.arc(x,y,1.6,0,7);cx.fill();continue}
     cx.fillStyle=n===board?'#ffcf3f':'#ffffff';cx.strokeStyle='#0a1622';cx.lineWidth=2;cx.beginPath();cx.arc(x,y,maj?3.6:2.4,0,7);cx.fill();cx.stroke();
-    if(maj||zr>4.5){const L=label(n,(maj?'800 13px':'500 11px')+' "Noto Sans TC",sans-serif',onSel?1:0),w=L.w,lx=LEFT.has(n)?x-7-w:x+7;LBL.push([n,lx-3,y-9,lx+w+3,y+9,x,y]);
+    if(maj||zr>4.5){const L=label(n,(maj?LF[1]:LF[2])+LF[0],onSel?1:0);if(!L)continue;const w=L.w,lx=LEFT.has(n)?x-7-w:x+7;LBL.push([n,lx-3,y-9,lx+w+3,y+9,x,y]);
       cx.drawImage(L.q,Math.round((lx-6)*DPR)/DPR,Math.round((y-12)*DPR)/DPR,L.iw,24)}}
+  if(labN===4&&!ptrs.size)labAhead();
   if(sp){const [x,y]=P(sp.ll[0],sp.ll[1]),pulse=6+4*Math.sin(t/250);cx.strokeStyle='#ffffff';cx.lineWidth=2;cx.beginPath();cx.arc(x,y,9*rz+pulse,0,7);cx.stroke();
     if(t-sceneAt>1000){sceneAt=t;sceneInfo=classify(sel,sp)}
     const nn=sp.ni!=null?sel.st[sp.ni][0]:null;
@@ -683,7 +721,7 @@ $('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=musVol();audio.o
 let TRACKRAW=null,threeLoading=false;
 window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr);let p=posOf(tr,ts);if(p)p.now=ts;else if(ts<3*3600&&(p=posOf(tr,ts+86400)))p.now=ts+86400;return window.SKCOL?SKCOL.pos(tr,p):p},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:()=>{},wxOf:tr=>tr&&wxFor===tr?wxVal(selWX):null,wxGet,wxVal,wxTag,seaAt,veg:(la,lo,alt)=>SKSEA.veg(la,lo,alt,curDS()),ds:curDS,lineOf:tr=>{const L=new Set();for(let i=1;i<tr.st.length;i++){const q=PAIR[tr.st[i-1][0]+'|'+tr.st[i][0]];if(q)L.add(q.k);else for(const k of S[tr.st[i][0]].lines)L.add(k)}return [...L]},dayOff:()=>live?0:dayOff,setWxView:v=>{wxView=v;$('iWx').textContent=wxLine();sceneAt=0},wxView:()=>wxView,wxMode:()=>wxMode,setWxMode:m=>{if(!WXM.includes(m))return;wxView=null;wxMode=m;try{localStorage.setItem('si_wx',m)}catch(e){}$('iWx').textContent=wxLine();sceneAt=0},WXM,wxEff,wxState,
   get TRACKRAW(){return TRACKRAW}};
-Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,lo),TRAINS:()=>TRAINS,sel:()=>sel,select:tr=>{select(tr)},follow:v=>{setFollow(v);if(v&&view.z<FZ*4)view.z=FZ*6},flyTo:(la,lo,zf)=>{setFollow(false);view.lat=la;view.lon=lo;view.z=FZ*(zf||6);vecDirty=true},toast,posAt:(tr,t)=>posOf(tr,t),rate:()=>rate,isLive:()=>live&&rate===1,setRate:r=>{live=false;setRate(r)},goLive:()=>$('now').onclick(),
+Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,lo),TRAINS:()=>TRAINS,sel:()=>sel,select:tr=>{select(tr)},follow:v=>{setFollow(v);if(v&&view.z<FZ*4)view.z=FZ*6},flyTo:(la,lo,zf)=>{setFollow(false);view.lat=la;view.lon=lo;view.z=FZ*(zf||6);mapDirty=true},toast,posAt:(tr,t)=>posOf(tr,t),rate:()=>rate,isLive:()=>live&&rate===1,setRate:r=>{live=false;setRate(r)},goLive:()=>$('now').onclick(),
   // show another date and time (Japan date yyyy-mm-dd, seconds of the day); the clock runs on from there
   setTime:(ds,sec,rt)=>{const off=Math.round((Date.parse(ds)-Date.parse(jstDate(0)))/864e5);if(!isFinite(off))return;dayOff=off;sim=((sec%86400)+86400)%86400;live=false;wxView=null;setRate(rt??(rate===1||rate===0?rate:1));loadTT(kindOf(jstDate(dayOff)));sceneAt=0},
   step:d=>{live=false;sim+=d;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}},ttReady:()=>ttKind===kindOf(curDS()),load3D,fail3D,closeAll,setFollow:v=>setFollow(v)});
