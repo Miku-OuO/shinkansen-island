@@ -2,13 +2,13 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
 import { deckBin } from './bin.js?v=20';
-import { Me, prep, holdLever } from './body.js?v=4';
-import { CrewCall } from './crewcall.js?v=3';
+import { Me, prep, holdLever } from './body.js?v=5';
+import { CrewCall } from './crewcall.js?v=4';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=21';
 import { seatLook, seatRow, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=1';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=3';
-import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=29';
-import * as RID from './riders.js?v=30';
+import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=30';
+import * as RID from './riders.js?v=31';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
 const R2 = Math.PI / 180;
@@ -1633,13 +1633,18 @@ function doorDefs(key, lead) { // door panels carry the body's own texture, so c
 }
 function addDoors(car, key) { car.doors = doorDefs(key, car.lead).map(d => ({ d, px: d.xc, pz: d.side * (d.a + .02), o: 0 })); } // drawn by trainInst: panels and the dark doorway behind them, only while a door of the car is open
 // people on the platforms: the same figures as inside the cars (people.js), simpler the further away they are
-let WCR = null, ICR = null, pn = 0; const PMAX = 1600, WPP = new Map(), P36 = new Float32Array(40), WPO = [];
+let WCR = null, ICR = null, pn = 0, pNear = 99; const PSPOT = new Map(); /* which train's people stand at a car's place: at a terminus the timetable can hold two trains at one platform */ const PMAX = 1600, WPP = new Map(), P36 = new Float32Array(40), WPO = [];
 const pTime = p => p.now ?? SK.simSec(); // the train's own clock: the timetable's, less the delay it runs with
 function peopleMeshes() { if (!WCR) { WCR = new Crowd(scene, { shadow: true }); WCR.warm(['fara']); } }
 // who waits or gets off at one door of a train whose cars have no seating plan (made up from its number, always the same people)
 function doorCrowd(seed, n) { const k = seed + '|' + n; let L = WPP.get(k); if (L) return L; if (WPP.size > 900) WPP.clear(); const R = pRng(seed), cold = RID.coldOf(SK.ds()); L = []; while (L.length < n) { const g = RID.party(R, cold, SK.simSec() / 3600 % 24).L; if (L.length + g.length <= n) L.push(...g); else if (g.length === 1) break; } WPP.set(k, L); return L; }
 // one figure at (x, y, z) of a car, facing yaw there. v: how fast it walks (m/s), w: how far it has walked
-function putPerson(H, p, x, y, z, yaw, v, w, pxm, dy = 0) { if (pn >= PMAX) return; const e = H.elements, wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14], d = Math.hypot(wx - camera.position.x, wy + 1 - camera.position.y, wz - camera.position.z), px = 1.6 * pxm / Math.max(.3, d) * QL().lod, L = px > 330 ? 0 : px > 100 ? 1 : px > 38 ? 2 : 3;
+// who stands or walks at the doors of one car: [person, x, y, z, yaw, speed, walked]. A walker goes round the ones who stand still, two walkers give way to each other
+function platPut(H, L, lim, pxm) { const R = .56; for (const o of L) { let ax = 0, az = 0; if (o[5] > .05 && o[7]) { const c = Math.cos(o[4]), s = -Math.sin(o[4]); for (const q of L) { if (q === o || !q[7]) continue; const rx = o[1] - q[1], rz = o[3] - q[3]; if (Math.abs(rx) > 1.2 || Math.abs(rz) > 1.2) continue; if (q[5] > .05) { const d = Math.hypot(rx, rz); if (c * Math.cos(q[4]) - s * Math.sin(q[4]) < -.3) { const k = -s * rx + c * rz, need = R - Math.abs(k), g = need > 0 ? (k < 0 ? -.5 : .5) * need * (1 - cl01((d - .55) / .65)) : 0; ax += -s * g; az += c * g; } /* face to face: each keeps to the side it is on */ else if (d < R && d > .001) { ax += rx / d * (R - d) * .5; az += rz / d * (R - d) * .5; } continue; }
+        const k = -s * rx + c * rz, f = Math.abs(c * rx + s * rz), need = R - Math.abs(k); if (need > 0) { const g = (k < 0 ? -1 : 1) * need * (1 - cl01((f - .35) / .75) ** 2 * (3 - 2 * cl01((f - .35) / .75))); ax += -s * g; az += c * g; } } } o[8] = ax; o[9] = az; }
+  for (const o of L) { let z = o[3]; if (o[7]) { const sg = Math.sign(z); z = sg * Math.max(lim[0], Math.min(lim[1], Math.abs(z + o[9]))); if (Math.abs(o[3]) > lim[1] || Math.abs(o[3]) < lim[0]) z = o[3]; } putPerson(H, o[0], o[1] + o[8], o[2], z, o[4], o[5], o[6], pxm); } }
+function spotFree(cs, H, first) { const e = H.elements, i = Math.round(e[12] / 14), j = Math.round(e[14] / 14); if (!first) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const L = PSPOT.get((i + a) * 4e5 + j + b); if (L) for (const q of L) if (q[0] !== cs && Math.hypot(q[1] - e[12], q[2] - e[14]) < 12 && Math.abs(q[3] - e[13]) < 2) return false; } const k = i * 4e5 + j, L = PSPOT.get(k); L ? L.push([cs, e[12], e[14], e[13]]) : PSPOT.set(k, [[cs, e[12], e[14], e[13]]]); return true; }
+function putPerson(H, p, x, y, z, yaw, v, w, pxm, dy = 0) { if (pn >= PMAX) return; const e = H.elements, wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14], d = Math.hypot(wx - camera.position.x, wy + 1 - camera.position.y, wz - camera.position.z), px = 1.6 * pxm / Math.max(.3, d) * QL().lod, L = px > 330 ? 0 : px > 100 ? 1 : px > 38 ? 2 : 3; if (d < 3) pNear = Math.min(pNear, Math.hypot(wx - camera.position.x, wz - camera.position.z));
   const ph = w / (.70 * p.S * p.ls) * Math.PI, sp = Math.min(1.1, v / 1.1); let ex = p.car || (p.car = [p.bag, p.cane ? 'cane' : null].filter(Boolean)); if (v > .05) walkPose(WPO, ph, sp, p, { roll: p.bag === 'roll', cane: p.cane, pack: p.bag === 'pack', hold: !!p.baby }); else { const ph1 = !p.baby && p.age > 12 && p.age < 60 && p.ph < .4 && L < 3, S = p.baby ? PPOSE.hold : ph1 ? PPHONE : PPOSE.stand; for (let j = 0; j < S.length; j++) WPO[j] = j < 4 ? 0 : S[j]; WPO[12] = Math.sin(performance.now() / 4100 + p.ph * 40) * (ph1 ? 0 : .45); WPO[14] = -p.stoop; if (ph1) { if (L < 2) ex = [...ex.filter(k => k !== 'tote'), 'phone']; } }
   const yw = yaw + Math.atan2(-e[2], e[0]); pack(p, wx, wy + (v > .05 ? Math.abs(Math.sin(ph)) * .022 * sp : 0) + dy, wz, yw, WPO, undefined, P36); WCR.add(p, P36, L, L < 3 ? ex : null); pn++;
   if (p.baby && L < 3) { const b = p.baby, c = Math.cos(yw), s = -Math.sin(yw); pack(b, wx + c * .17, wy + 1.02 * p.S - .9 * b.ls * b.S, wz + s * .17, yw + Math.PI, PPOSE.baby, { apart: .3 }, P36); WCR.add(b, P36, L); } }
@@ -1701,24 +1706,27 @@ function stopScene(cs, r) {
   const sides = cs.sides || [], short = D < 20, oOpen = short ? cl01((t - .5) / 1.5) : cl01((t - 1) / 3), oClose = short ? cl01((D - 1 - t) / 2) : cl01((D - 4 - t) / 4), o = stopped && !(p.first && t < 0) ? Math.min(oOpen, oClose) : 0;
   const pax = PAX[p.stop] ? PAX[p.stop][2] : 20, nDoorsSide = cs.list.reduce((s, c) => s + c.doors.length / 2, 0) || 1, mean = Math.min(9, pax / nDoorsSide), avail = Math.max(6, (short ? D - 4 : D - 12) - 4);
   const pxm = camera ? renderer.domElement.height / 2 / Math.tan(camera.fov * R2 / 2) : 1e3; cs.doorsOut = false;
-  for (let ci = 0; ci < cs.list.length; ci++) { const car = cs.list[ci], tail = car.tail, H = car.holder.matrixWorld; let any = false; const few = camera && .45 * pxm < .7 * Math.hypot(H.elements[12] - camera.position.x, H.elements[13] - camera.position.y, H.elements[14] - camera.position.z); // people this far away are thinner than a pixel
+  for (let ci = 0; ci < cs.list.length; ci++) { const car = cs.list[ci], tail = car.tail, H = car.holder.matrixWorld; let any = false, spot = null; const PL = {}; const few = camera && .45 * pxm < .7 * Math.hypot(H.elements[12] - camera.position.x, H.elements[13] - camera.position.y, H.elements[14] - camera.position.z); // people this far away are thinner than a pixel
     for (let di = 0; di < car.doors.length; di++) { const dd = car.doors[di], d = dd.d, hs = tail ? -d.side : d.side, pdd = cs.pd && cs.pd[ci] ? cs.pd[ci][di] : null, open = stopped && sides.includes(hs) && !!pdd, oo = open ? o : 0;
       if (oo !== dd.o) { dd.o = oo; const e1 = cl01(oo / .25), e2 = cl01((oo - .25) / .75); dd.px = d.xc + d.sl * d.w * .98 * e2; dd.pz = d.side * (d.a + .02 + .055 * e1); } if (oo > 0) any = true;
-      if (!open || !WCR || few) continue;
+      if (!open || !WCR || few || (spot ??= spotFree(cs, H)) === false) continue;
       // passengers for this door: counts vary door to door around the station's mean
-      const LM = pdd.depth, PN = pdd.near, PY = pdd.y, XA = pdd.xa, XB = pdd.xb, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
+      const LM = pdd.depth, PN = pdd.near, PL_ = PL[hs] || (PL[hs] = { L: [], lim: [PN, LM + .35] }), PY = pdd.y, XA = pdd.xa, XB = pdd.xb, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
       const q = riderPlan(cs, ci), K = q && riderClock(r.tr, p), sq = K && K.t0 >= 0 ? RID.schedule(q, K.e0, K.len0).doors[di >> 1] : null, inn = sq && ridersShown(cs, ci), lIn = inn ? a + .1 : -9; // with a seating plan the same people walk out of the car and onto the platform
       const nA = sq ? sq.A.length : p.first ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed))), nB = sq ? sq.B.length : p.last ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed + 1)));
       const LA = sq ? sq.A.map(o => o.r.p) : nA ? doorCrowd(seed * 2 + 1, nA) : [], LB = sq ? sq.B.map(o => o.r.p) : nB ? doorCrowd(seed * 2 + 2, nB) : [];
       const ga = Math.min(1.8, avail * .35 / Math.max(1, nA)), tb0 = 4 + nA * ga + 1.2, gb = Math.max(.45, Math.min(1.5, (avail * .5 - nA * ga) / Math.max(1, nB)));
-      for (let j = 0; j < LA.length; j++) { const e = t - (sq ? sq.A[j].t : 4 + j * ga); if (e < 0) { if (!sq) break; continue; } const r1 = hsh(seed + 10 + j), dx = Math.max(XA * 1.5, Math.min(XB * 1.5, (r1 - .5) * 18)), dl = 2.4 + hsh(seed + 30 + j) * 3.2;
-        let x, l, y, yaw, w; if (e < 1) { x = hx; l = lerp(a - .4, a + .7, e); if (l < lIn) continue; y = lerp(Math.max(1.32, PY), PY, cl01(e * 1.6)); yaw = -hs * Math.PI / 2; w = e * 1.1; } else { const L = Math.hypot(dx, dl - .7), u = (e - 1) * 1.2 / L; if (u > 1.6) continue; x = hx + dx * u; l = a + .7 + (dl - .7) * Math.min(u, 1) + (u > 1 ? (u - 1) * 3 : 0); y = PY; yaw = Math.atan2(-hs * (u > 1 ? 3 : dl - .7), dx || .01); w = 1.1 + (e - 1) * 1.2; if (l > LM) yaw = dx < 0 ? Math.PI : 0; }
-        putPerson(H, LA[j], x, y, hs * Math.min(e > 1 ? Math.max(l, PN) : l, LM), yaw, 1.15, w, pxm); }
-      const nQ = Math.ceil(nB * .65), tq = tb0 + nQ * gb, span = Math.max(4, (short ? D - 3 : D - 14) - tq), q0 = Math.max(a + .9, PN), per = Math.max(1, Math.floor((LM - q0) / .6) + 1); let kq = 0, kl = 0;
-      for (let k = 0; k < LB.length; k++) { const late = sq ? sq.B[k].late : k >= nQ, i = late ? (sq ? sq.B.length - 1 - kl++ : k) : kq++, sg = i % 2 ? 1 : -1, rank = i >> 1, col = Math.floor(rank / per); let sx = hx + sg * (.42 + col * .85), sl = q0 + (rank % per) * .6; const L1 = Math.hypot(sx - hx, sl - a - .45), tw = L1 / 1.25, ts = sq ? sq.B[k].t - .9 - tw : late ? tq + (k - nQ + hsh(seed + 70 + k)) * span / Math.max(1, nB - nQ) : tb0 + k * gb, e = t - ts; let x, l, y, yaw = hs * Math.PI / 2, v = 0, w = 0;
+      const nQ = Math.ceil(nB * .65), tq = tb0 + nQ * gb, span = Math.max(4, (short ? D - 3 : D - 14) - tq), q0 = Math.max(a + .9, PN), per = Math.max(1, Math.floor((LM - .75 - q0) / .78) + 1); let kq = 0, kl = 0;
+      const lq = Math.min(LM + .3, q0 + (Math.min(per, Math.ceil((sq ? sq.B.filter(o => !o.late).length : nQ) / 2)) - 1) * .78 + .75); // where the queue ends
+      for (let j = 0; j < LA.length; j++) { const e = t - (sq ? sq.A[j].t : 4 + j * ga); if (e < 0) { if (!sq) break; continue; } const r1 = hsh(seed + 10 + j), dx = Math.max(XA * 1.5, Math.min(XB * 1.5, (r1 - .5) * 18)), dl = Math.min(LM + .3, Math.max(2.4 + hsh(seed + 30 + j) * 3.2, lq + .1 + hsh(seed + 30 + j) * .8));
+        let x, l, y, yaw, w; if (e < 1) { x = hx; l = lerp(a - .4, a + .7, e); if (l < lIn) continue; y = lerp(Math.max(1.32, PY), PY, cl01(e * 1.6)); yaw = -hs * Math.PI / 2; w = e * 1.1; } // straight out between the two lines of people waiting, then round the corner and away
+        else { const go = (e - 1) * 1.2, r0 = Math.min(.8, Math.abs(dx) * .5, (dl - a - .7) * .8), L1 = Math.max(0, dl - r0 - a - .7), arc = r0 * Math.PI / 2, sx = Math.sign(dx) || 1; if (go > L1 + arc + Math.abs(dx) + 4) continue; y = PY; w = 1.1 + go; if (go < L1) { x = hx; l = a + .7 + go; yaw = -hs * Math.PI / 2; } else if (go < L1 + arc) { const u = (go - L1) / r0; x = hx + sx * r0 * (1 - Math.cos(u)); l = dl - r0 + r0 * Math.sin(u); yaw = Math.atan2(-hs * Math.cos(u), sx * Math.sin(u)); } else { x = hx + sx * (r0 + go - L1 - arc); l = dl; yaw = sx < 0 ? Math.PI : 0; } }
+        PL_.L.push([LA[j], x, y, hs * l, yaw, 1.15, w, l > a + .75]); }
+      for (let k = 0; k < LB.length; k++) { const late = sq ? sq.B[k].late : k >= nQ, i = late ? (sq ? sq.B.length - 1 - kl++ : k) : kq++, sg = i % 2 ? 1 : -1, rank = i >> 1, col = Math.floor(rank / per); let sx = hx + sg * (.60 + col * .95), sl = q0 + (rank % per) * .78; const L1 = Math.hypot(sx - hx, sl - a - .45), tw = L1 / 1.25, ts = sq ? sq.B[k].t - .9 - tw : late ? tq + (k - nQ + hsh(seed + 70 + k)) * span / Math.max(1, nB - nQ) : tb0 + k * gb, e = t - ts; let x, l, y, yaw = hs * Math.PI / 2, v = 0, w = 0;
         if (late) { const fx = Math.max(XA * 2.5, Math.min(XB * 2.5, (hsh(seed + 90 + k) - .5) * 30)), fl = Math.min(LM, q0 + 1.5 + hsh(seed + 95 + k) * 2), qx = sx, ql = sl, L0 = Math.hypot(hx + fx - qx, fl - ql), tw0 = L0 / 1.3; if (e < -tw0) continue; if (e < 0) { const u = 1 + e / tw0; sx = lerp(hx + fx, qx, u); sl = lerp(fl, ql, u); v = 1.3; w = L0 * u; yaw = Math.atan2(-hs * (ql - fl), qx - hx - fx); } }
         if (e < 0) { x = sx; l = sl; y = PY; } else { v = 1.2; if (e < tw) { const u = e / tw; x = lerp(sx, hx, u); l = lerp(sl, a + .45, u); y = PY; w = u * L1; yaw = Math.atan2(hs * (sl - a - .45), hx - sx); } else { const u = (e - tw) / .9; if (u > 1) continue; x = hx; l = lerp(a + .45, a - .45, u); if (l < lIn) continue; w = L1 + u * .9; y = lerp(PY, Math.max(1.32, PY), cl01(u * 1.5)); } }
-        putPerson(H, LB[k], x, y, hs * Math.min(l, LM), yaw, v, w, pxm); } }
+        PL_.L.push([LB[k], x, y, hs * Math.min(l, LM), yaw, v, w, e < 0 || l > a + .75]); } }
+    for (const k in PL) platPut(H, PL[k].L, PL[k].lim, pxm);
     if (any) cs.doorsOut = true; car.doorOpen = any; }
 }
 
@@ -1930,7 +1938,7 @@ function frame(t) {
   if (!origin || t - lastStream > 250) { stream(p.ll[0], p.ll[1], tr, p); lastStream = t; } pumpUploads(4); if (!origin) return;
   // trains near
   const RN = SK.running(); if (NEAR.run !== RN || NEAR.org !== origin) { NEAR.run = RN; NEAR.org = origin; NEAR.list = RN.filter(r => Math.hypot((r.p.ll[1] - origin.lon) * 91, (r.p.ll[0] - origin.lat) * 111) < 7); } const near = NEAR.list; // the list of trains is renewed 5 times a second, their places on every frame
-  const seen = new Set(); peopleMeshes(); pn = 0; WCR.begin(); pTick(performance.now() / 1000);
+  const seen = new Set(); peopleMeshes(); pn = 0; pNear = 99; PSPOT.clear(); { const c = consists.get(tr); if (c && c.list && !followSt) for (const q of c.list) spotFree(c, q.holder.matrixWorld, true); } WCR.begin(); pTick(performance.now() / 1000);
   const fpr = tr && !followSt && SK.pairNow ? SK.pairNow(tr, p) : null, isF = t => t === tr || (fpr && t === fpr.mate) || (t.rogue && t.rg.target === tr); // the followed train, both halves of a coupled set
   for (const r0 of near) { const r = { tr: r0.tr, p: r0.tr === tr ? p : (SK.posOf(r0.tr) || r0.p) }; if (!r.tr.path) continue; seen.add(r.tr); let cs = consists.get(r.tr); if (!cs) { cs = makeConsist(r.tr); cs.tr = r.tr; consists.set(r.tr, cs); root.add(cs.grp); }
     // a coupled set (はやぶさ+こまち, やまびこ+つばさ) is one train: the two halves sit nose to nose with no gap, centred where the
@@ -1941,6 +1949,7 @@ function frame(t) {
     const xr0 = isF(r.tr) && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const xr = c.xr = xr0 && c.tun && !cs.crId, want = c.burnt && c.lead ? MAT[cs.key].burnt : c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } if (cs.links) cs.links.forEach((l, i) => { const x = xr0 && cs.list[i].tun && cs.list[i + 1].tun; l.material = x ? LINKMX : LINKM; l.renderOrder = x ? 5 : 0; }); }
   for (const [k, cs] of consists) if (!seen.has(k)) { root.remove(cs.grp); consists.delete(k); }
   WCR.end(); // only the people who are there are sent to the GPU
+  { const n = pNear < (camera.near < .5 ? 2.2 : 2) ? .12 : 1; if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } } // the picture outside starts 1 m from your eyes, which cut a hole in the head of anybody closer than that
   const cs = followSt ? stSubject() : consists.get(tr); if (!cs || !cs.head) { draw(); return; }
   // lighting by sun
   const sa = SK.sunAlt(p.ll[0], p.ll[1]), day = Math.max(0, Math.min(1, (sa + 5) / 14)), night = 1 - day;
