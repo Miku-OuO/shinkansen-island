@@ -3,6 +3,8 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
 import { deckBin } from './bin.js?v=20';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=20';
+import { Crowd, pack, walkPose, POSE as PPOSE, rng as pRng, tick as pTick } from './people.js?v=26';
+import * as RID from './riders.js?v=26';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -1419,7 +1421,7 @@ function inBlocked(v, x, z, r, I) { if (Math.abs(z) > v.WI - r) return true; for
   if (v.dsol) for (const b of v.dsol) if ((!I || !I.rd || I.rd[b[4]].o < .8) && x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r) return true; return false; }
 function sitAt(S, k) { const s = S.I.v.seats[k]; S.seat = k; if (s.room != null) { S.p.set(s.px, IFY + 1.17, s.pz); S.yaw = s.yaw; S.pitch = -.1; return; } S.p.set(s.x - .12, IFY + 1.17, s.z + (s.win ? (s.z < 0 ? .08 : -.08) : 0)); S.yaw = s.win ? (s.z < 0 ? .85 : -.85) : 0; S.pitch = -.04; }
 // the window seat with the clearest view on one side of the train (1 right, -1 left, looking the way it runs), turned to the glass
-function viewSeat(side) { const S = IN_.st; if (!S || !S.I) return; const v = S.I.v; let b = null; v.seats.forEach((s, k) => { if (!s.win || s.room != null || Math.sign(s.z) !== side) return; const ex = s.x - .12; for (const g of v.gl) { if (Math.sign(g[2]) !== side || g[3] < .4) continue; const c = Math.abs(g[0] - ex - .38) + Math.abs(s.x) * .02; if (!b || c < b.c) b = { c, k, g, s }; } }); if (!b) return;
+function viewSeat(side) { const S = IN_.st; if (!S || !S.I) return; const v = S.I.v; let b = null; v.seats.forEach((s, k) => { if (!s.win || s.room != null || Math.sign(s.z) !== side) return; const tk = seatTaken(S, k) ? 9 : 0, ex = s.x - .12; for (const g of v.gl) { if (Math.sign(g[2]) !== side || g[3] < .4) continue; const c = Math.abs(g[0] - ex - .38) + Math.abs(s.x) * .02 + tk; if (!b || c < b.c) b = { c, k, g, s }; } }); if (!b) return;
   sitAt(S, b.k); const dx = b.g[0] - S.p.x, dz = Math.abs(b.g[2] - S.p.z), hw = b.g[3] / 2 - .05; S.yaw = -side * (Math.atan2(dz, dx - hw) + Math.atan2(dz, dx + hw)) / 2; S.pitch = -.05; updInsideUI(); }
 function standUp(S) { if (S.seat == null) return; const s = S.I.v.seats[S.seat], v = S.I.v; S.seat = null; if (s.room != null) { S.p.set(s.ux, IFY + 1.6, s.uz); S.pitch = -.05; return; } S.p.set(s.x + .1, IFY + 1.6, v.zAis); S.yaw = 0; S.pitch = -.05; }
 function updInsideUI() { if (!hud) return; const S = IN_.st, on = camState.mode === 5 && !followSt, sb = hud.querySelector('.sit'), jy = hud.querySelector('.joy'), ht = hud.querySelector('.ih');
@@ -1490,7 +1492,7 @@ function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
     if (I.pl) doorLights(I);
     if (j === S.ci) wcFrame(I, S, dt);
     const tail = car.tail; for (const sd of I.sd) { const dd = car.doors.find(x => (tail ? -x.d.xc : x.d.xc) === sd.d.x && (tail ? -x.d.side : x.d.side) === sd.s), o = dd ? dd.o || 0 : 0, e2 = cl01((o - .25) / .75); sd.m.position.x = sd.d.x + sd.d.sl * sd.d.w * .98 * e2; } }
-  ledText(tr, p);
+  ledText(tr, p); ridersFrame(tr, cs, S, dt, p);
   if (performance.now() > Math.max(IN_.hintT, IN_.msg ? IN_.msg.until : 0) && hud.querySelector('.ih') && !hud.querySelector('.ih').hidden) { IN_.msg = null; updInsideUI(); }
   { const nd = doorNear(S), rin = curRoom(S), key = (inC && inC.in ? 'c' : '') + (nd ? nd.R.k + ':' + doorLabel(nd) : '') + '|' + (rin ? rin.R.k + ':' + rin.open + ':' + (rin.o < .05 && rin.q === 0) + ':' + !!rin.locked : '') + (S.seat != null) + !!nearTap(S); if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } }
   const ql = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2 + S.yaw).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(S.pitch, 0, 0)));
@@ -1510,8 +1512,8 @@ function insideTap(cx, cy) { const S = IN_.st; if (!S || !cabCam) return; const 
   { const cb = cabAt(S); if (cb) { const c = new THREE.Vector3(cb.t * (cabEx(S.cs.key) - .2), CABY - .55, -cb.t * CABX), hit = rc.ray.intersectBox(new THREE.Box3(c.clone().addScalar(-.55), c.clone().addScalar(.55)), new THREE.Vector3()); if (hit && hit.distanceTo(rc.ray.origin) < (cb.in ? 4 : 2.2)) { takeSeat(); return; } } } // the driver's seat
   let best = null, bd = 6; S.I.v.seats.forEach((s, k) => { const bb = s.bb, bx = bb ? new THREE.Box3(new THREE.Vector3(bb[0], IFY, bb[2]), new THREE.Vector3(bb[1], IFY + bb[4], bb[3])) : new THREE.Box3(new THREE.Vector3(s.x - .45, IFY, s.z - .24), new THREE.Vector3(s.x + .32, IFY + 1.3, s.z + .24)), hit = rc.ray.intersectBox(bx, new THREE.Vector3()); if (hit) { const d = hit.distanceTo(rc.ray.origin); if (d < bd) { bd = d; best = k; } } });
   if (bst && (best == null || bdd < bd)) { if (S.seat == null) { if (bst.R.el) { bst.hint = performance.now() + 1800; inMsg(bst.open ? '請按門邊的「閉」按鈕關門' : '請按門邊的「開」按鈕開門'); } else toggleDoor(bst); } return; }
-  if (best != null) { sitAt(S, best); updInsideUI(); } }
-function toggleSit() { const S = IN_.st; if (!S) return; if (S.seat != null) standUp(S); else { const rin = (S.I.rd || []).find(st => inRoom(st.R, S.p.x, S.p.z)), rk = rin ? rin.R.k : null; let best = null, bd = 1e9; S.I.v.seats.forEach((s, k) => { if ((s.room ?? null) !== rk) return; const d = Math.hypot(s.x - S.p.x, s.z - S.p.z); if (d < bd) { bd = d; best = k; } }); if (best != null) sitAt(S, best); } updInsideUI(); }
+  if (best != null) { if (best !== S.seat && S.I.v.seats[best].room == null && seatTaken(S, best)) { inMsg('這個位子有人坐了'); return; } sitAt(S, best); updInsideUI(); } }
+function toggleSit() { const S = IN_.st; if (!S) return; if (S.seat != null) standUp(S); else { const rin = (S.I.rd || []).find(st => inRoom(st.R, S.p.x, S.p.z)), rk = rin ? rin.R.k : null; let best = null, bd = 1e9; S.I.v.seats.forEach((s, k) => { if ((s.room ?? null) !== rk || (rk == null && seatTaken(S, k))) return; const d = Math.hypot(s.x - S.p.x, s.z - S.p.z); if (d < bd) { bd = d; best = k; } }); if (best != null) sitAt(S, best); } updInsideUI(); }
 const ATCcolor = '#ffb21e';
 function cabScreens(tr, p, acc, line) {
   const [c0, c1, c2] = CAB.scr, kmh = p ? p.kmh : 0, lim = Math.min(LINEMAX[line] || 260, SERMAX[tr.ser] || 300), dv = window.SKDRV && SKDRV.get(tr);
@@ -1565,22 +1567,17 @@ function doorDefs(key, lead) { // door panels carry the body's own texture, so c
   return (g['door' + k] = out);
 }
 function addDoors(car, key) { car.doors = doorDefs(key, car.lead).map(d => ({ d, px: d.xc, pz: d.side * (d.a + .02), o: 0 })); } // drawn by trainInst: panels and the dark doorway behind them, only while a door of the car is open
-// people: torso tinted per person, legs and head share one vertex-coloured mesh
-let PB = null, PH = null; const PMAX = 1600, pm = new THREE.Matrix4(), pq = new THREE.Quaternion(), pv = new THREE.Vector3(), ps = new THREE.Vector3(1, 1, 1), YAX = new THREE.Vector3(0, 1, 0);
-const CLOTH = [0x1f2a44, 0x222326, 0x3c3f45, 0x5d6168, 0xb9ab8e, 0xe8e6e0, 0x2f4a3a, 0x6b2a2a, 0x4a3a2c, 0x8a96a8, 0x1c1c1e, 0x30384a].map(c => new THREE.Color(c));
-function peopleMeshes() { if (PB) return;
-  const tor = new THREE.CylinderGeometry(.17, .2, .66, 8); tor.translate(0, 1.12, 0); PB = new THREE.InstancedMesh(tor, new THREE.MeshLambertMaterial({ color: 0xffffff }), PMAX); PB.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PMAX * 3), 3);
-  const parts = [], col = (g, c) => { const n = g.attributes.position.count, cc = new THREE.Color(c), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([cc.r, cc.g, cc.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.toNonIndexed ? (g.index ? g.toNonIndexed() : g) : g; };
-  const lg = new THREE.BoxGeometry(.13, .8, .16); for (const s of [-.08, .08]) { const g = lg.clone(); g.translate(0, .4, s); parts.push(col(g, 0x24262b)); }
-  const hd = new THREE.SphereGeometry(.105, 10, 8); hd.translate(0, 1.56, 0); parts.push(col(hd, 0xe0b896)); const hr = new THREE.SphereGeometry(.11, 10, 6, 0, Math.PI * 2, 0, Math.PI * .5); hr.translate(0, 1.575, 0); parts.push(col(hr, 0x1b1714));
-  const P = [], C = [], N = []; for (const g of parts) { const q = g.index ? g.toNonIndexed() : g; q.computeVertexNormals(); P.push(...q.attributes.position.array); C.push(...q.attributes.color.array); N.push(...q.attributes.normal.array); }
-  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); mg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  PH = new THREE.InstancedMesh(mg, new THREE.MeshLambertMaterial({ vertexColors: true }), PMAX);
-  PB.instanceMatrix.setUsage(THREE.DynamicDrawUsage); PB.instanceColor.setUsage(THREE.DynamicDrawUsage); PH.instanceMatrix = PB.instanceMatrix; // head and legs stand where the body stands: one list for both
-  for (const m of [PB, PH]) { m.count = 0; m.matrixAutoUpdate = false; m.frustumCulled = false; m.castShadow = true; scene.add(m); }
-}
-let pn = 0;
-function putPerson(H, x, y, z, face, ci, bob) { if (pn >= PMAX) return; pv.set(x, y + bob, z); pq.setFromAxisAngle(YAX, face); pm.compose(pv, pq, ps).premultiply(H); PB.setMatrixAt(pn, pm); PB.setColorAt(pn, CLOTH[ci % CLOTH.length]); pn++; }
+// people on the platforms: the same figures as inside the cars (people.js), simpler the further away they are
+let WCR = null, ICR = null, pn = 0; const PMAX = 1600, WPP = new Map(), P36 = new Float32Array(36), WPO = [];
+const pTime = p => p.now ?? SK.simSec(); // the train's own clock: the timetable's, less the delay it runs with
+function peopleMeshes() { if (!WCR) { WCR = new Crowd(scene, { shadow: true }); WCR.warm(['fara']); } }
+// who waits or gets off at one door of a train whose cars have no seating plan (made up from its number, always the same people)
+function doorCrowd(seed, n) { const k = seed + '|' + n; let L = WPP.get(k); if (L) return L; if (WPP.size > 900) WPP.clear(); const R = pRng(seed), cold = RID.coldOf(SK.ds()); L = []; while (L.length < n) { const g = RID.party(R, cold, SK.simSec() / 3600 % 24).L; if (L.length + g.length <= n) L.push(...g); else if (g.length === 1) break; } WPP.set(k, L); return L; }
+// one figure at (x, y, z) of a car, facing yaw there. v: how fast it walks (m/s), w: how far it has walked
+function putPerson(H, p, x, y, z, yaw, v, w, pxm, dy = 0) { if (pn >= PMAX) return; const e = H.elements, wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14], d = Math.hypot(wx - camera.position.x, wy + 1 - camera.position.y, wz - camera.position.z), px = 1.6 * pxm / Math.max(.3, d) * QL().lod, L = px > 330 ? 0 : px > 100 ? 1 : px > 38 ? 2 : 3;
+  const ph = w / (.70 * p.S * p.ls) * Math.PI, sp = Math.min(1.1, v / 1.1); let ex = p.car || (p.car = [p.bag, p.cane ? 'cane' : null].filter(Boolean)); if (v > .05) walkPose(WPO, ph, sp, p, { roll: p.bag === 'roll', cane: p.cane, pack: p.bag === 'pack', hold: !!p.baby }); else { const S = p.baby ? PPOSE.hold : PPOSE.stand; for (let j = 0; j < 16; j++) WPO[j] = j < 4 ? 0 : S[j]; WPO[12] = Math.sin(performance.now() / 4100 + p.ph * 40) * .45; WPO[14] = -p.stoop; if (!p.baby && p.age > 12 && p.age < 60 && p.ph < .4 && L < 3) { WPO[4] = .42; WPO[5] = .44; WPO[6] = 1.4; WPO[7] = 1.52; WPO[10] = .62; WPO[11] = .55; WPO[12] = 0; WPO[13] = -.42; if (L < 2) ex = [...ex.filter(k => k !== 'tote'), 'phone']; } }
+  const yw = yaw + Math.atan2(-e[2], e[0]); pack(p, wx, wy + (v > .05 ? Math.abs(Math.sin(ph)) * .022 * sp : 0) + dy, wz, yw, WPO, undefined, P36); WCR.add(p, P36, L, L < 3 ? ex : null); pn++;
+  if (p.baby && L < 3) { const b = p.baby, c = Math.cos(yw), s = -Math.sin(yw); pack(b, wx + c * .17, wy + 1.02 * p.S - .9 * b.ls * b.S, wz + s * .17, yw + Math.PI, PPOSE.baby, { apart: .3 }, P36); WCR.add(b, P36, L); } }
 const lerp = (a, b, u) => a + (b - a) * u, cl01 = u => Math.max(0, Math.min(1, u));
 // platform surface straight below a point (the highest within far): the same answer as a ray cast down, but each platform mesh keeps
 // its triangles in 4 m cells, so a probe looks at a handful of triangles instead of every one in the chunk. A station such as Tokyo
@@ -1617,8 +1614,21 @@ function platformSides(cs) {
       cs.pd[ci][di] = { near: c.near + .35, depth: Math.max(c.near + .6, Math.min(c.last, a ? a.last : c.last, b ? b.last : c.last) - .5), y: c.y, xa: a ? -6 : 0, xb: b ? 6 : 0 }; out.add(hs); } }
   cs.sideT = performance.now(); cs.pAny = out.size > 0; cs.pMiss = cs.list.some((car, ci) => car.doors.some((dd, di) => !cs.pd[ci][di] && out.has(car.tail ? -dd.d.side : dd.d.side)));
   return [...out]; }
+// ---------- the passengers inside (riders.js) ----------
+const RCLK = { tr: null, t: -1, K: null }; // where the train is in its run, worked out once a frame
+function riderClock(tr, p) { const n = pTime(p); if (RCLK.tr === tr && RCLK.t === n) return RCLK.K; RCLK.tr = tr; RCLK.t = n; try { RCLK.K = RID.clock(tr, p, n); } catch (e) { RCLK.K = null; } return RCLK.K; }
+// the seating plan of a car whose inside has been built; cars nobody has looked into have none
+function riderPlan(cs, ci) { const I = cs.ins && cs.ins[ci], tr = cs.tr; if (!I || !tr || tr.rogue || !tr.path || !Object.keys(PAX).length || cs.crId) return null; const ds = SK.ds(); let M = tr.__rp; if (!M || M.ds !== ds) M = tr.__rp = { ds, m: new Map() }; let q = M.m.get(ci); if (!q || q.v !== I.v) { const nm = tr.path.ev.map(e => tr.st[e.i][0]); M.m.set(ci, q = RID.makePlan(ds + tr.kana + tr.no + '#' + ci, I.v, tr.path.ev, nm, { cls: I.v.cls, pax: s => PAX[s] ? PAX[s][2] : 20, cold: RID.coldOf(ds), slow: /こだま|なすの|たにがわ|つるぎ/.test(tr.kana) })); } return q; }
+const ridersShown = (cs, ci) => { const S = IN_.st; return cabOn && camState.mode === 5 && S && S.cs === cs && Math.abs(S.ci - ci) < 2 && (S.ci === ci || Math.abs(S.p.x) > CL / 2 - 7 && (S.p.x > 0) === (ci < S.ci)); };
+const RCAR = { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] };
+function ridersFrame(tr, cs, S, dt, p) { if (!ICR) ICR = new Crowd(cabScene, { cars: RCAR }); const K = !p || cs.crId ? null : riderClock(tr, p), q = K && riderPlan(cs, S.ci); if (!q) { ICR.g.visible = false; return; } ICR.g.visible = true; const now = performance.now();
+  if (S.seat != null && S.I.v.seats[S.seat].room == null && (S.cl !== S.seat || S.clp !== q)) { S.cl = S.seat; S.clp = q; RID.claim(q, S.seat, K); } else if (S.seat == null) S.cl = null;
+  const L = []; for (const [j, i] of [[S.ci, 0], [S.ci - 1, 1], [S.ci + 1, 2]]) { if (j < 0 || j >= cs.list.length || (i && !ridersShown(cs, j))) continue; const P = i ? riderPlan(cs, j) : q; if (!P) continue; if (i) relM(cs, S.ci, j, RCAR.value[i]); const pd = p.stop && cs.sides && cs.pd && cs.pd[j], sd0 = cs.sides && cs.sides.length ? cs.sides[0] : cs.rsd || 1, t = cs.list[j].tail; cs.rsd = sd0; const side = !pd ? [sd0, sd0] : [0, 1].map(k => { for (const di of [2 * k, 2 * k + 1]) if (pd[di]) { const s = cs.list[j].doors[di].d.side; return t ? -s : s; } return pd[2 * k] === undefined ? sd0 : 0; }); L.push({ P, i, dx: i ? (i === 1 ? CL : -CL) : 0, side, own: !i, reach: 13 }); }
+  const as = cabCam.aspect || 1, tan = Math.tan(cabCam.fov * R2 / 2) * as, C = { now: K.now, hour: K.now / 3600 % 24, rt: now / 1000, dt, ease: ez(dt, 4), snap: S.rs !== q || Math.abs(SK.rate ? SK.rate() : 1) > 10 }; S.rs = q;
+  RID.draw(ICR, L, K, C, { x: S.p.x, y: S.p.y, z: S.p.z, yaw: S.yaw, tan, free: Math.abs(S.pitch) > .7, stand: S.seat == null, seat: S.seat, q: Math.sqrt(QL().lod) }, IFY); }
+const seatTaken = (S, k) => { const q = S && S.I && riderPlan(S.cs, S.ci), p = q && SK.posOf(S.tr), K = p && riderClock(S.tr, p); return !!K && RID.taken(q, k, K); };
 function stopScene(cs, r) {
-  const p = r.p, stopped = p.stop && p.kmh === 0 && p.sa != null, t = SK.simSec() - (p.sa || 0); let D = (p.sd || 0) - (p.sa || 0); if (D < 0) D += 86400;
+  const p = r.p, stopped = p.stop && p.kmh === 0 && p.sa != null, t = pTime(p) - (p.sa || 0); let D = (p.sd || 0) - (p.sa || 0); if (D < 0) D += 86400;
   const key = stopped ? r.tr.no + '|' + r.tr.kana + '|' + p.stop + '|' + p.sa : ''; if (cs.sk !== key) { cs.sk = key; cs.sides = null; cs.pTry = 0; }
   if (stopped && cs.sides && (!cs.pAny || (cs.pMiss && cs.pTry < 3)) && performance.now() - (cs.sideT || 0) > 2500) { cs.sides = null; cs.pTry = (cs.pTry || 0) + 1; } // platform chunks may still be streaming in: look again a few times // platform chunk may not have streamed in yet: look again
   if (stopped && !cs.sides && PLAT !== null && (PLAT.length || platforms())) cs.sides = platformSides(cs); if (stopped) platforms();
@@ -1629,19 +1639,21 @@ function stopScene(cs, r) {
   for (let ci = 0; ci < cs.list.length; ci++) { const car = cs.list[ci], tail = car.tail, H = car.holder.matrixWorld; let any = false; const few = camera && .45 * pxm < .7 * Math.hypot(H.elements[12] - camera.position.x, H.elements[13] - camera.position.y, H.elements[14] - camera.position.z); // people this far away are thinner than a pixel
     for (let di = 0; di < car.doors.length; di++) { const dd = car.doors[di], d = dd.d, hs = tail ? -d.side : d.side, pdd = cs.pd && cs.pd[ci] ? cs.pd[ci][di] : null, open = stopped && sides.includes(hs) && !!pdd, oo = open ? o : 0;
       if (oo !== dd.o) { dd.o = oo; const e1 = cl01(oo / .25), e2 = cl01((oo - .25) / .75); dd.px = d.xc + d.sl * d.w * .98 * e2; dd.pz = d.side * (d.a + .02 + .055 * e1); } if (oo > 0) any = true;
-      if (!open || !PB || few) continue;
+      if (!open || !WCR || few) continue;
       // passengers for this door: counts vary door to door around the station's mean
       const LM = pdd.depth, PN = pdd.near, PY = pdd.y, XA = pdd.xa, XB = pdd.xb, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
-      const nA = p.first ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed))), nB = p.last ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed + 1)));
+      const q = riderPlan(cs, ci), K = q && riderClock(r.tr, p), sq = K && K.t0 >= 0 ? RID.schedule(q, K.e0, K.len0).doors[di >> 1] : null, inn = sq && ridersShown(cs, ci), lIn = inn ? a + .1 : -9; // with a seating plan the same people walk out of the car and onto the platform
+      const nA = sq ? sq.A.length : p.first ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed))), nB = sq ? sq.B.length : p.last ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed + 1)));
+      const LA = sq ? sq.A.map(o => o.r.p) : nA ? doorCrowd(seed * 2 + 1, nA) : [], LB = sq ? sq.B.map(o => o.r.p) : nB ? doorCrowd(seed * 2 + 2, nB) : [];
       const ga = Math.min(1.8, avail * .35 / Math.max(1, nA)), tb0 = 4 + nA * ga + 1.2, gb = Math.max(.45, Math.min(1.5, (avail * .5 - nA * ga) / Math.max(1, nB)));
-      for (let j = 0; j < nA; j++) { const e = t - (4 + j * ga); if (e < 0) break; const r1 = hsh(seed + 10 + j), dx = Math.max(XA * 1.5, Math.min(XB * 1.5, (r1 - .5) * 18)), dl = 2.4 + hsh(seed + 30 + j) * 3.2;
-        let x, l, y; if (e < 1) { x = hx; l = lerp(a - .4, a + .7, e); y = lerp(Math.max(1.32, PY), PY, cl01(e * 1.6)); } else { const L = Math.hypot(dx, dl - .7), u = (e - 1) * 1.3 / L; if (u > 1.6) continue; x = hx + dx * u; l = a + .7 + (dl - .7) * Math.min(u, 1) + (u > 1 ? (u - 1) * 3 : 0); y = PY; }
-        putPerson(H, x, y, hs * Math.min(e > 1 ? Math.max(l, PN) : l, LM), Math.atan2(hs * (l - a), x - hx) * 0 - Math.atan2(hs * 1, dx || .01), (seed + j) % 12, e > 1 ? Math.abs(Math.sin(e * 7)) * .035 : 0); }
-      const nQ = Math.ceil(nB * .65), tq = tb0 + nQ * gb, span = Math.max(4, (short ? D - 3 : D - 14) - tq);
-      for (let k = 0; k < nB; k++) { const late = k >= nQ, sg = k % 2 ? 1 : -1, q0 = Math.max(a + .9, PN), per = Math.max(1, Math.floor((LM - q0) / .6) + 1), rank = k >> 1, col = Math.floor(rank / per); let sx = hx + sg * (.42 + col * .85), sl = q0 + (rank % per) * .6, ts = late ? tq + (k - nQ + hsh(seed + 70 + k)) * span / Math.max(1, nB - nQ) : tb0 + k * gb, e = t - ts; let x, l, y, bob = 0;
-        if (late) { const fx = Math.max(XA * 2.5, Math.min(XB * 2.5, (hsh(seed + 90 + k) - .5) * 30)), fl = Math.min(LM, q0 + 1.5 + hsh(seed + 95 + k) * 2), qx = sx, ql = sl, L0 = Math.hypot(fx, fl - ql), tw0 = L0 / 1.3; if (e < -tw0) continue; if (e < 0) { const u = 1 + e / tw0; sx = lerp(hx + fx, qx, u); sl = lerp(fl, ql, u); bob = Math.abs(Math.sin(e * 7)) * .035; } }
-        if (e < 0) { x = sx; l = sl; y = PY; } else { const L = Math.hypot(sx - hx, sl - a - .45), tw = L / 1.25; if (e < tw) { const u = e / tw; x = lerp(sx, hx, u); l = lerp(sl, a + .45, u); y = PY; bob = Math.abs(Math.sin(e * 7)) * .035; } else { const u = (e - tw) / .9; if (u > 1) continue; x = hx; l = lerp(a + .45, a - .45, u); y = lerp(PY, Math.max(1.32, PY), cl01(u * 1.5)); } }
-        putPerson(H, x, y, hs * Math.min(l, LM), hs > 0 ? Math.PI / 2 : -Math.PI / 2, (seed + 40 + k) % 12, bob); } }
+      for (let j = 0; j < LA.length; j++) { const e = t - (sq ? sq.A[j].t : 4 + j * ga); if (e < 0) { if (!sq) break; continue; } const r1 = hsh(seed + 10 + j), dx = Math.max(XA * 1.5, Math.min(XB * 1.5, (r1 - .5) * 18)), dl = 2.4 + hsh(seed + 30 + j) * 3.2;
+        let x, l, y, yaw, w; if (e < 1) { x = hx; l = lerp(a - .4, a + .7, e); if (l < lIn) continue; y = lerp(Math.max(1.32, PY), PY, cl01(e * 1.6)); yaw = -hs * Math.PI / 2; w = e * 1.1; } else { const L = Math.hypot(dx, dl - .7), u = (e - 1) * 1.2 / L; if (u > 1.6) continue; x = hx + dx * u; l = a + .7 + (dl - .7) * Math.min(u, 1) + (u > 1 ? (u - 1) * 3 : 0); y = PY; yaw = Math.atan2(-hs * (u > 1 ? 3 : dl - .7), dx || .01); w = 1.1 + (e - 1) * 1.2; if (l > LM) yaw = dx < 0 ? Math.PI : 0; }
+        putPerson(H, LA[j], x, y, hs * Math.min(e > 1 ? Math.max(l, PN) : l, LM), yaw, 1.15, w, pxm); }
+      const nQ = Math.ceil(nB * .65), tq = tb0 + nQ * gb, span = Math.max(4, (short ? D - 3 : D - 14) - tq), q0 = Math.max(a + .9, PN), per = Math.max(1, Math.floor((LM - q0) / .6) + 1); let kq = 0, kl = 0;
+      for (let k = 0; k < LB.length; k++) { const late = sq ? sq.B[k].late : k >= nQ, i = late ? (sq ? sq.B.length - 1 - kl++ : k) : kq++, sg = i % 2 ? 1 : -1, rank = i >> 1, col = Math.floor(rank / per); let sx = hx + sg * (.42 + col * .85), sl = q0 + (rank % per) * .6; const L1 = Math.hypot(sx - hx, sl - a - .45), tw = L1 / 1.25, ts = sq ? sq.B[k].t - .9 - tw : late ? tq + (k - nQ + hsh(seed + 70 + k)) * span / Math.max(1, nB - nQ) : tb0 + k * gb, e = t - ts; let x, l, y, yaw = hs * Math.PI / 2, v = 0, w = 0;
+        if (late) { const fx = Math.max(XA * 2.5, Math.min(XB * 2.5, (hsh(seed + 90 + k) - .5) * 30)), fl = Math.min(LM, q0 + 1.5 + hsh(seed + 95 + k) * 2), qx = sx, ql = sl, L0 = Math.hypot(hx + fx - qx, fl - ql), tw0 = L0 / 1.3; if (e < -tw0) continue; if (e < 0) { const u = 1 + e / tw0; sx = lerp(hx + fx, qx, u); sl = lerp(fl, ql, u); v = 1.3; w = L0 * u; yaw = Math.atan2(-hs * (ql - fl), qx - hx - fx); } }
+        if (e < 0) { x = sx; l = sl; y = PY; } else { v = 1.2; if (e < tw) { const u = e / tw; x = lerp(sx, hx, u); l = lerp(sl, a + .45, u); y = PY; w = u * L1; yaw = Math.atan2(hs * (sl - a - .45), hx - sx); } else { const u = (e - tw) / .9; if (u > 1) continue; x = hx; l = lerp(a + .45, a - .45, u); if (l < lIn) continue; w = L1 + u * .9; y = lerp(PY, Math.max(1.32, PY), cl01(u * 1.5)); } }
+        putPerson(H, LB[k], x, y, hs * Math.min(l, LM), yaw, v, w, pxm); } }
     if (any) cs.doorsOut = true; car.doorOpen = any; }
 }
 
@@ -1852,9 +1864,9 @@ function frame(t) {
   if (!origin || t - lastStream > 250) { stream(p.ll[0], p.ll[1], tr, p); lastStream = t; } pumpUploads(4); if (!origin) return;
   // trains near
   const RN = SK.running(); if (NEAR.run !== RN || NEAR.org !== origin) { NEAR.run = RN; NEAR.org = origin; NEAR.list = RN.filter(r => Math.hypot((r.p.ll[1] - origin.lon) * 91, (r.p.ll[0] - origin.lat) * 111) < 7); } const near = NEAR.list; // the list of trains is renewed 5 times a second, their places on every frame
-  const seen = new Set(); peopleMeshes(); pn = 0;
+  const seen = new Set(); peopleMeshes(); pn = 0; WCR.begin(); pTick(performance.now() / 1000);
   const fpr = tr && !followSt && SK.pairNow ? SK.pairNow(tr, p) : null, isF = t => t === tr || (fpr && t === fpr.mate) || (t.rogue && t.rg.target === tr); // the followed train, both halves of a coupled set
-  for (const r0 of near) { const r = { tr: r0.tr, p: r0.tr === tr ? p : (SK.posOf(r0.tr) || r0.p) }; if (!r.tr.path) continue; seen.add(r.tr); let cs = consists.get(r.tr); if (!cs) { cs = makeConsist(r.tr); consists.set(r.tr, cs); root.add(cs.grp); }
+  for (const r0 of near) { const r = { tr: r0.tr, p: r0.tr === tr ? p : (SK.posOf(r0.tr) || r0.p) }; if (!r.tr.path) continue; seen.add(r.tr); let cs = consists.get(r.tr); if (!cs) { cs = makeConsist(r.tr); cs.tr = r.tr; consists.set(r.tr, cs); root.add(cs.grp); }
     // a coupled set (はやぶさ+こまち, やまびこ+つばさ) is one train: the two halves sit nose to nose with no gap, centred where the
     // timetable puts the train, the mini on the Tokyo side (in front going to Tokyo, behind going away from it)
     let off = 0; const pr = SK.pairNow ? SK.pairNow(r.tr, r.p) : null;
@@ -1862,7 +1874,7 @@ function frame(t) {
     const tun = placeConsist(cs, r.tr, r.p, off); crashPose(cs, r.tr); cs.tun = tun; stopScene(cs, r); cs.grp.visible = !(tun && !isF(r.tr) && !cs.crId);
     const xr0 = isF(r.tr) && !(camState.mode >= 3 && !followSt); for (const c of cs.list) { const xr = c.xr = xr0 && c.tun && !cs.crId, want = c.burnt && c.lead ? MAT[cs.key].burnt : c.lead ? (xr ? MATX[cs.key].lead : MAT[cs.key].lead) : (xr ? MATX[cs.key].mid : MAT[cs.key].mid); if (c.mesh.material !== want) c.mesh.material = want; c.mesh.renderOrder = xr ? 5 : 0; } if (cs.links) cs.links.forEach((l, i) => { const x = xr0 && cs.list[i].tun && cs.list[i + 1].tun; l.material = x ? LINKMX : LINKM; l.renderOrder = x ? 5 : 0; }); }
   for (const [k, cs] of consists) if (!seen.has(k)) { root.remove(cs.grp); consists.delete(k); }
-  PB.count = PH.count = pn; PB.visible = PH.visible = pn > 0; if (pn) { const a = PB.instanceMatrix, c = PB.instanceColor; a.clearUpdateRanges(); a.addUpdateRange(0, pn * 16); a.needsUpdate = true; c.clearUpdateRanges(); c.addUpdateRange(0, pn * 3); c.needsUpdate = true; } // only the people who are there are sent to the GPU
+  WCR.end(); // only the people who are there are sent to the GPU
   const cs = followSt ? stSubject() : consists.get(tr); if (!cs || !cs.head) { draw(); return; }
   // lighting by sun
   const sa = SK.sunAlt(p.ll[0], p.ll[1]), day = Math.max(0, Math.min(1, (sa + 5) / 14)), night = 1 - day;
@@ -1908,7 +1920,7 @@ function frame(t) {
   if (anim) { if (!anim.h0) { anim.h0 = 1; heading = cs.heading; tgt.copy(head); } const u = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
     const T0 = anim.st ? [camState.yaw, camState.pitch, camState.dist] : PRE[0], y0 = anim.abs, y1 = heading + T0[0]; let dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); yaw = y0 + dy * e; pitch = 1.52 + (T0[1] - 1.52) * e; dist = Math.exp(Math.log(anim.dist0) + (Math.log(T0[2]) - Math.log(anim.dist0)) * e); if (u >= 1) anim = null; }
   cabOn = !followSt && camState.mode >= 3; if (TUN.grp) TUN.grp.visible = cabOn; if (M.holeM) M.holeM.visible = farMat(M.holeM).visible = !cabOn; /* the dark plug in tunnel mouths is for outside views; in the cab the lined tube takes over, so the train no longer runs into a black wall */ let fv = 45;
-  if (cabOn) { if (!CAB) buildCab(cs.key); const seatV = camState.mode === 5; if (!seatV) { cabHome(null); CAB.G.visible = true; } if (IN_.G) IN_.G.visible = seatV;
+  if (cabOn) { if (!CAB) buildCab(cs.key); const seatV = camState.mode === 5; if (!seatV) { cabHome(null); CAB.G.visible = true; } if (IN_.G) IN_.G.visible = seatV; if (ICR && !seatV) ICR.g.visible = false;
     const rear = camState.mode === 4, pr = SK.pairNow ? SK.pairNow(tr, p) : null, mcs = pr ? consists.get(pr.mate) : null,
       ccs = mcs && mcs.list && (rear ? pr.lead : !pr.lead) ? mcs : cs, // in a coupled set the cab at that end may be in the other half
       xk = ccs === cs ? 0 : (ccs.n * CL + CPL) / 1000, nC = (!seatV && CAB.ser !== ccs.key && (buildCab(ccs.key), CAB.G.visible = true), ccs.list.length), /* each series has its own cab */ ex = cabEx(ccs.key); let h;
