@@ -1,11 +1,11 @@
 // 3D follow view: real terrain, track structures and procedurally modelled trains.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
-import { deckBin } from './bin.js?v=20';
+import { deckBin } from './bin.js?v=21';
 import { Me, prep, holdLever } from './body.js?v=5';
 import { CrewCall } from './crewcall.js?v=4';
-import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=21';
-import { seatLook, seatRow, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=1';
+import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=22';
+import { seatLook, seatRow, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=2';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=3';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=30';
 import * as RID from './riders.js?v=31';
