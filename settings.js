@@ -30,7 +30,7 @@
 #sett .sw:focus-visible,#sett input[type=range]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #sett .ft{display:flex;gap:8px;margin-top:12px}#sett .ft button{flex:1;height:42px;border-radius:12px;font-weight:800}
 #sett .rs{background:#e4dcc8;color:#444}#sett .ok{background:#1d5bc4;color:#fff}
-#sett p{margin:10px 0 0;font-size:12px;color:var(--sub)}`;
+#sett p{margin:10px 0 0;font-size:12px;color:var(--sub)}#sett p a{color:#1d5bc4;font-weight:700}`;
   document.head.appendChild(css);
 
   const el = document.createElement('div'); el.id = 'sett'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '設定');
@@ -44,7 +44,11 @@
 <h3>聲音</h3>${sw('sfx', '3D 音效', '跟車時的行駛聲、車門鈴聲')}${sl('sfxVol', '音效音量', 0, 100, 5)}${sl('musVol', '鋼琴配樂音量', 0, 100, 5)}
 <h3>駕駛模式</h3>${sw('atc', 'ATC 自動煞車', '超速時自動幫你煞車；關掉就要自己小心，可能會過站或撞車擋')}${sw('drvL', '操作桿放左邊', '加速煞車的操作桿改放在畫面左邊')}
 <div class="ft"><button class="rs">恢復預設</button><button class="ok">完成</button></div>
-<p>設定只存在這個瀏覽器，換手機或電腦要再設一次。</p></div>`;
+<p>設定只存在這個瀏覽器，換手機或電腦要再設一次。</p>
+<h3>角色出處</h3>
+<p>車上偶爾會遇到東北ずん子、ずんだもん和初音ミク。這是個人做的非營利網站，不是官方作品。</p>
+<p><span>東北ずん子、ずんだもん：依照東北ずん子・ずんだもんプロジェクト的使用規範繪製</span> <a href="https://zunko.jp/guideline.html" target="_blank" rel="noopener">zunko.jp</a></p>
+<p><span>初音ミク：這個作品依照 Piapro Character License，描繪 Crypton Future Media, INC. 的角色「初音ミク」</span> <a href="https://piapro.jp/license/pcl/summary" target="_blank" rel="noopener">PCL</a></p></div>`;
   document.body.appendChild(el);
 
   const fill = () => {
