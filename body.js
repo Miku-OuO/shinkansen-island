@@ -10,7 +10,7 @@ export const EYEP = [0, 1.6, -.088], HEADL = 5; // the point between the eyes in
 
 // ---------- looks ----------
 const LOOKS = {
-  m: { sh: .172, wide: .97, waist: .96, skin: '#f0c8a2', type: 'm', hair: '#1c1512', cut: 'side', age: 27, smile: .35, make: 0, seed: .613, top: '#46586b', trou: 0x4b5466, shoe: 0xe9e8e4, sole: 0xffffff, kind: 'knit' },
+  m: { sh: .172, wide: .97, waist: .96, skin: '#f0c8a2', type: 'm', hair: '#1c1512', cut: 'side', age: 27, smile: .55, make: 0, seed: .613, top: '#46586b', trou: 0x4b5466, shoe: 0xe9e8e4, sole: 0xffffff, kind: 'knit' },
   f: { sh: .150, wide: .84, waist: .80, skin: '#f8d2b2', type: 'f', hair: '#33221a', cut: 'bob', age: 25, smile: .5, make: .45, seed: .241, top: '#c9b89b', trou: 0x46506a, shoe: 0x6b4a36, sole: 0x2a211b, kind: 'cardigan' },
   s: { sh: .150, wide: .84, waist: .79, skin: '#ffd9bd', type: 'f', hair: '#241814', cut: 'staff', age: 25, smile: .62, make: 1, seed: .377, top: '#27334f', trou: 0x222d47, shoe: 0x15161a, sole: 0x0d0e10, kind: 'uniform', cap: 1 } };
 
@@ -100,10 +100,11 @@ function cap(M, W, L) { const n = 40, navy = col(L.top), rows = [], tilt = .16, 
 
 // ---------- a person ----------
 const SETS = {}, look = k => typeof k === 'string' ? LOOKS[k] : k, STEPS = [q => { q.body = bodyGeo(q.L); return true; }, q => { q.head = headGeo(q.L); if (q.L.cap) { const M = new Net(); cap(M, [B.head, 1], q.L); q.cap = M.done(); q.cap.setAttribute('aG', new T.Float32BufferAttribute(new Float32Array(q.cap.attributes.position.count).fill(4), 1)); } return true; },
-  q => { q.g = q.g || handsGeo(q.L); const t = performance.now(); let r; do r = q.g.next(); while (!r.done && (q.all || performance.now() - t < 5)); if (r.done) q.hands = r.value; return r.done; }, q => { q.mat = clothMat(q.L); q.skin = skinMat(q.L); q.u = q.skin.userData.u; return true; }];
-const part = k => { const L = look(k), id = L.id || k; return SETS[id] || (SETS[id] = { L, n: 0 }); }, set = k => { const q = part(k); q.all = true; while (q.n < 4) if (STEPS[q.n](q)) q.n++; return q; };
+  q => { q.g = q.g || handsGeo(q.L); const t = performance.now(); let r; do r = q.g.next(); while (!r.done && (q.all || performance.now() - t < 5)); if (r.done) q.hands = r.value; return r.done; }, q => { q.mat = clothMat(q.L); q.skin = skinMat(q.L); q.u = q.skin.userData.u; return true; },
+  q => { if (q.L.cap) return true; q.w = q.w || 0; const k = q.w < 6 ? .84 : 1, i = q.w % 6; holdLever(fem(q.L) ? 'f' : 'm', i ? 'b' : 'p', { x: 0, y: 0, z: 0 }, k, (-34 + 24 * (i - 1)) * PI / 180); return ++q.w >= 12; }]; // the grips on the driver's handles, worked out ahead of time
+const part = k => { const L = look(k), id = L.id || k; return SETS[id] || (SETS[id] = { L, n: 0 }); }, set = k => { const q = part(k); q.all = true; while (q.n < 5) if (STEPS[q.n](q)) q.n++; return q; };
 // make a look ready ahead of time, one piece per call from the frame loop, so nobody appearing ever holds up a picture; true when all is there
-export const prep = k => { const q = part(k); if (q.n < 4 && STEPS[q.n](q)) q.n++; return q.n >= 4; };
+export const prep = k => { const q = part(k); if (q.n < 5 && STEPS[q.n](q)) q.n++; return q.n >= 5; };
 export { LOOKS, bodyGeo, headGeo, sheet };
 // kind: 'm', 'f', 's' (staff) or a look of your own, like those in LOOKS with an id (clothes: knit, cardigan, uniform; hair: a name from people.js). own: this is you, so the head is only drawn in mirrors
 export function person(kind, own) { const S = set(kind), G = new T.Group(), b = BN.map(n => { const o = new T.Bone(); o.name = n; return o; }), at = {}, sx = S.L.sh + .012, K = skel(fem(S.L)), par = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck' };
@@ -187,5 +188,5 @@ export class Me { constructor(kind) { this.P = person(kind, true); this.kind = k
     else S.lean = a === 'wash' ? .3 : .03 * w;
     // place the body so its eyes are yours; looking down, it also draws back a little, as a neck does
     G.rotation.y = this.y; G.position.set(0, 0, 0); pose(P, S); const e = eyeOf(P), back = a === 'drive' ? -.06 : .045 * sm(.2, 1, -o.pitch), ex = e.x, ezz = e.z - back; G.position.set(o.eye.x - (c * ex + s * ezz), o.floor, o.eye.z - (-s * ex + c * ezz));
-    let any = false; if (o.hands) for (const n of 'RL') { const h = o.hands[n]; if (!h) continue; const q = _v.copy(h.at).sub(G.position), l = loc(q.x, q.z), D = v => { const z = loc(v[0], v[2]); return [z[0], v[1], z[1]]; }; S.hands[n] = { at: [l[0], q.y, l[1]], f: h.body ? h.f : D(h.f), p: h.body ? h.p : D(h.p), curl: h.curl, hp: h.hp, pole: h.pole }; if (h.k != null) S.hands[n] = reachTo(S.hands[n] && S.hands[n].hp ? S.hands[n] : rest(n === 'R' ? 1 : -1), S.hands[n], h.k); any = true; } if (any) pose(P, S); }
+    let any = false; if (o.hands) for (const n of 'RL') { const h = o.hands[n]; if (!h) continue; const q = _v.copy(h.at).sub(G.position), l = loc(q.x, q.z), D = v => { const z = loc(v[0], v[2]); return [z[0], v[1], z[1]]; }; const from = S.hands[n]; S.hands[n] = { at: [l[0], q.y, l[1]], f: h.body ? h.f : D(h.f), p: h.body ? h.p : D(h.p), curl: h.curl, hp: h.hp, pole: h.pole }; if (h.k != null) S.hands[n] = reachTo(from || rest(n === 'R' ? 1 : -1), S.hands[n], h.k); any = true; } if (any) pose(P, S); }
   dispose() { if (this.P.G.parent) this.P.G.parent.remove(this.P.G); } }
