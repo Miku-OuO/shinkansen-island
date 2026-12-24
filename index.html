@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<script src="i18n.js?v=26"></script>
+<script src="i18n.js?v=29"></script>
 <script src="season.js?v=19"></script>
 <title>新幹線島｜全日本新幹線即時列車地圖</title>
 <meta name="description" content="全日本新幹線即時列車地圖：依官方時刻表在真實軌道上顯示每一班新幹線，可跟車進入 3D、查看 118 個車站的 3D 樣貌與即時天氣。">
@@ -147,7 +147,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .h3 .cars button{height:38px;min-width:44px}.h3 .cars .cn{flex:1;font-size:13px}
 .h3 .cars[hidden]{display:none}
 .h3 .sit,.h3 .lk{position:absolute;top:calc(var(--th) + 8px);right:8px;height:34px;font-size:13px;pointer-events:auto}.h3 .lk{top:calc(var(--th) + 50px)}
-.h3 .wcp{position:absolute;top:calc(var(--th) + 92px);right:8px;display:flex;flex-direction:column;gap:6px;pointer-events:auto}.h3 .wcp button{min-width:64px;height:34px;font-size:13px}@media(max-height:560px){.h3 .wcp{top:calc(var(--th) + 8px);right:96px;display:grid;grid-template-columns:1fr 1fr}.h3 .ih{max-width:calc(100% - 400px)!important}}.h3 .wcp [data-a=wash]{background:#1c7f98}.h3 .wcp [data-a=stop]{background:#b36a10}.h3 .wcp [data-a=oshiri]{background:#2b5f9c}.h3 .wcp [data-a=bidet]{background:#9c4a70}.h3 .wcp [data-a=sos]{background:#c4281e}
+.h3 .wcp{position:absolute;top:calc(var(--th) + 92px);right:8px;display:flex;flex-direction:column;gap:6px;pointer-events:auto}.h3 .ask{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--bb) + 176px);width:max-content;max-width:min(320px,calc(100% - 24px));box-sizing:border-box;background:#0b1728f0;border:1px solid var(--ln);border-radius:14px;padding:10px 12px;box-shadow:var(--gs);pointer-events:auto;display:flex;flex-wrap:wrap;gap:8px;z-index:6}.h3 .ask[hidden]{display:none}@media(max-height:780px){.h3.asks .wcp{display:none}}.h3 .ask p{flex:1 0 100%;margin:0;font-size:14px;line-height:1.5;font-weight:600}.h3 .ask button{flex:1;min-height:40px;padding:0 12px;font-size:14px;background:var(--blue)}.h3 .ask button+button{background:#38475c}.h3 .ask kbd{display:none;font:inherit;opacity:.7;margin-right:6px}@media(pointer:fine){.h3 .ask kbd{display:inline}}@media(max-height:560px){.h3 .ask{left:140px;transform:none;bottom:calc(var(--bb) + 46px);max-width:min(400px,calc(100% - 360px))}.h3.jr .ask{left:110px}}.h3 .wcp button{min-width:64px;height:34px;font-size:13px}@media(max-height:560px){.h3 .wcp{top:calc(var(--th) + 8px);right:96px;display:grid;grid-template-columns:1fr 1fr}.h3 .ih{max-width:calc(100% - 400px)!important}}.h3 .wcp [data-a=wash]{background:#1c7f98}.h3 .wcp [data-a=stop]{background:#b36a10}.h3 .wcp [data-a=oshiri]{background:#2b5f9c}.h3 .wcp [data-a=bidet]{background:#9c4a70}.h3 .wcp [data-a=sos]{background:#c4281e}
 .h3 .joy{position:absolute;left:16px;bottom:calc(var(--bb) + 52px);width:112px;height:112px;border-radius:50%;background:#0b172880;border:1.5px solid #ffffff66;pointer-events:auto;touch-action:none}
 .h3.jr .joy{left:auto;right:16px}.h3 .joy i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:#f3f7fce6;box-shadow:0 2px 8px #0006}
 .h3 .ih{position:absolute;top:calc(var(--th) + 8px);left:8px;max-width:calc(100% - 130px);background:var(--g);border-radius:12px;padding:7px 12px;font-size:12.5px;line-height:1.45}
@@ -343,6 +343,8 @@ function build(tr){ // path with km and motion segments
     for(let j=0;j<pts.length-1;j++){if(km[j+1]<skm[i]-1||km[j]>skm[i]+1)continue;const A=pts[j],B=pts[j+1],ax=(B[0]-A[0])*kx,ay=B[1]-A[1],L2=ax*ax+ay*ay||1e-12,u=Math.max(0,Math.min(1,(((c[0]-A[0])*kx)*ax+(c[1]-A[1])*ay)/L2)),
       dx=(A[0]-c[0])*kx+ax*u,dy=A[1]-c[1]+ay*u,d=dx*dx+dy*dy;if(!best||d<best.d)best={d,k:km[j]+(km[j+1]-km[j])*u}}if(best&&best.d<(.15/111)**2)skm[i]=best.k});
   const ev=[];tr.st.forEach((s,i)=>{if(s[1]!=null||s[2]!=null)ev.push({i,km:skm[i],a:(s[1]??s[2])*60,d:(s[2]??s[1])*60})});
+  // where the timetable gives one and the same minute for arrival and departure, the train still stands for most of that minute, long enough for the doors to open
+  for(let j=1;j<ev.length-1;j++){const e=ev[j],n=ev[j+1];if(e.d===e.a)e.d+=(n.km-e.km)/Math.max(1,n.a-e.a-45)*3600<230?45:25}
   const mv=[];for(let j=1;j<ev.length;j++){const A=ev[j-1],B=ev[j],D=B.km-A.km,T=Math.max(30,B.a-A.d);let v,disc=T*T-4*CC*D;
     if(disc>=0)v=(T-Math.sqrt(disc))/(2*CC);else v=D/T;const ta=Math.min(v/ACC,T/2),tb=Math.min(v/DEC,T/2),da=disc>=0?v*v/2/ACC:0,db=disc>=0?v*v/2/DEC:0;
     mv.push({t0:A.d,t1:B.a,D,k0:A.km,v,ta:disc>=0?ta:0,tb:disc>=0?tb:0,da,db,lin:disc<0,from:A.i,to:B.i})}
@@ -679,13 +681,13 @@ function playNext(){const ew=wxEff(wxVal(selWX)),rain=ew&&(ew.precipitation>0||e
 const musVol=()=>Math.max(0,Math.min(1,((window.SISET||{}).musVol??55)/100));(window.SISET_HOOKS=window.SISET_HOOKS||[]).push(()=>{if(audio)audio.volume=musVol()});
 $('mus').onclick=()=>{if(!audio){audio=new Audio();audio.volume=musVol();audio.onended=playNext}const on=$('mus').getAttribute('aria-pressed')!=='true';$('mus').setAttribute('aria-pressed',on);if(on)playNext();else audio.pause()};
 let TRACKRAW=null,threeLoading=false;
-window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr),p=posOf(tr,ts)||(ts<3*3600?posOf(tr,ts+86400):null);return window.SKCOL?SKCOL.pos(tr,p):p},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:()=>{},wxOf:tr=>tr&&wxFor===tr?wxVal(selWX):null,wxGet,wxVal,wxTag,seaAt,veg:(la,lo,alt)=>SKSEA.veg(la,lo,alt,curDS()),ds:curDS,lineOf:tr=>{const L=new Set();for(let i=1;i<tr.st.length;i++){const q=PAIR[tr.st[i-1][0]+'|'+tr.st[i][0]];if(q)L.add(q.k);else for(const k of S[tr.st[i][0]].lines)L.add(k)}return [...L]},dayOff:()=>live?0:dayOff,setWxView:v=>{wxView=v;$('iWx').textContent=wxLine();sceneAt=0},wxView:()=>wxView,wxMode:()=>wxMode,setWxMode:m=>{if(!WXM.includes(m))return;wxView=null;wxMode=m;try{localStorage.setItem('si_wx',m)}catch(e){}$('iWx').textContent=wxLine();sceneAt=0},WXM,wxEff,wxState,
+window.SK={RAIL,TER,SERIES,S,hm,build,posOf:tr=>{const ts=sim-delayOf(tr);let p=posOf(tr,ts);if(p)p.now=ts;else if(ts<3*3600&&(p=posOf(tr,ts+86400)))p.now=ts+86400;return window.SKCOL?SKCOL.pos(tr,p):p},running:()=>running,sunAlt:(la,lo)=>sunAlt(la,lo,sim),simSec:()=>sim,BGNET:()=>BGNET,wxText,setWX:()=>{},wxOf:tr=>tr&&wxFor===tr?wxVal(selWX):null,wxGet,wxVal,wxTag,seaAt,veg:(la,lo,alt)=>SKSEA.veg(la,lo,alt,curDS()),ds:curDS,lineOf:tr=>{const L=new Set();for(let i=1;i<tr.st.length;i++){const q=PAIR[tr.st[i-1][0]+'|'+tr.st[i][0]];if(q)L.add(q.k);else for(const k of S[tr.st[i][0]].lines)L.add(k)}return [...L]},dayOff:()=>live?0:dayOff,setWxView:v=>{wxView=v;$('iWx').textContent=wxLine();sceneAt=0},wxView:()=>wxView,wxMode:()=>wxMode,setWxMode:m=>{if(!WXM.includes(m))return;wxView=null;wxMode=m;try{localStorage.setItem('si_wx',m)}catch(e){}$('iWx').textContent=wxLine();sceneAt=0},WXM,wxEff,wxState,
   get TRACKRAW(){return TRACKRAW}};
 Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,lo),TRAINS:()=>TRAINS,sel:()=>sel,select:tr=>{select(tr)},follow:v=>{setFollow(v);if(v&&view.z<FZ*4)view.z=FZ*6},flyTo:(la,lo,zf)=>{setFollow(false);view.lat=la;view.lon=lo;view.z=FZ*(zf||6);vecDirty=true},toast,posAt:(tr,t)=>posOf(tr,t),rate:()=>rate,isLive:()=>live&&rate===1,setRate:r=>{live=false;setRate(r)},goLive:()=>$('now').onclick(),
   // show another date and time (Japan date yyyy-mm-dd, seconds of the day); the clock runs on from there
   setTime:(ds,sec,rt)=>{const off=Math.round((Date.parse(ds)-Date.parse(jstDate(0)))/864e5);if(!isFinite(off))return;dayOff=off;sim=((sec%86400)+86400)%86400;live=false;wxView=null;setRate(rt??(rate===1||rate===0?rate:1));loadTT(kindOf(jstDate(dayOff)));sceneAt=0},
   step:d=>{live=false;sim+=d;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}},ttReady:()=>ttKind===kindOf(curDS()),load3D,fail3D,closeAll,setFollow:v=>setFollow(v)});
-let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=27')})().catch(e=>{threeP=null;throw e});return threeP}
+let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=30')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 let zoomAnim=null,back2D=null;
 $('go3d').onclick=async()=>{if(!sel||zoomAnim)return;const tr=sel;$('go3d').disabled=true;
