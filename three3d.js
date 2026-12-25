@@ -2,15 +2,15 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
 import { deckBin } from './bin.js?v=22';
-import { Me, prep, holdLever, pose as bodyPose } from './body.js?v=6';
-import { CrewCall } from './crewcall.js?v=5';
+import { Me, prep, holdLever, pose as bodyPose } from './body.js?v=7';
+import { CrewCall } from './crewcall.js?v=6';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=22';
 import { seatLook, seatRow, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=4';
 import { Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=2';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=4';
 import { Gear } from './cabgear.js?v=1';
-import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=31';
-import * as RID from './riders.js?v=32';
+import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=32';
+import * as RID from './riders.js?v=33';
 import { Foot, yawOf, DOPEN } from './platform.js?v=1';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -696,36 +696,32 @@ const wxLive = () => (followTr && SK.wxOf && SK.wxOf(followTr)) || SK.wxVal(WX);
 const wxNow = () => SK.wxEff(wxLive());
 let layT = 0; const wxShort = () => { const m = SK.wxMode(), L = wxLive(), t = SK.wxView() ? '' : m !== 'live' ? WXL[m] : L ? SK.wxText(L) : ''; return t ? '｜' + t : ''; };
 function wxLabel() { const m = SK.wxMode(), L = wxLive(); if (SK.wxView()) return SK.wxTag(SK.wxView()) + ' ▾'; if (m !== 'live') return WXL[m] + '（手動）▾'; return (L ? SK.wxTag(L) + (L.pd || L.norm ? '（非即時）' : '') : '天氣讀取中') + ' ▾'; }
-// ---------- falling rain and snow: particles fixed in the world that wrap around a moving box, so the train runs through them instead of dragging them along ----------
-function precipPts(snow, n, box, size) {
-  const P = new Float32Array(n * 3), Rr = new Float32Array(n); for (let i = 0; i < n; i++) { P[i * 3] = Math.random() * box[0]; P[i * 3 + 1] = Math.random() * box[1]; P[i * 3 + 2] = Math.random() * box[2]; Rr[i] = Math.random(); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('rnd', new THREE.BufferAttribute(Rr, 1));
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, // keeps the picture's alpha, which marks what the speed blur leaves alone
-    uniforms: { uT: { value: 0 }, uC: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3(...box) }, uSz: { value: size }, uScale: { value: 500 }, uA: { value: .6 }, uCol: { value: new THREE.Color(snow ? 0xffffff : 0xc4d0de) }, uCarInv: { value: new THREE.Matrix4() }, uCarOn: { value: 0 } },
-    vertexShader: `uniform float uT, uSz, uScale, uCarOn; uniform vec3 uC, uB; uniform mat4 uCarInv; attribute float rnd; varying float vS; varying float vF;
-      void main(){
-        vec3 p = position;
-        ${snow ? 'p.y -= uT * (1.1 + rnd * 0.9); p.x += sin(uT * 0.8 + rnd * 40.0) * 1.6 + uT * 0.35; p.z += cos(uT * 0.6 + rnd * 23.0) * 1.6;' : 'p.y -= uT * (24.0 + rnd * 10.0); p.x += uT * 1.2;'}
-        vec3 w = mod(p - uC + 0.5 * uB, uB) - 0.5 * uB + uC;
-        vF = 1.0;
-        if (uCarOn > 0.5) { vec3 c = (uCarInv * vec4(w, 1.0)).xyz; if (abs(c.z) < 2.1 && c.y < 5.0 && c.y > -3.0 && abs(c.x) < 220.0) vF = 0.0; }
-        vec4 mv = modelViewMatrix * vec4(w, 1.0); float d = max(0.1, -mv.z);
-        vF *= smoothstep(1.2, 4.0, d) * (1.0 - smoothstep(0.42, 0.5, max(abs(w.x - uC.x) / uB.x, abs(w.z - uC.z) / uB.z)));
-        vS = clamp(uSz * (0.7 + rnd * 0.6) * uScale / d, 0.0, ${snow ? '22.0' : '46.0'});
-        if (vF <= 0.0) vS = 0.0;
-        gl_PointSize = vS; gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `uniform vec3 uCol; uniform float uA; varying float vS; varying float vF;
-      void main(){
-        vec2 q = gl_PointCoord - 0.5; float a;
-        ${snow ? 'a = 1.0 - smoothstep(0.18, 0.5, length(q));' : 'float hw = max(0.55, vS * 0.022) / max(vS, 1.0); a = (1.0 - smoothstep(hw, hw + 1.2 / max(vS, 1.0), abs(q.x + q.y * 0.06))) * (1.0 - smoothstep(0.3, 0.5, abs(q.y)));'}
-        a *= uA * vF; if (a < 0.01) discard;
-        gl_FragColor = vec4(uCol, a);
-      }` });
-  const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 5; return o;
-}
-// near layer wraps around the camera (drops streak past the lens), far layer around the followed train (rain seen falling on it from the air)
-function makePrecip(snow) { const G = new THREE.Group(); G.near = precipPts(snow, snow ? 6000 : 9000, snow ? [120, 70, 120] : [110, 60, 110], snow ? .22 : 1.1); G.far = precipPts(snow, snow ? 9000 : 12000, snow ? [520, 260, 520] : [520, 260, 520], snow ? 1.8 : 4.2); G.add(G.near, G.far); G.visible = false; return G; }
+// ---------- falling rain: every drop is a thin streak drawn from where it was to where it is while the eye takes it in (about 1/28 s),
+// seen from the moving train, so standing still it falls almost straight, at 230 km/h it slants back nearly flat. How many there are and how
+// fast they fall follow the rainfall in mm per hour (drizzle ~4 m/s, a downpour ~9 m/s); the far layer is the rain seen falling on the train from the air
+function rainLayer(n, box) { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  const O = new Float32Array(n * 4); for (let i = 0; i < n; i++) { O[i * 4] = Math.random() * box[0]; O[i * 4 + 1] = Math.random() * box[1]; O[i * 4 + 2] = Math.random() * box[2]; O[i * 4 + 3] = Math.random(); } g.setAttribute('o', new THREE.InstancedBufferAttribute(O, 4)); g.instanceCount = n;
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    uniforms: { uT: { value: 0 }, uC: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3(...box) }, uV: { value: new THREE.Vector3() }, uW: { value: new THREE.Vector3() }, uF: { value: 6 }, uE: { value: 1 / 28 }, uSz: { value: .001 }, uRes: { value: new THREE.Vector2(1, 1) }, uA: { value: 1 }, uCol: { value: new THREE.Color(1, 1, 1) }, uCarInv: { value: new THREE.Matrix4() }, uCarOn: { value: 0 } },
+    vertexShader: `uniform float uT, uSz, uCarOn, uA, uF, uE; uniform vec3 uC, uB, uV, uW; uniform vec2 uRes; uniform mat4 uCarInv; attribute vec4 o; varying float vA; varying vec2 vQ; varying float vL;
+      void main() { float r = o.w, r2 = fract(r * 57.31); vec3 fall = vec3(uW.x, -uF * (.8 + .4 * r), uW.z);
+        vec3 w = mod(o.xyz + fall * uT - uC + .5 * uB, uB) - .5 * uB + uC, e = abs(w - uC) / uB; vA = uA * (.55 + .45 * r2) * (1. - smoothstep(.4, .5, max(max(e.x, e.z), e.y)));
+        if (uCarOn > .5) { vec3 c = (uCarInv * vec4(w, 1.)).xyz; if (abs(c.z) < 1.75 && c.y < 5. && c.y > -3. && abs(c.x) < 220.) vA = 0.; }
+        vec3 mv = (fall - uV) * uE; vec4 a = viewMatrix * vec4(w - .5 * mv, 1.), b = viewMatrix * vec4(w + .5 * mv, 1.); vA *= smoothstep(1.2, 3.2, -(a.z + b.z) * .5);
+        if (a.z > -.2 || b.z > -.2) vA = 0.; vec4 A = projectionMatrix * a, B = projectionMatrix * b; vec2 sa = A.xy / A.w * uRes * .5, sb = B.xy / B.w * uRes * .5, d = sb - sa; float L = length(d); d = L > .01 ? d / L : vec2(0., 1.);
+        vec4 q = position.x < .5 ? A : B; float px = uSz * (.6 + r2 * .8) * projectionMatrix[1][1] * uRes.y * .5 / q.w, hw = max(px, .65); vA *= pow(min(1., px / hw), .5) * pow((2. * hw) / (2. * hw + L), .12);
+        if (vA < .01) { gl_Position = vec4(2., 2., 2., 1.); return; }
+        vec2 off = d * (position.x < .5 ? -hw : hw) + vec2(-d.y, d.x) * position.y * hw; vL = L / hw * .5 + 1.; vQ = vec2((position.x * 2. - 1.) * vL, position.y); q.xy += off / uRes * 2. * q.w; gl_Position = q; }`,
+    fragmentShader: `uniform vec3 uCol; varying float vA; varying vec2 vQ; varying float vL; void main() { float t = length(vec2(max(0., abs(vQ.x) - vL + 1.), vQ.y)), a = vA * (1. - smoothstep(.2, 1., t)) * (.75 + .25 * smoothstep(-vL, vL, vQ.x)); if (a < .005) discard; gl_FragColor = vec4(uCol, a); }` });
+  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 5; o.userData.n = n; return o; }
+// near: the drops right outside the window (hidden under a platform roof), mid: the rain a few dozen metres out, far: the rain around the train seen from the air
+function makePrecip() { const G = new THREE.Group(); G.L = [rainLayer(2400, [22, 14, 22]), rainLayer(9000, [90, 40, 90]), rainLayer(6000, [360, 150, 360])]; G.near = new THREE.Group(); G.near.add(G.L[0], G.L[1]); G.add(G.near, G.L[2]); G.visible = false; return G; }
+// mm: rainfall in mm per hour; light: colour of the daylight on a drop; inside: seen from the cab or a seat
+function rainFrame(G, on, dt, carH, mm, light, inside) { G.visible = on; if (!on) return; renderer.getDrawingBufferSize(_dbs).multiplyScalar(MB.ok ? QL().s : 1); const far = camera.position.distanceTo(tgt) > 140 && !inside, k = Math.min(1, Math.sqrt(Math.max(.05, mm) / 8));
+  if (carH) _ci.copy(carH.matrixWorld).invert();
+  G.L.forEach((o, i) => { const u = o.material.uniforms; u.uT.value = (u.uT.value + dt * Math.min(1, Math.abs(SK.rate ? SK.rate() : 1) || 1)) % 3000; u.uRes.value.copy(_dbs); u.uA.value = [.6, .55, .42][i] * (.55 + .45 * k); u.uCol.value.copy(light); u.uCarOn.value = carH ? 1 : 0; if (carH) u.uCarInv.value.copy(_ci);
+    u.uV.value.copy(MB.d).multiplyScalar(1 / MB.sh).clampLength(0, 130); u.uF.value = 4 + 5 * k; u.uW.value.set(.6 + k * 1.6, 0, .3 + k * .8);
+    o.geometry.instanceCount = Math.round(o.userData.n * (.12 + .88 * k) * Math.min(1, .4 + .6 * QL().lod)); if (i < 2 || !far) u.uC.value.copy(camera.position); else u.uC.value.set(tgt.x, tgt.y + 50, tgt.z); u.uSz.value = [.0015, .003, far ? .03 : .008][i]; }); }
 // falling snow: every flake is a small quad drawn from where it was to where it is during the exposure, seen from the moving camera, so at
 // speed it streaks past the way it does outside a train window, close ones long and soft, far ones short; the longer the streak the fainter
 function snowLayer(n, box, size) { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -775,8 +771,42 @@ function glassMat() { return GLM || (GLM = new THREE.ShaderMaterial({ transparen
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` })); }
-function glassFrame(dt, on, snowing, raining, W, kmh, light, snap) { const w = raining ? 1 : snowing ? .72 : W && W.precipitation > 0 ? .5 : 0, u = GLU; u.uAmt.value = snap ? w * .9 : u.uAmt.value + (w - u.uAmt.value) * ez(dt, w > u.uAmt.value ? .12 : .035); if (!on) return; const v = Math.min(1, Math.max(0, kmh - 25) / 110), rt = Math.min(1, Math.abs(SK.rate ? SK.rate() : 1));
+function glassFrame(dt, on, snowing, raining, W, kmh, light, snap) { const w = raining ? .45 + .55 * Math.min(1, Math.sqrt(((W && W.precipitation) || .5) / 4)) : snowing ? .72 : W && W.precipitation > 0 ? .5 : 0, u = GLU; u.uAmt.value = snap ? w * .9 : u.uAmt.value + (w - u.uAmt.value) * ez(dt, w > u.uAmt.value ? .12 : .035); if (!on) return; const v = Math.min(1, Math.max(0, kmh - 25) / 110), rt = Math.min(1, Math.abs(SK.rate ? SK.rate() : 1));
   u.uV.value = v; u.uRun.value = (u.uRun.value + dt * rt * v * (.12 + kmh * .0022)) % 1e3; u.uDn.value += dt * 0; u.uRain.value = raining ? 1 : 0; const T = SK.seaAt(origin.lat, origin.lon).t, fg = Math.max(0, Math.min(1, (9 - T) / 10)) * (snowing || raining ? 1 : .55); u.uFog.value += (fg - u.uFog.value) * (snap ? 1 : ez(dt, .3)); u.uL.value.copy(light); const bg = MB.ok && MB.rt && (MB.cs || followSt) && QL().lod > .55; u.uBg.value = bg ? 1 : 0; if (bg) u.tBg.value = MB.rt.texture; renderer.getDrawingBufferSize(u.uRes.value); }
+// ---------- the cab windscreen in rain: drops strike the glass and at speed are blown up over it, trailing a thin wet line; standing still they
+// sit and creep down. The wipers clear what their blades have swept since a drop landed. Glass coordinates: a, degrees round the cab shell (90 ahead),
+// z, from the top edge (-0.08) down to the nose (-1.74), as cab.js builds the windscreen; the blade paths follow cabgear.js
+let WSM = null; const WS = { ph0: null }, WSU = { uT: { value: 0 }, uOff: { value: 0 }, uAmt: { value: 0 }, uV: { value: 0 }, uK: { value: 0 }, uP: { value: 0 }, uPT: { value: -1e4 }, uL: { value: new THREE.Color(1, 1, 1) }, uTint: { value: new THREE.Color(0x8899aa) } };
+function wsMat() { return WSM || (WSM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: WSU, vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `uniform float uT, uOff, uAmt, uV, uK, uP, uPT; uniform vec3 uL, uTint; varying vec2 vU;
+    float h1(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } vec2 h2(vec2 p) { float n = h1(p); return vec2(n, h1(p + n + 3.1)); }
+    // the clock time the blade last passed blade position wd (0 parked .. 1 the far end); the wiper goes w = (1 - cos 2 pi ph) / 2, 1.7 s a round
+    float lastPass(float wd) { if (wd < 0. || wd > 1.) return -1e4; float ph1 = acos(clamp(1. - 2. * wd, -1., 1.)) / 6.28318, ph2 = 1. - ph1, n = floor(uP), f = uP - n, L = f >= ph2 ? n + ph2 : f >= ph1 ? n + ph1 : n - 1. + ph2; return L < 0. ? -1e4 : uPT - (uP - L) * 1.7; }
+    float wiped(float a, float z) { if (uK < .5) return -1e4;
+      if (uK < 1.5) return z < -1.7 || z > -1.02 ? -1e4 : lastPass(((a - 90.) / 27. + 1.) / 2.); // one blade standing upright, carried across
+      float best = -1e4; for (int i = 0; i < 2; i++) { float S = i == 0 ? -1. : 1., o = uK < 2.5 ? 90. + S * 31. : 90. + S * 3., d = uK < 2.5 ? -S : S; vec2 v = vec2((a - o) * .0165 * d, (z + 1.672) / .8); float r = length(v), th = atan(v.y, v.x), r1 = uK < 2.5 ? .5 + .28 * sin(th) : .5 + .2 * sin(th);
+        if (r > .08 && r < r1 + .02 && th > .05 && th < 1.45) best = max(best, lastPass((th - .07) / 1.36)); } return best; }
+    // one layer of drops riding the air over the glass: cell size c (m), how far up the flow has carried them, how many
+    vec4 drops(vec2 G, float a, float z, float c, float fl, float den, float seed) { vec2 q = vec2(G.x, G.y - uOff * fl) / c, id = floor(q), f = fract(q) - .5; vec2 r = h2(id + seed); float P = 1.1 + 2.6 * r.x, ph = uT / P + r.y, cy = floor(ph), age = fract(ph) * P;
+      if (h1(id + cy * 1.37 + seed) > den) return vec4(0.); vec2 o = (h2(id + cy + seed * 3.) - .5) * vec2(.5, .3); float R = mix(.0022, .0055, r.y * r.y) / c; vec2 d = (f - o) / R; d.x *= 1. + .3 * sin(r.x * 70.);
+      float tr = min(1. + uV * 6., max(1., (.46 + o.y) / R - .3)); if (d.y < 0.) d.y /= tr; // the wet line left behind as it is blown up the glass, kept inside its cell
+      float l = length(d); if (l > 1.) return vec4(0.); if (wiped(a, z) > uT - age) return vec4(0.);
+      float cov = smoothstep(1., .78, l) * smoothstep(0., .05, age) * (d.y < 0. && tr > 1.2 ? mix(1., .45, uV) * (1. + d.y * .85) : 1.); return vec4(d * (.35 + .65 * l * l), cov, 0.); }
+    void main() { float a = 5. + vU.x * 170., z = -.08 - 1.66 * vU.y; vec2 G = vec2((a - 90.) * .0165, z + 1.74); vec3 col = uTint; float al = .07;
+      if (uAmt > .003) { vec4 b = drops(G, a, z, .05, 1., .36 * uAmt, 1.7), c = drops(G, a, z, .028, .85, .3 * uAmt, 7.3); if (c.z > b.z) b = c; c = drops(G, a, z, .014, .7, .22 * uAmt, 13.1); c.z *= .75; if (c.z > b.z) b = c;
+        if (b.z > .02) { vec2 n = b.xy; vec3 g = mix(uL * .38, uL * 1.05, smoothstep(.75, -.85, n.y)); g *= 1. - .45 * smoothstep(.35, 1., dot(n, n)); g += uL * .7 * smoothstep(.22, 0., length(n - vec2(-.25, .5))); col = g; al = max(al, b.z * .85); } }
+      gl_FragColor = vec4(col, al);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` })); }
+// the windscreen of the cab you sit in: its glass gets the rain material (found once per cab: the faint see-through sheet cab.js lays over the frames)
+function wsGlass() { if (!CAB || !CAB.G) return null; if (CAB.wsG) return CAB.wsG; let gl = null; CAB.G.traverse(o => { if (!gl && o.isMesh && o.renderOrder === 2 && o.material && o.material.isMeshBasicMaterial && o.material.transparent && Math.abs(o.material.opacity - .07) < 1e-3) gl = o; });
+  if (gl) { WSU.uTint.value.copy(gl.material.color); gl.material = wsMat(); } return CAB.wsG = gl || false; }
+// mm: rain (snow counts a little: flakes melt on the warm glass); kmh: the train's speed; light: daylight colour
+function wsFrame(dt, mm, kmh, light, snap) { if (!wsGlass()) return; const u = WSU, rt = Math.min(1, Math.abs(SK.rate ? SK.rate() : 1)), k = mm > 0 ? Math.min(1, Math.sqrt(mm / 6) + .12) * (.45 + .55 * Math.min(1, kmh / 150)) : 0;
+  u.uAmt.value = snap ? k : u.uAmt.value + (k - u.uAmt.value) * ez(dt, k > u.uAmt.value ? .3 : .04); const vUp = kmh < 30 ? -.012 : .03 + (kmh - 30) * .004;
+  u.uT.value += dt * rt; u.uOff.value = (u.uOff.value + dt * rt * vUp) % 1e4; u.uV.value = Math.min(1, Math.max(0, (kmh - 30) / 200)); u.uL.value.copy(light);
+  const G = CAB.gear; u.uK.value = !G ? 0 : G.kind === 'one' ? 1 : G.kind === 'ends' ? 2 : 3; if (G) { const ph = G.ph || 0, d = WS.ph0 == null ? 0 : ph - WS.ph0; WS.ph0 = ph; if (d !== 0) { u.uP.value += d < -.5 ? d + 1 : d; u.uPT.value = u.uT.value; } } }
 // ---------- loose snow whirled up by a train on lines where snow lies beside the rails ----------
 let DUST = null; function makeDust() { const n = 150, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const O = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) O[i] = Math.random(); g.setAttribute('o', new THREE.InstancedBufferAttribute(O, 4)); g.instanceCount = n;
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uD: { value: 0 }, uT: { value: 0 }, uLen: { value: 100 }, uA: { value: 0 }, uP: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(1, 0, 0) }, uCol: { value: new THREE.Color(1, 1, 1) }, uDet: { value: DET_T } },
@@ -798,11 +828,7 @@ let SKYD = null; function makeSky() { const m = new THREE.ShaderMaterial({ depth
         #include <colorspace_fragment>
       }` });
   SKYD = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), m); SKYD.frustumCulled = false; SKYD.renderOrder = -100; farScene.add(SKYD); }
-const _ci = new THREE.Matrix4(), _sd = new THREE.Vector3();
-function precipFrame(G, on, dt, carH, alpha) { G.visible = on; if (!on) return; const sc = renderer.domElement.height * QL().s / 2 / Math.tan(camera.fov * R2 / 2), far = camera.position.distanceTo(tgt) > 140;
-  if (carH) { carH.updateMatrixWorld(true); _ci.copy(carH.matrixWorld).invert(); }
-  for (const o of [G.near, G.far]) { const u = o.material.uniforms; u.uT.value = (u.uT.value + dt) % 1500; u.uScale.value = sc; u.uA.value = alpha; u.uCarOn.value = carH ? 1 : 0; if (carH) u.uCarInv.value.copy(_ci); }
-  G.near.material.uniforms.uC.value.copy(camera.position); G.far.visible = far; G.far.material.uniforms.uC.value.set(tgt.x, tgt.y + 60, tgt.z); }
+const _ci = new THREE.Matrix4(), _sd = new THREE.Vector3(), _rc = new THREE.Color();
 // the sun in the sky: a bright disc with a wide glow, where the sunlight really comes from
 let SUNSP = null;
 function makeSun() { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
@@ -2214,16 +2240,15 @@ function frame(t) {
   crashFrame(dt); speedFx(cs, p);
   // rain, snow and the sun, now that the camera is placed (they hide inside tunnels)
   { const nt0 = night; const tun = cabOn && WXT.inTun, carH = cabOn && camState.mode === 5 && IN_.st && IN_.st.cs === cs && cs.list[IN_.st.ci] ? cs.list[IN_.st.ci].holder : null, dl = .35 + .65 * day;
-    precipFrame(rainSeg, !!raining && !tun, dt, carH, Math.min(.85, .42 + ((W && W.precipitation) || 1) * .1) * dl);
-    if (carH) carH.updateMatrixWorld(true); snowFrame(snowPts, !!snowing && !tun, dt, carH, sfk, _c1.copy(hor).multiplyScalar(1.5).addScalar(.02 + .05 * nt0), cabOn);
+    if (carH) carH.updateMatrixWorld(true); rainFrame(rainSeg, !!raining && !tun, dt, carH, (W && W.precipitation) || 1.2, _rc.copy(hor).multiplyScalar(1.35).addScalar(.03 + .05 * nt0), cabOn);
+    if (cabOn && camState.mode !== 5 && CAB) wsFrame(dt, raining && !tun ? (W && W.precipitation) || 1.2 : snowing && !tun ? .3 : 0, p.kmh || 0, _c2.copy(_c1).multiplyScalar(tun ? .12 : 1), snapS); snowFrame(snowPts, !!snowing && !tun, dt, carH, sfk, _c1.copy(hor).multiplyScalar(1.5).addScalar(.02 + .05 * nt0), cabOn);
     if (cabOn && camState.mode === 5) glassFrame(dt, true, snowing, raining, W, p.kmh || 0, _c2.copy(_c1).multiplyScalar(tun ? .12 : 1), snapS); dustFrame(cs, p, dt, _c1.multiplyScalar(.8)); flashFrame(dt, tun, day);
     const clear = !raining && !snowing && !(W && (W.weather_code === 45 || W.weather_code === 48)) ? Math.max(0, 1 - cl * 1.15) : 0, sdir = sunDir(p.ll[0], p.ll[1]);
     if (SUNSP) { const vis = clear * Math.max(0, Math.min(1, (sa + 1.5) / 4)) * (tun ? 0 : 1); SUNSP.visible = vis > .02;
       if (SUNSP.visible) { SUNSP.position.copy(camera.position).addScaledVector(sdir, 15000); SUNSP.scale.setScalar(15000 * (sa < 10 ? .42 : .34)); SUNSP.material.opacity = vis; SUNSP.material.color.set(sa < 6 ? 0xffc890 : sa < 14 ? 0xffe6c0 : 0xffffff); } }
     WXT.inTun = false; }
   // HUD
-  if (FT.on && FT.roof) for (const g of [rainSeg, snowPts]) if (g.near) g.near.visible = false; // under the platform roof it stays dry
-  else if (FT.on && g.near) g.near.visible = true;
+  if (rainSeg && rainSeg.near) rainSeg.near.visible = !(FT.on && FT.roof); // under the platform roof it stays dry
   txt(hud.querySelector('.st'), FT.here ? footLine() : followSt ? `附近列車 ${near.length} 班｜${LOOK.mouse ? '滑鼠旋轉／滾輪縮放／按住 Shift 移動' : '單指旋轉／雙指縮放、移動、轉向'}` : p.dead ? (p.svc === 'park' ? `停放中｜${p.dn}` : `${p.kmh} km/h｜回送｜${p.svc === 'in' ? '往 ' : '從 '}${p.dn}`) : `${p.kmh} km/h｜${p.stop ? '停靠 ' + p.stop : '開往 ' + (p.ni != null ? tr.st[p.ni][0] : '')}${cs.tun ? '｜隧道中' : wxShort()}`); if (performance.now() - layT > 250) { layT = performance.now(); layTop(); lookTip(); }
   txt(hud.querySelector('.tm'), SK.hm(SK.simSec())); updTB(); sndFrame(followSt ? null : cs, followSt ? null : p, near, raining); txt(hud.querySelector('.wx'), wxLabel()); if (performance.now() - wxChk > 1000) { wxChk = performance.now(); if (origin) weather(p.ll[0], p.ll[1]); }
   draw(); SKPERF.drawn(t, true);
@@ -2321,7 +2346,7 @@ function init() {
   hemi = new THREE.HemisphereLight(0xdfefff, 0x3a4a30, .9); scene.add(hemi); fhemi = hemi.clone(); fsun = new THREE.DirectionalLight(0xffffff, 2); farScene.add(fhemi, fsun, fsun.target);
   sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -260; sc.right = 260; sc.top = 260; sc.bottom = -260; sc.near = 10; sc.far = 1600; sunShadow(2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.8; scene.add(sun, sun.target);
   waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshPhongMaterial({ color: 0x24587a, shininess: 80, specular: 0x6688aa, transparent: true, opacity: .55 })); waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -1; farScene.add(waterMesh); nearWater = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200), waterMesh.material); nearWater.rotation.x = -Math.PI / 2; root.add(nearWater);
-  rainSeg = makePrecip(false); snowPts = makeSnow(); scene.add(rainSeg, snowPts); makeSun(); makeSky(); makeDust();
+  rainSeg = makePrecip(); snowPts = makeSnow(); scene.add(rainSeg, snowPts); makeSun(); makeSky(); makeDust();
   hud.querySelector('.wx').onclick = () => { const M = SK.WXM; SK.setWxMode(M[(M.indexOf(SK.wxMode()) + 1) % M.length]); hud.querySelector('.wx').textContent = wxLabel(); };
   const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { try { localStorage.setItem('si_snd', SND.on ? '0' : '1'); } catch (er) { } sndToggle(!SND.on); return; } if (b && b.classList.contains('dt')) { IN_.keys.clear(); IN_.joy = [0, 0]; window.openDate && window.openDate(); return; } if (b && b.classList.contains('sv')) { window.snowView && window.snowView(); return; } if (b && b.classList.contains('set')) { IN_.keys.clear(); IN_.joy = [0, 0]; if (window.openSettings) window.openSettings(); return; } if (!b || !SK.setRate) return; const r = SK.rate();
     if (b.classList.contains('pp')) SK.setRate(r === 0 ? 1 : 0); else if (b.classList.contains('lv')) SK.goLive(); else { const d = +b.dataset.r, seq = d < 0 ? [-60, -300] : [10, 60, 300], i = seq.indexOf(r); SK.setRate(seq[(i + 1) % seq.length]); } updTB(); };
