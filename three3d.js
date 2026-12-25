@@ -3,16 +3,17 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { rivPatch, seaPatch, wetTex } from './water3d.js?v=5';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
 import { deckBin } from './bin.js?v=22';
-import { Me, prep, holdLever, pose as bodyPose } from './body.js?v=6';
-import { CrewCall } from './crewcall.js?v=5';
-import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=22';
-import { seatLook, seatRow, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=4';
-import { Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=2';
+import { Me, prep, holdLever, pose as bodyPose } from './body.js?v=10';
+import { CrewCall } from './crewcall.js?v=10';
+import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=23';
+import { seatLook, seatRow, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=5';
+import { Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=3';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=4';
 import { Gear } from './cabgear.js?v=1';
-import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=31';
-import * as RID from './riders.js?v=32';
+import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=35';
+import * as RID from './riders.js?v=37';
 import { Foot, yawOf, DOPEN } from './platform.js?v=1';
+import { noseParts, NOSES } from './nose.js?v=1';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
 const R2 = Math.PI / 180;
@@ -101,8 +102,8 @@ function envMap() { // soft sky environment so painted bodies and glass reflect 
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
   const sn = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 6, 5.5) })); sn.position.set(20, 30, 25); s.add(sn);
   const pm = new THREE.PMREMGenerator(renderer); ENV = pm.fromScene(s, .02).texture; pm.dispose(); return ENV; }
-function texFor(key, lead) {
-  const sp = SK.SERIES[key] || SK.SERIES.N700S, dim = DIM[key] || DIM.N700S, W = 2048, H = 256;
+function texFor(key, lead, look) {
+  const sp = { ...(SK.SERIES[key] || SK.SERIES.N700S), ...look }, dim = DIM[key] || DIM.N700S, W = 2048, H = 256;
   const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d')]; };
   const [c, g] = mk(), [e, ge] = mk(), [r, gr] = mk();
   ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H); gr.fillStyle = 'rgb(0,90,0)'; gr.fillRect(0, 0, W, H); // roughness in green channel
@@ -137,11 +138,11 @@ function texFor(key, lead) {
   const T = [c, e, r].map(x => { const t = new THREE.CanvasTexture(x); t.anisotropy = 8; return t; }); T[0].colorSpace = THREE.SRGBColorSpace; return T;
 }
 function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
-function carGeo(key, lead) {
+function carGeo(key, lead, cut) { // cut: only the straight part behind the nose (the nose itself comes from Blender, nose.js)
   const dim = DIM[key] || DIM.N700S, [Wd, Hb, Ln, kind] = dim, M = 44, xs = [], len = CL - 0.5;
   const endS = [[0, .975, .985], [.06, .992, .996], [.18, 1, 1], [.7, 1, 1]]; // rounded car ends: [dx, widthScale, heightScale]
   for (const [d, a, b] of endS) xs.push([d, 0, a, b]);
-  if (lead) { for (const i of [1, 7, 8]) xs.push([i / 8 * (len - Ln), 0, 1, 1]); for (let i = 1; i <= 30; i++) { const t = i / 30; xs.push([len - Ln + Ln * t, Math.min(t, .995), 1, 1]); } }
+  if (lead) { for (const i of [1, 7, 8]) xs.push([i / 8 * (len - Ln), 0, 1, 1]); if (!cut) for (let i = 1; i <= 30; i++) { const t = i / 30; xs.push([len - Ln + Ln * t, Math.min(t, .995), 1, 1]); } if (!cut) for (const w of [.3, .6, .85, 1]) { const c = Math.sqrt(1 - w * w); xs.push([len + .17 * w, .995, c, c]); } /* the very tip closes in a small dome: it was left open, and one could see straight through the nose */ }
   else { for (const i of [1, 8]) xs.push([.7 + i / 9 * (len - 1.4), 0, 1, 1]); /* the straight middle needs no rings in between: same shape, same shading */ for (const [d, a, b] of [...endS].reverse()) xs.push([len - d, 0, a, b]); }
   const pos = [], uv = [], idx = [];
   for (const [x, t, sw, sh] of xs) {
@@ -170,7 +171,7 @@ function merge(parts) { const P = [], N = [], C = [], I = []; for (const [geo, c
     if (g.index) for (let i = 0; i < g.index.count; i++) I.push(g.index.getX(i) + off); else for (let i = 0; i < p.count; i++) I.push(i + off); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; }
 const MX = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
-function detailGeo(key, lead, lo) { // lo: seen from far away: rounder parts with fewer corners, without what is under a pixel there. bogies, wheels, underfloor covers, bellows
+function detailGeo(key, lead, lo, cut) { // lo: seen from far away: rounder parts with fewer corners, without what is under a pixel there. bogies, wheels, underfloor covers, bellows
   const Wd = (DIM[key] || DIM.N700S)[0], len = CL - .5, B = new THREE.BoxGeometry(1, 1, 1), Wh = new THREE.CylinderGeometry(.43, .43, .13, lo ? 8 : 18), Ax = new THREE.CylinderGeometry(.09, .09, 1.6, 8), parts = [];
   const dark = 0x2a2d31, steel = 0x4a4f55, wheel = 0x3b3e42, rub = 0x17191c, skirt = 0x6b7076;
   const BX = lead ? [-8.75, len / 2 - 7.5] : [-8.75, 8.75];
@@ -180,9 +181,9 @@ function detailGeo(key, lead, lo) { // lo: seen from far away: rounder parts wit
     if (!lo) for (const wx of [-1.25, 1.25]) parts.push([Ax, steel, MX(bx + wx, .43, 0, Math.PI / 2)]);
     parts.push([B, dark, MX(bx, .82, 0, 0, 0, 0, .7, .22, 2.3)]); }
   // body-mounted side skirts that hide most of the bogies (as on real Shinkansen cars), leaving the wheel bottoms visible
-  for (const bx of BX) for (const sd of [1, -1]) parts.push([B, skirt, MX(bx, .72, sd * (Wd / 2 - .16) * (lead && bx > 0 ? .93 : 1), 0, 0, 0, 3.6, .46, .06)]);
+  for (const bx of cut ? [BX[0]] : BX) for (const sd of [1, -1]) parts.push([B, skirt, MX(bx, .72, sd * (Wd / 2 - .16) * (lead && bx > 0 ? .93 : 1), 0, 0, 0, 3.6, .46, .06)]);
   // front skirt / snowplough under the nose of the leading car, and the end skirt of the other cars
-  if (lead) { const Ln = (DIM[key] || DIM.N700S)[2], x0 = len / 2 - Ln; for (let k = 0; k < 6; k++) { const t = (k + .5) / 6, w = Wd * (.92 - .55 * t * t); parts.push([B, skirt, MX(x0 + Ln * .55 * t + 1.2, .62, 0, 0, 0, 0, Ln * .55 / 6 + .05, .62, w)]); }
+  if (lead && !cut) { const Ln = (DIM[key] || DIM.N700S)[2], x0 = len / 2 - Ln; for (let k = 0; k < 6; k++) { const t = (k + .5) / 6, w = Wd * (.92 - .55 * t * t); parts.push([B, skirt, MX(x0 + Ln * .55 * t + 1.2, .62, 0, 0, 0, 0, Ln * .55 / 6 + .05, .62, w)]); }
     parts.push([B, 0x2c2f33, MX(x0 + Ln * .62, .38, 0, 0, 0, 0, .25, .3, Wd * .55)]); }
 
   parts.push([B, 0x3a3e44, MX(0, .8, 0, 0, 0, 0, 13.2, .42, Wd * .86)]);
@@ -205,6 +206,16 @@ function partsFor(key) {
   }
   return GEO[key];
 }
+// The nose made in Blender, for one series so far and only while 設定 → 畫面 asks for it: the parts of the end car are exchanged as a set
+const NOSED = new Map(); let noseBusy = null;
+async function noseStep() { const want = !!(window.SISET && SISET.nose === 'new');
+  for (const key of NOSES) { if (!GEO[key] || !MAT[key]) continue; let N = NOSED.get(key); if (!N) { if (!want || noseBusy) continue; noseBusy = key; try { N = await noseParts(key, { THREE, carGeo, detailGeo, texFor, len: CL - .5, Ln: DIM[key][2], gltf: await gltfLoader() }); N.on = false; N.old = null; NOSED.set(key, N); } catch (e) { console.warn('nose', e); NOSED.set(key, N = { bad: 1 }); } noseBusy = null; }
+    if (N.bad || N.on === want) continue; const g = GEO[key], M_ = MAT[key], all = [M_.lead, M_.burnt, MATX[key].lead], mids = [M_.mid, MATX[key].mid]; for (const m of [...all, ...mids]) { const U = INSTM.get(m); if (U) (all.includes(m) ? all : mids).push(...Object.values(U)); }
+    if (!N.old) N.old = { geo: { lead: g.lead, dl: g.dl, dlL: g.dlL, leadC: g.leadC, doordl: g.doordl, leadF: null, vs: 1 }, lead: [M_.lead.map, M_.lead.emissiveMap, M_.lead.roughnessMap], mid: [M_.mid.map, M_.mid.emissiveMap, M_.mid.roughnessMap] };
+    const S = want ? N : N.old; Object.assign(g, S.geo); const tex = (m, t) => { m.map = t[0]; if (m.emissiveMap) m.emissiveMap = t[1]; m.roughnessMap = t[2]; }; all.forEach(m => tex(m, S.lead)); mids.forEach(m => tex(m, S.mid)); if (want) { N.geo.doordl = doorDefs(key, true); N.geo.leadC = closedGeo(key, true); }
+    for (const [id, P] of TPOOL) if (/^[BODEQWF]1/.test(id) && id.replace(/^[BODEF]1|^[QW]1\d/, '').replace('*', '') === key) { root.remove(P.im); P.im.dispose(); TPOOL.delete(id); }
+    for (const cs of consists.values()) if (cs.key === key) for (const c of cs.list) if (c.lead) { c.mesh.geometry = closedGeo(key, true); c.holder.children[1].geometry = g.dl; addDoors(c, key); }
+    N.on = want; } }
 const DETM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: .05, envMapIntensity: .25 });
 function pantoCars(n) { return n >= 16 ? [4, 12] : n >= 10 ? [3, n - 4] : n >= 8 ? [2, 6] : n >= 6 ? [2] : [1]; }
 const LINKM = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: .95, metalness: 0, side: THREE.DoubleSide }), LINKMX = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: .95, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: .55 }), _la = new THREE.Vector3(), _lb = new THREE.Vector3();
@@ -237,6 +248,7 @@ function tpool(id, geo, mat, own, cast, recv) { let P = TPOOL.get(id); if (P && 
   const Q = { im, n: 0, cap, last: P ? P.last : 0 }; if (P) { im.instanceMatrix.array.set(P.im.instanceMatrix.array); Q.n = P.n; root.remove(P.im); P.im.dispose(); } TPOOL.set(id, Q); root.add(im); return Q; }
 const tput = (id, geo, mat, own, cast, recv, mx) => { const P = tpool(id, geo, mat, own, cast, recv); mx.toArray(P.im.instanceMatrix.array, P.n++ * 16); };
 function trainInst(own) { // after the camera is placed: own = the consists that ride along with it (left out of the speed blur)
+  if (NOSED.size || (window.SISET && SISET.nose === 'new')) noseStep();
   for (const P of TPOOL.values()) P.n = 0;
   _fr.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const pxm = renderer.domElement.height * QL().s / 2 / Math.tan(camera.fov * R2 / 2), cp = camera.position, st = sun.target.position, shR = 385;
   for (const cs of consists.values()) { if (!cs.grp.visible) continue; const key = cs.key, g = GEO[key], ow = own.includes(cs), t = key + (ow ? '*' : ''), M_ = MAT[key];
@@ -245,7 +257,7 @@ function trainInst(own) { // after the camera is placed: own = the consists that
       if (cs.crId) continue; const p = h.position, d = Math.hypot(p.x - cp.x, p.y - cp.y, p.z - cp.z); _sph.center.copy(p); _sph.center.y += 2.5; _sph.radius = 14; const nearSh = Math.hypot(p.x - st.x, p.z - st.z) < shR; if (!nearSh && !_fr.intersectsSphere(_sph)) continue;
       if (l && !ls) tput('L' + key + (ow ? '*' : ''), g.link, LINKM, ow, true, false, l.matrix);
       if (solo || h === HID) continue; const mx = c.tail ? _tm.multiplyMatrices(h.matrixWorld, ROT180) : h.matrixWorld;
-      const od = c.doorOpen && .9 * pxm > d; tput((od ? 'O' : 'B') + (c.lead ? '1' : '0') + t, od ? (c.lead ? g.lead : g.mid) : closedGeo(key, c.lead), c.lead ? M_.lead : M_.mid, ow, true, true, mx);
+      const od = c.doorOpen && .9 * pxm > d, fr = c.lead && g.leadF && !od && d > 90 * QL().lod; tput((od ? 'O' : fr ? 'F' : 'B') + (c.lead ? '1' : '0') + t, od ? (c.lead ? g.lead : g.mid) : fr ? g.leadF : closedGeo(key, c.lead), c.lead ? M_.lead : M_.mid, ow, true, true, mx);
       if (od) c.doors.forEach((dd, k) => { const D = dd.d, id = (c.lead ? '1' : '0') + k + t; tput('Q' + id, D.pg, c.lead ? M_.lead : M_.mid, ow, false, false, _t2.multiplyMatrices(mx, _t3.makeTranslation(dd.px, 0, dd.pz))); if (dd.o > 0) tput('W' + id, D.wg, WAYM, ow, false, false, _t2.multiplyMatrices(mx, _t3.makeTranslation(D.xc, 0, D.side * (D.a + .008)))); });
       if (d < 140 * QL().lod) tput((c.lead ? 'D1' : 'D0') + t, c.lead ? g.dl : g.dm, DETM, ow, true, false, mx); else if (.5 * pxm > .7 * d) tput((c.lead ? 'E1' : 'E0') + t, c.lead ? g.dlL : g.dmL, DETM, ow, false, false, mx); // bogies and wheels: left out once half a metre is under a pixel
       if (c.panto && 2 * pxm > .7 * d) tput('P' + t, g.panto, DETM, ow, false, false, h.matrixWorld); } }
@@ -1185,33 +1197,32 @@ function saloon(key, nose, cls, o = {}) {
     for (let i = 0; i < n; i++) seats.push({ x, z: z0 + .05 / 2 + sw * (i + .5), win: i === 0 && z0 < 0 || i === n - 1 && z0 > 0, rk: q.id + ':' + (q.xs.length - 1), i, n });
     solid.push([x - .47, x + .32, z0, z0 + bw]); };
   const wrow = o.wheel ? (o.wheel > 0 ? rows[rows.length - 1] : rows[0]) : null, marks = [];
-  for (const x of rows) { block(x, zA0, ab[0], -1); if (x !== wrow) block(x, zB0, ab[1], 1); else { box(.95, .006, bwB - .1, 0x2f6db5, x, F + .013, (zB0 + zB1) / 2); const p0 = Math.max(x - .7, xa + .07), p1 = x - .2; box(p1 - p0, .56, .03, 0x8d9096, (p0 + p1) / 2, F + .62, (zB0 + zB1) / 2); marks.push({ x: x - .43, y: F + .99, z: (zB0 + zB1) / 2, ry: Math.PI / 2, t: '♿ 車いすスペース', w: .42 }); /* the panel ends at the end wall, the sign below the poster */ } }
+  for (const x of rows) { block(x, zA0, ab[0], -1); if (x !== wrow) block(x, zB0, ab[1], 1); else { const zm = (zB0 + zB1) / 2, wz = bwB - .1, bl = 0x2f6db5; // wheelchair space: no seats, its place outlined on the floor, a handrail and the sign on the car's wall under the window
+      for (const e of [-1, 1]) { box(1.0, .004, .04, bl, x, F + .0125, zm + e * (wz / 2 - .02)); box(.04, .004, wz - .08, bl, x + e * .48, F + .0125, zm); box(.03, .03, .06, 0xc4c8cd, x + e * .36, F + .74, WI - .03); }
+      P.push([CYL0, 0xc4c8cd, MX(x, F + .74, WI - .06, 0, 0, Math.PI / 2, .016, .86, .016)]); marks.push({ x, y: F + .56, z: WI - .012, ry: Math.PI, t: '♿ 車いすスペース', w: .5 }); } }
   // partitions between saloon and vestibules: wall with an automatic glass door on the aisle, LED display above it
-  const parts = [], walls = [], frames = [], vends = [];
+  const parts = [], walls = [], frames = [], vends = [], DSL = zAis > 0 ? -1 : 1; // DSL: the way the doors slide, into the wider piece of wall; the grip is on the other edge (interior.js)
   const gsign = [], partition = (xp, toward) => { const dw = .86, z0 = zAis - dw / 2, z1 = zAis + dw / 2, dh = F + 1.95; if (GR) gsign.push({ x: xp - toward * .06, z: zAis + (zAis > 0 ? -1 : 1) * .75, s: -toward });
     const pc = carLook(key, cls).end[1]; box(.1, yc - F, z0 + WI, pc, xp, (F + yc) / 2, (-WI + z0) / 2); box(.1, yc - F, WI - z1, pc, xp, (F + yc) / 2, (z1 + WI) / 2); box(.1, yc - dh, dw, pc, xp, (dh + yc) / 2, zAis);
-    solid.push([xp - .06, xp + .06, -WI - 1, z0], [xp - .06, xp + .06, z1, WI + 1]); parts.push({ x: xp, z: zAis, w: dw, h: 1.95, s: toward });
+    solid.push([xp - .06, xp + .06, -WI - 1, z0], [xp - .06, xp + .06, z1, WI + 1]); parts.push({ x: xp, z: zAis, w: dw, h: 1.95, s: toward, sl: DSL });
     for (const [a, b, y0, y1] of [[-WI, z0, F, yc], [z1, WI, F, yc], [z0, z1, dh, yc]]) wbox(.008, y1 - y0, b - a, pal.deckWall || pal.wall, xp - toward * .054, (y0 + y1) / 2, (a + b) / 2); // the deck side wears the deck's own finish
     for (const e of [z0, z1]) box(.02, 1.97, .035, pal.deckTrim || 0xb7bbc1, xp - toward * .064, F + .985, e + (e < zAis ? -.012 : .012)); box(.02, .035, dw + .06, pal.deckTrim || 0xb7bbc1, xp - toward * .064, dh + .014, zAis);
+    for (const q of [-1, 1]) { for (const e of [-1, 1]) box(.028, 1.95, .012, 0x3a3b3e, xp + q * .037, F + .975, zAis + e * (dw / 2 - .006)); box(.028, .012, dw - .024, 0x3a3b3e, xp + q * .037, dh - .006, zAis); } for (const e of [-1, 1]) box(.05, 1.95, .003, 0x1d1e20, xp, F + .975, zAis + e * (dw / 2 - .0015)); box(.05, .003, dw - .006, 0x1d1e20, xp, dh - .0015, zAis); // lining of the doorway: the leaf runs in a groove, no light shows round it
     walls.push({ x: xp + toward * .05, s: toward, dw, wc: toward < 0 ? o.pE : o.nE, front: toward < 0 }); };
-  // Next to the saloon the rooms' walls start behind the end wall. Where a room is nearer the passage than the edge of the automatic door (2+3 seats, narrow
-  // cars), its wall would cut through the closed leaf: that piece stands clear of the door, on the deck side. dz: where the doorway ends on that side.
-  const DGAP = .078, clear = (xp, s, sd) => { const zo = sd * zAis + .43, d = s > 0 ? 1 : -1; if (zo <= pz) return 0; const ze = zo + .045; // xp: the partition, s: which way the deck lies
-    wbox(.03, yc - F, ze - pz, wcol, xp + d * (DGAP + .015), (F + yc) / 2, sd * (pz + ze) / 2); wbox(DGAP + .03, yc - F, .03, wcol, xp + d * (DGAP + .03) / 2, (F + yc) / 2, sd * (ze - .015)); return ze; };
   const rooms = [], dsol = [], fx = [], bowls = [], urinals = [], taps = [], wash = [], mirs = [], CHR = [], CER = [], folds = [], pfix = [], plit = [], pstyle = /^(N700|800|500)/.test(key) ? 'c' : 'e';
   // deck facilities between the saloon partition (x0 or x1) and the doors: rooms you can open and walk into on both sides of a central passage.
   // Toilet rooms, the multipurpose toilet and the 多目的室 each get a sliding door, their own walls, light and fittings; the washrooms are open alcoves with a curtain.
+  // The passage has the doorway of the saloon in its middle, so with 3+2 seats it lies off the centre line like the aisle. PZ(sd): from the centre line to its wall on side sd.
   // rooms[]: one entry per door or curtain; dsol[]: the closed door leaves (block only while shut); seats[] also gets the toilets and the 多目的室 couch.
-  const pz = mini ? .4 : .45, wcol = pal.deckWall || 0xe4e1da, dfl = pal.deckFloor || 0x6e7177, dtr = pal.deckTrim || pal.frame, chrome = 0xc9ccd1, ceramic = 0xf6f6f3;
+  const PZ = sd => .45 + sd * zAis, wcol = pal.deckWall || 0xe4e1da, dfl = pal.deckFloor || 0x6e7177, dtr = pal.deckTrim || pal.frame, chrome = 0xc9ccd1, ceramic = 0xf6f6f3;
   const facBlock = (x0, x1, s, kind) => { if (!kind) return; const Lb = x1 - x0, xm = (x0 + x1) / 2, dE = s > 0 ? x1 : x0;
     box(Lb, .04, 2 * WI + .1, dfl, xm, F - .02, 0); box(Lb, .04, 2 * WI, pal.ceil, xm, yc - .05, 0); lamp(Lb - .3, .02, .25, 0xfffaf0, xm, yc - .08, 0);
     // one room: r0..r1 along the car, on side sd (-1 / +1) of the passage, door of width dw centred at dX
-    const room = (t, r0, r1, sd, dw, dX, o2 = {}) => { const dep = WI - pz, zc = sd * (WI + pz) / 2, zw = sd * (pz + .03), d0 = dX - dw / 2, d1 = dX + dw / 2, rm = (r0 + r1) / 2,
+    const room = (t, r0, r1, sd, dw, dX, o2 = {}) => { const pz = PZ(sd), dep = WI - pz, zc = sd * (WI + pz) / 2, zw = sd * (pz + .03), d0 = dX - dw / 2, d1 = dX + dw / 2, rm = (r0 + r1) / 2,
         Z = d => sd * (WI - d), zband = (a, b) => [Math.min(sd * a, sd * b), Math.max(sd * a, sd * b)];
-      const pw = s > 0 ? x0 : x1, at = e => Math.abs(e - pw) < .01, ze = at(r0) || at(r1) ? clear(pw, s, sd) : 0, q0 = at(r0) ? r0 + DGAP : r0, q1 = at(r1) ? r1 - DGAP : r1;
-      if (d0 > q0 + .01) wbox(d0 - q0, yc - F, .06, wcol, (q0 + d0) / 2, (F + yc) / 2, zw); if (q1 > d1 + .01) wbox(q1 - d1, yc - F, .06, wcol, (d1 + q1) / 2, (F + yc) / 2, zw);
+      if (d0 > r0 + .01) wbox(d0 - r0, yc - F, .06, wcol, (r0 + d0) / 2, (F + yc) / 2, zw); if (r1 > d1 + .01) wbox(r1 - d1, yc - F, .06, wcol, (d1 + r1) / 2, (F + yc) / 2, zw);
       wbox(dw, yc - F - 1.95, .06, wcol, dX, (F + 1.95 + yc) / 2, zw); for (const e of [d0, d1]) box(.035, 1.95, .09, 0xb7bbc1, e, F + .975, zw); box(dw + .07, .035, .09, 0xb7bbc1, dX, F + 1.96, zw);
-      for (const e of [r0, r1]) { const a = at(e) && ze ? ze - .02 : pz; wbox(.06, yc - F, WI - a, wcol, e, (F + yc) / 2, sd * (WI + a) / 2); } wbox(r1 - r0, yc - F, .06, wcol, rm, (F + yc) / 2, sd * (WI + .03)); // side walls, the car's outer wall at the back
+      for (const e of [r0, r1]) wbox(.06, yc - F, WI - pz, wcol, e, (F + yc) / 2, sd * (WI + pz) / 2); wbox(r1 - r0, yc - F, .06, wcol, rm, (F + yc) / 2, sd * (WI + .03)); // side walls, the car's outer wall at the back
       box(r1 - r0 - .06, .012, dep - .06, o2.floor || 0xbdb7ab, rm, F + .006, zc); lamp(Math.min(.7, r1 - r0 - .3), .02, .3, 0xfffaf0, rm, yc - .07, zc); // non-slip floor, ceiling light
       const fb = zband(pz, pz + .06); solid.push([r0 - .04, d0, ...fb], [d1, r1 + .04, ...fb]); for (const e of [r0, r1]) solid.push([e - .04, e + .04, ...zband(pz, WI + 1)]);
       const k = rooms.length; rooms.push({ t, r0, r1, sd, dw, dX, d0, d1, zf: sd * pz, sl: (d0 - r0) >= (r1 - d1) ? -1 : 1, lock: !!o2.lock, auto: !!o2.auto, el: !o2.lock, k }); dsol.push([d0, d1, ...fb, k]);
@@ -1264,18 +1275,18 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
       wRoom('洋式トイレ', A[0], A[1], toward); if (women) { wRoom('女性専用トイレ', B[0], B[1], toward, { women: true }); const mL = 1.4, mA = s > 0 ? [x1 - mL, x1] : [x0, x0 + mL]; mRoom(mA[0], mA[1], 1); washroom(s > 0 ? x0 : x0 + mL, s > 0 ? x1 - mL : x1, 2, false); }
       else { mRoom(B[0], B[1], sd); washroom(x0, x1, 2, true); } void pE; };
     // washroom: one alcove per basin (washroom.js), open to the passage, with the curtain or the cords of its series; the walls between and beside the alcoves are closed
-    const washroom = (a, b, nb, endWall = true) => { const pw = s > 0 ? x0 : x1, atP = e => Math.abs(e - pw) < .01; if ((atP(a) || atP(b)) && clear(pw, s, 1)) { if (atP(a)) a += DGAP + .03; else b -= DGAP + .03; } const L2 = b - a, cell = L2 / nb, iw = Math.min(.98, cell - .072), D = WI - pz, x = []; for (let k = 0; k < nb; k++) x.push(a + cell * (k + .5));
+    const washroom = (a, b, nb, endWall = true) => { const pz = PZ(1), L2 = b - a, cell = L2 / nb, iw = Math.min(.98, cell - .072), D = WI - pz, cz = D < .9 ? .085 : .12, x = []; for (let k = 0; k < nb; k++) x.push(a + cell * (k + .5));
       const ed = [a, ...x.flatMap(c => [c - iw / 2, c + iw / 2]), b]; for (let k = 0; k < ed.length; k += 2) { const e0 = ed[k], e1 = ed[k + 1]; if (e1 - e0 > .004) wbox(e1 - e0, yc - F, .06, wcol, (e0 + e1) / 2, (F + yc) / 2, pz + .03); solid.push([e0 - (k ? 0 : .02), e1 + (k + 2 < ed.length ? 0 : .02), pz, WI + 1]); }
       wbox(L2, yc - F, .06, wcol, (a + b) / 2, (F + yc) / 2, WI + .08); if (endWall) { wbox(.06, yc - F, D, wcol, dE, (F + yc) / 2, (WI + pz) / 2); solid.push([dE - .04, dE + .04, pz, WI + 1]); } // the car's outer wall, and the wall on the vestibule side
       x.forEach(c => { const M = MX(c, F, WI, 0, Math.PI), O = alcove(key, iw, D, yc - F, { low: kind === 'mp' }), mul = m => M.clone().multiply(m); wbox(iw, yc - F - 1.95, .06, wcol, c, (F + 1.95 + yc) / 2, pz + .03);
-        for (const e of [-1, 1]) box(.03, 1.95, .08, dtr, c + e * (iw / 2 - .005), F + .975, pz + .03); box(iw - .006, .03, .086, dtr, c, F + 1.943, pz + .03); box(iw, .012, .03, 0x3a3d41, c, F + 1.924, pz + .12); // frame of the opening, curtain rail
+        for (const e of [-1, 1]) box(.03, 1.95, .08, dtr, c + e * (iw / 2 - .005), F + .975, pz + .03); box(iw - .006, .03, .086, dtr, c, F + 1.943, pz + .03); box(iw, .012, .03, 0x3a3d41, c, F + 1.924, pz + cz); // frame of the opening, curtain rail
         for (const [g2, c2, m2] of O.wall) P.push([g2, c2, mul(m2)]); for (const [g2, c2, m2] of O.grain) fp('grain', g2, c2, mul(m2)); for (const [g2, c2, m2] of O.lamps) L.push([g2, c2, mul(m2)]); for (const q of O.prints) pfix.push({ ...q, m: mul(q.m) });
         for (const [g2, c2, m2] of O.chrome) CHR.push([g2, c2, mul(m2)]); for (const [g2, c2, m2] of O.ceramic) CER.push([g2, c2, mul(m2)]);
         const sp = new THREE.Vector3(...O.spout).applyMatrix4(M), w = { M, O, c, iw, room: null }; taps.push({ x: sp.x, y: sp.y, z: sp.z, w }); solid.push([c - iw / 2, c + iw / 2, WI - O.solid - .01, WI + 1]);
-        if (!O.look.noren) { w.room = rooms.length; rooms.push({ t: '洗面所', curtain: true, a: c - iw / 2, b: c + iw / 2, z: pz + .12, w, k: rooms.length }); } wash.push(w); });
+        if (!O.look.noren) { w.room = rooms.length; rooms.push({ t: '洗面所', curtain: true, a: c - iw / 2, b: c + iw / 2, z: pz + cz, w, k: rooms.length }); } wash.push(w); });
       marks.push({ x: (a + b) / 2, y: F + 2.06, z: pz - .002, ry: Math.PI, t: '洗面所' }); };
     // multipurpose toilet: wheelchair size, automatic door, toilet with fold-up bar, ostomate sink, baby chair, nappy table, basin
-    const mpToilet = (a, b) => { const sd = -1, dw = 1.0, R = room('多機能トイレ', a, b, sd, dw, (a + b) / 2 + (s > 0 ? .25 : -.25), { auto: true, floor: 0xb9b4a8 }), e = s > 0 ? a : b, dir = s > 0 ? 1 : -1, x = v => e + dir * v;
+    const mpToilet = (a, b) => { const sd = -1, pz = PZ(sd), dw = 1.0, R = room('多機能トイレ', a, b, sd, dw, (a + b) / 2 + (s > 0 ? .25 : -.25), { auto: true, floor: 0xb9b4a8 }), e = s > 0 ? a : b, dir = s > 0 ? 1 : -1, x = v => e + dir * v;
       toilet(R, e, dir, sd); box(.05, .3, .07, chrome, x(.1), F + .66, R.zc + .3);
       folds.push({ k: R.k, n: 'bar', p: [x(.13), F + .72, R.zc + .3], ax: 'z', a: dir * 1.5, T: .7, parts: [[BOXG0, chrome, MX(dir * .3, 0, 0, 0, 0, 0, .6, .034, .034)], [BOXG0, chrome, MX(dir * .3, -.15, 0, 0, 0, 0, .6, .03, .03)], [BOXG0, chrome, MX(dir * .6, -.075, 0, 0, 0, 0, .034, .184, .034)]] }); // fold-up grab bar on the open side
       box(.42, .1, .34, ceramic, x(1.2), F + .74, R.Z(.19)); box(.3, .02, .24, 0xe3e3e0, x(1.2), F + .8, R.Z(.19)); box(.05, .6, .05, 0xc4c8cd, x(1.2), F + .4, R.Z(.06)); box(.03, .22, .03, chrome, x(1.32), F + 1.0, R.Z(.04)); // ostomate sink with its shower
@@ -1288,16 +1299,16 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
       marks.push({ x: xe - dir * .06, y: F + 1.42, z: zz, ry: -dir * Math.PI / 2, t: 'おむつ交換台', w: .34 }); solid.push([Math.min(xe + dir * .05, xe - dir * .06), Math.max(xe + dir * .05, xe - dir * .06), sd * (pz + .7), -pz]);
       box(.09, .09, .02, 0xd8352a, x(.7), F + .45, R.Z(.012)); R.sign('呼出ボタン', x(.7), F + .57, .22); fx.push({ k: R.k, t: 'sos', x: x(.7), y: F + .45, z: R.Z(.02), r: .07 }); }; // low call button you can reach from the floor
     // 多目的室: a small lockable room with a couch that folds out into a bed, mirror and a folding seat for a helper; normally locked, the conductor opens it
-    const mpRoom = (a, b) => { const sd = 1, dw = .9, R = room('多目的室', a, b, sd, dw, (a + b) / 2, { lock: true, floor: 0x8f939a }), L2 = b - a - .16, xm2 = (a + b) / 2, dc = .5;
+    const mpRoom = (a, b) => { const sd = 1, pz = PZ(sd), dw = .9, R = room('多目的室', a, b, sd, dw, (a + b) / 2, { lock: true, floor: 0x8f939a }), L2 = b - a - .16, xm2 = (a + b) / 2, dc = Math.min(.5, R.dep - .47), zh = Math.min(.78, R.dep - .26), ex = Math.min(.33, R.dep - dc - .14); // couch, helper's seat and bed as deep as the room allows
       box(L2, .34, dc, 0x4f545c, xm2, F + .17, R.Z(dc / 2 + .02)); box(L2 - .04, .1, dc - .02, 0x3f6189, xm2, F + .4, R.Z(dc / 2 + .02)); // couch base and cushion
       box(L2 - .04, .52, .1, 0x3f6189, xm2, F + .72, R.Z(.1), -sd * .18); for (const e of [a + .1, b - .1]) box(.08, .2, dc, 0x4f545c, e, F + .55, R.Z(dc / 2 + .02)); // backrest (lies flat to make the bed), arms
-      { const tz = -sd, w = L2 - .2; folds.push({ k: R.k, n: 'bed', p: [xm2, F + .35, R.Z(dc + .02)], ax: 'x', a: -tz * Math.PI / 2, T: 1.1, solid: [a + .1, b - .1, ...R.zband(0, dc + .36)], parts: [[BOXG0, 0x3f6189, MX(0, -.165, tz * .06, 0, 0, 0, w, .33, .08)], [BOXG0, 0x4f545c, MX(0, -.165, tz * .012, 0, 0, 0, w, .33, .02)], ...[-1, 1].map(e => [BOXG0, 0x8d9094, MX(e * (w / 2 - .08), -.3, -tz * .165, 0, 0, 0, .04, .03, .33)]), [BOXG0, 0x23262a, MX(0, -.03, tz * .102, 0, 0, 0, .12, .02, .006)]] }); } // the front of the couch swings up on its legs and makes it a bed
+      { const tz = -sd, w = L2 - .2; folds.push({ k: R.k, n: 'bed', p: [xm2, F + .35, R.Z(dc + .02)], ax: 'x', a: -tz * Math.PI / 2, T: 1.1, solid: [a + .1, b - .1, ...R.zband(0, dc + .03 + ex)], parts: [[BOXG0, 0x3f6189, MX(0, -ex / 2, tz * .06, 0, 0, 0, w, ex, .08)], [BOXG0, 0x4f545c, MX(0, -ex / 2, tz * .012, 0, 0, 0, w, ex, .02)], ...[-1, 1].map(e => [BOXG0, 0x8d9094, MX(e * (w / 2 - .08), .03 - ex, -tz * .165, 0, 0, 0, .04, .03, .33)]), [BOXG0, 0x23262a, MX(0, -.03, tz * .102, 0, 0, 0, .12, .02, .006)]] }); } // the front of the couch swings up on its legs and makes it a bed
       box(.3, .08, .2, 0xe8e4da, a + .32, F + .5, R.Z(.18)); R.sign('ベッドになります', xm2, F + 1.2, .4); // pillow
       box(.012, .55, .38, 0xdde5ea, a + .035, F + 1.35, R.Z(.62)); box(.05, .05, .05, 0x9a9690, b - .04, F + 1.65, R.Z(.6)); // mirror, coat hook
-      box(.04, .32, .36, 0x4f545c, b - .045, F + 1.1, R.Z(.78)); box(.03, .1, .3, 0x6f7376, b - .04, F + .44, R.Z(.78));
-      folds.push({ k: R.k, n: 'help', p: [b - .055, F + .47, R.Z(.78)], ax: 'z', a: 1.54, T: .7, solid: [b - .5, b, ...R.zband(.58, .98)], parts: [[BOXG0, 0x4f545c, MX(-.026, .2, 0, 0, 0, 0, .03, .4, .38)], [BOXG0, 0x3f6189, MX(.003, .2, 0, 0, 0, 0, .03, .36, .34)]] }); // helper's seat, folded up on the wall
-      solid.push([a, b, ...R.zband(0, dc + .06)], [b - .12, b, ...R.zband(.55, 1.0)]);
-      seats.push({ x: xm2, z: R.Z(.28), room: R.k, px: xm2, pz: R.Z(.26), yaw: Math.PI / 2, ux: xm2, uz: R.Z(dc + .3), bb: [a + .1, b - .1, ...R.zband(0, dc), .8] });
+      box(.04, .32, .36, 0x4f545c, b - .045, F + 1.1, R.Z(zh)); box(.03, .1, .3, 0x6f7376, b - .04, F + .44, R.Z(zh));
+      folds.push({ k: R.k, n: 'help', p: [b - .055, F + .47, R.Z(zh)], ax: 'z', a: 1.54, T: .7, solid: [b - .5, b, ...R.zband(zh - .2, zh + .2)], parts: [[BOXG0, 0x4f545c, MX(-.026, .2, 0, 0, 0, 0, .03, .4, .38)], [BOXG0, 0x3f6189, MX(.003, .2, 0, 0, 0, 0, .03, .36, .34)]] }); // helper's seat, folded up on the wall
+      solid.push([a, b, ...R.zband(0, dc + .06)], [b - .12, b, ...R.zband(zh - .23, zh + .22)]);
+      seats.push({ x: xm2, z: R.Z(.28), room: R.k, px: xm2, pz: R.Z(.26), yaw: Math.PI / 2, ux: xm2, uz: R.Z((dc + R.dep) / 2), bb: [a + .1, b - .1, ...R.zband(0, dc), .8] });
       marks.push({ x: (R.d1 + b - .06) / 2, y: F + 1.5, z: pz - .002, ry: Math.PI, t: 'ご利用は乗務員へ', w: Math.min(.36, b - R.d1 - .15) }); }; // whole on the strip of wall beside the door
     if (kind === 'wc' || kind === 'wcw') wc(kind === 'wcw');
     else { mpToilet(x0, x1); const xr = s > 0 ? x0 + Lb * .55 : x1 - Lb * .55; if (s > 0) { mpRoom(x0, xr); washroom(xr, x1, 1); } else { washroom(x0, xr, 1); mpRoom(xr, x1); } } };
@@ -1331,10 +1342,10 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
     walls.push({ x: xw, s: -t, dw, front: t > 0 }); marks.push({ x: xw - t * .017, y: F + 1.64, z: zAis + (zAis > 0 ? -1 : 1) * .62, ry: -t * Math.PI / 2, t: '乗務員室', w: .3 }); }
   // the saloon ends, sealed between ceiling and racks above the partitions and between floor and seats below: nothing of the world shows through
   const geo = merge(P), lgeo = L.length ? merge(L) : null, fab = Object.entries(FPk).map(([k, parts]) => [k, mergeUV(parts, k)]);
-  for (const q of gsign) { const x = q.x + q.s * .16, inB = (b, z) => x > b[0] && x < b[1] && z + .2 > b[2] && z - .2 < b[3], hid = z => solid.some(b => inB(b, z)) || rooms.some(R => inB([R.r0, R.r1, R.sd > 0 ? pz : -9, R.sd > 0 ? 9 : -pz], z)) || wash.some(w => inB([w.c - w.iw / 2 - .06, w.c + w.iw / 2 + .06, pz, 9], z)); if (hid(q.z)) { const o = 2 * zAis - q.z; if (!hid(o)) q.z = o; else { q.z = zAis; q.top = 1; } } } // a room right behind the door would hide the sign: the other side, else above the door
-  const TR = trim({ key, cls, F, WI, xa, xb, yc, yr, zr, zA1, zB0, zAis, wins, wy0, wy1, ww, ab, sw, pitch, dw: .86, walls, seed: Math.floor(hsh(xa * 3.1 + xb * 7.7 + (o.seat || 0) % 97) * 1e6) + 3, zc: [...Array(ab[0]).keys()].map(i => zA0 + .025 + sw * (i + .5)).concat([...Array(ab[1]).keys()].map(i => zB0 + .025 + sw * (i + .5))), extra: b => frames.forEach(f => f(b)) });
+  for (const q of gsign) { const x = q.x + q.s * .16, inB = (b, z) => x > b[0] && x < b[1] && z + .2 > b[2] && z - .2 < b[3], hid = z => solid.some(b => inB(b, z)) || rooms.some(R => inB([R.r0, R.r1, R.sd > 0 ? PZ(1) : -9, R.sd > 0 ? 9 : -PZ(-1)], z)) || wash.some(w => inB([w.c - w.iw / 2 - .06, w.c + w.iw / 2 + .06, PZ(1), 9], z)); if (hid(q.z)) { const o = 2 * zAis - q.z; if (!hid(o)) q.z = o; else { q.z = zAis; q.top = 1; } } } // a room right behind the door would hide the sign: the other side, else above the door
+  const TR = trim({ key, cls, F, WI, xa, xb, yc, yr, zr, zA1, zB0, zAis, wins, wy0, wy1, ww, ab, sw, pitch, dw: .86, sl: DSL, walls, seed: Math.floor(hsh(xa * 3.1 + xb * 7.7 + (o.seat || 0) % 97) * 1e6) + 3, zc: [...Array(ab[0]).keys()].map(i => zA0 + .025 + sw * (i + .5)).concat([...Array(ab[1]).keys()].map(i => zB0 + .025 + sw * (i + .5))), extra: b => frames.forEach(f => f(b)) });
   const glg = new THREE.BufferGeometry(); { const p = [], u = [], ix = []; for (const [x, y, z, w, hh, s] of GL) { const k = p.length / 3, f = s > 0 ? -1 : 1; p.push(x - f * w / 2, y - hh / 2, z, x + f * w / 2, y - hh / 2, z, x + f * w / 2, y + hh / 2, z, x - f * w / 2, y + hh / 2, z); u.push(0, 0, 1, 0, 1, 1, 0, 1); ix.push(k, k + 1, k + 2, k, k + 2, k + 3); } glg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); glg.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); glg.setIndex(ix); }
-  const v = { TR, blinds, wood: LK.k === '800', glg, rowsets: [...rowsets.values()], ...(cls === 'gran' ? { rackY: -9 } : null), /* Gran Class has closed bins, no bag shows */ geo, lgeo, fab, gl: GL, solid, seats, parts, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, folds: folds.concat(TR.hats.map(q => hat(q, BOXG0, MX))), bins: binsAt, rooms, dsol, pz, fx, bowls, urinals, taps, wash, mirs, chr: CHR.length ? bake(CHR) : null, cer: CER.length ? bake(CER) : null, crew, pfix: pfix.length ? quads(pfix) : null, plit };
+  const v = { TR, blinds, wood: LK.k === '800', glg, rowsets: [...rowsets.values()], ...(cls === 'gran' ? { rackY: -9 } : null), /* Gran Class has closed bins, no bag shows */ geo, lgeo, fab, gl: GL, solid, seats, parts, doors, WI, zAis, xa, xb, cls, pal, gsign, marks, vends, folds: folds.concat(TR.hats.map(q => hat(q, BOXG0, MX))), bins: binsAt, rooms, dsol, pz: PZ(1), fx, bowls, urinals, taps, wash, mirs, chr: CHR.length ? bake(CHR) : null, cer: CER.length ? bake(CER) : null, crew, pfix: pfix.length ? quads(pfix) : null, plit };
   IN_.cache.set(ck, v); return v; }
 const INM = new THREE.MeshLambertMaterial({ vertexColors: true }), INL = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   ING = new THREE.MeshBasicMaterial({ color: 0x9fb6c6, transparent: true, opacity: .1, depthWrite: false }), INDR = new THREE.MeshStandardMaterial({ color: 0xc4c9d0, roughness: .55, metalness: .15 }), INDR2 = new THREE.MeshStandardMaterial({ color: 0xa9b4c2, roughness: .55, metalness: .15 }),
@@ -1367,7 +1378,7 @@ function vendTex() { if (IN_.vt) return IN_.vt; const c = document.createElement
 function carNoSign(no, lk) { const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'), n = lk.plate === 'n', hex = '#' + lk.arch.toString(16).padStart(6, '0'); g.fillStyle = hex; g.fillRect(0, 0, 96, 96); if (!n) { g.fillStyle = '#6c7274'; g.fillRect(4, 4, 88, 88); } g.fillStyle = '#f4f2ec'; g.textAlign = 'center'; g.textBaseline = 'middle'; fitText(g, no, 48, 52, 84, 80); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 // seats within a few metres of you are drawn in full, all others simplified; x is where you are along this car
 const SEATBS = new THREE.Sphere(new THREE.Vector3(0, IFY + .7, 0), 14), SEATR = 5.4, _sm = new THREE.Matrix4();
-function seatLod(I, x) { const R = SEATR * QL().lod * Math.max(1, ZM.L.car.c); if (I.lx != null && Math.abs(I.lr - R) < .3 && Math.abs(x - I.lx) < .35) return; I.lx = x; I.lr = R; for (const r of I.rows) { let a = 0, b = 0, xi = -1; for (const q of r.q.xs) { xi++; if (I.mv.live.size && I.mv.live.has(r.q.id + ':' + xi)) continue; _sm.makeTranslation(q, IFY, 0); Math.abs(q - x) < R ? r.near.setMatrixAt(a++, _sm) : r.far.setMatrixAt(b++, _sm); } r.near.count = a; r.far.count = b; r.near.visible = a > 0; r.far.visible = b > 0; r.near.instanceMatrix.needsUpdate = r.far.instanceMatrix.needsUpdate = true; } }
+function seatLod(I, x) { const R = SEATR * Math.max(.67, QL().lod) * Math.max(1, ZM.L.car.c); /* the simplified seats carry the same things and look alike from here on */ if (I.lx != null && Math.abs(I.lr - R) < .3 && Math.abs(x - I.lx) < .35) return; I.lx = x; I.lr = R; for (const r of I.rows) { let a = 0, b = 0, xi = -1; for (const q of r.q.xs) { xi++; if (I.mv.live.size && I.mv.live.has(r.q.id + ':' + xi)) continue; _sm.makeTranslation(q, IFY, 0); Math.abs(q - x) < R ? r.near.setMatrixAt(a++, _sm) : r.far.setMatrixAt(b++, _sm); } r.near.count = a; r.far.count = b; r.near.visible = a > 0; r.far.visible = b > 0; r.near.instanceMatrix.needsUpdate = r.far.instanceMatrix.needsUpdate = true; } }
 // one car's saloon placed in the scene: shared geometry plus the moving parts (glass doors, side door panels)
 function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs.ins[i];
   const n = cs.list.length, nose = i === 0 ? 1 : i === n - 1 ? -1 : 0, no = carNoOf(tr, n, i), f = carFac(cs.key, n, no), hiS = carNoOf(tr, n, 0) === 1 ? -1 : 1;
@@ -1447,7 +1458,7 @@ function mvFold(S, i) { const F = S.I.mv.folds, f = F.L[i].f, st = S.I.mv.st.fol
 function mvVend(S, q) { if (q.t > 0 && q.t < 1.3) return; if (q.can) { q.can = 0; q.c.visible = false; IN_.held = 'can'; wcSound('clack', .4); return inMsg('拿到飲料了，喝完可以丟進瓶罐孔'); } if (IN_.held) return inMsg('手上已經有一罐了，喝完丟進瓶罐孔'); q.t = 1e-4; wcSound('btn'); }
 function vendStep(I, dt) { for (const q of I.mv.vend) if (q.t > 0 && q.t < 1.3) { const a = q.t; q.t += dt; const u = Math.min(1, Math.max(0, (q.t - .75) / .25)), b = q.t > 1 ? Math.abs(Math.sin((q.t - 1) * 14)) * Math.max(0, 1.3 - q.t) * .06 : 0; q.c.visible = q.t > .75; q.c.position.set(q.q.x + .06 * Math.min(1, Math.max(0, (q.t - .95) * 3)), q.q.y - .63 + .1 * (1 - u * u) + b, q.q.z + .012); if (a < .98 && q.t >= .98) wcSound('bottle'); if (q.t >= 1.3) { q.can = 1; q.t = 2; q.c.position.y = q.q.y - .63; if (I === (IN_.st && IN_.st.I)) inMsg('飲料掉下來了，再點一下拿起來'); } } }
 // the call button on the wall by the glass door: a member of staff comes to you, as for the one in the toilet
-function mvCall(S, c) { const I = S.I; wcSound('beep'); const st = c.st && c.st.I === I ? c.st : (c.st = { I, o: 0, sos: 0, R: { dX: c.x - c.s * -.62, sd: -I.v.zAis / .16, r0: 99, r1: 99, t: '' } }); CREW.press(S.cs, S.ci, I, st); }
+function mvCall(S, c) { const I = S.I; wcSound('beep'); const st = c.st && c.st.I === I ? c.st : (c.st = { I, o: 0, sos: 0, R: { dX: c.x - c.s * -.62, sd: 0, r0: 99, r1: 99, t: '' } }); CREW.press(S.cs, S.ci, I, st); }
 // what the finger is on, nearest first; run: what a tap does. Parts that only stand in the way come back without run
 function mvHit(S, ray) { const o = ray.origin, d = ray.direction, I = S.I, v = I.v; let best = null; const put = (h, run, reach = 1.9) => { if (h != null && (!best || h < best.d)) best = { d: h, run: run && h < reach ? run : null }; };
   const rm = curRoom(S); if (rm) { const h = I.mv.folds.hit(rm.R.k, o, d); return h && { d: h.d, run: h.d < 2 ? () => mvFold(S, h.o.i) : null }; }
@@ -1673,8 +1684,8 @@ function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
   IN_.G.visible = true; IN_.G.children.slice().forEach(c => IN_.G.remove(c));
   for (const j of [S.ci - 1, S.ci, S.ci + 1]) { if (j < 0 || j >= n) continue; const I = saloonInst(cs, j, tr), H = cs.list[j].holder; H.updateMatrixWorld(true); I.g.matrixAutoUpdate = false; relM(cs, S.ci, j, I.g.matrix); IN_.G.add(I.g);
     const car = cs.list[j], pl = j === S.ci ? S.p : S.p.clone().applyMatrix4(I.g.matrix.clone().invert());
-    seatLod(I, pl.x);
-    for (const D of I.gd) { const near = Math.abs(pl.x - D.pp.x) < 1.7 && Math.abs(pl.z - D.pp.z) < 1.3 || CREW.near(j, D.pp.x, D.pp.z, 1.5, 1.3); D.o += ((near ? 1 : 0) - D.o) * ez(dt, 5); D.m.position.z = D.pp.z + D.o * (D.pp.w - .05) * (D.pp.z > 0 ? -1 : 1); }
+    seatLod(I, pl.x); { const e = Math.sign(S.ci - j), far = j - e >= 0 && j - e < n; if (e && far && !I.shut) { I.shut = new THREE.Mesh(BOXG0, new THREE.MeshLambertMaterial({ color: I.v.pal.deckWall || I.v.pal.wall })); I.shut.scale.set(.02, 2.1, 1.1); I.g.add(I.shut); } if (I.shut) { I.shut.visible = !!(e && far); if (e) I.shut.position.set(e * 12.42, IFY + 1.03, 0); } } // two cars ahead nothing is drawn: a wall closes the gangway there, so through the little window in the last door you see the train and not the open country
+    for (const D of I.gd) { const near = Math.abs(pl.x - D.pp.x) < 1.7 && Math.abs(pl.z - D.pp.z) < 1.3 || CREW.near(j, D.pp.x, D.pp.z, 1.5, 1.3); D.o += ((near ? 1 : 0) - D.o) * ez(dt, 5); D.m.position.z = D.pp.z + D.o * (D.pp.w - .05) * D.pp.sl; }
     if (I.crew) { const D = I.crew, near = Math.abs(pl.x - D.q.x) < 1.15 && Math.abs(pl.z - D.q.z) < .95; D.o += ((near ? 1 : 0) - D.o) * ez(dt, 5); D.m.position.z = D.q.z + D.o * (D.q.w - .03) * (D.q.z > 0 ? -1 : 1);
       if (CAB.ser !== cs.key) buildCab(cs.key); cabHome(I, I.nose, cs.key); CAB.G.visible = true; cabOnFoot = true; }
     for (const st of I.rd || []) { const R = st.R, inside = j === S.ci && inRoom(R, pl.x, pl.z);
@@ -1771,7 +1782,7 @@ function doorDefs(key, lead) { // door panels carry the body's own texture, so c
   const g = GEO[key] || (GEO[key] = {}), k = lead ? 'dl' : 'dm'; if (g['door' + k]) return g['door' + k];
   const [Wd, Hb] = DIM[key] || DIM.N700S, len = CL - .5, a = Wd / 2, y0 = .95 + .11 * Hb, y1 = .95 + .83 * Hb, out = [];
   for (const u of DOORU[lead ? 0 : 1]) { const x0 = u * len - len / 2, x1 = (u + DWU) * len - len / 2, xc = (x0 + x1) / 2, w = x1 - x0;
-    for (const side of [1, -1]) { const P = [-w / 2, y0, 0, w / 2, y0, 0, w / 2, y1, 0, -w / 2, y1, 0], U = [u, .11, u + DWU, .11, u + DWU, .83, u, .83], I = side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    for (const side of [1, -1]) { const P = [-w / 2, y0, 0, w / 2, y0, 0, w / 2, y1, 0, -w / 2, y1, 0], vs = (lead && g.vs) || 1, U = [u, .11 * vs, u + DWU, .11 * vs, u + DWU, .83 * vs, u, .83 * vs], I = side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); pg.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); pg.setIndex(I); pg.computeVertexNormals();
       const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 0 ? v * .98 : v), 3)); wg.setIndex(I); wg.computeVertexNormals();
       out.push({ xc, side, a, pg, wg, sl: xc > 0 ? -1 : 1, w }); } }
@@ -1839,9 +1850,9 @@ const ridersShown = (cs, ci) => { if (FT.on) return !!FT.S && FT.S.cs === cs && 
 const RCAR = { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] };
 function ridersFrame(tr, cs, S, dt, p) { if (!ICR) ICR = new Crowd(cabScene, { cars: RCAR, order: 1 }); const K = !p || cs.crId ? null : riderClock(tr, p), q = K && riderPlan(cs, S.ci); if (!q) { ICR.g.visible = false; return; } ICR.g.visible = true; const now = performance.now(); if (q.was) { for (const k of q.was) if (q.Y.S[k]) RID.claim(q, k, K); q.was = null; } // the car was built again: your seats stay yours
   if (S.seat != null && S.I.v.seats[S.seat].room == null && (S.cl !== S.seat || S.clp !== q)) { S.cl = S.seat; S.clp = q; RID.claim(q, S.seat, K); } else if (S.seat == null) S.cl = null;
-  const L = []; for (const [j, i] of [[S.ci, 0], [S.ci - 1, 1], [S.ci + 1, 2]]) { if (j < 0 || j >= cs.list.length || (i && !ridersShown(cs, j))) continue; const P = i ? riderPlan(cs, j) : q; if (!P) continue; if (i) relM(cs, S.ci, j, RCAR.value[i]); const pd = p.stop && cs.sides && cs.pd && cs.pd[j], sd0 = cs.sides && cs.sides.length ? cs.sides[0] : cs.rsd || 1, t = cs.list[j].tail; cs.rsd = sd0; const side = !pd ? [sd0, sd0] : [0, 1].map(k => { for (const di of [2 * k, 2 * k + 1]) if (pd[di]) { const s = cs.list[j].doors[di].d.side; return t ? -s : s; } return pd[2 * k] === undefined ? sd0 : 0; }); L.push({ P, i, dx: i ? (i === 1 ? CL : -CL) : 0, side, own: !i, reach: 13 }); }
+  const L = []; for (const [j, i] of [[S.ci, 0], [S.ci - 1, 1], [S.ci + 1, 2]]) { if (j < 0 || j >= cs.list.length || (i && !ridersShown(cs, j))) continue; const P = i ? riderPlan(cs, j) : q; if (!P) continue; if (i) relM(cs, S.ci, j, RCAR.value[i]); const pd = p.stop && cs.sides && cs.pd && cs.pd[j], sd0 = cs.sides && cs.sides.length ? cs.sides[0] : cs.rsd || 1, t = cs.list[j].tail; cs.rsd = sd0; const side = !pd ? [sd0, sd0] : [0, 1].map(k => { for (const di of [2 * k, 2 * k + 1]) if (pd[di]) { const s = cs.list[j].doors[di].d.side; return t ? -s : s; } return pd[2 * k] === undefined ? sd0 : 0; }); L.push({ P, i, dx: i ? (i === 1 ? CL : -CL) : 0, side, own: !i, reach: 60 }); }
   const as = cabCam.aspect || 1, tan = Math.tan(cabCam.fov * R2 / 2) * as, C = { now: K.now, hour: K.now / 3600 % 24, rt: now / 1000, dt, ease: ez(dt, 4), snap: S.rs !== q || Math.abs(SK.rate ? SK.rate() : 1) > 10 }; S.rs = q;
-  RID.draw(ICR, L, K, C, { x: S.p.x, y: S.p.y, z: S.p.z, yaw: S.yaw, tan, free: Math.abs(S.pitch) > .7, stand: S.seat == null, seat: S.seat, q: Math.sqrt(QL().lod) }, IFY); }
+  RID.draw(ICR, L, K, C, { x: S.p.x, y: S.p.y, z: S.p.z, yaw: S.yaw, tan, free: Math.abs(S.pitch) > .7, stand: S.seat == null, seat: S.seat, q: Math.max(.8, Math.sqrt(QL().lod)) }, IFY); }
 const seatTaken = (S, k) => { const q = S && S.I && riderPlan(S.cs, S.ci), p = q && SK.posOf(S.tr), K = p && riderClock(S.tr, p); return !!K && RID.taken(q, k, K); };
 function stopScene(cs, r) {
   const p = r.p, stopped = p.stop && p.kmh === 0 && p.sa != null, t = pTime(p) - (p.sa || 0); let D = (p.sd || 0) - (p.sa || 0); if (D < 0) D += 86400;
