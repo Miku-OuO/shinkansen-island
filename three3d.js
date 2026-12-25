@@ -140,7 +140,7 @@ function carGeo(key, lead) {
   const dim = DIM[key] || DIM.N700S, [Wd, Hb, Ln, kind] = dim, M = 44, xs = [], len = CL - 0.5;
   const endS = [[0, .975, .985], [.06, .992, .996], [.18, 1, 1], [.7, 1, 1]]; // rounded car ends: [dx, widthScale, heightScale]
   for (const [d, a, b] of endS) xs.push([d, 0, a, b]);
-  if (lead) { for (const i of [1, 7, 8]) xs.push([i / 8 * (len - Ln), 0, 1, 1]); for (let i = 1; i <= 30; i++) { const t = i / 30; xs.push([len - Ln + Ln * t, Math.min(t, .995), 1, 1]); } }
+  if (lead) { for (const i of [1, 7, 8]) xs.push([i / 8 * (len - Ln), 0, 1, 1]); for (let i = 1; i <= 30; i++) { const t = i / 30; xs.push([len - Ln + Ln * t, Math.min(t, .995), 1, 1]); } for (const w of [.3, .6, .85, 1]) { const c = Math.sqrt(1 - w * w); xs.push([len + .17 * w, .995, c, c]); } /* the very tip closes in a small dome: it was left open, and one could see straight through the nose */ }
   else { for (const i of [1, 8]) xs.push([.7 + i / 9 * (len - 1.4), 0, 1, 1]); /* the straight middle needs no rings in between: same shape, same shading */ for (const [d, a, b] of [...endS].reverse()) xs.push([len - d, 0, a, b]); }
   const pos = [], uv = [], idx = [];
   for (const [x, t, sw, sh] of xs) {
@@ -452,7 +452,7 @@ function facPatch(m, kind = 0) { const prev = m.onBeforeCompile, arr = kind === 
       totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=26', import.meta.url), { type: 'module' });
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=27', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini, sw: r.sw ? r.km[r.sw[0]] : null }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
