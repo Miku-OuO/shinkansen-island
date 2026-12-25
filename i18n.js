@@ -68,9 +68,9 @@
     '現在': ['現在', 'Now'],
     '行駛中': ['運行中', 'Running:'],
     '班': ['本', 'trains'],
-    '時刻：駅探；位置依時刻表推算，非即時 GPS；車型依備註與常態運用。航空照片：國土地理院；3D 天氣：Open-Meteo；地圖：NASA；軌道：國土數值情報 N02；配樂：CC0 公眾授權錄音':
-      ['時刻：駅探／位置は時刻表からの推定でGPSではありません／車両形式は備考と通常の運用から推定。航空写真：国土地理院／3D天気：Open-Meteo／地図：NASA／線路：国土数値情報 N02／BGM：CC0（パブリックドメイン）の録音',
-        'Times: Ekitan. Positions are estimated from the timetable, not live GPS; train types follow notes and usual rosters. Aerial photos: GSI Japan; 3D weather: Open-Meteo; map: NASA; track: National Land Numerical Information N02; music: CC0 public-domain recordings'],
+    '時刻：駅探；位置依時刻表推算，非即時 GPS；車型依備註與常態運用。航空照片、河川（向量圖磚加工）：國土地理院；3D 天氣：Open-Meteo；地圖：NASA；軌道：國土數值情報 N02；配樂：CC0 公眾授權錄音':
+      ['時刻：駅探／位置は時刻表からの推定でGPSではありません／車両形式は備考と通常の運用から推定。航空写真・河川（ベクトルタイルを加工）：国土地理院／3D天気：Open-Meteo／地図：NASA／線路：国土数値情報 N02／BGM：CC0（パブリックドメイン）の録音',
+        'Times: Ekitan. Positions are estimated from the timetable, not live GPS; train types follow notes and usual rosters. Aerial photos: GSI Japan; rivers: GSI Japan vector tiles, processed; 3D weather: Open-Meteo; map: NASA; track: National Land Numerical Information N02; music: CC0 public-domain recordings'],
     '平日時刻': ['平日ダイヤ', 'Weekday timetable'],
     '週六時刻': ['土曜ダイヤ', 'Saturday timetable'],
     '假日時刻': ['休日ダイヤ', 'Holiday timetable'],

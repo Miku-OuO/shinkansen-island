@@ -25,7 +25,7 @@ function hLL(lat, lon) { const [px, py] = mercPx(lat, lon), x0 = Math.floor(px),
 async function photo(z, x, y, sub) { // sub=1 -> compose 2x2 tiles of zoom z+1 into 512px
   const n = sub ? 2 : 1, S = 256 * n, c = new OffscreenCanvas(S, S), g = c.getContext('2d', { willReadFrequently: true }); let ok = 0;
   await Promise.all([...Array(n * n).keys()].map(async i => { const dx = i % n, dy = (i / n) | 0, zz = z + (sub ? 1 : 0), tx = x * n + dx, ty = y * n + dy;
-    try { const b = await bmp(`https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${zz}/${tx}/${ty}.jpg`); g.drawImage(b, dx * 256, dy * 256); ok++; } catch (e) { g.fillStyle = '#6f8460'; g.fillRect(dx * 256, dy * 256, 256, 256); } }));
+    try { const b = await bmp(`https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${zz}/${tx}/${ty}.jpg`); g.drawImage(b, dx * 256, dy * 256); ok++; } catch (e) { const q = 2 ** (12 - zz) * 256; g.fillStyle = hPix(Math.floor((tx + .5) * q), Math.floor((ty + .5) * q)) < -.8 ? '#1f4358' : '#6f8460'; /* out at sea there is no photo: the bed under the water sheet is dark, not green */ g.fillRect(dx * 256, dy * 256, 256, 256); } }));
   if (!ok) return null; const data = g.getImageData(0, 0, S, S).data; return { bitmap: c.transferToImageBitmap(), data, S };
 }
 // ---------- OSM vector tiles (z14) ----------

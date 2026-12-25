@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<script src="i18n.js?v=34"></script>
+<script src="i18n.js?v=35"></script>
 <script src="season.js?v=19"></script>
 <title>新幹線島｜全日本新幹線即時列車地圖</title>
 <meta name="description" content="全日本新幹線即時列車地圖：依官方時刻表在真實軌道上顯示每一班新幹線，可跟車進入 3D、查看 118 個車站的 3D 樣貌與即時天氣。">
@@ -196,7 +196,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     <button class="now snb" id="snowb">看雪景</button>
     <div class="cnt">行駛中 <b id="cnt">0</b> 班</div>
   </div>
-  <div class="note">時刻：駅探；位置依時刻表推算，非即時 GPS；車型依備註與常態運用。航空照片：國土地理院；3D 天氣：Open-Meteo；地圖：NASA；軌道：國土數值情報 N02；配樂：CC0 公眾授權錄音</div>
+  <div class="note">時刻：駅探；位置依時刻表推算，非即時 GPS；車型依備註與常態運用。航空照片、河川（向量圖磚加工）：國土地理院；3D 天氣：Open-Meteo；地圖：NASA；軌道：國土數值情報 N02；配樂：CC0 公眾授權錄音</div>
 </div>
 
 <script src="perf.js?v=21"></script>
@@ -496,7 +496,7 @@ function seaFill(day){const n=1-day;cx.fillStyle=`rgb(${Math.round(30-22*n)},${M
 function drawTerrain(day){const lv=terLevel();drawLevel('d',0);if(lv>0)drawLevel('d',lv)}
 // shapes are kept once for every doubling of the zoom, without the points that would fall within about a pixel of each other: the graphics chip
 // works for every point of a line, and with ten of them on one pixel a line costs thirty times as much and looks no different
-const lodOf=()=>Math.ceil(Math.log2(view.z*DPR));function thinTo(p,a,tol){const n=a.length;let px=a[0],py=a[1];p.moveTo(px,py);for(let i=2;i<n;i+=2){const x=a[i],y=a[i+1],dx=x-px,dy=y-py;if(i<n-2&&dx*dx+dy*dy<tol)continue;p.lineTo(x,y);px=x;py=y}}
+const lodOf=()=>Math.ceil(Math.log2(view.z*DPR));function thinTo(p,a,tol){const n=a.length;p.n=(p.n||0)+1;let px=a[0],py=a[1];p.moveTo(px,py);for(let i=2;i<n;i+=2){const x=a[i],y=a[i+1],dx=x-px,dy=y-py;if(i<n-2&&dx*dx+dy*dy<tol)continue;p.lineTo(x,y);p.n++;px=x;py=y}}
 function lodPath(o,lines,close){const l=lodOf();let p=o[l];if(!p){p=o[l]=new Path2D();const t=(2/2**l)**2;for(const a of lines){thinTo(p,a,t);if(close)p.closePath()}}return p}
 let COASTP=null;const COASTL={};function clipCoast(){if(!COASTP)COASTP=COAST.map(r=>{const a=new Float32Array(r.length*2);r.forEach(([lo,la],i)=>{a[2*i]=(lo-138)*K;a[2*i+1]=36-la});return a});const p=lodPath(COASTL,COASTP,true);geoAt(138,36);cx.clip(p);cx.setTransform(DPR,0,0,DPR,0,0)}
 // lets ready-made shapes (x = degrees east of lon0 times K, y = degrees south of lat0) be drawn at the present view
@@ -506,6 +506,29 @@ function geoAt(lon0,lat0){const [X,Y]=P(lat0,lon0),a=view.z*CS*DPR,b=view.z*SN*D
 function drawNight(day){const lv=terLevel();if(day<1){cx.fillStyle=`rgba(3,8,22,${(1-day)*.6})`;cx.fillRect(0,0,W,H);const fade=Math.max(0,Math.min(1,1-Math.log2(Math.max(1,view.z/FZ))/4));
     if(fade>0){cx.save();clipCoast();cx.globalCompositeOperation='screen';cx.globalAlpha=(1-day)*.38*fade;drawLevel('n',0);if(lv>0)drawLevel('n',lv);cx.restore()}
     cx.globalAlpha=1;cx.globalCompositeOperation='source-over'}}
+// ===== rivers and lakes (rivers.json, rivers/*.json; made by tools/rivers/ from the vector tiles of 国土地理院). Far out the big rivers are lines, graded by
+// how much river lies upstream of them, and smaller ones join in as the map comes closer; from RVN px a kilometre on, their true outlines are drawn, one file for
+// each web tile of zoom 9 (p shapes, l streams that are only a line, w webs of field ditches); up to RVW the lines are drawn with them, asked for when it comes into view. They lie under the night's darkness and over the photo, which shows through more and more
+const RVS=[5.5,4,3,2.2,1.4,.7,.2,.08],RVN=10,RVW=30,RVC=new Map();let RIV=null,rvT=0;
+const pxkm=()=>view.z/110.6,rvCol=(day,a)=>{const n=1-day,q=Math.max(0,Math.min(1,1-Math.log2(pxkm()/.5)/3));return `rgba(${Math.round(66+44*q-6*n)},${Math.round(140+48*q-12*n)},${Math.round(190+40*q-12*n)},${a})`};
+// riverworker.js reads and unpacks the files; a cell that failed is asked for again with a later picture
+const RVK=new Worker('riverworker.js?v=1');RVK.onmessage=e=>{const [k,o]=e.data;if(k===1){if(o)RIV.r=o.r.concat(RIV.r.slice(2));mapDirty=true}else if(!k){if(!o)return;RIV=o;RIV.have=new Set(o.c);bgTickT++;mapDirty=true}else if(!o)RVC.delete(k);else{o.t=RVC.has(k)?RVC.get(k).t:++rvT;RVC.set(k,o);bgTick++}};
+// the files for the picture being painted; one not here yet is asked for
+function rvNear(ask){let la0=90,la1=-90,lo0=180,lo1=-180;for(const [x,y] of [[0,0],[W,0],[0,H],[W,H]]){const [lo,la]=anchor(x,y);la0=Math.min(la0,la);la1=Math.max(la1,la);lo0=Math.min(lo0,lo);lo1=Math.max(lo1,lo)}
+  const tx=lo=>Math.floor((lo+180)/360*512),ty=la=>{const r=la*R2;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*512)},O=[];
+  for(let x=tx(lo0);x<=tx(lo1);x++)for(let y=ty(la1);y<=ty(la0);y++){const k=x+'_'+y;if(!RIV.have.has(k))continue;let c=RVC.get(k);if(!c){if(ask===1){RVC.set(k,c={t:++rvT,w:1});RVK.postMessage(k)}continue}
+    c.t=++rvT;if(!c.w)O.push(c)}
+  if(RVC.size>40)for(const [k,c] of [...RVC].filter(q=>!q[1].w).sort((a,b)=>a[1].t-b[1].t).slice(0,RVC.size-30))RVC.delete(k);return O}
+function* rvLines(s,mx){if(s>RVS[2]*.8&&!RIV.sm){RIV.sm=1;RVK.postMessage(1)}for(let i=7;i>=0;i--){if(s<RVS[i])continue;const w=Math.min(mx,.6+.45*Math.log2(s/RVS[i]));for(const c of RIV.r[i]){if(offPic(c))continue;geoAt(c.lo,c.la);cx.lineWidth=w/view.z;cx.stroke(lodPath(c.S,c.L));cx.setTransform(DPR,0,0,DPR,0,0)}if(s>1)yield}}
+function* drawRivers(day,ask){if(!RIV)return;const s=pxkm(),a=s<RVW?1:.96-Math.log2(s/RVW)*.24;if(a<=.06)return; // so close that the photo shows the water itself, the outlines would only cover it
+  cx.lineJoin='round';cx.lineCap='round';let n=0;
+  const near=s>=RVN?rvNear(ask):null;
+  if(near){cx.fillStyle=cx.strokeStyle=rvCol(day,a);const thin=s<RVW,lw=Math.max(.8,Math.min(2,s*.012));
+    for(const c of near){if(offPic(c))continue;for(const k of s<14?'P':'PWL')for(const g of c[k]){if(offPic(g)||k==='P'&&g.w*s<.35)continue;const p=lodPath(g.S,g.L,k!=='L');if(n&&n+p.n>5000){yield;n=0}n+=p.n;geoAt(g.lo,g.la);if(k==='P'||k==='W'&&s>25)cx.fill(p,'evenodd');
+      const w=k==='L'?lw:k==='W'&&s<70?.5:0;if(w){cx.lineWidth=w/view.z;cx.stroke(p)}cx.setTransform(DPR,0,0,DPR,0,0)}}if(thin){yield;yield* rvLines(s,1.2)}return} // the lines also stand in for a cell that isn't here yet
+  cx.fillStyle=cx.strokeStyle=rvCol(day,1);
+  for(const c of RIV.k){if(c.a*s*s<1.5)break;if(offPic(c))continue;geoAt(c.lo,c.la);cx.fill(lodPath(c.S,c.L,true),'evenodd');cx.setTransform(DPR,0,0,DPR,0,0)}
+  yield* rvLines(s,2.6)}
 let BGNET=null;function sunAlt(lat,lon,simSec){const ds=curDS();if(ds!==decDS){decDS=ds;decV=SKSEA.dec(ds)/R2}const dec=decV,
   st=simSec/3600+(lon-135)/15,Hh=(st-12)*15;return Math.asin(Math.sin(lat*R2)*Math.sin(dec*R2)+Math.cos(lat*R2)*Math.cos(dec*R2)*Math.cos(Hh*R2))/R2}
 // ===== lines: the country's rail network sits in ready-made shapes, one for every 2 x 2 degrees, so nothing is worked out point by point again
@@ -529,7 +552,7 @@ function paintPath(){if(!sel||!sel.path)return;cx.globalAlpha=.85;strokeGeo(sel.
 // each frame, and takes over when it is ready. Where the picture doesn't reach (zooming out), a coarse one of the whole country shows
 const mkPic=()=>{const c=document.createElement('canvas');return {c,x:c.getContext('2d'),v:null}};let pic=mkPic(),pic2=mkPic(),far=mkPic(),job=null;const MV={z:0,rot:0,lat:0,lon:0,vz:0,vx:0,vy:0,still:0};
 function inView(p,f){const v=p.v,S=[cx,W,H,OX,OY,view.lat,view.lon,view.z,view.rot,CS,SN];cx=p.x;W=v.w;H=v.h;OX=v.ox;OY=v.oy;view.lat=v.lat;view.lon=v.lon;view.z=v.z;view.rot=v.rot;CS=Math.cos(v.rot);SN=Math.sin(v.rot);try{return f()}finally{[cx,W,H,OX,OY,view.lat,view.lon,view.z,view.rot,CS,SN]=S}}
-function* paintAll(day,ask,isFar){seaFill(day);cx.save();clipCoast();drawTerrain(day);cx.restore();if(isFar){drawNight(day);return}yield;yield* drawXYZ('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',8,18,ask);if(day<1){yield;drawNight(day)}yield;yield* drawNet()}
+function* paintAll(day,ask,isFar){seaFill(day);cx.save();clipCoast();drawTerrain(day);cx.restore();if(isFar){for(const q of drawRivers(day,0));drawNight(day);return}yield;yield* drawXYZ('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',8,18,ask);yield;yield* drawRivers(day,ask);if(day<1){yield;drawNight(day)}yield;yield* drawNet()}
 function setPic(p,v){p.v=v;const w=Math.round(v.w*DPR),h=Math.round(v.h*DPR);if(p.c.width!==w||p.c.height!==h){p.c.width=w;p.c.height=h}p.x.setTransform(DPR,0,0,DPR,0,0)}
 const stillKey=dk=>dk+'|'+W+'|'+H+'|'+DPR;
 function startJob(day,dk,ask,v){const mx=Math.round(W*.24),my=Math.round(H*.18);v={lat:view.lat,lon:view.lon,z:view.z,rot:view.rot,...v,w:W+2*mx,h:H+2*my,ox:OX+mx,oy:OY+my,mx,my,key:stillKey(dk),tick:bgTick,ask};setPic(pic2,v);mapDirty=false;job={p:pic2,g:null,day,ask}}
@@ -566,6 +589,7 @@ function label(n,font,on){const k=n+'|'+font+'|'+on+'|'+DPR;let L=LAB.get(k);if(
   L={q,w,iw};LAB.set(k,L);return L}
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>LAB.clear());if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener('loadingdone',()=>LAB.clear());
 addEventListener('resize',()=>{resize();if(!follow)fitAll()});resize();fitAll();
+RVK.postMessage(0);
 fetch('bg.json').then(r=>r.json()).then(d=>{NETC=netCells(d);BGNET=d;mapDirty=true}).catch(()=>{});
 // ===== time
 const JST=()=>((Date.now()/1000+9*3600)%86400);
@@ -742,7 +766,7 @@ Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,
   // show another date and time (Japan date yyyy-mm-dd, seconds of the day); the clock runs on from there
   setTime:(ds,sec,rt)=>{const off=Math.round((Date.parse(ds)-Date.parse(jstDate(0)))/864e5);if(!isFinite(off))return;dayOff=off;sim=((sec%86400)+86400)%86400;live=false;wxView=null;setRate(rt??(rate===1||rate===0?rate:1));loadTT(kindOf(jstDate(dayOff)));sceneAt=0},
   step:d=>{live=false;sim+=d;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}},ttReady:()=>ttKind===kindOf(curDS()),load3D,fail3D,closeAll,setFollow:v=>setFollow(v)});
-let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=44')})().catch(e=>{threeP=null;throw e});return threeP}
+let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=45')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 let zoomAnim=null,back2D=null;
 $('go3d').onclick=async()=>{if(!sel||zoomAnim)return;const tr=sel;$('go3d').disabled=true;
