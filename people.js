@@ -326,10 +326,10 @@ const hOf = n => { n = Math.imul(n ^ n >>> 15, 0x2c1b3c6d); n = Math.imul(n ^ n 
 const TALL = [.62, .76, .87, .95, 1.02, 1.09, 1.15, 1.21, 1.27, 1.32, 1.38, 1.45, 1.51, 1.57];
 export function makePerson(seed, o = {}) { const R = rng(seed), age = o.age ?? Math.floor(R() * 91), f = (o.sex || (R() < .5 ? 'f' : 'm')) === 'f', org = o.org || originOf(R()), cold = o.cold ?? .8, u = (R() + R() + R()) / 1.5 - 1; // u: -1..1, mostly near 0
   let h = age < 14 ? TALL[age] : f ? mix(1.55, 1.59, clamp((age - 14) / 3, 0, 1)) : mix(1.62, 1.715, clamp((age - 14) / 4, 0, 1)); h *= 1 + u * (age < 14 ? .04 : .075); if (age > 60) h -= (age - 60) * .0024;
-  const hs0 = age < 14 ? [.150, .172, .182, .188, .192, .195, .198, .200, .203, .206, .209, .212, .215, .218][age] : .226, ls = age < 14 ? mix(.72, .98, clamp((age - .5) / 12, 0, 1)) : f ? 1.11 : 1.11, k = h / 1.7, big = age < 14 ? mix(1.20, 1.30, clamp((age - 7) / 7, 0, 1)) : f ? 1.34 : 1.31;
+  const hs0 = age < 14 ? [.150, .172, .182, .188, .192, .195, .198, .200, .203, .206, .209, .212, .215, .218][age] : .226, ls = age < 14 ? mix(.72, .98, clamp((age - .5) / 12, 0, 1)) : f ? 1.11 : 1.11, k = h / 1.7, big = age < 14 ? mix(1.04, 1.08, clamp((age - 7) / 7, 0, 1)) : f ? 1.04 : 1.02;
   let hs = hs0 / .226 / k * big; const S = h / (1.70 + HIP * (ls - 1) + .27 * (hs - 1) - .02); hs = hs0 / .226 / S * big * (age < 14 ? 1.02 : 1.0);
   let girth = 1 + (R() + R() - 1) * .16 + (age > 38 ? .05 : 0) + (age < 4 ? .12 : 0); if (R() < .10 && age > 12) girth += .12 + R() * .10; if (age > 9 && age < 24) girth -= .05;
-  const p = { seed, age, sex: f ? 'f' : 'm', org, h, S, ls, hs, girth: girth * (age < 12 ? .90 : .82), sho: age < 12 ? .84 : f ? .76 : .85, ph: R(), wear: [], cold }; p.mood = age < 12 ? .3 + .6 * hOf(seed) : .10 + .75 * hOf(seed); // the resting face: from neutral to a small smile
+  const p = { seed, age, sex: f ? 'f' : 'm', org, h, S, ls, hs, girth: girth * (age < 12 ? .93 : .90), sho: age < 12 ? .92 : f ? .88 : .98, ph: R(), wear: [], cold }; p.mood = age < 12 ? .3 + .6 * hOf(seed) : .10 + .75 * hOf(seed); // the resting face: from neutral to a small smile
   // hair colour: greys with age, some dye it
   let hc = pick(R, HAIRC[org]); if (org === 't' || org === 's') { if (age > 15 && age < 55 && R() < (f ? .34 : .13)) hc = pick(R, [0x6b4531, 0x80543a, 0x966a48, 0x5a3d3a, 0x62434b, 0xa67c58]); } const gr = clamp((age - 47 + R() * 14) / 30, 0, 1) * (R() < .22 ? .15 : 1); if (gr > 0) hc = mixHex(hc, pick(R, [0xd6d4d0, 0xc4c2bf, 0xe4e2de]), gr); 
   const young = age < 10; let hair;

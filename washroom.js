@@ -59,7 +59,7 @@ export function alcove(key, W, D, H, { low = false } = {}) { const s = washLook(
   const id = new T.Matrix4(), box = (a, w, hh, d, col, x, y, z, rx = 0, ry = 0, rz = 0) => a.push([BX, col, M4(x, y, z, rx, ry, rz, w, hh, d)]), cyl = (a, r, len, col, x, y, z, rx = 0, rz = 0, r2 = r) => a.push([CY, col, M4(x, y, z, rx, 0, rz, r, len, r2)]);
   const print = (c, w, hh, m) => O.prints.push({ c, x: 0, y: 0, z: 0, w, h: hh, m }), wl = s.grain ? O.grain : O.wall, CR = 0xffffff;
   // walls: back, both sides (woodgrain pillar next to the passage on the N700 family), ceiling lamp, black plinth
-  const dp = s.kind === 'n7' ? .3 : 0; box(wl, W + .12, H, .05, s.wall, 0, H / 2, -.025); for (const e of [-1, 1]) { box(wl, .05, H, D - .06 - dp, s.wall, e * (w2 + .025), H / 2, (D - .06 - dp) / 2); if (dp) box(O.grain, .05, H, dp, s.pillar, e * (w2 + .025), H / 2, D - .06 - dp / 2); }
+  const dp = s.kind === 'n7' ? .3 : 0; box(wl, W + .02, H, .05, s.wall, 0, H / 2, -.025); for (const e of [-1, 1]) { box(wl, .05, H, D - .06 - dp, s.wall, e * (w2 + .025), H / 2, (D - .06 - dp) / 2); if (dp) box(O.grain, .05, H, dp, s.pillar, e * (w2 + .025), H / 2, D - .06 - dp / 2); }
   O.lamps.push([CY, 0xfff6e6, M4(0, H - .075, Math.min(.5, D * .5), 0, 0, 0, .06, .012, .06)]); cyl(O.chrome, .075, .01, 0xe8eaec, 0, H - .07, Math.min(.5, D * .5));
   // basin, front and what is under it
   const b = basin(s, W, h), bowlC = s.bowl || s.counter; O.b = b; const K = O.ceramic; K.push([b.top, s.counter, id], [b.bowl, bowlC, id], [b.apron, s.counter, id]); if (b.under) K.push([b.under, s.counter, id]);

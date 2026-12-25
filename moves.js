@@ -4,7 +4,7 @@
 // How it stays cheap: untouched rows are drawn together as before. A row somebody has touched leaves that group and becomes one mesh of its own, drawn from the
 // same geometry: every corner knows its part, and the shader turns and shifts each part (one vec4 a part), so a moving row is still a single draw.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { bagMat } from './interior.js?v=4';
+import { bagMat } from './interior.js?v=5';
 const PI = Math.PI, cl = v => Math.max(0, Math.min(1, v)), sst = v => { v = cl(v); return v * v * (3 - 2 * v); }, NP = 27;
 // arm: the middle armrests fold up; sink / slide: what the cushion does when you lean back; rec: how far the back leans (radians); pil: pillow goes up and down;
 // near: the back table can be pulled closer; side: table in the armrest
