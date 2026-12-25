@@ -2,15 +2,15 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
 import { deckBin } from './bin.js?v=22';
-import { Me, prep, holdLever, pose as bodyPose } from './body.js?v=5';
-import { CrewCall } from './crewcall.js?v=4';
+import { Me, prep, holdLever, pose as bodyPose } from './body.js?v=6';
+import { CrewCall } from './crewcall.js?v=5';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=22';
 import { seatLook, seatRow, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=4';
 import { Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=2';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=4';
 import { Gear } from './cabgear.js?v=1';
-import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=30';
-import * as RID from './riders.js?v=31';
+import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=31';
+import * as RID from './riders.js?v=32';
 import { Foot, yawOf, DOPEN } from './platform.js?v=1';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -1763,7 +1763,7 @@ function platPut(H, L, lim, pxm) { const R = .56; for (const o of L) { let ax = 
   for (const o of L) { let z = o[3]; if (o[7]) { const sg = Math.sign(z); z = sg * Math.max(lim[0], Math.min(lim[1], Math.abs(z + o[9]))); if (Math.abs(o[3]) > lim[1] || Math.abs(o[3]) < lim[0]) z = o[3]; } putPerson(H, o[0], o[1] + o[8], o[2], z, o[4], o[5], o[6], pxm); } }
 function spotFree(cs, H, first) { const e = H.elements, i = Math.round(e[12] / 14), j = Math.round(e[14] / 14); if (!first) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const L = PSPOT.get((i + a) * 4e5 + j + b); if (L) for (const q of L) if (q[0] !== cs && Math.hypot(q[1] - e[12], q[2] - e[14]) < 12 && Math.abs(q[3] - e[13]) < 2) return false; } const k = i * 4e5 + j, L = PSPOT.get(k); L ? L.push([cs, e[12], e[14], e[13]]) : PSPOT.set(k, [[cs, e[12], e[14], e[13]]]); return true; }
 function putPerson(H, p, x, y, z, yaw, v, w, pxm, dy = 0) { if (pn >= PMAX) return; const e = H.elements, wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14], d = Math.hypot(wx - camera.position.x, wy + 1 - camera.position.y, wz - camera.position.z), px = 1.6 * pxm / Math.max(.3, d) * QL().lod, L = px > 330 ? 0 : px > 100 ? 1 : px > 38 ? 2 : 3; if (FT.on) { FT.meet(wx, wz); if (Math.abs(wx - FT.x) < .3 && Math.hypot(wx - FT.x, wz - FT.z) < .3) return; } if (d < 3) pNear = Math.min(pNear, Math.hypot(wx - camera.position.x, wz - camera.position.z));
-  const ph = w / (.70 * p.S * p.ls) * Math.PI, sp = Math.min(1.1, v / 1.1); let ex = p.car || (p.car = [p.bag, p.cane ? 'cane' : null].filter(Boolean)); if (v > .05) walkPose(WPO, ph, sp, p, { roll: p.bag === 'roll', cane: p.cane, pack: p.bag === 'pack', hold: !!p.baby }); else { const ph1 = !p.baby && p.age > 12 && p.age < 60 && p.ph < .4 && L < 3, S = p.baby ? PPOSE.hold : ph1 ? PPHONE : PPOSE.stand; for (let j = 0; j < S.length; j++) WPO[j] = j < 4 ? 0 : S[j]; WPO[12] = Math.sin(performance.now() / 4100 + p.ph * 40) * (ph1 ? 0 : .45); WPO[14] = -p.stoop; if (ph1) { if (L < 2) ex = [...ex.filter(k => k !== 'tote'), 'phone']; } }
+  const ph = w / (.70 * p.S * p.ls) * Math.PI, sp = Math.min(1.1, v / 1.1); let ex = p.car || (p.car = p.with || [p.bag, p.cane ? 'cane' : null].filter(Boolean)); if (v > .05) walkPose(WPO, ph, sp, p, { roll: p.bag === 'roll', cane: p.cane, pack: p.bag === 'pack', hold: !!(p.baby || p.with) }); else { const ph1 = !p.baby && !p.with && p.age > 12 && p.age < 60 && p.ph < .4 && L < 3, S = p.baby || p.with ? PPOSE.hold : ph1 ? PPHONE : PPOSE.stand; for (let j = 0; j < S.length; j++) WPO[j] = j < 4 ? 0 : S[j]; WPO[12] = Math.sin(performance.now() / 4100 + p.ph * 40) * (ph1 ? 0 : .45); WPO[14] = -p.stoop; if (ph1) { if (L < 2) ex = [...ex.filter(k => k !== 'tote'), 'phone']; } }
   const yw = yaw + Math.atan2(-e[2], e[0]); pack(p, wx, wy + (v > .05 ? Math.abs(Math.sin(ph)) * .022 * sp : 0) + dy, wz, yw, WPO, undefined, P36); WCR.add(p, P36, L, L < 3 ? ex : null); pn++;
   if (p.baby && L < 3) { const b = p.baby, c = Math.cos(yw), s = -Math.sin(yw); pack(b, wx + c * .17, wy + 1.02 * p.S - .9 * b.ls * b.S, wz + s * .17, yw + Math.PI, PPOSE.baby, { apart: .3 }, P36); WCR.add(b, P36, L); } }
 const lerp = (a, b, u) => a + (b - a) * u, cl01 = u => Math.max(0, Math.min(1, u));
@@ -1806,7 +1806,7 @@ function platformSides(cs) {
 const RCLK = { tr: null, t: -1, K: null }; // where the train is in its run, worked out once a frame
 function riderClock(tr, p) { const n = pTime(p); if (RCLK.tr === tr && RCLK.t === n) return RCLK.K; RCLK.tr = tr; RCLK.t = n; try { RCLK.K = RID.clock(tr, p, n); } catch (e) { RCLK.K = null; } return RCLK.K; }
 // the seating plan of a car whose inside has been built; cars nobody has looked into have none
-function riderPlan(cs, ci) { const I = cs.ins && cs.ins[ci], tr = cs.tr; if (!I || !tr || tr.rogue || !tr.path || !Object.keys(PAX).length || cs.crId) return null; const ds = SK.ds(); let M = tr.__rp; if (!M || M.ds !== ds) M = tr.__rp = { ds, m: new Map() }; let q = M.m.get(ci); if (!q || q.v !== I.v) { const nm = tr.path.ev.map(e => tr.st[e.i][0]), old = q; M.m.set(ci, q = RID.makePlan(ds + tr.kana + tr.no + '#' + ci, I.v, tr.path.ev, nm, { cls: I.v.cls, pax: s => PAX[s] ? PAX[s][2] : 20, cold: RID.coldOf(ds), slow: /こだま|なすの|たにがわ|つるぎ/.test(tr.kana) })); if (old) q.was = old.was || old.me; } return q; }
+function riderPlan(cs, ci) { const I = cs.ins && cs.ins[ci], tr = cs.tr; if (!I || !tr || tr.rogue || !tr.path || !Object.keys(PAX).length || cs.crId) return null; const ds = SK.ds(); let M = tr.__rp; if (!M || M.ds !== ds) M = tr.__rp = { ds, m: new Map() }; let q = M.m.get(ci); if (!q || q.v !== I.v) { const nm = tr.path.ev.map(e => tr.st[e.i][0]), old = q; M.m.set(ci, q = RID.makePlan(ds + tr.kana + tr.no + '#' + ci, I.v, tr.path.ev, nm, { cls: I.v.cls, pax: s => PAX[s] ? PAX[s][2] : 20, cold: RID.coldOf(ds), slow: /こだま|なすの|たにがわ|つるぎ/.test(tr.kana), guests: (M.g || (M.g = RID.guestCars(ds + tr.kana + tr.no, cs.list.length, /はやぶさ|はやて|やまびこ|なすの|こまち|つばさ/.test(tr.kana))))[ci] })); if (old) q.was = old.was || old.me; } return q; }
 const ridersShown = (cs, ci) => { if (FT.on) return !!FT.S && FT.S.cs === cs && FT.S.ci === ci; const S = IN_.st; return cabOn && camState.mode === 5 && S && S.cs === cs && Math.abs(S.ci - ci) < 2 && (S.ci === ci || Math.abs(S.p.x) > CL / 2 - 7 && (S.p.x > 0) === (ci < S.ci)); };
 const RCAR = { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] };
 function ridersFrame(tr, cs, S, dt, p) { if (!ICR) ICR = new Crowd(cabScene, { cars: RCAR, order: 1 }); const K = !p || cs.crId ? null : riderClock(tr, p), q = K && riderPlan(cs, S.ci); if (!q) { ICR.g.visible = false; return; } ICR.g.visible = true; const now = performance.now(); if (q.was) { for (const k of q.was) if (q.Y.S[k]) RID.claim(q, k, K); q.was = null; } // the car was built again: your seats stay yours

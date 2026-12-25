@@ -316,6 +316,10 @@
     '操作桿放左邊': ['マスコンを左側に', 'Lever on the left'], '加速煞車的操作桿改放在畫面左邊': ['マスコンを画面の左側に表示します', 'Put the power/brake lever on the left of the screen'],
     '恢復預設': ['初期設定に戻す', 'Reset'], '完成': ['完了', 'Done'],
     '設定只存在這個瀏覽器，換手機或電腦要再設一次。': ['設定はこのブラウザだけに保存されます。別のスマホやパソコンでは設定し直してください。', 'Settings are saved in this browser only. Set them again on another phone or computer.'],
+    '角色出處': ['キャラクターについて', 'Characters'],
+    '車上偶爾會遇到東北ずん子、ずんだもん和初音ミク。這是個人做的非營利網站，不是官方作品。': ['車内でまれに東北ずん子、ずんだもん、初音ミクに会えます。個人が作った非営利のサイトで、公式の作品ではありません。', 'Now and then you may meet Tohoku Zunko, Zundamon or Hatsune Miku on board. This is a personal, non-commercial site, not an official work.'],
+    '東北ずん子、ずんだもん：依照東北ずん子・ずんだもんプロジェクト的使用規範繪製': ['東北ずん子、ずんだもん：東北ずん子・ずんだもんプロジェクトのガイドラインに沿って描いたものです。', 'Tohoku Zunko and Zundamon: drawn under the guidelines of the Tohoku Zunko / Zundamon Project.'],
+    '初音ミク：這個作品依照 Piapro Character License，描繪 Crypton Future Media, INC. 的角色「初音ミク」': ['この作品はピアプロ・キャラクター・ライセンスに基づいてクリプトン・フューチャー・メディア株式会社のキャラクター「初音ミク」を描いたものです。', 'This work depicts Hatsune Miku, a character of Crypton Future Media, INC., under the Piapro Character License.'],
   };
 
   // 句型：{0} {1} 是會變的部分，翻好之後放回去。比較長的句型先試。
