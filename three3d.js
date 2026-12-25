@@ -1,5 +1,6 @@
 // 3D follow view: real terrain, track structures and procedurally modelled trains.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { rivPatch, seaPatch, wetTex } from './water3d.js?v=5';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
 import { deckBin } from './bin.js?v=22';
 import { Me, prep, holdLever, pose as bodyPose } from './body.js?v=6';
@@ -452,7 +453,7 @@ function facPatch(m, kind = 0) { const prev = m.onBeforeCompile, arr = kind === 
       totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=26', import.meta.url), { type: 'module' });
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=30', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini, sw: r.sw ? r.km[r.sw[0]] : null }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
@@ -464,7 +465,7 @@ const keyOf = (z, x, y) => z + '/' + x + '/' + y;
 let SNON = false; function request(z, x, y, lod = 1) { const key = keyOf(z, x, y), sn = z === 15 && SNON; let c = CH.get(key); if (c && c.state === 'err' && performance.now() - c.t >= 8000) { dropChunk(c); c = null; }
   if (c) { if ((c.lod !== lod || c.sn !== sn) && c.state === 'ok') { c.id = ++cid; c.lod = lod; c.sn = sn; c.nco = { ...origin }; wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.nco, kx: KXF, lod, sn }); } return c; }
   c = { key, z, x, y, id: ++cid, state: 'q', lod, sn, co: { ...origin } }; CH.set(key, c); wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.co, kx: KXF, lod, sn }); return c; }
-function freeGrp(grp) { grp.parent && grp.parent.remove(grp); grp.traverse(o => { if (o.geometry && !o.userData.sh) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.userData.own) { o.material.map && o.material.map.dispose(); o.material.dispose(); } }); }
+function freeGrp(grp) { grp.parent && grp.parent.remove(grp); grp.traverse(o => { if (o.geometry && !o.userData.sh) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.userData.own) { o.material.map && o.material.map.dispose(); o.material.userData.wet && o.material.userData.wet.dispose(); o.material.dispose(); } }); }
 function dropChunk(c) { CH.delete(c.key); if (c.state === 'q' || c.state === 'built') WK.postMessage({ type: 'cancel', key: c.key }); if (c.grp) freeGrp(c.grp); }
 // a chunk never moves by itself: its matrices are worked out when it is put in place and left alone after that
 const freeze = g => { g.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; }); g.matrixWorldAutoUpdate = false; };
@@ -490,7 +491,7 @@ function inst(geo, mat, list, fn, shadow) { if (!list || !list.length) return nu
 
 // ---------- the season on surfaces: snow lies on whatever faces up, by the depth at that height; rain darkens; fields and woods change with the date ----------
 // depth of snow (m) at height y = uDep + (y - uY0) * uDg, below 0 there is none. uGain: how bright snow is drawn, since eyes and cameras settle on it
-const WXU = { uDep: { value: -1 }, uY0: { value: 0 }, uDg: { value: .0004 }, uGain: { value: 1.25 }, uWet: { value: 0 }, uFld: { value: new THREE.Vector4(0, 0, 0, 0) }, uBare: { value: 0 }, uAut: { value: 0 }, uTrk: { value: 0 }, uLoad: { value: .4 }, uSunD: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Vector3() }, uHemS: { value: new THREE.Vector3() }, uHemG: { value: new THREE.Vector3() }, uNearB: { value: new THREE.Vector4() }, uRoof: { value: 1 } };
+const WXU = { uDep: { value: -1 }, uY0: { value: 0 }, uDg: { value: .0004 }, uGain: { value: 1.25 }, uWet: { value: 0 }, uFld: { value: new THREE.Vector4(0, 0, 0, 0) }, uBare: { value: 0 }, uAut: { value: 0 }, uTrk: { value: 0 }, uLoad: { value: .4 }, uSunD: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Vector3() }, uHemS: { value: new THREE.Vector3() }, uHemG: { value: new THREE.Vector3() }, uNearB: { value: new THREE.Vector4() }, uRoof: { value: 1 }, uT: { value: 0 } };
 const SNF = 'uniform float uDep, uY0, uDg, uGain, uWet;\nfloat snDep(float y) { return uDep + (y - uY0) * uDg; }\n', bindWX = s => { for (const k in WXU) s.uniforms[k] = WXU[k]; };
 function wxPatch(m, kind = '') { if (!m || m.userData.wx) return m; m.userData.wx = 1; const prev = m.onBeforeCompile; // kind: '' roofs and buildings, 'road' (ploughed), 'trk' (slab, ballast and deck beside the rails)
   m.onBeforeCompile = (s, r) => { if (prev) prev(s, r); bindWX(s);
@@ -514,7 +515,7 @@ function groundPatch(m) { const prev = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => { if (prev) prev(s, r); bindWX(s); s.uniforms.uDet = { value: DET_T }; s.uniforms.uDtN = { value: DET_N };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; varying vec3 vGN; attribute vec2 wv; varying vec2 vWv;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvGN = objectNormal; vWv = wv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + SNF + `uniform vec4 uFld; uniform float uBare, uAut; uniform sampler2D uDet, uDtN; varying vec3 vDW; varying vec3 vGN; varying vec2 vWv;`).replace('#include <map_fragment>', `
-      vec3 mn = vec3(.2), mw = vec3(.2);
+      vec3 mn = vec3(.2), mw = vec3(.2); bool open = false; /*water*/ if (!open) {
       #ifdef USE_MAP
       mn = texture2D(map, vMapUv, 3.0).rgb; if (dot(mn, vec3(.3, .59, .11)) < .16 && vWv.x < .6) mw = texture2D(map, vMapUv, 5.0).rgb;
       #endif
@@ -548,7 +549,7 @@ function groundPatch(m) { const prev = m.onBeforeCompile;
           float evg = 1.0 - decid / max(wood, .01), wf = mix(.36, .1, evg) * (.55 + .9 * smoothstep(.3, .75, spk + hf * .3)) * smoothstep(0., .3, sd + .1) + .0;
           vec3 fl = mix(vec3(.105, .098, .092), vec3(.02, .028, .024), evg); vec3 wd = mix(fl, vec3(.8, .84, .9), clamp(wf + .62 * (1. - smoothstep(60., 420., cd)) * smoothstep(0., .3, sd), 0., 1.)); // close by, the trees themselves stand on it and the floor is mostly snow
           vec3 c = mix(sn, wd, wood); c = mix(c, vec3(.05, .075, .09), water * .92);
-          diffuseColor.rgb = mix(diffuseColor.rgb, c * uGain, cov); } }`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, c * uGain, cov); } } }`);
   };
   const pv = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { pv(s, r); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       { float cd = distance(vDW, cameraPosition), am = smoothstep(.05, .3, snDep(vDW.y)) * (1. - smoothstep(500., 2200., cd)); if (am > .01) { // drifts
@@ -587,6 +588,7 @@ function* mountParts(r) {
   const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   if (r.cut) cutPatch(tm, r.cut);
   if (!near) farPatch(tm);
+  if (tx && (r.wet || r.low)) { const wt = wetTex(r.wet, renderer.capabilities.isWebGL2); if (r.wet) { tm.userData.wet = wt; renderer.initTexture(wt); yield; } rivPatch(tm, wt, WXU); }
   for (const L of r.layers) { yield; if (L.kind === 'cap') { const m = new THREE.Mesh(geom(L), M.cap); m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; } if (L.kind === 'roof' || L.kind === 'fac' || L.kind === 'rf') { const ge = geom(L), many = L.kind === 'rf' ? M.rfA || M.rf : M.facA || M.fac; if (L.grp && Array.isArray(many)) for (const [t, a, n] of L.grp) ge.addGroup(a, n, t); const m = new THREE.Mesh(ge, L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : many); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; }
     const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bar' ? M.bar : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; if (L.kind === 'bld' || L.kind === 'road') m.userData.bk = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
   yield; const I = r.inst, add = o => o && g.add(o);
@@ -2167,6 +2169,7 @@ function frame(t) {
   const A = SK.seaAt(p.ll[0], p.ll[1], Math.max(0, cs.head[1] - 6)), VG = SK.veg(p.ll[0], p.ll[1], Math.max(0, cs.head[1] - 6)), snapS = SEAS.ds !== SK.ds() || SEAS.key !== (tr ? tr.kana + tr.no : followSt.name) || SEAS.m !== SK.wxMode(), kS = snapS ? 1 : ez(dt, .8); SEAS.ds = SK.ds(); SEAS.key = tr ? tr.kana + tr.no : followSt.name; SEAS.m = SK.wxMode();
   for (const [u, v] of [['uDep', A.d], ['uY0', A.y0], ['uDg', A.dg], ['uBare', VG.bare], ['uAut', VG.aut], ['uWet', raining ? 1 : W && W.precipitation > 0 && !snowing ? .6 : 0], ['uLoad', snowing ? .5 + .3 * Math.min(1, (W.snowfall || .3) / 1.5) : W && W.temperature_2m > 1.5 ? .22 : .4]]) WXU[u].value += (v - WXU[u].value) * (u === 'uWet' ? ez(dt, .5) : kS); { const f = WXU.uFld.value, q = VG.fld; f.x += (q[0] - f.x) * kS; f.y += (q[1] - f.y) * kS; f.z += (q[2] - f.z) * kS; f.w += (VG.fa - f.w) * kS; }
   const ovc = Math.max(0, Math.min(1, (cl - .6) / .35)), cov = Math.max(0, Math.min(1, WXU.uDep.value / .06)), sfk = snowing ? Math.max(.12, Math.min(1, (W.snowfall || .3) / 2.5)) : 0, dusk = sa > -9 && sa < 7 ? 1 - Math.abs(sa + 1) / 8 : 0;
+  WXU.uT.value = (WXU.uT.value + dt) % 1000; // the ripples; after 1000 s every one of them is back where it began
   WXU.uTrk.value = /^(joetsu|hokuriku)$/.test(cs.line || '') ? 0 : 1; // sprinklers keep these two lines clear and wet; elsewhere snow lies beside the rails
   // sky and haze (linear light): clear blue, or flat pale grey about as bright as the snow under it
   const hor = _c1.setRGB(.40, .57, .78).lerp(_c2.setRGB(.60, .635, .68), Math.max(ovc, cl * .45)), top = _c3.setRGB(.085, .2, .47).lerp(_c2.setRGB(.44, .475, .53), Math.max(ovc, cl * .35)); if (raining) { hor.multiplyScalar(.62); top.multiplyScalar(.6); }
@@ -2345,7 +2348,7 @@ function init() {
   CRX.light = new THREE.PointLight(0xff7a2a, 0, 140, 1.6); scene.add(CRX.light);
   hemi = new THREE.HemisphereLight(0xdfefff, 0x3a4a30, .9); scene.add(hemi); fhemi = hemi.clone(); fsun = new THREE.DirectionalLight(0xffffff, 2); farScene.add(fhemi, fsun, fsun.target);
   sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -260; sc.right = 260; sc.top = 260; sc.bottom = -260; sc.near = 10; sc.far = 1600; sunShadow(2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.8; scene.add(sun, sun.target);
-  waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshPhongMaterial({ color: 0x24587a, shininess: 80, specular: 0x6688aa, transparent: true, opacity: .55 })); waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -1; farScene.add(waterMesh); nearWater = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200), waterMesh.material); nearWater.rotation.x = -Math.PI / 2; root.add(nearWater);
+  waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), seaPatch(new THREE.MeshLambertMaterial({ color: 0x254f58, transparent: true, opacity: .62 }), WXU, DET_N, true)); waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -1; farScene.add(waterMesh); nearWater = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200), seaPatch(new THREE.MeshLambertMaterial({ color: 0x254f58, transparent: true, opacity: .62 }), WXU, DET_N)); nearWater.rotation.x = -Math.PI / 2; root.add(nearWater);
   rainSeg = makePrecip(); snowPts = makeSnow(); scene.add(rainSeg, snowPts); makeSun(); makeSky(); makeDust();
   hud.querySelector('.wx').onclick = () => { const M = SK.WXM; SK.setWxMode(M[(M.indexOf(SK.wxMode()) + 1) % M.length]); hud.querySelector('.wx').textContent = wxLabel(); };
   const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { try { localStorage.setItem('si_snd', SND.on ? '0' : '1'); } catch (er) { } sndToggle(!SND.on); return; } if (b && b.classList.contains('dt')) { IN_.keys.clear(); IN_.joy = [0, 0]; window.openDate && window.openDate(); return; } if (b && b.classList.contains('sv')) { window.snowView && window.snowView(); return; } if (b && b.classList.contains('set')) { IN_.keys.clear(); IN_.joy = [0, 0]; if (window.openSettings) window.openSettings(); return; } if (!b || !SK.setRate) return; const r = SK.rate();
