@@ -12,6 +12,7 @@ import { Gear } from './cabgear.js?v=1';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=34';
 import * as RID from './riders.js?v=35';
 import { Foot, yawOf, DOPEN } from './platform.js?v=1';
+import { noseParts, NOSES } from './nose.js?v=1';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
 const R2 = Math.PI / 180;
@@ -100,8 +101,8 @@ function envMap() { // soft sky environment so painted bodies and glass reflect 
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
   const sn = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 6, 5.5) })); sn.position.set(20, 30, 25); s.add(sn);
   const pm = new THREE.PMREMGenerator(renderer); ENV = pm.fromScene(s, .02).texture; pm.dispose(); return ENV; }
-function texFor(key, lead) {
-  const sp = SK.SERIES[key] || SK.SERIES.N700S, dim = DIM[key] || DIM.N700S, W = 2048, H = 256;
+function texFor(key, lead, look) {
+  const sp = { ...(SK.SERIES[key] || SK.SERIES.N700S), ...look }, dim = DIM[key] || DIM.N700S, W = 2048, H = 256;
   const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d')]; };
   const [c, g] = mk(), [e, ge] = mk(), [r, gr] = mk();
   ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H); gr.fillStyle = 'rgb(0,90,0)'; gr.fillRect(0, 0, W, H); // roughness in green channel
@@ -136,11 +137,11 @@ function texFor(key, lead) {
   const T = [c, e, r].map(x => { const t = new THREE.CanvasTexture(x); t.anisotropy = 8; return t; }); T[0].colorSpace = THREE.SRGBColorSpace; return T;
 }
 function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
-function carGeo(key, lead) {
+function carGeo(key, lead, cut) { // cut: only the straight part behind the nose (the nose itself comes from Blender, nose.js)
   const dim = DIM[key] || DIM.N700S, [Wd, Hb, Ln, kind] = dim, M = 44, xs = [], len = CL - 0.5;
   const endS = [[0, .975, .985], [.06, .992, .996], [.18, 1, 1], [.7, 1, 1]]; // rounded car ends: [dx, widthScale, heightScale]
   for (const [d, a, b] of endS) xs.push([d, 0, a, b]);
-  if (lead) { for (const i of [1, 7, 8]) xs.push([i / 8 * (len - Ln), 0, 1, 1]); for (let i = 1; i <= 30; i++) { const t = i / 30; xs.push([len - Ln + Ln * t, Math.min(t, .995), 1, 1]); } for (const w of [.3, .6, .85, 1]) { const c = Math.sqrt(1 - w * w); xs.push([len + .17 * w, .995, c, c]); } /* the very tip closes in a small dome: it was left open, and one could see straight through the nose */ }
+  if (lead) { for (const i of [1, 7, 8]) xs.push([i / 8 * (len - Ln), 0, 1, 1]); if (!cut) for (let i = 1; i <= 30; i++) { const t = i / 30; xs.push([len - Ln + Ln * t, Math.min(t, .995), 1, 1]); } if (!cut) for (const w of [.3, .6, .85, 1]) { const c = Math.sqrt(1 - w * w); xs.push([len + .17 * w, .995, c, c]); } /* the very tip closes in a small dome: it was left open, and one could see straight through the nose */ }
   else { for (const i of [1, 8]) xs.push([.7 + i / 9 * (len - 1.4), 0, 1, 1]); /* the straight middle needs no rings in between: same shape, same shading */ for (const [d, a, b] of [...endS].reverse()) xs.push([len - d, 0, a, b]); }
   const pos = [], uv = [], idx = [];
   for (const [x, t, sw, sh] of xs) {
@@ -169,7 +170,7 @@ function merge(parts) { const P = [], N = [], C = [], I = []; for (const [geo, c
     if (g.index) for (let i = 0; i < g.index.count; i++) I.push(g.index.getX(i) + off); else for (let i = 0; i < p.count; i++) I.push(i + off); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; }
 const MX = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
-function detailGeo(key, lead, lo) { // lo: seen from far away: rounder parts with fewer corners, without what is under a pixel there. bogies, wheels, underfloor covers, bellows
+function detailGeo(key, lead, lo, cut) { // lo: seen from far away: rounder parts with fewer corners, without what is under a pixel there. bogies, wheels, underfloor covers, bellows
   const Wd = (DIM[key] || DIM.N700S)[0], len = CL - .5, B = new THREE.BoxGeometry(1, 1, 1), Wh = new THREE.CylinderGeometry(.43, .43, .13, lo ? 8 : 18), Ax = new THREE.CylinderGeometry(.09, .09, 1.6, 8), parts = [];
   const dark = 0x2a2d31, steel = 0x4a4f55, wheel = 0x3b3e42, rub = 0x17191c, skirt = 0x6b7076;
   const BX = lead ? [-8.75, len / 2 - 7.5] : [-8.75, 8.75];
@@ -179,9 +180,9 @@ function detailGeo(key, lead, lo) { // lo: seen from far away: rounder parts wit
     if (!lo) for (const wx of [-1.25, 1.25]) parts.push([Ax, steel, MX(bx + wx, .43, 0, Math.PI / 2)]);
     parts.push([B, dark, MX(bx, .82, 0, 0, 0, 0, .7, .22, 2.3)]); }
   // body-mounted side skirts that hide most of the bogies (as on real Shinkansen cars), leaving the wheel bottoms visible
-  for (const bx of BX) for (const sd of [1, -1]) parts.push([B, skirt, MX(bx, .72, sd * (Wd / 2 - .16) * (lead && bx > 0 ? .93 : 1), 0, 0, 0, 3.6, .46, .06)]);
+  for (const bx of cut ? [BX[0]] : BX) for (const sd of [1, -1]) parts.push([B, skirt, MX(bx, .72, sd * (Wd / 2 - .16) * (lead && bx > 0 ? .93 : 1), 0, 0, 0, 3.6, .46, .06)]);
   // front skirt / snowplough under the nose of the leading car, and the end skirt of the other cars
-  if (lead) { const Ln = (DIM[key] || DIM.N700S)[2], x0 = len / 2 - Ln; for (let k = 0; k < 6; k++) { const t = (k + .5) / 6, w = Wd * (.92 - .55 * t * t); parts.push([B, skirt, MX(x0 + Ln * .55 * t + 1.2, .62, 0, 0, 0, 0, Ln * .55 / 6 + .05, .62, w)]); }
+  if (lead && !cut) { const Ln = (DIM[key] || DIM.N700S)[2], x0 = len / 2 - Ln; for (let k = 0; k < 6; k++) { const t = (k + .5) / 6, w = Wd * (.92 - .55 * t * t); parts.push([B, skirt, MX(x0 + Ln * .55 * t + 1.2, .62, 0, 0, 0, 0, Ln * .55 / 6 + .05, .62, w)]); }
     parts.push([B, 0x2c2f33, MX(x0 + Ln * .62, .38, 0, 0, 0, 0, .25, .3, Wd * .55)]); }
 
   parts.push([B, 0x3a3e44, MX(0, .8, 0, 0, 0, 0, 13.2, .42, Wd * .86)]);
@@ -204,6 +205,16 @@ function partsFor(key) {
   }
   return GEO[key];
 }
+// The nose made in Blender, for one series so far and only while 設定 → 畫面 asks for it: the parts of the end car are exchanged as a set
+const NOSED = new Map(); let noseBusy = null;
+async function noseStep() { const want = !!(window.SISET && SISET.nose === 'new');
+  for (const key of NOSES) { if (!GEO[key] || !MAT[key]) continue; let N = NOSED.get(key); if (!N) { if (!want || noseBusy) continue; noseBusy = key; try { N = await noseParts(key, { THREE, carGeo, detailGeo, texFor, len: CL - .5, Ln: DIM[key][2], gltf: await gltfLoader() }); N.on = false; N.old = null; NOSED.set(key, N); } catch (e) { console.warn('nose', e); NOSED.set(key, N = { bad: 1 }); } noseBusy = null; }
+    if (N.bad || N.on === want) continue; const g = GEO[key], M_ = MAT[key], all = [M_.lead, M_.burnt, MATX[key].lead], mids = [M_.mid, MATX[key].mid]; for (const m of [...all, ...mids]) { const U = INSTM.get(m); if (U) (all.includes(m) ? all : mids).push(...Object.values(U)); }
+    if (!N.old) N.old = { geo: { lead: g.lead, dl: g.dl, dlL: g.dlL, leadC: g.leadC, doordl: g.doordl, leadF: null, vs: 1 }, lead: [M_.lead.map, M_.lead.emissiveMap, M_.lead.roughnessMap], mid: [M_.mid.map, M_.mid.emissiveMap, M_.mid.roughnessMap] };
+    const S = want ? N : N.old; Object.assign(g, S.geo); const tex = (m, t) => { m.map = t[0]; if (m.emissiveMap) m.emissiveMap = t[1]; m.roughnessMap = t[2]; }; all.forEach(m => tex(m, S.lead)); mids.forEach(m => tex(m, S.mid)); if (want) { N.geo.doordl = doorDefs(key, true); N.geo.leadC = closedGeo(key, true); }
+    for (const [id, P] of TPOOL) if (/^[BODEQWF]1/.test(id) && id.replace(/^[BODEF]1|^[QW]1\d/, '').replace('*', '') === key) { root.remove(P.im); P.im.dispose(); TPOOL.delete(id); }
+    for (const cs of consists.values()) if (cs.key === key) for (const c of cs.list) if (c.lead) { c.mesh.geometry = closedGeo(key, true); c.holder.children[1].geometry = g.dl; addDoors(c, key); }
+    N.on = want; } }
 const DETM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: .05, envMapIntensity: .25 });
 function pantoCars(n) { return n >= 16 ? [4, 12] : n >= 10 ? [3, n - 4] : n >= 8 ? [2, 6] : n >= 6 ? [2] : [1]; }
 const LINKM = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: .95, metalness: 0, side: THREE.DoubleSide }), LINKMX = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: .95, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: .55 }), _la = new THREE.Vector3(), _lb = new THREE.Vector3();
@@ -236,6 +247,7 @@ function tpool(id, geo, mat, own, cast, recv) { let P = TPOOL.get(id); if (P && 
   const Q = { im, n: 0, cap, last: P ? P.last : 0 }; if (P) { im.instanceMatrix.array.set(P.im.instanceMatrix.array); Q.n = P.n; root.remove(P.im); P.im.dispose(); } TPOOL.set(id, Q); root.add(im); return Q; }
 const tput = (id, geo, mat, own, cast, recv, mx) => { const P = tpool(id, geo, mat, own, cast, recv); mx.toArray(P.im.instanceMatrix.array, P.n++ * 16); };
 function trainInst(own) { // after the camera is placed: own = the consists that ride along with it (left out of the speed blur)
+  if (NOSED.size || (window.SISET && SISET.nose === 'new')) noseStep();
   for (const P of TPOOL.values()) P.n = 0;
   _fr.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const pxm = renderer.domElement.height * QL().s / 2 / Math.tan(camera.fov * R2 / 2), cp = camera.position, st = sun.target.position, shR = 385;
   for (const cs of consists.values()) { if (!cs.grp.visible) continue; const key = cs.key, g = GEO[key], ow = own.includes(cs), t = key + (ow ? '*' : ''), M_ = MAT[key];
@@ -244,7 +256,7 @@ function trainInst(own) { // after the camera is placed: own = the consists that
       if (cs.crId) continue; const p = h.position, d = Math.hypot(p.x - cp.x, p.y - cp.y, p.z - cp.z); _sph.center.copy(p); _sph.center.y += 2.5; _sph.radius = 14; const nearSh = Math.hypot(p.x - st.x, p.z - st.z) < shR; if (!nearSh && !_fr.intersectsSphere(_sph)) continue;
       if (l && !ls) tput('L' + key + (ow ? '*' : ''), g.link, LINKM, ow, true, false, l.matrix);
       if (solo || h === HID) continue; const mx = c.tail ? _tm.multiplyMatrices(h.matrixWorld, ROT180) : h.matrixWorld;
-      const od = c.doorOpen && .9 * pxm > d; tput((od ? 'O' : 'B') + (c.lead ? '1' : '0') + t, od ? (c.lead ? g.lead : g.mid) : closedGeo(key, c.lead), c.lead ? M_.lead : M_.mid, ow, true, true, mx);
+      const od = c.doorOpen && .9 * pxm > d, fr = c.lead && g.leadF && !od && d > 90 * QL().lod; tput((od ? 'O' : fr ? 'F' : 'B') + (c.lead ? '1' : '0') + t, od ? (c.lead ? g.lead : g.mid) : fr ? g.leadF : closedGeo(key, c.lead), c.lead ? M_.lead : M_.mid, ow, true, true, mx);
       if (od) c.doors.forEach((dd, k) => { const D = dd.d, id = (c.lead ? '1' : '0') + k + t; tput('Q' + id, D.pg, c.lead ? M_.lead : M_.mid, ow, false, false, _t2.multiplyMatrices(mx, _t3.makeTranslation(dd.px, 0, dd.pz))); if (dd.o > 0) tput('W' + id, D.wg, WAYM, ow, false, false, _t2.multiplyMatrices(mx, _t3.makeTranslation(D.xc, 0, D.side * (D.a + .008)))); });
       if (d < 140 * QL().lod) tput((c.lead ? 'D1' : 'D0') + t, c.lead ? g.dl : g.dm, DETM, ow, true, false, mx); else if (.5 * pxm > .7 * d) tput((c.lead ? 'E1' : 'E0') + t, c.lead ? g.dlL : g.dmL, DETM, ow, false, false, mx); // bogies and wheels: left out once half a metre is under a pixel
       if (c.panto && 2 * pxm > .7 * d) tput('P' + t, g.panto, DETM, ow, false, false, h.matrixWorld); } }
@@ -1769,7 +1781,7 @@ function doorDefs(key, lead) { // door panels carry the body's own texture, so c
   const g = GEO[key] || (GEO[key] = {}), k = lead ? 'dl' : 'dm'; if (g['door' + k]) return g['door' + k];
   const [Wd, Hb] = DIM[key] || DIM.N700S, len = CL - .5, a = Wd / 2, y0 = .95 + .11 * Hb, y1 = .95 + .83 * Hb, out = [];
   for (const u of DOORU[lead ? 0 : 1]) { const x0 = u * len - len / 2, x1 = (u + DWU) * len - len / 2, xc = (x0 + x1) / 2, w = x1 - x0;
-    for (const side of [1, -1]) { const P = [-w / 2, y0, 0, w / 2, y0, 0, w / 2, y1, 0, -w / 2, y1, 0], U = [u, .11, u + DWU, .11, u + DWU, .83, u, .83], I = side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    for (const side of [1, -1]) { const P = [-w / 2, y0, 0, w / 2, y0, 0, w / 2, y1, 0, -w / 2, y1, 0], vs = (lead && g.vs) || 1, U = [u, .11 * vs, u + DWU, .11 * vs, u + DWU, .83 * vs, u, .83 * vs], I = side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); pg.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); pg.setIndex(I); pg.computeVertexNormals();
       const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 0 ? v * .98 : v), 3)); wg.setIndex(I); wg.computeVertexNormals();
       out.push({ xc, side, a, pg, wg, sl: xc > 0 ? -1 : 1, w }); } }
