@@ -3,16 +3,16 @@
 // The uniform follows the written description JR East published in 2019: dark navy jacket with grey lines on the collar, one line round the sleeve for ordinary staff,
 // the same shirt and necktie for women and men, a peaked cap, trousers and no skirt. It carries no logo. Faces, builds and everyday clothes are invented.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { headLists, FS_FACE, FS_CEL } from './people.js?v=34';
+import { headLists, FS_FACE, FS_CEL } from './people.js?v=35';
 import { handSteps, skel, HP, mixPose, turns, grip, FN } from './hand.js?v=1';
 const PI = Math.PI, lerp = (a, b, k) => a + (b - a) * k, cl = v => Math.max(0, Math.min(1, v)), sm = (a, b, v) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v); }, ga = (v, s) => Math.exp(-v * v / s / s), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 export const EYEP = [0, 1.6, -.088], HEADL = 5; // the point between the eyes in the rest pose (feet on 0, facing -z); your own head lives on this layer, which only mirrors look at
 
 // ---------- looks ----------
 const LOOKS = {
-  m: { sh: .149, wide: .97, waist: .96, skin: '#f0c8a2', type: 'm', hair: '#33304a', cut: 'side', age: 27, smile: .55, make: 0, seed: .613, top: '#46586b', trou: 0x4b5466, shoe: 0xe9e8e4, sole: 0xffffff, kind: 'knit' },
-  f: { sh: .130, wide: .84, waist: .80, skin: '#f8d2b2', type: 'f', hair: '#7a4a34', cut: 'bob', age: 25, smile: .5, make: .45, seed: .241, top: '#c9b89b', trou: 0x46506a, shoe: 0x6b4a36, sole: 0x2a211b, kind: 'cardigan' },
-  s: { sh: .130, wide: .84, waist: .79, skin: '#ffdcc6', type: 'f', hair: '#5a3730', cut: 'staff', eye: 4, age: 25, smile: .9, make: 1, seed: .377, top: '#27334f', trou: 0x222d47, shoe: 0x15161a, sole: 0x0d0e10, kind: 'uniform', cap: 1 } };
+  m: { sh: .166, wide: 1.0, waist: .96, skin: '#f0c8a2', type: 'm', hair: '#33304a', cut: 'side', age: 27, smile: .55, make: 0, seed: .613, top: '#46586b', trou: 0x4b5466, shoe: 0xe9e8e4, sole: 0xffffff, kind: 'knit' },
+  f: { sh: .143, wide: .88, waist: .80, skin: '#f8d2b2', type: 'f', hair: '#7a4a34', cut: 'bob', age: 25, smile: .5, make: .45, seed: .241, top: '#c9b89b', trou: 0x46506a, shoe: 0x6b4a36, sole: 0x2a211b, kind: 'cardigan' },
+  s: { sh: .143, wide: .88, waist: .79, skin: '#ffdcc6', type: 'f', hair: '#5a3730', cut: 'staff', eye: 4, age: 25, smile: .9, make: 1, seed: .377, top: '#27334f', trou: 0x222d47, shoe: 0x15161a, sole: 0x0d0e10, kind: 'uniform', cap: 1 } };
 
 // ---------- pictures: one 1024 sheet per person: the torso all round, the face, cloth and hair ----------
 const SH = 1024, R_T = [0, 0, 1024, 512], R_F = [0, 512, 512, 512], R_C = [512, 512, 256, 256], R_H = [768, 512, 256, 256];
@@ -113,7 +113,7 @@ export function person(kind, own) { const S = set(kind), G = new T.Group(), b = 
   for (const [s, x] of [['R', 1], ['L', -1]]) { Object.assign(par, { ['arm' + s]: 'chest', ['fore' + s]: 'arm' + s, ['hand' + s]: 'fore' + s, ['thigh' + s]: 'hips', ['shin' + s]: 'thigh' + s, ['foot' + s]: 'shin' + s }); FN.forEach((f, i) => { for (let j = 1; j < 4; j++) { par[f + j + s] = j > 1 ? f + (j - 1) + s : 'hand' + s; const p = K.F[i].P[j - 1]; at[f + j + s] = V(x * (sx + p[0]), JY.hand - p[1], -p[2]); } }); }
   BN.forEach(n => { if (at[n]) return; const s = /R$/.test(n) ? 1 : /L$/.test(n) ? -1 : 0, q = n.replace(/[RL]$/, ''); at[n] = V(s * (/thigh|shin|foot/.test(q) ? HX : s ? sx : 0), JY[q], 0); });
   BN.forEach((n, i) => { const p = par[n]; b[i].position.copy(at[n]); if (p) { b[i].position.sub(at[p]); b[B[p]].add(b[i]); } }); G.add(b[0]); G.updateMatrixWorld(true);
-  const sk = new T.Skeleton(b), M = (g, m) => { const o = new T.SkinnedMesh(g, m); o.frustumCulled = false; o.bind(sk, new T.Matrix4()); G.add(o); return o; }, m = M(S.body, S.mat), hd = M(S.hands, S.skin), h = M(S.head, S.skin), c = S.cap ? M(S.cap, S.mat) : null; if (own) for (const o of [h, c]) if (o) o.layers.set(HEADL); b[B.head].position.y -= .014; b[B.head].scale.setScalar(1.30);
+  const sk = new T.Skeleton(b), M = (g, m) => { const o = new T.SkinnedMesh(g, m); o.frustumCulled = false; o.bind(sk, new T.Matrix4()); G.add(o); return o; }, m = M(S.body, S.mat), hd = M(S.hands, S.skin), h = M(S.head, S.skin), c = S.cap ? M(S.cap, S.mat) : null; if (own) for (const o of [h, c]) if (o) o.layers.set(HEADL); b[B.head].position.y -= .014; b[B.head].scale.setScalar(1.05);
   const P = { G, kind, b: n => b[B[n]], sh: sx, rest: at, mesh: m, headM: h, handM: hd, K, u: S.u, q: {} }; return P; }
 // eyes and mouth: shut 0..1, side and up (metres on the face), mouth 0..1
 const face = (P, shut, gx, gy, mo) => P.u.uEye.value.set(shut, gx, gy, mo), blink = t => { const c = t % 3.7, d = t % 9.1; return Math.max(ga(c - .4, .07), ga(d - 5.2, .07)); };
