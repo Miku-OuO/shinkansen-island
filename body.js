@@ -3,7 +3,7 @@
 // The uniform follows the written description JR East published in 2019: dark navy jacket with grey lines on the collar, one line round the sleeve for ordinary staff,
 // the same shirt and necktie for women and men, a peaked cap, trousers and no skirt. It carries no logo. Faces, builds and everyday clothes are invented.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { headLists, FS_FACE, FS_CEL } from './people.js?v=32';
+import { headLists, FS_FACE, FS_CEL } from './people.js?v=34';
 import { handSteps, skel, HP, mixPose, turns, grip, FN } from './hand.js?v=1';
 const PI = Math.PI, lerp = (a, b, k) => a + (b - a) * k, cl = v => Math.max(0, Math.min(1, v)), sm = (a, b, v) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v); }, ga = (v, s) => Math.exp(-v * v / s / s), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 export const EYEP = [0, 1.6, -.088], HEADL = 5; // the point between the eyes in the rest pose (feet on 0, facing -z); your own head lives on this layer, which only mirrors look at
