@@ -35,14 +35,21 @@ async function vurl() { if (!VURL) VURL = (await (await fetch('https://tiles.ope
 const tileLL = (x, y, z) => { const n = 2 ** z; return [Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) / R2, x / n * 360 - 180]; };
 function vtile(x, y) { const k = x + '/' + y; if (!VT.has(k)) VT.set(k, (async () => {
   try { const r = await fetch((await vurl()).replace('{z}', 14).replace('{x}', x).replace('{y}', y)); if (!r.ok) return null; const t = new VectorTile(new Pbf(new Uint8Array(await r.arrayBuffer()))), ll = p => tileLL(x + p.x / 4096, y + p.y / 4096, 14);
-    const B = [], Rd = []; const bl = t.layers.building;
+    const B = [], Rd = []; const bl = t.layers.building; let far = 0; // how far past its edge the tile's buildings are kept
+    if (bl) for (let f = 0; f < bl.length; f++) { const ft = bl.feature(f); if (ft.type === 3) for (const r of ft.loadGeometry()) for (const p of r) far = Math.max(far, -p.x, -p.y, p.x - 4096, p.y - 4096); }
+    const add = (r, h, mh) => { const [q, key] = far > 4 ? atEdge(r, far) : [r]; if (q.length < 4) return; const b = mkB(q.map(ll), h, mh); if (key) b.hc = ll(key); B.push(b); };
     if (bl) for (let f = 0; f < bl.length; f++) { const ft = bl.feature(f); if (ft.type !== 3) continue; const h = Math.max(3, +ft.properties.render_height || 7), mh = +ft.properties.render_min_height || 0; let outer = null;
-      for (const r of ft.loadGeometry()) { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i].x * r[i + 1].y - r[i + 1].x * r[i].y; if (a > 0) { if (outer) B.push(mkB(outer, h, mh)); outer = r.map(ll); } } if (outer) B.push(mkB(outer, h, mh)); }
+      for (const r of ft.loadGeometry()) { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i].x * r[i + 1].y - r[i + 1].x * r[i].y; if (a > 0) { if (outer) add(outer, h, mh); outer = r; } } if (outer) add(outer, h, mh); }
     const tl = t.layers.transportation; const RW = { motorway: 10, trunk: 8, primary: 7, secondary: 6, tertiary: 5, minor: 3.6, service: 2.6 };
     if (tl) for (let f = 0; f < tl.length; f++) { const ft = tl.feature(f); if (ft.type !== 2) continue; const w = RW[ft.properties.class]; if (!w || ft.properties.brunnel === 'tunnel') continue; for (const l of ft.loadGeometry()) Rd.push({ w, br: ft.properties.brunnel === 'bridge', pts: l.map(ll) }); }
     const poly = (n, f) => { const L = t.layers[n], O = []; if (L) for (let i = 0; i < L.length; i++) { const ft = L.feature(i); if (ft.type === f[0] && f[1](ft.properties)) O.push(...ft.loadGeometry().map(r => r.map(ll))); } return O; };
     const Wd = poly('landcover', [3, q => q.class === 'wood']), Wa = poly('water', [3, q => q.class !== 'ocean']), Ww = poly('waterway', [2, q => q.brunnel !== 'tunnel']);
     return { B, Rd, Wd, Wa, Ww }; } catch (e) { return null; } })()); if (VT.size > 80) VT.delete(VT.keys().next().value); return VT.get(k); }
+// A long building over the edge of a tile comes in two pieces, one in either tile, that overlap. Each is cut at the edge itself, so that they meet and
+// no wall stands twice; key: a place on the cut, the same in both, so that both choose the same kind and colour. r: closed ring in the tile's units
+function atEdge(r, far) { let key = null; for (const [k, side] of [['x', -1], ['x', 1], ['y', -1], ['y', 1]]) { const o = k === 'x' ? 'y' : 'x', lim = side < 0 ? 0 : 4096, over = p => (p[k] - lim) * side, n = r.length - 1; let cut = false; for (let i = 0; i < n; i++) if (over(r[i]) > far - 1.5 && over(r[i + 1]) > far - 1.5) cut = true; if (!cut) continue;
+    const q = [], at = []; for (let i = 0; i < n; i++) { const a = r[i], b = r[i + 1], u = over(a), v = over(b); if (u <= 0) q.push(a); if ((u < 0 && v > 0) || (u > 0 && v < 0)) { const c = { [k]: lim, [o]: a[o] + (b[o] - a[o]) * u / (u - v) }; q.push(c); at.push(c[o]); } }
+    if (q.length < 3) return [[]]; q.push(q[0]); r = q; if (at.length) key = { [k]: lim, [o]: Math.round((Math.min(...at) + Math.max(...at)) / 16) * 8 }; } return [r, key]; }
 function mkB(ring, h, mh) { let la = 0, lo = 0; for (const p of ring) { la += p[0]; lo += p[1]; } return { ring, h, mh, c: [la / ring.length, lo / ring.length] }; }
 // ---------- geometry helpers ----------
 class Geo { constructor() { this.p = []; this.c = []; this.i = []; this.u = []; } quadU(a, b, c, d, col, uv) { this.u.push(...uv); this.quad(a, b, c, d, col); } quad(a, b, c, d, col) { const s = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); for (let k = 0; k < 4; k++) this.c.push(...col); this.i.push(s, s + 2, s + 1, s, s + 3, s + 2); }
@@ -58,7 +65,7 @@ class Geo { constructor() { this.p = []; this.c = []; this.i = []; this.u = []; 
       r.n = nq; r.c = cq; if (p.length / 3 < 65536) r.i = Uint16Array.from(i); }
     return r; } }
 // several layers in one: lay says which picture each corner uses, grp where each picture's triangles are (for browsers without WebGL 2)
-function joined(list, q) { const G = new Geo(), lay = [], grp = []; list.forEach((g, t) => { if (!g.i.length) return; const o = G.p.length / 3; grp.push([t, G.i.length, g.i.length]); for (const k of ['p', 'c', 'u']) { const a = g[k], b = G[k]; for (let i = 0; i < a.length; i++) b.push(a[i]); } for (let i = 0; i < g.i.length; i++) G.i.push(g.i[i] + o); for (let i = g.p.length / 3; i > 0; i--) lay.push(t); });
+function joined(list, q) { const G = new Geo(), lay = [], grp = []; list.forEach((g, t) => { if (!g.i.length) return; const o = G.p.length / 3; grp.push([t, G.i.length, g.i.length]); for (const k of ['p', 'c', 'u']) { const a = k === 'u' && g.noUV ? Array(g.p.length / 3 * 2).fill(0) : g[k], b = G[k]; for (let i = 0; i < a.length; i++) b.push(a[i]); } for (let i = 0; i < g.i.length; i++) G.i.push(g.i[i] + o); for (let i = g.p.length / 3; i > 0; i--) lay.push(t); });
   if (!G.i.length) return null; return { ...G.out(q), lay: Uint8Array.from(lay), grp }; }
 function earcut(pts) { const ring = pts.map((_, i) => i); let area = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a[0] * b[1] - b[0] * a[1]; } if (area < 0) ring.reverse();
   const cr = (a, b, c) => (pts[b][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[c][0] - pts[a][0]), out = []; let g = 0;
@@ -463,25 +470,56 @@ function jpStyle(A, ht, low, dens, reg, r) { let kind, roof = 'flat', fin = null
   else kind = (dens === 2 && r(21) < .6) || A > 3000 ? 'off' : 'man';
   const [bw, fh, gf, fac] = KIND[kind], wc = c3(pickL(WALL[kind === 'house2' || kind === 'shed' ? 'house' : kind === 'shop' ? 'com' : kind], r(22)));
   return { kind, bw, fh, gf: kind === 'com' ? (dens === 2 || r(23) < .5 ? 6 : -1) : gf, fac, n, roof, fin, pitch, door, noWin, wc, rc: fin ? c3(pickL(RFN[fin][1], r(24))) : null, rt: fin ? RFN[fin][0] : 0 }; }
+// ---------- houses modelled in Blender (houses/, houses.js): which one stands on this outline, which way it looks, in what colours ----------
+let FLAT = null, KIT = null; // [{ box: [x0, x1, z0, z1], roofs }] from the page, null where they cannot be drawn
+const KWALL = [[.2, '#ece5d6'], [.16, '#f1eee8'], [.14, '#e2d6c0'], [.12, '#dcd9d2'], [.1, '#d3c4a9'], [.1, '#cfccc4'], [.07, '#c9b08e'], [.06, '#b8a68c'], [.05, '#a8a49c']];
+const RTL = v => 255 * (Math.min(255, v) / 255) ** 1.1; // for the shader, which only squares it
+const pk3 = (a, b, c) => Math.max(0, Math.min(255, Math.round(a))) + Math.max(0, Math.min(255, Math.round(b))) * 256 + Math.max(0, Math.min(255, Math.round(c))) * 65536;
+// what each house of the kit is for, by its letter; the numbers: how far it may shrink and grow. TILE: roofs of clay tiles, the others slate or metal
+const KTILE = 'ABCDL', KNEW = 'GHIJM', KFIT = { E: [.8, 1.33], F: [.8, 1.36], K: [.78, 1.25], N: [.72, 1.35], P: [.5, 1.8], Q: [.62, 1.35], R: [.6, 1.75], T: [.72, 1.4] };
+// O: the rectangle round the outline. Every house that may stand here (its letters in S) is tried both ways round; it may grow or shrink by about a fifth, and its front looks as far south as it can
+function kitPick(O, r, S, wide = 1) { const e = Math.min(.3, O.W * .05), L = O.L - e, W = O.W - e, D = [[O.ux, O.uz, 0], [-O.ux, -O.uz, 0], [-O.uz, O.ux, 1], [O.uz, -O.ux, 1]]; let b = null, bs = 1.1; // the outline on the map follows the eaves more than the walls
+  KIT.forEach((k, i) => { if (!S.includes(k.name)) return; const kx = k.box[1] - k.box[0], kz = k.box[3] - k.box[2], [lo, hi] = KFIT[k.name] || [.8 / wide, 1.27 * wide]; for (const [fx, fz, s] of D) { const sx = (s ? L : W) / kx, sz = (s ? W : L) / kz; if (sx < lo || sx > hi || sz < lo || sz > hi) continue; const c = Math.abs(Math.log(sx)) + Math.abs(Math.log(sz)) + Math.abs(Math.log(sx / sz)) * .5 + (1 - fz) * .22 + r(30 + i) * .1; if (c < bs) { bs = c; b = { i, fx, fz, sx, sz }; } } });
+  return b; }
+// which houses may stand on an outline: st from jpStyle, A its area, c the colour of its roof on the photo (a strong colour that is not that of fired clay means painted metal)
+function kitFor(st, A, O, c, dens, r) { const mx = Math.max(...c), mn = Math.min(...c), clay = c[0] > c[2] * 1.25 && c[0] > c[1] * 1.08, paint = mx - mn > 26 && !clay; let metal = st.rt === 2 || paint, L = null; const T = S => L = kitPick(O, r, S);
+  if (st.kind === 'shed' || A < 34) { T('PQ'); metal = true; }
+  else if (st.kind === 'house' || st.kind === 'house2' || st.kind === 'farm') { const tile = st.rt === 0 && !paint, one = st.n === 1 || (dens === 0 && tile && r(50) < .22);
+    if (st.n === 3 && A < 90) T('K'); if (!L && A < 42) T('Q'); if (!L && one) T('F'); if (!L) T(tile ? A > 105 ? 'EF' + KTILE : KTILE : KNEW); if (!L) T(A > 105 ? 'EFM' + KTILE : KTILE + KNEW); if (!L) L = kitPick(O, r, KTILE + KNEW, 1.09); }
+  else if (st.kind === 'apt' && st.n === 2) T('N'); else if (st.kind === 'shop' && A < 230) { T('T'); metal = true; } else if (st.kind === 'fac' && A < 420) { T('R'); metal = true; }
+  if (L) L.metal = metal; return L; }
+// the colour of the roof as the aerial photo shows it: the middle one of the spots well inside the outline. f: a place in the chunk -> where it is on the photo, 0 to 1
+function roofRGB(ph, O, f, cast) { const C = []; for (const a of [-.27, -.09, .09, .27]) for (const c of [-.22, 0, .22]) { const x = O.cx + O.ux * O.L * a - O.uz * O.W * c, z = O.cz + O.uz * O.L * a + O.ux * O.W * c, [u, v] = f(x, z), i = u * ph.S | 0, j = v * ph.S | 0; if (i < 0 || j < 0 || i >= ph.S || j >= ph.S) continue; const k = (j * ph.S + i) * 4, d = ph.data; C.push([d[k] + d[k + 1] + d[k + 2], d[k], d[k + 1], d[k + 2]]); }
+  if (!C.length) return null; C.sort((a, b) => a[0] - b[0]); const m = C.length >> 1, q = C.slice(Math.max(0, m - 1), m + 2); const c = [1, 2, 3].map(i => q.reduce((s, c) => s + c[i], 0) / q.length), R = c[0] / cast[0], B = c[2] / cast[1], g = Math.max(c[1], Math.min(R, B) * .99) /* no roof is purple */, l = (c[0] * .3 + c[1] * .59 + c[2] * .11) / (R * .3 + g * .59 + B * .11); const y = (R * .3 + g * .59 + B * .11) * l, mx = Math.max(R, g, B) * l, mn = Math.min(R, g, B) * l, t = .65 * Math.max(0, Math.min(1, 1.6 - (mx - mn) / Math.max(1, mx) * 7)); /* nearly grey is grey: the blue is the sky in the photo */ return [R * l + (y * .99 - R * l) * t, g * l + (y - g * l) * t, B * l + (y * 1.012 - B * l) * t].map(v => Math.min(255, v * .9)); }
 // walls of one building: FG facade geos, BG plain geo (plinth); P open ring, fb floor level, ye eave, y0 footing
-function jpWalls(FG, BG, P, y0, fb, ye, st, h, plinth) { const sa = Math.sign(areaP(P)) || 1, n = Math.max(1, Math.round((ye - fb) / st.fh)), fh = (ye - fb) / n, kv = h % 8;
+// set: puts down one piece of the kit (a whole balcony, a window frame) where the picture alone would be flat: its letter, the middle of its foot, outward direction, how far it is stretched
+const PIECE = { 0: 'u0', 1: 'u1', 2: 'u2', 5: 'u5', 6: 'u6', 8: 'u8' }, PSIZE = { u0: [3, 2.8], u1: [3, 2.8], u2: [3, 2.8], u5: [3.2, 3.4], u6: [3.2, 3.5], u8: [6, 6], w1: [3.4, 2.85], w2: [3.4, 2.85], x1: [3.3, 3], x2: [3.3, 3], y1: [3.4, 2.9] };
+function jpWalls(FG, BG, P, y0, fb, ye, st, h, plinth, set) { const sa = Math.sign(areaP(P)) || 1, n = Math.max(1, Math.round((ye - fb) / st.fh)), fh = (ye - fb) / n, kv = h % 8;
   let lw = -1, li = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > lw) { lw = L; li = i; } }
-  if (plinth) { for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], ex = b[0] - a[0], ez = b[1] - a[1]; wallQ(BG, a, b, y0, fb, 0, 0, 0, 0, [.66, .65, .62], [ez * sa, -ex * sa]); } y0 = fb; }
+  if (plinth) { for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], ex = b[0] - a[0], ez = b[1] - a[1]; wallQ(BG.x, a, b, y0, fb, 0, 0, 0, 0, [.66, .65, .62], [ez * sa, -ex * sa]); } y0 = fb; }
   for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez); if (L < .05) continue;
     const out = [ez * sa, -ex * sa], nb = st.noWin ? 0 : Math.round(L / st.bw), ku = (h >> 3) % 16 + i * 3, V = y => (y - fb) / fh + kv, col = st.wc;
     if (!nb) { wallQ(FG[st.fac], a, b, y0, ye, .03, .03 + Math.min(.14, .14 * L / st.bw), V(y0), V(ye), col, out); continue; }
+    const ox = out[0] / L, oz = out[1] / L, fac = set && (st.kind === 'man' || st.kind === 'apt') && L < lw * .62 ? 11 : st.fac, put = (k, i, n, j, m = 0, lot) => { const [w, t] = PSIZE[k], u = (i + .5) / n; set(k, a[0] + ex * u, fb + j * fh, a[1] + ez * u, ox, oz, L / n / w, fh / t, m, st.wc, h + i * 31 + j * 977, lot); };
+    if (set && fac !== 11 && (st.kind === 'man' || st.kind === 'apt')) { // flats: the doors on the north side, balconies on the others. Every bay of every floor is a piece with a real recess
+      // that is drawn near by, and one picture of the same pieces, four by four, on the whole wall for far away (tools/house/flats.py, FLAT). c, r: column and floor in that picture
+      const t = oz < -.55 ? 3 : st.kind === 'man' ? HSH(h, 60) < .7 ? 0 : 1 : 2, c0 = h & 31, r0 = (h >> 5) & 63, back = ex * oz - ez * ox < 0; for (let j = 0; j < n; j++) for (let k = 0; k < nb; k++) { const c = (c0 + (back ? nb - 1 - k : k)) & 31, r = (r0 + j) & 63; put(FLAT[t][(r & 3) * 4 + (c & 3)], k, nb, j, t === 3 ? 0 : c & 1, c + r * 32); }
+      wallQ(FG[12 + t], [a[0] + ox * .03, a[1] + oz * .03], [b[0] + ox * .03, b[1] + oz * .03], fb, ye, back ? c0 + nb : c0, back ? c0 : c0 + nb, r0, r0 + n, col, out);
+      wallQ(BG.x, [a[0] - ox * 1.62, a[1] - oz * 1.62], [b[0] - ox * 1.62, b[1] - oz * 1.62], fb, ye, 0, 0, 0, 0, col.map(v => v ** 2.2 * .5), out); // behind the balconies, for the chinks between two blocks
+      wallQ(BG.x, a, b, y0, fb + .02, 0, 0, 0, 0, [.42, .41, .39], out); continue; }
     const gfTop = Math.min(ye, fb + fh), door = st.door && i === li && n >= 1, shop = st.gf >= 0;
+    if (set) for (let j = 0; j < n; j++) for (let k = 0; k < nb; k++) { const q = j === 0 && shop ? PIECE[st.gf] : j === 0 && door && k === (h >> 5) % nb ? 'u2' : PIECE[fac]; if (q) put(q, k, nb, j, ex * oz - ez * ox < 0 ? 1 : 0); /* the picture runs from a to b */ }
     if (door || shop) { if (shop) wallQ(FG[st.gf], a, b, y0, gfTop, ku, ku + nb, V(y0), V(gfTop), col, out);
       else { const d = (h >> 5) % nb, pt = t => [a[0] + ex * t, a[1] + ez * t], A1 = pt(d / nb), B1 = pt((d + 1) / nb);
-        if (d > 0) wallQ(FG[st.fac], a, A1, y0, gfTop, ku, ku + d, V(y0), V(gfTop), col, out);
+        if (d > 0) wallQ(FG[fac], a, A1, y0, gfTop, ku, ku + d, V(y0), V(gfTop), col, out);
         wallQ(FG[2], A1, B1, y0, gfTop, 0, 1, V(y0), V(gfTop), col, out);
-        if (d + 1 < nb) wallQ(FG[st.fac], B1, b, y0, gfTop, ku + d + 1, ku + nb, V(y0), V(gfTop), col, out); }
-      if (ye > gfTop + .01) wallQ(FG[st.fac], a, b, gfTop, ye, ku, ku + nb, V(gfTop), V(ye), col, out); }
-    else wallQ(FG[st.fac], a, b, y0, ye, ku, ku + nb, V(y0), V(ye), col, out); } }
+        if (d + 1 < nb) wallQ(FG[fac], B1, b, y0, gfTop, ku + d + 1, ku + nb, V(y0), V(gfTop), col, out); }
+      if (ye > gfTop + .01) wallQ(FG[fac], a, b, gfTop, ye, ku, ku + nb, V(gfTop), V(ye), col, out); }
+    else wallQ(FG[fac], a, b, y0, ye, ku, ku + nb, V(y0), V(ye), col, out); } }
 // pitched roof over the oriented rectangle O (centre, long axis u, length L, width W) whose walls stop at ye; RG roof geos, BG gables
 function jpRoof(RG, BG, O, ye, st, h) { const g = RG[st.rt], p = st.pitch, ov = st.kind === 'farm' ? .8 : st.kind === 'fac' ? .3 : .5, hl = O.L / 2, hw = O.W / 2, X = hl + ov, Z = hw + ov, yl = ye - ov * p,
     W3 = (x, z, y) => [O.cx + O.ux * x - O.uz * z, y, O.cz + O.uz * x + O.ux * z], U = [O.ux, 0, O.uz], Vv = [-O.uz, 0, O.ux], dirS = s => [Vv[0] * s, 1, Vv[2] * s], dirE = s => [O.ux * s, 1, O.uz * s], rc = st.rc,
-    gc = st.kind === 'farm' ? [.36, .28, .21] : st.wc.map(v => v * .96), yr = yl + Z * p;
+    gc = st.kind === 'farm' && !KIT ? [.36, .28, .21] : st.wc.map(v => KIT ? v ** 2.2 * .95 : v * .96), yr = yl + Z * p;
   const ridge = (x0, x1, y) => { if (g.cap) { RGC.push(...g.cap); g.cap = null; } if (st.rt !== 0 || st.kind !== 'farm') return; /* the tiled ridge (棟) only where it shows: big farmhouse roofs */ const k = .22, t = .14; for (const s of [-1, 1]) polyF(g, [W3(x0, 0, y + t), W3(x1, 0, y + t), W3(x1, k * s, y - k * p + .02), W3(x0, k * s, y - k * p + .02)], rc.map(v => v * .8), dirS(s), U, 2); };
   if (st.roof === 'shed') { const yh = ye + O.W * p, yt = yh + ov * p; // low side at -z, high at +z
     polyF(g, [W3(-X, -Z, yl), W3(X, -Z, yl), W3(X, Z, yt), W3(-X, Z, yt)], rc, [0, 1, 0], U, 2);
@@ -502,7 +540,11 @@ function jpRoof(RG, BG, O, ye, st, h) { const g = RG[st.rt], p = st.pitch, ov = 
     polyF(BG, [W3((xk - .05) * s, -zk, yk), W3((xk - .05) * s, zk, yk), W3((xk - .05) * s, 0, yr)], gc, dirE(s)); }
   ridge(-xk - .2, xk + .2, yr); }
 // hip roof laid round any footprint (eaves out by the overhang, a flat top where the slopes would cross); false if it cannot be
-function jpHipAny(RG, P, ye, st) { const g = RG[st.rt], p = st.pitch, ov = .45, outer = insetP(P, -ov); if (!outer) return false;
+// two blocks whose outlines lie over each other: where the balconies of one stand right behind (or in the same place as) those of the other, only the front ones stay
+function oneFront(PB, DS) { const G = new Map(), key = (x, z) => Math.floor(x / 6) + ',' + Math.floor(z / 6); for (const p of PB) { const k = key(p[2], p[4]), a = G.get(k); a ? a.push(p) : G.set(k, [p]); } const gone = new Set();
+  for (const p of PB) { const [at, b, x, y, z, ox, oz, w, h] = p; let c = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of G.get(key(x + i * 6, z + j * 6)) || []) { if (q[1] === b || q[5] * ox + q[6] * oz < .97 || Math.abs(q[3] - y) > h * .6) continue; const dx = q[2] - x, dz = q[4] - z, d = dx * ox + dz * oz; if (d > 1.4 || d < -.04 || d < .04 && q[1] > b) continue; c += Math.max(0, (w + q[7]) / 2 - Math.max(Math.abs(dx * oz - dz * ox), Math.abs(w - q[7]) / 2)); } if (c > w * .8) gone.add(at); }
+  return gone.size ? DS.filter((_, i) => !gone.has(i - i % 8)) : DS; }
+function jpHipAny(RG, P, ye, st) { { const n = P.length, s = Math.sign(areaP(P)) || 1; let c = 0; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], q = P[(i + 2) % n], x = b[0] - a[0], z = b[1] - a[1], u = q[0] - b[0], v = q[1] - b[1]; if ((x * v - z * u) * s < -.2 * Math.hypot(x, z) * Math.hypot(u, v)) c++; } if (c > 2) return false; } /* too many corners turn inwards: its slopes would run into each other, so it keeps a flat roof */ const g = RG[st.rt], p = st.pitch, ov = .45, outer = insetP(P, -ov); if (!outer) return false;
   let w = Math.abs(areaP(P)) * 2 / P.reduce((s, a, i) => s + Math.hypot(P[(i + 1) % P.length][0] - a[0], P[(i + 1) % P.length][1] - a[1]), 0), d = .45 * w, inner = null;
   for (let k = 0; k < 3 && !inner; k++, d *= .6) inner = d > .3 ? insetP(P, d) : null; if (!inner) return false; d /= .6;
   const yl = ye - ov * p, yt = ye + d * p, sa = Math.sign(areaP(P)) || 1;
@@ -690,6 +732,7 @@ async function buildChunk(m) {
             let s0 = null; for (let j = 0; j <= m; j++) { const p_ = pt((j + .5) / m), free = j < m && !zt.near(...p_) && !onSlab([[p_[0] - .3, p_[1] - .3], [p_[0] + .3, p_[1] - .3], [p_[0] + .3, p_[1] + .3], [p_[0] - .3, p_[1] + .3]], slabRoom(slabs(f.s))); if (free && s0 == null) s0 = j; if (!free && s0 != null) { const c = pt(s0 / m), d = pt(j / m); stg.quad([c[0], y0, c[1]], [d[0], y0, d[1]], [d[0], yb, d[1]], [c[0], yb, c[1]], wc); s0 = null; } } }
           y0 = yb; y1 = Math.max(y1, yb + 4.2); extrude(stg, W, y0, y0 + .1, wc, wc, 0, 1); }
         for (const [W_, ya, yb] of zt != null ? [[W, y0, y1]] : besideSlab(W, y0, y1, slabs(f.s))) { const W = W_, y0 = ya, y1 = yb; if (f.st && STY[f.s]) { const sty = [...STY[f.s]]; if (f.rc && sty[2] === 'f') sty[3] = f.rc; styledBuilding(stg, W, y0, y1, sty); landmark(stg, f, W, y0, y1); }
+        else if (KIT && y1 - y0 > 6.5 && y0 <= base + 1 && await vtP) (res.tall = res.tall || []).push([W.slice(0, -1), y0, y1, hexC(f.col, [.8, .78, .74]), hexC(f.rc, [.5, .51, .52]), Math.abs(Math.round(f.c[0] * 1e5) * 31 + Math.round(f.c[1] * 1e5) * 17)]); // given real walls with the other buildings
         else { const wc = hexC(f.col, [.84, .83, .80]); extrude(stg, W, y0, y1, wc, hexC(f.rc, [.55, .57, .6]), Math.min(40, Math.max(1, Math.round((y1 - y0) / 4.2))), y0 > base + 1); } } } }
     for (const L of LANDMARKS) { const [px, py] = mercPx(L.la, L.lo); if (Math.floor(px / 32) === x && Math.floor(py / 32) === y) { const [lx, lz] = TW(L.la, L.lo); try { L.fn(stg, lx, lz, Math.max(0, hLL(L.la, L.lo))); } catch (e) { } } } }
   if (rooms.size) { const Q = [...rooms].flatMap(n => [...trackRoom(n, TW), ...slabRoom(slabs(n))]); plat = cutPlat(plat, Q); const X = cutPlat(xpl, Q), o = stg.p.length / 3; for (const v of X.p) stg.p.push(v); for (const v of X.c) stg.c.push(v); for (const v of X.i) stg.i.push(v + o);
@@ -740,7 +783,9 @@ async function buildChunk(m) {
   // OSM buildings and roads (near chunks)
   const ph = await photoP;
   if (near) { const V = await vtP; if (V) { const [la0, lo0] = tileLL(x, y, 15), [la1, lo1] = tileLL(x + 1, y + 1, 15), inC = (la, lo) => la <= la0 && la > la1 && lo >= lo0 && lo < lo1;
-      const bg = new Geo(), rg = new Geo(), FG = [...Array(10)].map(() => new Geo()), RG = [...Array(3)].map(() => new Geo()), roof = new Geo(); bg.noUV = true; const SG = m.sn && det ? SNG : null;
+      const PB = []; let SETB = 0; const HS = [], DS = [], KI = KIT && Object.fromEntries(KIT.map((k, i) => [k.name, i])), RY = (x, z) => Math.round((z * .5 + .5) * 4095) + 4096 * Math.round((x * .5 + .5) * 4095), // which way it looks: cosine and sine
+        SET = KIT && ((k, x, y, z, ox, oz, sx, sy, m, wc, h, lot) => { const c = wc.map(v => RTL(v * 255)); if (k > 'v') PB.push([DS.length, SETB, x, y, z, ox, oz, sx * PSIZE[k][0], sy * PSIZE[k][1]]); (k > 'a' ? DS : HS).push(x, y, z, RY(ox, oz), pk3(sx * 128, sy * 128, 128), pk3(...c), pk3(...c), KI[k] + (m ? 64 : 0) + 256 * (lot ?? HSH(h, 45) * 2047 | 0)); }), PXY = (X, Z) => { const [mx, my] = WP(X, Z); return [(mx - X0) / span, (my - Y0) / span]; }; const bg = new Geo(), rg = new Geo(), FG = [...Array(16)].map(() => new Geo()), RG = [...Array(3)].map(() => new Geo()), roof = new Geo(); bg.noUV = true; const bx = KIT ? new Geo() : bg; bx.noUV = true; bg.x = bx; /* what is too small to be seen from far away: foundations and the rims of flat roofs */ const SG = m.sn && det ? SNG : null;
+      if (res.tall) { for (const [P, y0, y1, wc, rc, h] of res.tall) { const [bw, fh, , fac] = KIND.off; jpWalls(FG, bg, P, y0, y0, y1, { kind: 'off', bw, fh, gf: -1, fac, door: 0, noWin: 0, wc }, h, 0, SET); const tri = earcut(P), s0 = bg.p.length / 3; for (const p of P) { bg.p.push(p[0], y1, p[1]); bg.c.push(...rc); } for (let i = 0; i < tri.length; i += 3) bg.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]); } delete res.tall; }
       const [cla, clo] = tileLL(x + .5, y + .5, 15), reg = regionOf(cla, clo), WP = (wx, wz) => mercPx(o.lat - wz / ky, o.lon + wx / KX);
       const SP = STP.get(x + ',' + y) || [];
       // buildings left out here (our own station buildings, PLATEAU areas, the track corridor, water): a building:part that stood on one
@@ -758,26 +803,37 @@ async function buildChunk(m) {
         for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) for (let j = Math.floor(z0 / cell); j <= Math.floor(z1 / cell); j++) { const px = (i + .5) * cell, pz = (j + .5) * cell; let c = false;
           for (let a = 0, q = W.length - 1; a < W.length; q = a++) if ((W[a][1] > pz) !== (W[q][1] > pz) && px < (W[q][0] - W[a][0]) * (pz - W[a][1]) / (W[q][1] - W[a][1]) + W[a][0]) c = !c; if (c) occ.add(i + ',' + j); } };
       const TOPS = new Set(); for (const b of V.B) if (b.mh > .5 && inC(b.c[0], b.c[1])) { const u = under(b); if (u) TOPS.add(u); }
+      // aerial photos have a cast of their own (greenish, bluish), and most roofs are grey: what the greyer ones have in common is taken off all of them
+      let cast = [1, 1]; if (KIT && ph) { const G = []; for (const b of V.B) if (inC(b.c[0], b.c[1]) && b.mh < .5 && b.h < 9) { const [u, v] = PXY(...TW(b.c[0], b.c[1])), i = u * ph.S | 0, j = v * ph.S | 0; if (i < 0 || j < 0 || i >= ph.S || j >= ph.S) continue; const k = (j * ph.S + i) * 4, c = [ph.data[k], ph.data[k + 1], ph.data[k + 2]]; if (Math.max(...c) < Math.min(...c) * 1.3 + 6) G.push(c); }
+        const md = f => { const a = G.map(f).sort((x, y) => x - y); return a.length > 12 ? Math.max(.88, Math.min(1.14, a[a.length >> 1])) : 1; }; cast = [md(c => c[0] / c[1]) / .985, md(c => c[2] / c[1]) / 1.03]; }
       for (const b of V.B) { if (!inC(b.c[0], b.c[1])) continue; foot(b); mark(...TW(b.c[0], b.c[1]), 0); // keep forest trees off every building footprint, drawn here or by PLATEAU
         if (isGone(b)) continue; let gb = b, orphan = false; for (let k = 0, u; k < 6 && (u = under(gb)); k++) { if (isGone(u)) { orphan = true; break; } gb = u; }
         if (orphan || gb.mh > 30) continue; // an upper part whose lower part was left out, or that has nothing under it at all
         const [cx0, cz0] = TW(b.c[0], b.c[1]); const [gx, gy] = mercPx(gb.c[0], gb.c[1]), gl = DEMS.get((gx >> 8) + '_' + (gy >> 8)) ? gb : b, base = Math.min(hLL(gl.c[0], gl.c[1]), ...b.ring.map(p => { const [qx, qz] = TW(p[0], p[1]); const h = meshH(qx, qz); return h == null ? 1e9 : h; })) - .5;
-        const hh = (Math.abs(cx0 * 7 + cz0 * 13) | 0), Wr = b.ring.map(p => TW(p[0], p[1])), P0 = simpP(Wr.slice(0, -1)); if (P0.length < 3) continue;
+        const hc = b.hc || b.c, hh = Math.abs(Math.imul(Math.round(hc[0] * 1e5), 73856093) ^ Math.imul(Math.round(hc[1] * 1e5), 19349663)) >> 1, /* from its place on the map, so that it is the same house whenever this piece of map is built */ Wr = b.ring.map(p => TW(p[0], p[1])), P0 = simpP(Wr.slice(0, -1)); if (P0.length < 3) continue;
         const A = Math.abs(areaP(P0)), ht = b.h - b.mh, low = b.mh < .5 && ht <= 8.5 && !TOPS.has(b), st = jpStyle(A, ht, low, densOf(V, b.c[0], b.c[1]), reg, k => HSH(hh, k));
+        if (KIT) { const O = obbOf(P0), pit = low || (st.kind === 'fac' && st.roof !== 'flat'), q = k => HSH(hh, k), c = O && pit ? (ph && roofRGB(ph, O, PXY, cast)) || (st.rc || [.42, .42, .42]).map(v => v * 255) : null, k = c && A / O.ar > .76 ? kitFor(st, A, O, c, densOf(V, b.c[0], b.c[1]), q) : null; if (c && st.rc) st.rc = c.map(v => v / 255);
+          if (k) { let g1 = -1e9, g0 = 1e9; for (const p of P0) { const g = meshH(p[0], p[1]) ?? base + .5; g1 = Math.max(g1, g); g0 = Math.min(g0, g); } const y = Math.min(g1, g0 + 3) + (g1 - g0 > .45 ? .1 : .03), mir = q(41) < .5, sy = .97 + .07 * q(42), big = KIT[k.i].name === 'R' ? Math.min(1.5, Math.max(1, k.sx)) : 1;
+            if (y - g0 > (A < 24 ? .5 : 1.1)) { const w = P0.map(p => [O.cx + (p[0] - O.cx) * .96, O.cz + (p[1] - O.cz) * .96]), sa = Math.sign(areaP(w)) || 1; w.forEach((a, i) => { const b = w[(i + 1) % w.length]; wallQ(bx, a, b, base, y + .05, 0, 0, 0, 0, [.62, .61, .58], [(b[1] - a[1]) * sa, -(b[0] - a[0]) * sa]); }); }
+            const wl = c3(A < 34 || KIT[k.i].name === 'R' ? pickL(WALL.fac, q(43)) : pickW(KWALL, q(43))).map(v => v * 255 * (.97 + .04 * q(44)));
+            HS.push(O.cx, y, O.cz, RY(k.fx, k.fz), pk3(k.sx * 128, sy * big * 128, k.sz * 128), pk3(...c.map(RTL)), pk3(...wl.map(RTL)), k.i + (mir ? 64 : 0) + (k.metal && KIT[k.i].roof === 3 ? 128 : 0) + 256 * (q(45) * 2047 | 0));
+            if (SG) { const co = k.fz, si = k.fx, L = KIT[k.i].roofs.map(R => { const Q = R.map(([X, Y, Z]) => { X *= k.sx * (mir ? -1 : 1); Z *= k.sz; return [O.cx + co * X + si * Z, y + Y * sy * big, O.cz - si * X + co * Z]; }); const e = Q[2].every((v, i) => Math.abs(v - Q[3][i]) < .01) ? Q.slice(0, 3) : Q; return mir ? e.reverse() : e; }); try { capRoof(SG, L, .5 + .12 * ((hh >> 3) % 5) / 4); } catch (e) { } }
+            mark(cx0, cz0, 0); continue; } }
         // far away (lod 0): the same walls and windows under a flat roof that shows the aerial photo, no sheds, doors or footings
-        if (!det) { if (A < 24) { mark(cx0, cz0, 0); continue; } st.roof = 'flat'; st.door = false; }
+        if (!det && !KIT) { if (A < 24) { mark(cx0, cz0, 0); continue; } st.roof = 'flat'; st.door = false; }
         let gmax = -1e9, gmin = 1e9; for (const p of P0) { const g0 = meshH(p[0], p[1]), q = g0 == null ? base + .5 : g0; gmax = Math.max(gmax, q); gmin = Math.min(gmin, q); }
         // on a slope the ground floor stands on a concrete footing; on flat ground the wall runs into the ground (the strip seen below
         // the floor line is the plain top of the facade tile)
-        const y0 = base + b.mh, home = st.kind === 'house' || st.kind === 'house2' || st.kind === 'farm', pl = det && b.mh < .5 && gmax - gmin > .45, fb = b.mh > .5 ? y0 : pl ? Math.min(gmax, gmin + 3) + (home ? .45 : .12) : gmax + .1;
+        const y0 = base + b.mh, home = st.kind === 'house' || st.kind === 'house2' || st.kind === 'farm', pl = (det || KIT) && b.mh < .5 && gmax - gmin > .45, fb = b.mh > .5 ? y0 : pl ? Math.min(gmax, gmin + 3) + (home ? .45 : .12) : gmax + .1;
         if (SG) for (const g of RG) g.cap = []; let ye = low ? fb + st.n * st.fh + (home ? .2 : 0) : Math.max(base + b.h, fb + 2.4), done = false;
         if (st.roof !== 'flat') { const O = obbOf(P0);
           if (O && A / O.ar > .86 && O.W > 2.4 && O.W < (st.kind === 'fac' ? 70 : 26)) { const hl = O.L / 2, hw = O.W / 2, R = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([a, c]) => [O.cx + O.ux * a - O.uz * c, O.cz + O.uz * a + O.ux * c]);
-            jpWalls(FG, bg, R, y0, fb, ye, st, hh, pl); jpRoof(RG, bg, O, ye, st, hh); done = true; }
-          else if (st.kind !== 'fac' && jpHipAny(RG, P0, ye, { ...st, pitch: Math.min(st.pitch, .45) })) { jpWalls(FG, bg, P0, y0, fb, ye, st, hh, pl); done = true; } }
+            jpWalls(FG, bg, R, y0, fb, ye, st, hh, pl, SET); jpRoof(RG, bg, O, ye, st, hh); done = true; }
+          else if (st.kind !== 'fac' && jpHipAny(RG, P0, ye, { ...st, pitch: Math.min(st.pitch, .45) })) { jpWalls(FG, bg, P0, y0, fb, ye, st, hh, pl, SET); done = true; } }
         const wS = .5 + .12 * ((hh >> 3) % 5) / 4;
         if (SG) { const L = []; for (const g of RG) { if (g.cap) L.push(...g.cap); g.cap = null; } if (done && RGC.length) L.push(...RGC); RGC.length = 0; if (!done) L.length = 0, L.push(P0.map(p => [p[0], ye + .05, p[1]])); if (L.length) try { capRoof(SG, L, wS); } catch (e) { } }
-        if (!done) { jpWalls(FG, bg, P0, y0, fb, ye, st, hh, pl); const tri = earcut(P0), s0 = roof.p.length / 3;
+        if (!done && KIT && b.mh < .5 && A > 60) { const sa = Math.sign(areaP(P0)) || 1, c = st.wc.map(v => v ** 2.2 * .8); P0.forEach((a, i) => { const b = P0[(i + 1) % P0.length], o = [(b[1] - a[1]) * sa, -(b[0] - a[0]) * sa]; wallQ(bx, a, b, ye, ye + .42, 0, 0, 0, 0, c, o); wallQ(bx, a, b, ye, ye + .42, 0, 0, 0, 0, c.map(v => v * .8), [-o[0], -o[1]]); }); } // the low wall round a flat roof
+        SETB++; if (!done) { jpWalls(FG, bg, P0, y0, fb, ye, st, hh, pl, SET); const tri = earcut(P0), s0 = roof.p.length / 3;
           for (const p of P0) { const [mx, my] = WP(p[0], p[1]); roof.p.push(p[0], ye + .05, p[1]); roof.c.push(1, 1, 1); roof.u.push((mx - X0) / span, (my - Y0) / span); }
           for (let i = 0; i < tri.length; i += 3) roof.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]); }
         mark(cx0, cz0, 0); }
@@ -798,7 +854,7 @@ async function buildChunk(m) {
             segs.push([ax, az, bx, bz, L, r.w, id]); } });
         let left = 900; for (const [ax, az, bx, bz, L, w, id] of segs) { if (left <= 0) break; const n = Math.max(1, Math.round(L / 7)), ux = (bx - ax) / L, uz = (bz - az) / L; left -= n; for (const sd of [1, -1]) capLine(SG, n, j => { const u = j / n, X = ax + (bx - ax) * u, Z = az + (bz - az) * u, h = meshH(X, Z); return h == null || CLR.some(q => h > q[6] - .7 && h < q[5] - 2.5 && dSeg(X, Z, q[0], q[1], q[2], q[3]) < q[4] + w / 2 + 3) ? null : [X - uz * sd * w / 2, Math.max(.3, h) + .4, Z + ux * sd * w / 2, -uz * sd, ux * sd]; },
             [[-.15, 0, 0], [.1, 0, .55], [.55, -.05, 1.02], [1.3, -.2, .95], [2.6, -.42, .4], [4.2, -.6, 0]], (x, z) => { const q = RC.get(ck(x, z)); return q !== undefined && q !== id ? 0 : .8 + .45 * HSH(Math.abs(Math.round(x * 1.7) * 31 + Math.round(z * 1.7) * 17), 3); }); } }
-      if (bg.i.length) res.layers.push({ kind: 'bld', ...bg.out(1) }); for (const [k, L] of [['fac', FG], ['rf', RG]]) { const j = joined(L, 1); if (j) res.layers.push({ kind: k, ...j }); } if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out(1) }); res.lod = det ? 1 : 0; if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
+      if (HS.length) res.inst.houses = new Float32Array(HS); if (DS.length) res.inst.decor = new Float32Array(oneFront(PB, DS)); if (!KIT && bg.i.length) res.layers.push({ kind: 'bld', ...bg.out(1) }); for (const [k, L] of KIT ? [['fac', [...FG, ...RG, bg, bx]]] /* walls, roofs (16 to 18) and what is only painted (19, 20) in one draw */ : [['fac', FG], ['rf', RG]]) { const j = joined(L, 1); if (j) res.layers.push({ kind: k, ...j }); } if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out(1) }); res.lod = det || KIT ? 1 : 0; if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
   }
   const STQ = slabRoom(nearStations(m, o).flatMap(n => slabs(n)).map(f => ({ ...f, isl: [{ w0: f.x0 - 2, w1: f.x1 + 2, top: f.isl[0].top }] }))), onSt = (X, Z, r) => STQ.some(q => X > q.x0 - r && X < q.x1 + r && Z > q.z0 - r && Z < q.z1 + r && onSlab([[X - r, Z - r], [X + r, Z - r], [X + r, Z + r], [X - r, Z + r]], [q])); // no tree in a station
   Object.assign(res.inst, woods({ near, onSt, ph, V: vtP ? await vtP : null, pos, G, NG, hs, meshH, occ, cell, TW, x, y, wetAt })); res.terrain.wv = res.inst.wv;
@@ -809,7 +865,7 @@ async function buildChunk(m) {
 const queue = []; let busy = 0, ORD = {}, work = 0, top = 0; const waitQ = [];
 const turn = m => new Promise(r => { waitQ.push([m, r]); next(); }), next = () => { while (work < (top ? 1 : 2) && waitQ.length) { let k = 0; for (let i = 1; i < waitQ.length; i++) if ((ORD[waitQ[i][0].key] ?? 1e9) < (ORD[waitQ[k][0].key] ?? 1e9)) k = i; const [[m, r]] = waitQ.splice(k, 1); m.on = (ORD[m.key] ?? 9) < 1.6 ? 2 : 1; if (m.on > 1) top++; work++; r(); } };
 self.onmessage = async e => { const m = e.data;
-  if (m.type === 'init') { initRail(m); pump(); return; }
+  if (m.type === 'init') { KIT = m.kit || null; if (KIT) FLAT = m.flats; initRail(m); pump(); return; }
   if (m.type === 'chunk') { queue.push(m); pump(); }
   if (m.type === 'cancel') { const i = queue.findIndex(q => q.key === m.key); if (i >= 0) queue.splice(i, 1); }
   if (m.type === 'prio') { ORD = m.order; queue.sort((a, b) => (m.order[a.key] ?? 1e9) - (m.order[b.key] ?? 1e9)); } };

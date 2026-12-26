@@ -15,8 +15,9 @@ import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tic
 import * as RID from './riders.js?v=40';
 import { FolkCrowd, Folk, FOLK, startFolk } from './folk.js?v=3';
 import { Foot, yawOf, DOPEN } from './platform.js?v=4';
-import { Dress, bent, loadKit, floorMat, uPL, cutOut } from './station.js?v=3';
+import { Dress, bent, loadKit, floorMat, uPL, uTop, cutOut } from './station.js?v=4';
 import { noseParts, NOSES } from './nose.js?v=3';
+import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=1';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
 const R2 = Math.PI / 180;
@@ -275,6 +276,7 @@ const tileF = (lat, lon, z) => { const n = 2 ** z, r = lat * R2; return [(lon + 
 const CH = new Map(), upQ = []; let WK = null, cid = 0;
 const M = {}; // shared materials / geometries
 let SHG = null; // its steps, a few milliseconds each: taken one per frame while the map is shown, all at once when something needs them now
+const kitMats = () => { if (M.flat || !housePlan()) return; M.facA = wxPatch(wallMat()); M.flat = [wxPatch(wallMat(1)), M.facA]; M.flatS = flatShadow(); };
 function sharedStep() { if (M.ok) return false; if ((SHG = SHG || shared0()).next().done) sharedEnd(); return true; }
 function shared() { while (sharedStep()); }
 function sharedEnd() { M.ok = 1; wxPatch(M.bld); wxPatch(M.road, 'road'); for (const k of ['bed', 'slab', 'deck']) wxPatch(M[k], 'trk'); for (const k of ['bar', 'stM', 'hoodM', 'pierM']) if (M[k]) wxPatch(M[k]); }
@@ -328,11 +330,11 @@ function* shared0() {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + SNF + 'attribute float sw; varying vec3 vWP; varying float vD;').replace('#include <begin_vertex>', `#include <begin_vertex>
       vWP = (modelMatrix * vec4(transformed, 1.)).xyz; vD = snDep(vWP.y); transformed.y += vD < .03 ? -.6 : sw * 1.6 * min(vD, 1.7) * (vD < 1. ? 1. : mix(1., .8, vD - 1.));`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + SNF + 'uniform sampler2D uDet; varying vec3 vWP; varying float vD;').replace('#include <map_fragment>', 'if (vD < .03) discard; { float d1 = texture2D(uDet, vWP.xz / 6.3).r, d2 = texture2D(uDet, vWP.xz / 1.1).r; diffuseColor.rgb = vec3(.905, .925, .955) * uGain * (.955 + .05 * d1 + .03 * d2); }'); }; M.cap.customProgramCacheKey = () => 'cap';
-  M.vc = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  M.bld = new THREE.MeshLambertMaterial({ vertexColors: true });
+  M.vc = nightTop(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'vc');
+  M.bld = nightTop(new THREE.MeshLambertMaterial({ vertexColors: true }), 'bld');
   { const L = []; for (let t = 0; t < 10; t++) { yield; const map = facadeTex(t); yield; L.push(facPatch(new THREE.MeshLambertMaterial({ map, emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true }), t === 6 ? 2 : t === 5 || t === 7 || t === 8 ? 1 : 0)); } M.fac = L; } yield;
   M.rf = [0, 1, 2].map(t => wxPatch(new THREE.MeshLambertMaterial({ map: roofTex(t), vertexColors: true, side: THREE.DoubleSide })));
-  yield; if (renderer.capabilities.isWebGL2) { const a = arrayTex(M.fac.map(m => m.map)); yield; M.facA = facPatch(arrayMat(a, arrayTex(M.fac.map(m => m.emissiveMap))), 'array'); yield; M.rfA = wxPatch(arrayMat(arrayTex(M.rf.map(m => m.map)), null, { side: THREE.DoubleSide })); M.fac.push(M.facA); }
+  yield; if (!housePlan() && renderer.capabilities.isWebGL2) { const a = arrayTex(M.fac.map(m => m.map)); yield; M.facA = facPatch(arrayMat(a, arrayTex(M.fac.map(m => m.emissiveMap))), 'array'); yield; M.rfA = wxPatch(arrayMat(arrayTex(M.rf.map(m => m.map)), null, { side: THREE.DoubleSide })); M.fac.push(M.facA); }
   M.road = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   M.bed = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   M.deck = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -455,26 +457,27 @@ function roofTex(t) { const S = 256, c = document.createElement('canvas'); c.wid
 // at night only some windows are lit: each whole bay (the integer part of the uv) draws its own lot, and its own light: Japanese homes
 // mostly cool daylight or neutral ceiling lights, some warm 電球色 or old incandescent, now and then the blue of a TV; offices mostly
 // fluorescent white. Each lit bay is a little brighter or dimmer than the next. kind: 0 home, 1 office, 2 shop (keeps its sign colours)
-function facPatch(m, kind = 0) { const prev = m.onBeforeCompile, arr = kind === 'array'; m.onBeforeCompile = (s, r) => { if (prev) prev.call(m, s, r); if (!arr) s.uniforms.uFacK = { value: kind };
+// lamps light walls, floors and the underside of a roof; what faces the night sky stays dark
+const uNit = { value: 0 }; function nightTop(m, key) { m.onBeforeCompile = s => { s.uniforms.uNit = uNit; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vNy, vHy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHy = (modelMatrix * vec4(transformed, 1.)).y;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvNy = normalize((modelMatrix * vec4(objectNormal, 0.)).xyz).y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNy, vHy; uniform float uNit;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float tp = uNit * smoothstep(.3, .8, abs(vNy)) * step(vHy, cameraPosition.y); totalEmissiveRadiance *= (1. - .85 * tp) * (1. - .35 * uNit * (1. - abs(vNy))); diffuseColor.rgb *= 1. - .45 * tp * smoothstep(.05, .5, dot(diffuseColor.rgb, vec3(.3, .59, .11))); }'); }; m.customProgramCacheKey = () => key; return m; }
+function facPatch(m, kind = 0) { m.extensions = { derivatives: true }; /* fwidth on WebGL 1 */ const prev = m.onBeforeCompile, arr = kind === 'array'; m.onBeforeCompile = (s, r) => { if (prev) prev.call(m, s, r); if (!arr) s.uniforms.uFacK = { value: kind };
     s.fragmentShader = s.fragmentShader.replace('#include <common>', arr ? '#include <common>' : '#include <common>\nuniform float uFacK;').replace('#include <emissivemap_fragment>', `#ifdef USE_EMISSIVEMAP
       ${arr ? 'float uFacK = lay == 6. ? 2. : lay == 5. || lay == 7. || lay == 8. ? 1. : 0.; vec4 emissiveColor = texture( uArrL, vec3( vEmissiveMapUv, lay ) );' : 'vec4 emissiveColor = texture2D( emissiveMap, vEmissiveMapUv );'} vec2 bay = floor( vEmissiveMapUv + 1e-3 );
       float h1 = fract( sin( dot( bay, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), h2 = fract( sin( dot( bay, vec2( 39.3468, 11.135 ) ) ) * 24634.6345 ), h3 = fract( sin( dot( bay, vec2( 73.156, 52.235 ) ) ) * 12345.6789 );
       vec3 tint; bool home = uFacK < .5;
-      if ( h2 < ( home ? .30 : .46 ) ) tint = vec3( .58, .78, 1. ); // daylight 昼光色
-      else if ( h2 < ( home ? .55 : .82 ) ) tint = vec3( .9, .9, .8 ); // neutral white 昼白色
-      else if ( h2 < ( home ? .76 : .93 ) ) tint = vec3( 1., .66, .34 ); // warm white 電球色
-      else if ( h2 < ( home ? .86 : .98 ) ) tint = vec3( 1., .82, .3 ); // yellowish
-      else if ( h2 < ( home ? .95 : 1. ) ) tint = vec3( 1., .5, .18 ); // incandescent
+      if ( h2 < ( home ? .12 : .2 ) ) tint = vec3( .72, .86, 1. ); // daylight 昼光色
+      else if ( h2 < ( home ? .4 : .78 ) ) tint = vec3( 1., .92, .76 ); // neutral white 昼白色
+      else if ( h2 < ( home ? .95 : 1. ) ) tint = vec3( 1., .7, .4 ); // warm white 電球色
       else tint = vec3( .35, .5, 1. ) * .75; // a television
       float lum = dot( emissiveColor.rgb, vec3( .299, .587, .114 ) );
       vec3 e = uFacK > 1.5 ? emissiveColor.rgb * mix( vec3( 1. ), tint, .4 ) : lum * tint;
-      totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
+      float far = smoothstep( .3, .9, max( fwidth( vEmissiveMapUv.x ), fwidth( vEmissiveMapUv.y ) ) ); totalEmissiveRadiance *= mix( e * step( home ? .66 : .68, h1 ) * ( .5 + .4 * h3 ), lum * vec3( 1., .82, .6 ) * .2, uFacK > 1.5 ? 0. : far );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=33', import.meta.url), { type: 'module' });
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=34', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini, sw: r.sw ? r.km[r.sw[0]] : null, st: Object.fromEntries(r.st.map(s => [s[0], r.km[s[2]]])) }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
-  Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
+  Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({})), loadHouses(renderer)]).then(([, px]) => WK.postMessage({ type: 'init', kit: housePlan(), flats: flats(), rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
   WK.onmessage = e => { const r = e.data, c = CH.get(r.key); if (!c || c.id !== r.id) { r.photo && r.photo.close && r.photo.close(); return; } if (r.err) { c.state = 'err'; c.t = performance.now(); return; } c.state = 'built'; upQ.push(r); kick(); }; return WK; }
 const keyOf = (z, x, y) => z + '/' + x + '/' + y;
 // lod: 1 full buildings (pitched roofs, doors, footings), 0 far away (same walls, flat roofs from the aerial photo, no sheds). A chunk
@@ -620,8 +623,10 @@ let CUTT = 0; function cutPL() { const now = performance.now(); if (now - CUTT <
 let CUTN = 0;
 function dressFrame(dt) { if (DRESSQ.length) DRYMORE = true; if (DRESSQ.length && !dryWait()) { const [g, K, f] = DRESSQ.shift(); if (!g.userData.gone) { try { const had = new Set(g.children); f.build(K); for (const m of [...g.children]) if (!had.has(m)) gateAdd(m); DRESSES.add(f); for (const cs of consists.values()) cs.sides = null; /* where people stand depends on it */ } catch (e) { console.error('DRESS', e); } } } if (DRESSES.size && PLL.size) cutPL(); for (const f of DRESSES) if (f.g.visible && f.g.parent) f.frame(camera.position, dt, consists.values(), SK.simSec()); }
 const dressRoom = (x, z) => { for (const f of DRESSES) { const r = f.room(x, z); if (r) return r; } return null; };
+let HOUSE = null, HNI = 0; const HLS = [];
+function houseFrame() { arriving(); if (!HOUSE) return; HLS.length = 0; for (const c of CH.values()) if (c.grp && c.grp.userData.hsm) HLS.push(c.grp); const k = .52 / Math.tan(camera.fov * R2 / 2) * Math.min(1.1, QL().lod); HOUSE.frame(HLS, origin, camera, sun.target.position, Math.max(.6, Math.min(2.6, k)), HNI); }
 function* mountParts(r) {
-  const c = CH.get(r.key); if (!c) return null; shared(); const g = new THREE.Group(), near = r.z === 15;
+  const c = CH.get(r.key); if (!c) return null; shared(); kitMats(); const g = new THREE.Group(), near = r.z === 15;
   const T = { bbm: null, can: null };
   const tg = geom(r.terrain); let tx = null;
   if (r.photo) { tx = new THREE.Texture(r.photo); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.generateMipmaps = true; tx.needsUpdate = true; r.tx = tx; renderer.initTexture(tx); yield; }
@@ -630,9 +635,9 @@ function* mountParts(r) {
   if (r.cut) cutPatch(tm, r.cut);
   if (!near) farPatch(tm); else if (tx) finePatch(tm, c.x, c.y);
   if (tx && (r.wet || r.low)) { const wt = wetTex(r.wet, renderer.capabilities.isWebGL2); if (r.wet) { tm.userData.wet = wt; renderer.initTexture(wt); yield; } rivPatch(tm, wt, WXU); }
-  for (const L of r.layers) { yield; if (L.kind === 'cap') { const m = new THREE.Mesh(geom(L), M.cap); m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; } if (L.kind === 'roof' || L.kind === 'fac' || L.kind === 'rf') { const ge = geom(L), many = L.kind === 'rf' ? M.rfA || M.rf : M.facA || M.fac; if (L.grp && Array.isArray(many)) for (const [t, a, n] of L.grp) ge.addGroup(a, n, t); const m = new THREE.Mesh(ge, L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xf8f8f8 })) : M.bld) : many); if (L.kind === 'roof' && tx) { m.userData.own = 1; if (near) finePatch(m.material, c.x, c.y); } m.castShadow = near; m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; }
+  for (const L of r.layers) { yield; if (L.kind === 'cap') { const m = new THREE.Mesh(geom(L), M.cap); m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; } if (L.kind === 'roof' || L.kind === 'fac' || L.kind === 'rf') { const ge = geom(L), many = L.kind === 'rf' ? M.rfA || M.rf : M.facA || M.fac; if (L.grp && Array.isArray(many)) for (const [t, a, n] of L.grp) ge.addGroup(a, n, t); const m = new THREE.Mesh(ge, L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xf8f8f8 })) : M.bld) : many); if (L.kind === 'roof' && tx) { m.userData.own = 1; if (near) finePatch(m.material, c.x, c.y); } m.castShadow = near; m.receiveShadow = near; m.userData.bk = 1; if (L.kind === 'fac' && M.flat) { g.userData.flat = m; m.userData.mt = M.flat; { const x = L.grp.find(q => q[0] === 20); m.userData.far = x ? x[1] : Infinity; } if (near) m.customDepthMaterial = M.flatS; } g.add(m); continue; }
     const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bar' ? M.bar : L.kind === 'bld' ? M.bld : L.kind === 'plat' && L.uv ? floorMat() : M.vc); if (L.kind === 'plat') m.userData.plat = 1; if (L.kind === 'bld' || L.kind === 'road') m.userData.bk = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
-  yield; const I = r.inst, add = o => o && g.add(o);
+  yield; const I = r.inst, add = o => o && g.add(o); let hsm = null; if (I.houses) { if (!HOUSE) { HOUSE = new Houses(root, wxPatch); for (const P of [...HOUSE.P, HOUSE.S]) gateAdd(P.m); } hsm = g.userData.hsm = HOUSE.chunk(I.houses, I.decor); g.add(hsm); yield; }
   yield; add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
   yield; add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
   yield; add(inst(M.armG, M.poleM, (I.poles || []).filter(q => !I.portal || !I.portal.length), q => { const L = q[5] || 4.4; dummy.position.set(q[0], q[1] + 8.2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, L / 4.4); dummy.translateZ(-L / 2 * q[4]); }, false));
@@ -651,9 +656,11 @@ function* mountParts(r) {
   const bb = new THREE.Box3(); for (const m of g.children) { if (m.isInstancedMesh) { const b = m.boundingSphere; _bx.setFromCenterAndSize(b.center, new THREE.Vector3(1, 1, 1).multiplyScalar(b.radius * 2)); bb.union(_bx); } else if (m.geometry && m.geometry.boundingBox && !m.userData.sh) bb.union(m.geometry.boundingBox); else { _bx.setFromCenterAndSize(m.position, new THREE.Vector3(60, 60, 60)); bb.union(_bx); } }
   freeze(g);
   for (const m of g.children) if (m.userData.bk) { if (r.lod === 0) m.castShadow = false; const G = m.geometry; for (const k in G.attributes) G.attributes[k].onUpload(FREE); if (G.index) G.index.onUpload(FREE); }
-  return { g, near, done: () => { if (c.grp) { freeGrp(c.grp); c.grp = null; } if (c.nco) { c.co = c.nco; c.kx = c.nkx; c.nco = null; } // a rebuilt chunk (other level of detail) replaces the old one
+  return { g, near, done: () => { const first = near && !c.grp; if (c.grp) { freeGrp(c.grp); c.grp = null; } if (c.nco) { c.co = c.nco; c.kx = c.nkx; c.nco = null; } // a rebuilt chunk (other level of detail) replaces the old one
     c.hs = r.terrain.p; c.G = r.terrain.G || 33; { const e = (c.G * c.G - 1) * 3; c.tb = [c.hs[0], c.hs[2], c.hs[e], c.hs[e + 2]]; } // keep heights for ground queries
-    c.tlo = undefined; c.bbm = T.bbm; c.can = T.can; if (T.can) T.can.visible = !TBB; c.bb = bb; c.grp = g; c.state = 'ok'; place(c); (near ? root : froot).add(g); } }; }
+    c.tlo = undefined; c.bbm = T.bbm; c.can = T.can; if (T.can) T.can.visible = !TBB; c.bb = bb; c.grp = g; c.state = 'ok'; place(c); (near ? root : froot).add(g); if (first && housePlan()) fadeIn(g, m => m.userData.hs || m === T.bbm || m === T.can ? 1 : m.userData.bk && m.material !== M.road ? m.userData.own ? 2 : 1 : 0, near ? scene : farScene); } }; }
+// a new piece of map comes in dot by dot, once the shaders for that have been compiled in the background; while the view opens nobody sees it and it is simply there
+let FADEW = null; const FADEK = new Set(); function fadeIn(g, pick, S) { if (FADEW && warming(FADEW)) return; FADEW = null; const L = veils(g, pick).filter(m => !FADEK.has(m.material)); if (L.length) { for (const m of L) FADEK.add(m.material); FADEW = warmGpu({ traverse: f => L.forEach(f), traverseVisible() { } }, S); return; } if (!DRYON && !anim) arrive(g, pick); }
 let STN = {}; fetch('stnames.json').then(r => r.json()).then(j => { STN = j; }).catch(() => { });
 const BOARD = new Map(); const LCOL = { tokaido: '#f08300', sanyo: '#0072bc', kyushu: '#e60012', nishi: '#e60012', tohoku: '#008803', hokkaido: '#3bb54a', joetsu: '#008803', hokuriku: '#008803', yamagata: '#008803', akita: '#008803' };
 function boardTex(name, k) { const key = name + '|' + k; if (BOARD.has(key)) return BOARD.get(key);
@@ -736,7 +743,7 @@ function stream(lat, lon, tr, p, few) { // few: only the nearest blocks, while n
   const [cx, cy] = tileF(lat, lon, 15); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const X = Math.floor(cx) + i, Y = Math.floor(cy) + j, ddx = X + .5 - cx, ddy = Y + .5 - cy, d = Math.hypot(ddx, ddy); add(15, X, Y, d * 2 - (ddx * hx + ddy * hy) * .8); }
   const [fx, fy] = tileF(lat, lon, 13); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = Math.floor(fx) + i, Y = Math.floor(fy) + j, d = Math.hypot(X + .5 - fx, Y + .5 - fy); add(13, X, Y, d < .8 ? .5 : 2.5 + d); }
   // full buildings only within reach (less on a phone, whose memory and GPU fill up first); a little slack before a chunk goes back to far
-  const fine = matchMedia('(pointer: coarse)').matches ? .5 : 1, lodOf = (X, Y) => { const ex = Math.max(X - cx, 0, cx - X - 1), ey = Math.max(Y - cy, 0, cy - Y - 1), d = Math.hypot(ex, ey), o = CH.get(keyOf(15, X, Y));
+  const fine = matchMedia('(pointer: coarse)').matches ? .5 : 1, lodOf = (X, Y) => { const ex = Math.max(X - cx, 0, cx - X - 1), ey = Math.max(Y - cy, 0, cy - Y - 1), d = Math.hypot(ex, ey), o = CH.get(keyOf(15, X, Y)); if (!SNON && housePlan()) return 1; /* the buildings are the same near and far; only deep snow has more shape near by */
     return d < fine || (o && o.lod === 1 && d < fine + .25) ? 1 : 0; };
   { const a = SK.seaAt(lat, lon, Math.max(0, groundAt(lat, lon) || 0)), d = p && p.z != null ? SK.seaAt(lat, lon, Math.max(0, p.z - 6)).d : a.d; SNON = d > (SNON ? .07 : .1); }
   const order = {}; for (const [k, v] of [...want].sort((a, b) => a[1][3] - b[1][3])) { if (few && v[3] > 3.3) continue; request(v[0], v[1], v[2], v[0] === 15 ? lodOf(v[1], v[2]) : 1); order[k] = v[3]; }
@@ -2245,7 +2252,7 @@ const GPUQ = []; function gpuBusy() { const gl = renderer.getContext(); while (G
 let DRY = null, DRYON = false, DRYMORE = false;
 const dryWait = () => DRYON && performance.now() - DRY.t0 < 1650; // while the map is still gliding toward the place, only small steps
 const kick = () => { if (!idleRaf && !window.__3don) idleRaf = requestAnimationFrame(idlePump); };
-function idlePump() { idleRaf = 0; if (window.__3don) return; if (DRY && !DRY.ok) { DRY.ms = performance.now() - DRY.t0 < 1600 ? 5 : 14; if (DRY.tr && !CAB && !DRY.cab && performance.now() - DRY.t0 > 1650) { DRY.cab = 1; cabFirst(DRY.tr); } else dryFrame(); } else if (!sharedStep() && !(!ENV && envMap())) { pumpUploads(4); if (renderer.capabilities.isWebGL2 && (drySize(), mbInit())) gateWarm(); } if (!M.ok || !ENV || upQ.length || MJ || DRY && !DRY.ok) kick(); }
+function idlePump() { idleRaf = 0; if (window.__3don) return; if (DRY && !DRY.ok) { DRY.ms = performance.now() - DRY.t0 < 1600 ? 5 : 14; if (DRY.tr && !CAB && !DRY.cab && performance.now() - DRY.t0 > 1650) { DRY.cab = 1; cabFirst(DRY.tr); } else dryFrame(); } else if (!(!M.ok && !settled(renderer) || sharedStep()) && !(!ENV && envMap())) { pumpUploads(4); if (renderer.capabilities.isWebGL2 && (drySize(), mbInit())) gateWarm(); } if (!M.ok || !ENV || upQ.length || MJ || DRY && !DRY.ok) kick(); }
 function dryFrame() { const K = [followTr, followSt, anim, last, heading, tgtInit, raf], C = { ...camState }; DRYON = true; try { followTr = DRY.tr || null; followSt = DRY.st || null; camState.mode = 0; camState.car = 0; anim = { t0: performance.now(), dur: 2600, abs: 0, dist0: 3000, st: DRY.st ? 1 : 0, h0: 1 }; tgtInit = false; if (DRY.st) stHome();
     drySize(); frame(performance.now()); } catch (e) { console.error('DRY', e); DRY.ok = true; }
   DRYON = false; [followTr, followSt, anim, last, heading, tgtInit, raf] = K; Object.assign(camState, C); }
@@ -2310,12 +2317,12 @@ function frame(t) {
   if (SKYD) { const u = SKYD.material.uniforms; u.uHor.value.copy(hor); u.uTop.value.copy(top).lerp(hor, Math.min(1, scene.fog.density / .0016)); u.uSun.value.copy(sd); u.uCl.value = Math.max(cl, .15) * (1 - sfk) * day; u.uT.value = (performance.now() / 1e6) % 1; u.uGlow.value.setRGB(1, .62, .32).multiplyScalar((1 - ovc) * (1 - sfk) * Math.max(0, Math.min(1, (sa + 7) / 8)) * (sa > 14 ? .12 : .12 + .5 * (1 - Math.max(0, sa) / 14))); }
   { const nk = Math.round(night * 1e3) + '|' + Object.keys(MAT).length + '|' + !!M.fac + '|' + [...PLL.values()].filter(e => e.grp).length; if (nk !== NEAR.nk) { NEAR.nk = nk; // only when the light has changed, or something new has loaded
   for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } DETM.envMapIntensity = .25 * (1 - night * .85);
-  if (M.bld) M.bld.emissive.setRGB(.1 * night, .08 * night, .04 * night); if (M.fac) for (const m of M.fac) m.emissive.setScalar(night * .85); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setScalar(night * .85); }); } } // the colour of each window comes from facPatch
+  HNI = night * .85; if (M.bld) M.bld.emissive.setRGB(.045 * night, .04 * night, .03 * night); if (M.fac) for (const m of M.fac) m.emissive.setScalar(night * .85); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setScalar(night * .85); }); } } // the colour of each window comes from facPatch
   {
     // night: the lead car's headlights light the track ahead; stations nearby glow with platform lighting
     const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[cs.rv ? cs.n - 1 : 0].holder : null, hx = cs.rv ? -1 : 1;
     if (HL) { if (hc && (nt > 0 || cs.tun)) { hc.updateMatrixWorld(true); HL.position.set(hx * (CL - .5) / 2, 1.2, 0).applyMatrix4(hc.matrixWorld); HL.target.position.set(hx * ((CL - .5) / 2 + 120), -2, 0).applyMatrix4(hc.matrixWorld); HL.intensity = 4 * Math.max(nt, cs.tun ? 1 : 0); } else HL.intensity = 0; }
-    if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt); uPL.value = .3 + .22 * nt;
+    if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt); uPL.value = .3 + .22 * nt; uTop.value = nt; uNit.value = nt;
     const st = p.stop ? p.stop : null; if (STL.length) { const ps = st && !followSt ? cs.head : followSt ? cs.head : null;
       for (let i = 0; i < STL.length; i++) { const l = STL[i]; if (ps && nt > 0) { l.position.set(ps[0] + Math.cos(cs.heading) * (i ? 90 : -90), ps[1] + 7, ps[2] + Math.sin(cs.heading) * (i ? 90 : -90)); l.intensity = 30 * nt; } else l.intensity = 0; } } }
   // camera
@@ -2584,7 +2591,7 @@ function draw() { for (const [u, c, l] of [['uSunC', sun.color, sun], ['uHemS', 
   const rt = MB.ok !== false && (MB.cs || followSt) && mbInit(); // the world goes through a texture, sharp when nothing moves, so starting and stopping never switches shaders
   const hole = cabOn ? worldHole() : null, cut = (m, w, h) => { const x = Math.max(0, Math.floor((hole[0] - m) * w)), y = Math.max(0, Math.floor((hole[1] - m) * h)); return [x, y, Math.min(w, Math.ceil((hole[2] + m) * w)) - x, Math.min(h, Math.ceil((hole[3] + m) * h)) - y]; };
   let win = null; if (rt) { const w = MB.rt.width, h = MB.rt.height; win = hole ? cut(GLU.uAmt.value > .01 ? .21 : .08, w, h) : [0, 0, w, h]; MB.rt.scissorTest = !!hole; MB.rt.scissor.set(...win); MB.rt.viewport.set(...win); if (hole) camera.setViewOffset(w, h, win[0], h - win[1] - win[3], win[2], win[3]); } // same picture, only that window of it: what lies outside is not even sent to the graphics chip. The margin is what the blur and the raindrops fetch from beside a window
-  TBB = FT.on || !followSt && camState.mode > 0 && camera.position.distanceTo(tgt) < 260 || cabOn; camera.updateMatrixWorld(); fineGround(); trainInst(rt && MB.cs ? [MB.cs, MB.mate] : []); cullChunks(); dressFrame(Math.min(.1, DRDT)); scene.updateMatrixWorld(); farScene.updateMatrixWorld();
+  TBB = FT.on || !followSt && camState.mode > 0 && camera.position.distanceTo(tgt) < 260 || cabOn; camera.updateMatrixWorld(); fineGround(); trainInst(rt && MB.cs ? [MB.cs, MB.mate] : []); cullChunks(); houseFrame(); dressFrame(Math.min(.1, DRDT)); scene.updateMatrixWorld(); farScene.updateMatrixWorld();
   gateStep(rt, DRYON ? 6e6 : 3e6); if (DRYON && !dryDone()) { scene.background = bg; return; } if (DRYON) { DRY.ok = true; win = [0, 0, 1, 1]; if (rt) { MB.rt.scissorTest = true; MB.rt.scissor.set(...win); } }
   if (rt) renderer.setRenderTarget(MB.rt); else if (hole) { renderer.clear(); const z = renderer.getSize(_hs); renderer.setScissor(...cut(.01, z.x, z.y)); renderer.setScissorTest(true); }
   if (hole !== 0) { renderer.clear(); const sm = rt ? MB.rt.samples : 0; if (rt) MB.rt.samples = 0; /* the edge-smoothed picture is put together once, after the near map, not already after the far one */ renderer.render(farScene, camera); if (rt) MB.rt.samples = sm; renderer.clearDepth(); renderer.render(scene, camera); }
