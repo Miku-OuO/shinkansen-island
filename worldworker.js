@@ -3,6 +3,7 @@
 import { VectorTile } from 'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2.0.3/+esm';
 import Pbf from 'https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm';
 import { wetIn } from './wet.js?v=1';
+import { setBed, bedAt } from './bed.js?v=1';
 const R2 = Math.PI / 180, ky = 110574, N12 = 4096 * 256;
 let RAIL = null, TRACK = null, STATIONS = [], BUCKET15 = new Map(), BUCKET13 = new Map(), SAMP = {};
 // ---------- DEM (bundled z12, fallback AWS; Tokyo area is GSI bare ground, see tools/gsi_dem.py) ----------
@@ -87,7 +88,7 @@ function initRail(m) { RAIL = m.rail; TRACK = {}; STATIONS = m.stations; PLS = m
     for (let i = 0; i < T.n; i++) { const s = i * T.step; while (vi < ln.km.length - 2 && ln.km[vi + 1] < s) vi++; const a = ln.xy[vi], b = ln.xy[vi + 1], u = Math.min(1, Math.max(0, (s - ln.km[vi]) / ((ln.km[vi + 1] - ln.km[vi]) || 1)));
       lo[i] = a[0] + (b[0] - a[0]) * u; la[i] = a[1] + (b[1] - a[1]) * u;
       const [px, py] = mercPx(la[i], lo[i]); for (const [z, M] of [[15, BUCKET15], [13, BUCKET13]]) { const sh = 2 ** (z - 12) / 256, key = Math.floor(px * sh) + ',' + Math.floor(py * sh); let L = M.get(key); if (!L) M.set(key, L = new Map()); let A = L.get(k); if (!A) L.set(k, A = []); A.push(i); } }
-    SAMP[k] = { la, lo }; } }
+    SAMP[k] = { la, lo }; setBed(k, T.t, nm => { const s = STATIONS.find(s => s[0] === k && s[1] === nm); return s && s[2]; }, ln.mini); } }
 // ---------- real station buildings, platforms and canopies (OSM, prepared offline) ----------
 const STF = new Map(), STP = new Map(), OSMST = new Set();
 // ---------- depot yards and the empty-run tracks to them (OSM, prepared offline with heights) ----------
@@ -471,6 +472,32 @@ function jpStyle(A, ht, low, dens, reg, r) { let kind, roof = 'flat', fin = null
   const [bw, fh, gf, fac] = KIND[kind], wc = c3(pickL(WALL[kind === 'house2' || kind === 'shed' ? 'house' : kind === 'shop' ? 'com' : kind], r(22)));
   return { kind, bw, fh, gf: kind === 'com' ? (dens === 2 || r(23) < .5 ? 6 : -1) : gf, fac, n, roof, fin, pitch, door, noWin, wc, rc: fin ? c3(pickL(RFN[fin][1], r(24))) : null, rt: fin ? RFN[fin][0] : 0 }; }
 // ---------- houses modelled in Blender (houses/, houses.js): which one stands on this outline, which way it looks, in what colours ----------
+// ---------- the track (drawn by track.js, whose pictures are 4.6 m across) ----------
+let T3K = false; const TW_ = 4.6, FOOT = -.3, RT = .34, PAT = [43 / 8, 5, 5, 5, 5]; // FOOT: the floor the track stands on, against the line's height; RT: top of the rails; PAT: patterns in 25 m (ballast), metres (slabs, deck)
+// corners: p, across-the-track direction td, tk = [across 0..1, along in patterns, what (0-3 kind of bed, 4 deck, 8 + part + 8 * bed the rails), metres from the middle of the rail]
+const FARD = [.5, .5, .5], FARB = [[.13, .112, .095], [.2, .18, .15], [.27, .25, .22], [.26, .245, .218]]; // from far away: the pictures' own mean colours
+class Track { constructor() { this.p = []; this.i = []; this.k = []; this.d = []; this.seg = []; }
+  // a strip from cross-section A to B (back: its good side is the other one; it must be right, the shadows start there); [wa, ya] and [wb, yb] are its two edges there, u0 and u1 where in the picture they lie, o0 and o1 for rails
+  strip(A, B, a0, y0, a1, y1, b0, z0, b1, z1, ly, u0, u1, va, vb, o0 = 0, o1 = 0, back = false) { const s = this.p.length / 3; for (const [Q, w, y, u, v, o] of [[A, a0, y0, u0, va, o0], [B, b0, z0, u0, vb, o0], [B, b1, z1, u1, vb, o1], [A, a1, y1, u1, va, o1]]) { this.p.push(Q[0] + Q[3] * w, Q[1] + y, Q[2] + Q[4] * w); this.k.push(u, v, ly, o); this.d.push(Q[3], Q[4]); } back ? this.i.push(s, s + 1, s + 2, s, s + 2, s + 3) : this.i.push(s, s + 2, s + 1, s, s + 3, s + 2); }
+  // both rails (60 kg, 174 mm high, 65 mm head) of a track whose middle runs from wa to wb; guard: the angle irons against derailment on the Tokaido Shinkansen
+  rails(A, B, wa, wb, bed, m, guard) { for (const s of [1, -1]) { const q = (o0, h0, o1, h1, part, e) => this.strip(A, B, wa + s * .75 + o0, RT + h0, wa + s * .75 + o1, RT + h1, wb + s * .75 + o0, RT + h0, wb + s * .75 + o1, RT + h1, 8 + part + 8 * bed, -s * Math.sign(o0 || 1), -s * Math.sign(o1 || 1), m, m + 25, o0, o1, e < 0);
+      q(-.0325, 0, .0325, 0, 0); for (const e of [1, -1]) { q(.0325 * e, 0, .0325 * e, -.038, 1, e); q(.0325 * e, -.038, .009 * e, -.05, 1, e); q(.009 * e, -.05, .009 * e, -.148, 2, e); q(.009 * e, -.148, .0725 * e, -.166, 3, e); }
+      if (guard) { const g = (o0, h0, o1, h1, part, e) => this.strip(A, B, wa + s * (.75 - o0), RT + h0, wa + s * (.75 - o1), RT + h1, wb + s * (.75 - o0), RT + h0, wb + s * (.75 - o1), RT + h1, 8 + part + 8 * bed, 0, 0, m, m + 25, 0, 0, e * s < 0); g(.1125, .02, .2, .02, 4, -1); g(.1125, .02, .1125, -.12, 5, 1); g(.2, .02, .2, -.004, 5, -1); } } }
+  // the bed of one track; ha, hb: room to the left and right of it (half the way to the next track), at A and at B
+  bed(A, B, wa, wb, la, ra, lb, rb, bed, va, vb) { let back = false; const P = (x0, y0, x1, y1, X0, Y0, X1, Y1, u0, u1) => this.strip(A, B, wa + x0, y0, wa + x1, y1, wb + X0, Y0, wb + X1, Y1, bed, .5 + u0 / TW_, .5 + u1 / TW_, va, vb, 0, 0, back);
+    for (const [s, ha, hb] of [[1, ra, rb], [-1, la, lb]]) { back = s < 0; if (!bed) { const T = .135, f = h => { const e = Math.min(h, 2.35), k = Math.max(0, Math.min(1, (h - 2.3) / .7)); return [Math.min(h, 1.65), e, -.05 + (FOOT + .05) * k]; }, [a, ea, ya] = f(ha), [b, eb, yb] = f(hb); P(0, T, s * a, T, 0, T, s * b, T, 0, s * 1.65 * Math.max(a, b) / 1.65); if (ea > a || eb > b) P(s * a, T, s * ea, ya, s * b, T, s * eb, yb, s * 1.65, s * 2.3); }
+      else { const t = .126, l = -.114, a = Math.min(ha, 1.17), b = Math.min(hb, 1.17); P(0, t, s * a, t, 0, t, s * b, t, 0, s * 1.17); if (ha <= 1.2 || hb <= 1.2) continue; P(s * a, t, s * a, l, s * b, t, s * b, l, s * 1.155, s * 1.10); const c = Math.min(ha, 1.5), d = Math.min(hb, 1.5); P(s * a, l, s * c, l, s * b, l, s * d, l, s * 1.17, s * 1.5); if (c === 1.5 && d === 1.5) P(s * c, l, s * c, FOOT, s * d, l, s * d, FOOT, s * 1.56, s * 1.68); } } }
+  flat(A, B, a0, a1, b0, b1, y, u0, u1, v) { this.strip(A, B, a0, y, a1, y, b0, y, b1, y, 4, u0, u1, v, v + 5, 0, 0, a1 + b1 < a0 + b0); }
+  wall(A, B, a, b, y0, y1, v, side, u0 = .92, u1 = .985) { this.strip(A, B, a, y0, a, y1, b, y0, b, y1, 4, u0, u1, v, v + 5, 0, 0, side * (y0 - y1) < 0); } // side: which way it looks
+  // 25 m of a line: OA, OB = { o: where its tracks lie, b: how far into a station }, D: how far out its deck reaches, i: which piece
+  piece(A, B, OA, OB, DA, DB, i, bed, mini, guard) { const J = []; for (let t = 0; t < Math.min(OA.o.length, OB.o.length); t++) { const a = OA.o[t], b = OB.o[t]; if (!J.some(q => Math.abs(q[0] - a) < .03 && Math.abs(q[1] - b) < .03)) J.push([a, b]); } J.sort((p, q) => p[0] + p[1] - q[0] - q[1]);
+    const n = J.length, v = (i % 64) * PAT[bed], w = (i % 32) * 5, edge = bed ? 1.5 : 2.35, room = (j, e) => j < 0 || j >= n - 1 ? 99 : Math.max(0, J[j + 1][e] - J[j][e]) / 2;
+    J.forEach(([a, b], j) => { this.bed(A, B, a, b, room(j - 1, 0), room(j, 0), room(j - 1, 1), room(j, 1), bed, v, v + PAT[bed]); this.rails(A, B, a, b, bed, (i % 64) * 25, guard); this.seg.push(...A.slice(0, 5), ...B.slice(0, 5), a, b, bed, v); });
+    for (let j = 0; j < n - 1; j++) { const [a, b] = J[j], [c, d] = J[j + 1], ga = c - a, gb = d - b; if (ga > 2 * edge || gb > 2 * edge) { const x0 = Math.min(a + edge, (a + c) / 2), x1 = Math.max(c - edge, (a + c) / 2), y0 = Math.min(b + edge, (b + d) / 2), y1 = Math.max(d - edge, (b + d) / 2), k = Math.min(.45, Math.max(x1 - x0, y1 - y0) / TW_); this.flat(A, B, x0, x1, y0, y1, FOOT, .48, .48 + k, w); }
+      const ka = Math.max(0, ga / 2 - 1.86 - .44 * (1 - OA.b)), kb = Math.max(0, gb / 2 - 1.86 - .44 * (1 - OB.b)); if (ka > .05 || kb > .05) { const ma = (a + c) / 2, mb = (b + d) / 2; this.flat(A, B, ma - ka, ma + ka, mb - kb, mb + kb, 0, .48, .9, w); for (const s of [1, -1]) this.wall(A, B, ma + s * ka, mb + s * kb, FOOT, 0, w, s); } } // room for a platform: raised, its edge stands on it
+    for (const s of [1, -1]) { const q = s > 0 ? J[n - 1] : J[0], a = q[0] * s, b = q[1] * s, tr = e => 2.05 - .19 * e, ta = mini && !OA.b ? DA : Math.min(DA, a + tr(OA.b)), tb = mini && !OB.b ? DB : Math.min(DB, b + tr(OB.b)), f = Math.min(.42, (ta - a - edge) / TW_); if (ta > a + edge || tb > b + edge) this.flat(A, B, s * (a + edge), s * Math.max(a + edge, ta), s * (b + edge), s * Math.max(b + edge, tb), FOOT, .9 - Math.max(.02, f), .9, w);
+      const up = !mini || OA.b || OB.b; if (up) { this.wall(A, B, s * ta, s * tb, FOOT, 0, w, -s, .44, .405); const lids = DA - ta < 2.6 && DB - tb < 2.6 && !mini; this.flat(A, B, s * ta, s * DA, s * tb, s * DB, 0, lids ? .4 : .48, lids ? 0 : .9, w); } this.wall(A, B, s * DA, s * DB, up ? 0 : FOOT, -2.4, w, s); } }
+  out() { const g = new Geo(); g.p = this.p; g.i = this.i; const q = g.out(), n = new Int8Array(q.n.length); for (let k = 0; k < n.length; k++) n[k] = Math.round(q.n[k] * 127); return { p: q.p, n, i: q.p.length / 3 < 65536 ? Uint16Array.from(q.i) : q.i, bb: q.bb, bs: q.bs, tk: Float32Array.from(this.k), td: Float32Array.from(this.d) }; } }
 let FLAT = null, KIT = null; // [{ box: [x0, x1, z0, z1], roofs }] from the page, null where they cannot be drawn
 const KWALL = [[.2, '#ece5d6'], [.16, '#f1eee8'], [.14, '#e2d6c0'], [.12, '#dcd9d2'], [.1, '#d3c4a9'], [.1, '#cfccc4'], [.07, '#c9b08e'], [.06, '#b8a68c'], [.05, '#a8a49c']];
 const RTL = v => 255 * (Math.min(255, v) / 255) ** 1.1; // for the shader, which only squares it
@@ -649,7 +676,7 @@ async function buildChunk(m) {
   const roofGone = (f, W) => { const y = f.a ? f.y0 : 0; return onSlab(W.slice(0, -1), slabRoom(slabs(f.s).map(q => ({ ...q, isl: [{ w0: q.x0 - 3, w1: q.x1 + 3, top: q.isl[0].top }] }))).filter(q => y >= q.top + 2.4 && y <= q.top + 6.6)); };
   const platGone = (f, W) => { const L = slabRoom(slabs(f.s)); if (!L.length) return false; const p = W.slice(0, -1), I = earcut(p); let A = 0, H = 0; for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [p[I[i]], p[I[i + 1]], p[I[i + 2]]], ar = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])), n = ar > 60 ? 4 : 2; for (let u = 0; u < n; u++) for (let v = 0; u + v < n; v++) { const r = (u + .33) / n, t = (v + .33) / n, x = a[0] + (b[0] - a[0]) * r + (c[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * r + (c[1] - a[1]) * t; A += ar; for (const q of L) { if (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1) continue; let s = 0; for (let e = 0; e < 4; e++) s += sideOf(q.P[e], q.P[(e + 1) % 4], [x, 0, z]) > 0 ? 1 : -1; if (Math.abs(s) === 4) { H += ar; break; } } } } return H > A * .3; };
   const rooms = new Set(), xpl = new Geo(); let plat = new Geo(); const deck = new Geo(), wall = new Geo(), bar = new Geo(), bed = new Geo(), slab = new Geo(), rail = new Geo(), wire = new Geo(), tube = new Geo(), stg = new Geo(), piers = [], poles = [], cols = [];
-  const L15 = (near ? BUCKET15 : BUCKET13).get(x + ',' + y); const occ = new Set(), cell = 15, mark = (wx, wz, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) occ.add((Math.floor(wx / cell) + a) + ',' + (Math.floor(wz / cell) + b)); };
+  const trk = near && T3K ? new Track() : null; const L15 = (near ? BUCKET15 : BUCKET13).get(x + ',' + y); const occ = new Set(), cell = 15, mark = (wx, wz, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) occ.add((Math.floor(wx / cell) + a) + ',' + (Math.floor(wz / cell) + b)); };
   const TRK = []; if (L15) for (const [k2, list2] of L15) { const S2 = SAMP[k2]; for (const q of list2) { const [wx, wz] = TW(S2.la[q], S2.lo[q]); TRK.push([wx, wz, k2]); } }
   const onOtherTrack = (px, pz, k) => { for (const q of TRK) if (q[2] !== k && (q[0] - px) * (q[0] - px) + (q[1] - pz) * (q[1] - pz) < 49) return true; return false; };
   if (L15) for (const [k, list] of L15) { const T = TRACK[k], S = SAMP[k], mini = RAIL[k].mini, DW = mini ? 2.6 : 6.2; const lo = Math.max(0, list[0] - 1), hi = Math.min(T.n - 1, list[list.length - 1] + 1);
@@ -667,13 +694,14 @@ async function buildChunk(m) {
       const off = (q, w, y) => [q[0] + q[3] * w, q[1] + y, q[2] + q[4] * w];
       const dc = [.76, .77, .78];
       const dvA = (i % 32) * 5, dvB = dvA + 5; // deck texture repeats every 5 m along the line
-      deck.quadU(off(A, DWa, 0), off(B, DWb, 0), off(B, -DWb, 0), off(A, -DWa, 0), dc, [1, dvA, 1, dvB, 0, dvB, 0, dvA]);
-      if (!near) for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], sl_ = SLAB(k, i), hw = sl_ ? 1.17 : 1.5; // far chunks: plain track bed and rails so the line never looks empty
-        bed.quad(off(A, wa + hw, .2), off(B, wb + hw, .2), off(B, wb - hw, .2), off(A, wa - hw, .2), sl_ ? [.62, .62, .6] : [.47, .44, .41]);
-        for (const rw of [.7175, -.7175]) rail.quad(off(A, wa + rw + .05, .34), off(B, wb + rw + .05, .34), off(B, wb + rw - .05, .34), off(A, wa + rw - .05, .34), [.6, .6, .62]); }
-      if (near) { for (const sd of [1, -1]) deck.quadU(off(A, DWa * sd, 0), off(B, DWb * sd, 0), off(B, DWb * sd, -2.4), off(A, DWa * sd, -2.4), [.7, .71, .72], [.5, dvA, .5, dvB, .5, dvB, .5, dvA]);
+      if (trk) trk.piece(A, B, OA, OB, DWa, DWb, i, bedAt(k, i), mini, k === 'tokaido');
+      else deck.quadU(off(A, DWa, 0), off(B, DWb, 0), off(B, -DWb, 0), off(A, -DWa, 0), T3K ? FARD : dc, [1, dvA, 1, dvB, 0, dvB, 0, dvA]);
+      if (!near) for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], sl_ = T3K ? bedAt(k, i) > 0 : SLAB(k, i), hw = sl_ ? 1.17 : T3K ? 2.3 : 1.5; // far chunks: plain track bed and rails so the line never looks empty
+        bed.quad(off(A, wa + hw, .2), off(B, wb + hw, .2), off(B, wb - hw, .2), off(A, wa - hw, .2), T3K ? FARB[bedAt(k, i)] : sl_ ? [.62, .62, .6] : [.47, .44, .41]);
+        if (!T3K) for (const rw of [.7175, -.7175]) rail.quad(off(A, wa + rw + .05, .34), off(B, wb + rw + .05, .34), off(B, wb + rw - .05, .34), off(A, wa + rw - .05, .34), [.6, .6, .62]); }
+      if (near) { if (!trk) for (const sd of [1, -1]) deck.quadU(off(A, DWa * sd, 0), off(B, DWb * sd, 0), off(B, DWb * sd, -2.4), off(A, DWa * sd, -2.4), [.7, .71, .72], [.5, dvA, .5, dvB, .5, dvB, .5, dvA]);
         if (!mini && !stIn.has(i) && OA.b === 0 && OB.b === 0) { const uA = (i % 32) * 25 / 8, uB = uA + 25 / 8; for (const sd of [1, -1]) bar.quadU(off(A, 6 * sd, 0), off(B, 6 * sd, 0), off(B, 6 * sd, 1.8), off(A, 6 * sd, 1.8), [.95, .95, .95], [uA, 0, uB, 0, uB, 1, uA, 1]); } // sound barrier, textured in 8 m repeats
-        for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], offB = (q, w, y) => q === A ? off(A, wa + w, y) : off(B, wb + w, y); { const w0 = 0, off = offB; if (!SLAB(k, i)) { const vA = (i % 64) * 40, vB = vA + 40; bed.quadU(off(A, w0 + 1.5, .2), off(B, w0 + 1.5, .2), off(B, w0 - 1.5, .2), off(A, w0 - 1.5, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
+        if (!trk) for (let ti = 0; ti < Math.min(OA.o.length, OB.o.length); ti++) { const wa = OA.o[ti], wb = OB.o[ti], offB = (q, w, y) => q === A ? off(A, wa + w, y) : off(B, wb + w, y); { const w0 = 0, off = offB; if (!SLAB(k, i)) { const vA = (i % 64) * 40, vB = vA + 40; bed.quadU(off(A, w0 + 1.5, .2), off(B, w0 + 1.5, .2), off(B, w0 - 1.5, .2), off(A, w0 - 1.5, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
           for (const sd of [1, -1]) bed.quadU(off(A, w0 + 2.05 * sd, 0), off(B, w0 + 2.05 * sd, 0), off(B, w0 + 1.5 * sd, .2), off(A, w0 + 1.5 * sd, .2), [.9, .88, .86], [.02, vA, .02, vB, .06, vB, .06, vA]); }
           else { const vA = (i % 64) * 5, vB = vA + 5; slab.quadU(off(A, w0 + 1.17, .2), off(B, w0 + 1.17, .2), off(B, w0 - 1.17, .2), off(A, w0 - 1.17, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
           for (const sd of [1, -1]) slab.quadU(off(A, w0 + 1.17 * sd, 0), off(B, w0 + 1.17 * sd, 0), off(B, w0 + 1.17 * sd, .2), off(A, w0 + 1.17 * sd, .2), [.8, .8, .8], [0, vA, 0, vB, .01, vB, .01, vA]); }
@@ -742,17 +770,18 @@ async function buildChunk(m) {
       const n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / 6)), at = t => a.map((v, i) => v + (b[i] - v) * t), O = []; for (let i = 0; i < n; i++) { const c = at((i + .5) / n), p = TW(c[0], c[1]); if (!PQ.some(q => c[2] > q.top - 1.4 && c[2] < q.top + 5 && p[0] > q.x0 && p[0] < q.x1 && p[1] > q.z0 && p[1] < q.z1 && onSlab([[p[0] - .1, p[1] - .1], [p[0] + .1, p[1] - .1], [p[0] + .1, p[1] + .1], [p[0] - .1, p[1] + .1]], [q]))) O.push([at(i / n), at((i + 1) / n)]); } return O.length === n ? [s] : O; });
     if (DS) for (const [a, b] of DS) { // ballast, sleepers (texture) and rails; an embankment where the yard track is raised
       const [ax, az] = TW(a[0], a[1]), [bx, bz] = TW(b[0], b[1]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < .05) continue; const nx = -dz / L, nz = dx / L, A = [ax, a[2], az, nx, nz], B = [bx, b[2], bz, nx, nz], off = (q, w_, y_) => [q[0] + q[3] * w_, q[1] + y_, q[2] + q[4] * w_];
-      const vA = 0, vB = L; bed.quadU(off(A, 1.5, .2), off(B, 1.5, .2), off(B, -1.5, .2), off(A, -1.5, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
+      if (trk) { const v = L / (200 / 43); for (const s of [1, -1]) { trk.strip(A, B, 0, .135, s * 1.5, .135, 0, .135, s * 1.5, .135, 0, .5, .5 + s * 1.5 / TW_, 0, v, 0, 0, s < 0); trk.strip(A, B, s * 1.5, .135, s * 2.2, -.3, s * 1.5, .135, s * 2.2, -.3, 0, .5 + s * 1.5 / TW_, .5 + s * 2.2 / TW_, 0, v, 0, 0, s < 0); } trk.rails(A, B, 0, 0, 0, 0, false); }
+      const vA = 0, vB = L; if (!trk) { bed.quadU(off(A, 1.5, .2), off(B, 1.5, .2), off(B, -1.5, .2), off(A, -1.5, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
       for (const sd of [1, -1]) bed.quadU(off(A, 2.05 * sd, 0), off(B, 2.05 * sd, 0), off(B, 1.5 * sd, .2), off(A, 1.5 * sd, .2), [.9, .88, .86], [.02, vA, .02, vB, .06, vB, .06, vA]);
-      for (const c of [.7175, -.7175]) { rail.quad(off(A, c + .036, .34), off(B, c + .036, .34), off(B, c - .036, .34), off(A, c - .036, .34), [.78, .79, .8]); for (const sd of [1, -1]) rail.quad(off(A, c + .036 * sd, .2), off(B, c + .036 * sd, .2), off(B, c + .036 * sd, .34), off(A, c + .036 * sd, .34), [.32, .27, .23]); }
+      for (const c of [.7175, -.7175]) { rail.quad(off(A, c + .036, .34), off(B, c + .036, .34), off(B, c - .036, .34), off(A, c - .036, .34), [.78, .79, .8]); for (const sd of [1, -1]) rail.quad(off(A, c + .036 * sd, .2), off(B, c + .036 * sd, .2), off(B, c + .036 * sd, .34), off(A, c + .036 * sd, .34), [.32, .27, .23]); } }
       const ha = a[2] - a[3], hb = b[2] - b[3]; if (Math.max(ha, hb) > 1.2) for (const sd of [1, -1]) wall.quad(off(A, 2.05 * sd, 0), off(B, 2.05 * sd, 0), off(B, 2.6 * sd, -hb - .3), off(A, 2.6 * sd, -ha - .3), [.62, .6, .55]);
       else DTR.push([ax, az, bx, bz, Math.min(a[2], b[2])]); } }
   if (SNG && L15) for (const [k, list] of L15) { const T = TRACK[k], S = SAMP[k], mini = RAIL[k].mini, clear = k === 'joetsu' || k === 'hokuriku', lo = Math.max(0, list[0] - 1), hi = Math.min(T.n - 1, list[list.length - 1] + 1);
     const P = i => { if (T.t[i] === 2 || stInfl(k, i)) return null; const [wx, wz] = TW(S.la[i], S.lo[i]), a = Math.max(0, i - 1), b = Math.min(T.n - 1, i + 1), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1; return [wx, T.z[i] / 10, wz, -dz / L, dx / L]; };
     const n = hi - lo, lump = (x, z, j) => .8 + .4 * HSH(j * 7 + 3, 5);
     if (!mini) for (const sd of [1, -1]) { capLine(SNG, n, j => { const q = P(lo + j); return q && [q[0] + q[3] * 6 * sd, q[1] + 1.8, q[2] + q[4] * 6 * sd, q[3], q[4]]; }, [[-.13, 0, 0], [-.12, 0, .16], [0, 0, .24], [.12, 0, .16], [.13, 0, 0]]);
-      if (!clear) capLine(SNG, n, j => { const q = P(lo + j); return q && [q[0], q[1], q[2], q[3] * sd, q[4] * sd]; }, [[3.9, .02, 0], [4.35, .02, .3], [5.2, .02, .5], [5.95, .02, .56]], lump); }
-    if (!mini && !clear) capLine(SNG, n, j => P(lo + j), [[-.95, .02, 0], [-.55, .02, .3], [0, .02, .38], [.55, .02, .3], [.95, .02, 0]], lump);
+      if (!clear) capLine(SNG, n, j => { const q = P(lo + j); return q && [q[0], q[1], q[2], q[3] * sd, q[4] * sd]; }, T3K ? [[3.75, FOOT + .02, 0], [4.25, FOOT + .02, .42], [5.2, .02, .5], [5.95, .02, .56]] : [[3.9, .02, 0], [4.35, .02, .3], [5.2, .02, .5], [5.95, .02, .56]], lump); }
+    if (!mini && !clear) capLine(SNG, n, j => P(lo + j), T3K ? [[-1.05, FOOT + .02, 0], [-.6, FOOT + .02, .42], [0, FOOT + .02, .56], [.6, FOOT + .02, .42], [1.05, FOOT + .02, 0]] : [[-.95, .02, 0], [-.55, .02, .3], [0, .02, .38], [.55, .02, .3], [.95, .02, 0]], lump);
     if (mini) for (const sd of [1, -1]) capLine(SNG, n, j => { const q = P(lo + j); return q && [q[0], q[1], q[2], q[3] * sd, q[4] * sd]; }, [[1.55, .03, 0], [2, .02, .45], [2.7, -.05, .8], [3.6, -.3, .95], [5.2, -.7, .4], [6.4, -1, 0]], lump); }
   // ground-level / cutting sections: lower the terrain mesh so it never covers the track
   if (DTR.length) for (let v = 0; v < G * G; v++) { const vx = pos[v * 3], vz = pos[v * 3 + 2]; let best = 1e9; // yard tracks: keep the ground just under the ballast
@@ -777,6 +806,7 @@ async function buildChunk(m) {
   const di_ = (pos[NG * 3] - pos[0]) / NG, dj_ = (pos[NG * G * 3 + 2] - pos[2]) / NG, meshH = (wx, wz) => { const fi = (wx - pos[0]) / di_, fj = (wz - pos[2]) / dj_; if (!(fi >= 0 && fj >= 0 && fi <= NG && fj <= NG)) return null;
     const i = Math.min(NG - 1, Math.floor(fi)), j = Math.min(NG - 1, Math.floor(fj)), u = fi - i, v = fj - j, H = (a, b) => hs[(j + b) * G + i + a];
     return u + v <= 1 ? H(0, 0) + u * (H(1, 0) - H(0, 0)) + v * (H(0, 1) - H(0, 0)) : H(1, 1) + (1 - u) * (H(0, 1) - H(1, 1)) + (1 - v) * (H(1, 0) - H(1, 1)); };
+  if (trk && trk.i.length) { res.layers.push({ kind: 'trk', ...trk.out() }); if (trk.seg.length) res.inst.seg = new Float32Array(trk.seg); }
   const SLB = res.slab; delete res.slab; for (const [g, kind] of [[deck, 'deck'], [bar, 'bar'], [bed, 'bed'], [slab, 'slab'], [plat, 'plat'], ...(SLB ? [[SLB, 'plat']] : [])]) if (g.i.length) res.layers.push({ kind, ...g.out() });
   { const j = joined([wall, rail, tube, wire, stg].map(g => { g.u = []; return g; })); if (j) { delete j.lay; res.layers.push({ kind: 'plain', ...j }); } } // everything in plain vertex colours is one draw
   res.inst.piers = piers; res.inst.poles = poles; res.inst.cols = cols;
@@ -865,10 +895,10 @@ async function buildChunk(m) {
 const queue = []; let busy = 0, ORD = {}, work = 0, top = 0; const waitQ = [];
 const turn = m => new Promise(r => { waitQ.push([m, r]); next(); }), next = () => { while (work < (top ? 1 : 2) && waitQ.length) { let k = 0; for (let i = 1; i < waitQ.length; i++) if ((ORD[waitQ[i][0].key] ?? 1e9) < (ORD[waitQ[k][0].key] ?? 1e9)) k = i; const [[m, r]] = waitQ.splice(k, 1); m.on = (ORD[m.key] ?? 9) < 1.6 ? 2 : 1; if (m.on > 1) top++; work++; r(); } };
 self.onmessage = async e => { const m = e.data;
-  if (m.type === 'init') { KIT = m.kit || null; if (KIT) FLAT = m.flats; initRail(m); pump(); return; }
+  if (m.type === 'init') { T3K = !!m.trk; KIT = m.kit || null; if (KIT) FLAT = m.flats; initRail(m); pump(); return; }
   if (m.type === 'chunk') { queue.push(m); pump(); }
   if (m.type === 'cancel') { const i = queue.findIndex(q => q.key === m.key); if (i >= 0) queue.splice(i, 1); }
   if (m.type === 'prio') { ORD = m.order; queue.sort((a, b) => (m.order[a.key] ?? 1e9) - (m.order[b.key] ?? 1e9)); } };
 // nothing is built before the line data is here: a chunk built without it had no track, no cutting and no tunnel mouth, only bare hillside across the bore
 async function pump() { while (RAIL && busy < 6 && queue.length) { const m = queue.shift(); busy++; buildChunk(m).then(r => { const tr = new Set(); for (const l of [r.terrain, r.wet, r.inst.canopy, r.inst, ...r.layers]) if (l) for (const k in l) if (ArrayBuffer.isView(l[k])) tr.add(l[k].buffer); /* everything is handed over, nothing copied */ if (r.photo) tr.add(r.photo); self.postMessage(r, [...tr]); })
-    .catch(err => self.postMessage({ id: m.id, key: m.key, err: String(err) })).finally(() => { busy--; if (m.on) { work--; if (m.on > 1) top--; next(); } pump(); }); } }
+    .catch(err => self.postMessage({ id: m.id, key: m.key, err: String(err && err.stack || err) })).finally(() => { busy--; if (m.on) { work--; if (m.on > 1) top--; next(); } pump(); }); } }
