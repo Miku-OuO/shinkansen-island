@@ -306,7 +306,6 @@
     '我沒事，謝謝': ['大丈夫です、ありがとう', "I'm fine, thanks"], '請幫我開門': ['ドアを開けてください', 'Please open the door'], '站務員': ['係員', 'Staff'],
     '自己的樣子': ['自分の姿', 'Your body'], '在車裡看得到自己': ['車内で自分が見える', 'See yourself in the train'], '低頭和照鏡子時看得到，坐下、走路、駕駛都會跟著動': ['下を向いたときや鏡に映ります。座る、歩く、運転する動きにも合わせます', 'Seen when you look down and in mirrors; it sits, walks and drives with you'], '男生': ['男性', 'Man'], '女生': ['女性', 'Woman'], '不顯示': ['表示しない', 'Hidden'],
     '站到小便斗前': ['小便器の前に立つ', 'Stand at the urinal'], '離開小便斗': ['小便器から離れる', 'Step away'],
-    '隼號的車頭（試用）': ['はやぶさの先頭（お試し）', 'Hayabusa nose (trial)'], 'E5 系的兩種車頭，隨時可以換來比較': ['E5系の先頭を2種類から選べます。いつでも切り替えて見比べられます', 'Two noses for the E5; switch at any time to compare'], '現在的': ['今のもの', 'Current'], 'Blender 新版': ['Blender版', 'Blender version'],
     '畫面': ['画面', 'Picture'], '3D 畫質': ['3D画質', '3D quality'], '自動：畫面變慢時先降低遠景的清晰度，順了再調回來': ['自動：動きが重くなると遠景の鮮明さを下げ、軽くなると戻します', 'Auto: lowers the sharpness of the scenery when the picture slows down, and brings it back when it runs smoothly'],
     '自動': ['自動', 'Auto'], '高': ['高', 'High'], '中': ['中', 'Medium'], '低': ['低', 'Low'], '顯示 fps': ['fpsを表示', 'Show fps'], '在上方用一小行顯示每秒畫了幾格': ['1秒間に描いたコマ数を上のほうに1行で表示します', 'Shows how many frames are drawn each second, in one small line at the top'],
     '最慢一格': ['最も遅いコマ', 'Slowest frame'], '畫質': ['画質', 'Quality'],

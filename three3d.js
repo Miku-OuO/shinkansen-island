@@ -13,7 +13,7 @@ import { Gear } from './cabgear.js?v=1';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=35';
 import * as RID from './riders.js?v=37';
 import { Foot, yawOf, DOPEN } from './platform.js?v=1';
-import { noseParts, NOSES } from './nose.js?v=1';
+import { noseParts, NOSES } from './nose.js?v=2';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
 const R2 = Math.PI / 180;
@@ -206,16 +206,16 @@ function partsFor(key) {
   }
   return GEO[key];
 }
-// The nose made in Blender, for one series so far and only while 設定 → 畫面 asks for it: the parts of the end car are exchanged as a set
-const NOSED = new Map(); let noseBusy = null;
-async function noseStep() { const want = !!(window.SISET && SISET.nose === 'new');
-  for (const key of NOSES) { if (!GEO[key] || !MAT[key]) continue; let N = NOSED.get(key); if (!N) { if (!want || noseBusy) continue; noseBusy = key; try { N = await noseParts(key, { THREE, carGeo, detailGeo, texFor, len: CL - .5, Ln: DIM[key][2], gltf: await gltfLoader() }); N.on = false; N.old = null; NOSED.set(key, N); } catch (e) { console.warn('nose', e); NOSED.set(key, N = { bad: 1 }); } noseBusy = null; }
-    if (N.bad || N.on === want) continue; const g = GEO[key], M_ = MAT[key], all = [M_.lead, M_.burnt, MATX[key].lead], mids = [M_.mid, MATX[key].mid]; for (const m of [...all, ...mids]) { const U = INSTM.get(m); if (U) (all.includes(m) ? all : mids).push(...Object.values(U)); }
-    if (!N.old) N.old = { geo: { lead: g.lead, dl: g.dl, dlL: g.dlL, leadC: g.leadC, doordl: g.doordl, leadF: null, vs: 1 }, lead: [M_.lead.map, M_.lead.emissiveMap, M_.lead.roughnessMap], mid: [M_.mid.map, M_.mid.emissiveMap, M_.mid.roughnessMap] };
-    const S = want ? N : N.old; Object.assign(g, S.geo); const tex = (m, t) => { m.map = t[0]; if (m.emissiveMap) m.emissiveMap = t[1]; m.roughnessMap = t[2]; }; all.forEach(m => tex(m, S.lead)); mids.forEach(m => tex(m, S.mid)); if (want) { N.geo.doordl = doorDefs(key, true); N.geo.leadC = closedGeo(key, true); }
+// The noses made in Blender (nose.js): a series starts with the plain nose drawn here and gets the modelled one, with its paint, as soon as its files are in; at most one series a frame, so nothing stutters
+const NOSED = new Map();
+function noseStep() { for (const key in GEO) { if (!MAT[key] || !NOSES[key]) continue; const N = NOSED.get(key);
+    if (!N) { NOSED.set(key, { on: true }); gltfLoader().then(gltf => noseParts(key, { THREE, carGeo, detailGeo, texFor, len: CL - .5, Ln: DIM[key][2], gltf })).then(n => NOSED.set(key, n), e => console.warn('nose', key, e)); continue; }
+    if (N.on) continue; N.on = true; const g = GEO[key], M_ = MAT[key], all = [M_.lead, M_.burnt, MATX[key].lead], mids = [M_.mid, MATX[key].mid]; for (const m of [...all, ...mids]) { const U = INSTM.get(m); if (U) (all.includes(m) ? all : mids).push(...Object.values(U)); }
+    const N0 = N.make(), was = [M_.lead, M_.mid].flatMap(m => [m.map, m.emissiveMap, m.roughnessMap]); Object.assign(g, N0.geo); g.doordl = doorDefs(key, true); g.leadC = null; g.leadC = closedGeo(key, true);
+    const tex = (m, t) => { m.map = t[0]; if (m.emissiveMap) m.emissiveMap = t[1]; m.roughnessMap = t[2]; }; all.forEach(m => tex(m, N0.lead)); mids.forEach(m => tex(m, N0.mid)); was.forEach(t => t && t.dispose());
     for (const [id, P] of TPOOL) if (/^[BODEQWF]1/.test(id) && id.replace(/^[BODEF]1|^[QW]1\d/, '').replace('*', '') === key) { root.remove(P.im); P.im.dispose(); TPOOL.delete(id); }
     for (const cs of consists.values()) if (cs.key === key) for (const c of cs.list) if (c.lead) { c.mesh.geometry = closedGeo(key, true); c.holder.children[1].geometry = g.dl; addDoors(c, key); }
-    N.on = want; } }
+    return; } }
 const DETM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: .05, envMapIntensity: .25 });
 function pantoCars(n) { return n >= 16 ? [4, 12] : n >= 10 ? [3, n - 4] : n >= 8 ? [2, 6] : n >= 6 ? [2] : [1]; }
 const LINKM = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: .95, metalness: 0, side: THREE.DoubleSide }), LINKMX = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: .95, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: .55 }), _la = new THREE.Vector3(), _lb = new THREE.Vector3();
@@ -248,7 +248,7 @@ function tpool(id, geo, mat, own, cast, recv) { let P = TPOOL.get(id); if (P && 
   const Q = { im, n: 0, cap, last: P ? P.last : 0 }; if (P) { im.instanceMatrix.array.set(P.im.instanceMatrix.array); Q.n = P.n; root.remove(P.im); P.im.dispose(); } TPOOL.set(id, Q); root.add(im); return Q; }
 const tput = (id, geo, mat, own, cast, recv, mx) => { const P = tpool(id, geo, mat, own, cast, recv); mx.toArray(P.im.instanceMatrix.array, P.n++ * 16); };
 function trainInst(own) { // after the camera is placed: own = the consists that ride along with it (left out of the speed blur)
-  if (NOSED.size || (window.SISET && SISET.nose === 'new')) noseStep();
+  noseStep();
   for (const P of TPOOL.values()) P.n = 0;
   _fr.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const pxm = renderer.domElement.height * QL().s / 2 / Math.tan(camera.fov * R2 / 2), cp = camera.position, st = sun.target.position, shR = 385;
   for (const cs of consists.values()) { if (!cs.grp.visible) continue; const key = cs.key, g = GEO[key], ow = own.includes(cs), t = key + (ow ? '*' : ''), M_ = MAT[key];
