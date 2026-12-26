@@ -633,7 +633,7 @@ $('stl').onclick=()=>{const box=$('stLines');if(!box.childElementCount){const NM
     for(const s of RAIL[k].st){const n=s[0];const b=document.createElement('button');b.textContent=n;b.style.cssText='padding:6px 10px;border-radius:14px;border:1px solid #0002;background:'+(seen.has(n)?'#eee':'#fff')+';font-size:13px;color:#1c2230;font-weight:600';seen.add(n);
       b.onclick=()=>{$('stCard').classList.remove('on');setFollow(false);view.lon=S[n].ll[1];view.lat=S[n].ll[0];if(view.z<FZ*3)view.z=FZ*6;openBoard(n)};w.appendChild(b)}d.appendChild(w);box.appendChild(d)}}
   $('info').classList.remove('on');$('board').classList.remove('on');$('stCard').classList.add('on')};
-function openBoard(n){$('stCard').classList.remove('on');board=n;sel=null;setFollow(false);setZen(false);$('info').classList.remove('on');$('bName').textContent=n+' 站';renderBoard();$('board').classList.add('on')}
+function openBoard(n){$('stCard').classList.remove('on');board=n;sel=null;setFollow(false);setZen(false);$('info').classList.remove('on');$('bName').textContent=n+' 站';renderBoard();$('board').classList.add('on');setTimeout(()=>{if(board===n)load3D().then(()=>{if(board===n&&!window.__3don&&!zoomAnim)window.prewarmStation(n)}).catch(()=>{})},350)} // the ground round the station gets ready while its board is read
 function renderBoard(){const n=board,out=[],now=sim/60;
   for(const tr of TRAINS){const i=tr.st.findIndex(s=>s[0]===n&&s[2]!=null);if(i<0)continue;const d=tr.st[i][2];let dd=d-now;if(dd<-600)dd+=1440;if(dd>=0&&dd<=90)out.push([dd,d,tr])}
   out.sort((a,b)=>a[0]-b[0]);const lines=[...new Set(S[n].lines.map(k=>RAIL[k].n+'新幹線'))].join('・');
@@ -767,19 +767,19 @@ Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,
   // show another date and time (Japan date yyyy-mm-dd, seconds of the day); the clock runs on from there
   setTime:(ds,sec,rt)=>{const off=Math.round((Date.parse(ds)-Date.parse(jstDate(0)))/864e5);if(!isFinite(off))return;dayOff=off;sim=((sec%86400)+86400)%86400;live=false;wxView=null;setRate(rt??(rate===1||rate===0?rate:1));loadTT(kindOf(jstDate(dayOff)));sceneAt=0},
   step:d=>{live=false;sim+=d;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}},ttReady:()=>ttKind===kindOf(curDS()),load3D,fail3D,closeAll,setFollow:v=>setFollow(v)});
-let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=66')})().catch(e=>{threeP=null;throw e});return threeP}
+let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=67')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 let zoomAnim=null,back2D=null;
 $('go3d').onclick=async()=>{if(!sel||zoomAnim)return;const tr=sel;$('go3d').disabled=true;
   setFollow(true);setZen(false);$('info').style.visibility='hidden';const z0=view.z,z1=111000/3;zoomAnim={t0:performance.now(),dur:1600,z0,z1};back2D={z:z0};
   const t0=performance.now();let tR=0;
-  try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarm3D(tr)}catch(e){fail3D(e);$('go3d').disabled=false;zoomAnim=null;setFollow(false);$('info').style.visibility='';return}
+  try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarm3D(tr,true)}catch(e){fail3D(e);$('go3d').disabled=false;zoomAnim=null;setFollow(false);$('info').style.visibility='';return}
   await Promise.all([window.ready3D(tr).then(()=>tR=performance.now()-t0),new Promise(r=>setTimeout(r,1600))]);
   window.open3D(tr,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('go3d').disabled=false;loadTime(tR)};
 $('st3d').onclick=async()=>{if(!board||zoomAnim)return;const n=board;$('st3d').disabled=true;$('board').classList.remove('on');
   setFollow(false);view.lon=S[n].ll[1];view.lat=S[n].ll[0];const z0=view.z,z1=111000/3;zoomAnim={t0:performance.now(),dur:1600,z0,z1};back2D={z:z0};
   const t0=performance.now();let tR=0;
-  try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarmStation(n)}catch(e){fail3D(e);$('st3d').disabled=false;zoomAnim=null;return}
+  try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarmStation(n,true)}catch(e){fail3D(e);$('st3d').disabled=false;zoomAnim=null;return}
   await Promise.all([window.readyStation(n).then(()=>tR=performance.now()-t0),new Promise(r=>setTimeout(r,1600))]);
   window.open3DStation(n,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('st3d').disabled=false;loadTime(tR)};
 function fail3D(e){console.error('[3D]',e);const gl=String(e&&e.message||e).includes('WebGL');toast(gl?'這個瀏覽器無法顯示 3D':'3D 載入失敗',gl?'請開啟瀏覽器的硬體加速，或改用最新版 Chrome／Safari':'請檢查網路後再試一次')}
