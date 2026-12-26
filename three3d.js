@@ -15,7 +15,7 @@ import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tic
 import * as RID from './riders.js?v=39';
 import { FolkCrowd, Folk, FOLK, startFolk } from './folk.js?v=2';
 import { Foot, yawOf, DOPEN } from './platform.js?v=2';
-import { Dress, loadKit, floorMat, uPL, cutOut } from './station.js?v=2';
+import { Dress, bent, loadKit, floorMat, uPL, cutOut } from './station.js?v=2';
 import { noseParts, NOSES } from './nose.js?v=3';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -43,7 +43,7 @@ function sunShadow(size) { if (!SUNSH.ok) { if (sun.shadow.map) { sun.shadow.map
   const rt = new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: d }); renderer.setRenderTarget(rt); renderer.setRenderTarget(null); // sets up the framebuffer
   SUNSH.col = rt.texture; rt.texture = d; sun.shadow.map = rt; sun.shadow.camera.updateProjectionMatrix(); }
 // one depth material for all shadow casters, one more for the instanced ones (sharing one made three.js look its program up again on every switch)
-const depthMat = () => { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); for (const k of ['map', 'alphaMap', 'displacementMap']) Object.defineProperty(m, k, { get: () => null, set() { } }); return m; }, DEPTHM = depthMat(), DEPTHI = depthMat();
+const depthMat = () => { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); for (const k of ['map', 'alphaMap', 'displacementMap']) Object.defineProperty(m, k, { get: () => null, set() { } }); return m; }, DEPTHM = depthMat(), DEPTHI = depthMat(); DEPTHI.onBeforeCompile = bent;
 THREE.Mesh.prototype.customDepthMaterial = DEPTHM; THREE.InstancedMesh.prototype.customDepthMaterial = DEPTHI;
 // ---------- data access ----------
 const TJ = SK.TRACKRAW, TRACK = {};
@@ -481,19 +481,20 @@ const keyOf = (z, x, y) => z + '/' + x + '/' + y;
 // that should change level is built again in the background and swapped in when ready, so nothing disappears meanwhile.
 // sn: with the shapes of deep snow (roof caps, banks along roads and track); changes with the date and place like the level of detail does
 let SNON = false; function request(z, x, y, lod = 1) { const key = keyOf(z, x, y), sn = z === 15 && SNON; let c = CH.get(key); if (c && c.state === 'err' && performance.now() - c.t >= 8000) { dropChunk(c); c = null; }
-  if (c) { if ((c.lod !== lod || c.sn !== sn) && c.state === 'ok') { c.id = ++cid; c.lod = lod; c.sn = sn; c.nco = { ...origin }; wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.nco, kx: KXF, lod, sn }); } return c; }
-  c = { key, z, x, y, id: ++cid, state: 'q', lod, sn, co: { ...origin } }; CH.set(key, c); wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.co, kx: KXF, lod, sn }); return c; }
+  if (c) { if ((c.lod !== lod || c.sn !== sn) && c.state === 'ok') { c.id = ++cid; c.lod = lod; c.sn = sn; c.nco = { ...origin }; c.nkx = KXF; wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.nco, kx: KXF, lod, sn }); } return c; }
+  c = { key, z, x, y, id: ++cid, state: 'q', lod, sn, co: { ...origin }, kx: KXF }; CH.set(key, c); wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.co, kx: KXF, lod, sn }); return c; }
 function freeGrp(grp) { if (grp.userData.pf) { grp.userData.gone = 1; for (const f of grp.userData.pf) { f.dispose(); DRESSES.delete(f); } } grp.parent && grp.parent.remove(grp); grp.traverse(o => { if (o.geometry && !o.userData.sh) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.userData.own) { o.material.map && o.material.map.dispose(); o.material.userData.wet && o.material.userData.wet.dispose(); o.material.dispose(); } }); }
 function dropChunk(c) { CH.delete(c.key); if (c.state === 'q' || c.state === 'built') WK.postMessage({ type: 'cancel', key: c.key }); if (c.grp) freeGrp(c.grp); }
 // a chunk never moves by itself: its matrices are worked out when it is put in place and left alone after that
 const freeze = g => { g.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; }); g.matrixWorldAutoUpdate = false; };
-const place = c => { if (!c.grp) return; c.grp.position.set((c.co.lon - origin.lon) * KXF, 0, -(c.co.lat - origin.lat) * ky); c.grp.updateMatrix(); c.grp.updateMatrixWorld(true); };
+// KXF, the metres in a degree of longitude, follows the latitude you are at; a chunk made a little further north or south is stretched to fit (by less than .2 %)
+const place = c => { if (!c.grp) return; c.grp.position.set((c.co.lon - origin.lon) * KXF, 0, -(c.co.lat - origin.lat) * ky); c.grp.scale.x = KXF / c.kx; c.grp.updateMatrix(); c.grp.updateMatrixWorld(true); };
 // chunks wholly out of sight, and out of reach of the shadows round the train, are skipped in one test
 const _bx = new THREE.Box3();
 function cullChunks() { const T = sun.target.position;
-  WXU.uRoof.value = TBB ? 0 : 1; let m = null; { for (const c of CH.values()) if (c.z === 15 && c.grp && c.tb) { const p = c.grp.position; if (T.x >= c.tb[0] + p.x && T.x < c.tb[2] + p.x && T.z >= c.tb[1] + p.z && T.z < c.tb[3] + p.z) { m = c; break; } } // the block of near map round the train that is all there
-    const B = WXU.uNearB.value.set(0, 0, 0, 0); for (const R of m ? [2, 1, 0] : []) { let ok = true; for (let i = -R; i <= R && ok; i++) for (let j = -R; j <= R; j++) { const c = CH.get(keyOf(15, m.x + i, m.y + j)); if (!c || !c.grp) { ok = false; break; } } if (!ok) continue; const w = m.tb[2] - m.tb[0], h = m.tb[3] - m.tb[1], p = m.grp.position; B.set(m.tb[0] + p.x - R * w, m.tb[1] + p.z - R * h, m.tb[2] + p.x + R * w, m.tb[3] + p.z + R * h); break; } }
-  for (const c of CH.values()) { if (!c.grp || !c.bb) continue; const p = c.grp.position; _bx.copy(c.bb); _bx.min.x += p.x; _bx.max.x += p.x; _bx.min.z += p.z; _bx.max.z += p.z;
+  WXU.uRoof.value = TBB ? 0 : 1; let m = null; { for (const c of CH.values()) if (c.z === 15 && c.grp && c.tb) { const p = c.grp.position, q = c.grp.scale.x; if (T.x >= c.tb[0] * q + p.x && T.x < c.tb[2] * q + p.x && T.z >= c.tb[1] + p.z && T.z < c.tb[3] + p.z) { m = c; break; } } // the block of near map round the train that is all there
+    const B = WXU.uNearB.value.set(0, 0, 0, 0); for (const R of m ? [2, 1, 0] : []) { let ok = true; for (let i = -R; i <= R && ok; i++) for (let j = -R; j <= R; j++) { const c = CH.get(keyOf(15, m.x + i, m.y + j)); if (!c || !c.grp) { ok = false; break; } } if (!ok) continue; const q = m.grp.scale.x, w = (m.tb[2] - m.tb[0]) * q, h = m.tb[3] - m.tb[1], p = m.grp.position; B.set(m.tb[0] * q + p.x - R * w, m.tb[1] + p.z - R * h, m.tb[2] * q + p.x + R * w, m.tb[3] + p.z + R * h); break; } }
+  for (const c of CH.values()) { if (!c.grp || !c.bb) continue; const p = c.grp.position, q = c.grp.scale.x; _bx.copy(c.bb); _bx.min.x = _bx.min.x * q + p.x; _bx.max.x = _bx.max.x * q + p.x; _bx.min.z += p.z; _bx.max.z += p.z;
     c.grp.visible = _fr.intersectsBox(_bx) || (c.z === 15 && Math.max(_bx.min.x - T.x, T.x - _bx.max.x, _bx.min.z - T.z, T.z - _bx.max.z) < 385);
     if (c.grp.visible && c.bbm !== undefined) { const kq = Math.min(1, QL().lod), leaf = WXU.uBare.value < .5, roof = !TBB || leaf, thin = leaf || (c.z === 15 && m && Math.max(Math.abs(c.x - m.x), Math.abs(c.y - m.y)) > 1), st = (roof ? 2 : 0) + (thin ? 1 : 0) + kq * 16; /* in leaf the roof of the forest does most of the work; far off half the clumps will do */ if (st === c.tlo) continue; c.tlo = st;
       if (c.bbm) { c.bbm.geometry.instanceCount = Math.ceil(c.bbm.userData.n0 + (thin ? 0 : (c.bbm.userData.n - c.bbm.userData.n0) * Math.max(0, kq * 1.4 - .4))); c.bbm.castShadow = !TBB && c.z === 15; } if (c.can) c.can.visible = roof; } } }
@@ -615,7 +616,7 @@ const DRESSD = { names: n => STN[n] || [n, '', ''], joins: (pf, u) => (pf.s === 
       if (t < 0) { const w = end ? 1 - wayAt(pf.k, nm, st[i - 1][0]) : wayAt(pf.k, nm, st[i + 1][0]), P = q && q.pref ? q.pref[w] : null; t = P ? P[((tr.no | 0) >> 1) % P.length] : q && q.tk ? Math.abs((tr.no | 0) * 7) % q.tk.length : pf.tracks.length > 1 ? w : e.i; } if (t === e.i) { b = [tr, i, end, at]; bd = d; } }
     if (!b) return null; const [tr, i, end, at] = b, J = n => (STN[n] || [n])[0], rest = tr.st.slice(i + 1).filter(x => x[1] != null || x[2] != null).map(x => J(x[0])); return [`${tr.kana} ${tr.no}`, hmm3(at), end ? '当駅止まり' : J(tr.st[tr.st.length - 1][0]), end ? 'この列車には ご乗車になれません' : '停車駅　' + rest.slice(0, 6).join('・') + (rest.length > 6 ? ' …' : ''), /のぞみ|はやぶさ|かがやき|みずほ/.test(tr.kana) ? '#ffc83a' : /ひかり|こまち|はくたか|さくら/.test(tr.kana) ? '#ff6a5a' : '#7db8ff']; } };
 // the PLATEAU models give way to the platforms, one mesh in a frame; again when they have been moved up or down, or another platform has come
-let CUTT = 0; function cutPL() { const now = performance.now(); if (now - CUTT < 60) return; CUTT = now; for (const e of PLL.values()) { if (!e.grp || !e.pd) continue; const p = e.grp.position, L = [...DRESSES].filter(f => { const q = f.pf.pts, k = f.pf.n * 4; return Math.hypot(q[k] + f.g.position.x - p.x, q[k + 1] + f.g.position.z - p.z) < 1500; }); if (!L.length) continue; const key = (e.off || 0).toFixed(2) + '|' + L.map(f => f.id || (f.id = ++CUTN)).join(); if (e.cutK !== key) { e.cutK = key; e.cutQ = []; e.grp.traverse(o => { if (o.isMesh) e.cutQ.push(o); }); } const o = e.cutQ.shift(); if (!o) continue; o.updateMatrixWorld(); if (!o.userData.g0) { o.userData.g0 = o.geometry; o.userData.o0 = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).sub(p); } const g = cutOut(o.userData.g0, o.userData.o0.clone().add(p), L); if (o.geometry !== o.userData.g0) o.geometry.dispose(); o.geometry = g || o.userData.g0; return; } }
+let CUTT = 0; function cutPL() { const now = performance.now(); if (now - CUTT < 60) return; CUTT = now; for (const e of PLL.values()) { if (!e.grp || !e.pd) continue; const p = e.grp.position, L = [...DRESSES].filter(f => { const q = f.pf.pts, k = f.pf.n * 4; return Math.hypot(q[k] * f.g.scale.x + f.g.position.x - p.x, q[k + 1] + f.g.position.z - p.z) < 1500; }); if (!L.length) continue; const key = (e.off || 0).toFixed(2) + '|' + L.map(f => f.id || (f.id = ++CUTN)).join(); if (e.cutK !== key) { e.cutK = key; e.cutQ = []; e.grp.traverse(o => { if (o.isMesh) e.cutQ.push(o); }); } const o = e.cutQ.shift(); if (!o) continue; o.updateMatrixWorld(); if (!o.userData.g0) { o.userData.g0 = o.geometry; o.userData.o0 = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).sub(p); } const g = cutOut(o.userData.g0, o.userData.o0.clone().add(p), L); if (o.geometry !== o.userData.g0) o.geometry.dispose(); o.geometry = g || o.userData.g0; return; } }
 let CUTN = 0;
 function dressFrame(dt) { if (DRESSQ.length) DRYMORE = true; if (DRESSQ.length && !dryWait()) { const [g, K, f] = DRESSQ.shift(); if (!g.userData.gone) { try { const had = new Set(g.children); f.build(K); for (const m of [...g.children]) if (!had.has(m)) gateAdd(m); DRESSES.add(f); for (const cs of consists.values()) cs.sides = null; /* where people stand depends on it */ } catch (e) { console.error('DRESS', e); } } } if (DRESSES.size && PLL.size) cutPL(); for (const f of DRESSES) if (f.g.visible && f.g.parent) f.frame(camera.position, dt, consists.values(), SK.simSec()); }
 const dressRoom = (x, z) => { for (const f of DRESSES) { const r = f.room(x, z); if (r) return r; } return null; };
@@ -650,7 +651,7 @@ function* mountParts(r) {
   const bb = new THREE.Box3(); for (const m of g.children) { if (m.isInstancedMesh) { const b = m.boundingSphere; _bx.setFromCenterAndSize(b.center, new THREE.Vector3(1, 1, 1).multiplyScalar(b.radius * 2)); bb.union(_bx); } else if (m.geometry && m.geometry.boundingBox && !m.userData.sh) bb.union(m.geometry.boundingBox); else { _bx.setFromCenterAndSize(m.position, new THREE.Vector3(60, 60, 60)); bb.union(_bx); } }
   freeze(g);
   for (const m of g.children) if (m.userData.bk) { if (r.lod === 0) m.castShadow = false; const G = m.geometry; for (const k in G.attributes) G.attributes[k].onUpload(FREE); if (G.index) G.index.onUpload(FREE); }
-  return { g, near, done: () => { if (c.grp) { freeGrp(c.grp); c.grp = null; } if (c.nco) { c.co = c.nco; c.nco = null; } // a rebuilt chunk (other level of detail) replaces the old one
+  return { g, near, done: () => { if (c.grp) { freeGrp(c.grp); c.grp = null; } if (c.nco) { c.co = c.nco; c.kx = c.nkx; c.nco = null; } // a rebuilt chunk (other level of detail) replaces the old one
     c.hs = r.terrain.p; c.G = r.terrain.G || 33; { const e = (c.G * c.G - 1) * 3; c.tb = [c.hs[0], c.hs[2], c.hs[e], c.hs[e + 2]]; } // keep heights for ground queries
     c.tlo = undefined; c.bbm = T.bbm; c.can = T.can; if (T.can) T.can.visible = !TBB; c.bb = bb; c.grp = g; c.state = 'ok'; place(c); (near ? root : froot).add(g); } }; }
 let STN = {}; fetch('stnames.json').then(r => r.json()).then(j => { STN = j; }).catch(() => { });
@@ -728,7 +729,7 @@ function plateauNear(lat, lon) { if (!PLX) return; for (const n in PLX) { const 
 function stream(lat, lon, tr, p, few) { // few: only the nearest blocks, while nobody has asked for the 3D view yet
   if (!origin || (followTr && Math.hypot((lon - origin.lon) * KXF, (lat - origin.lat) * ky) > 60000)) { for (const c of [...CH.values()]) dropChunk(c); origin = { lat, lon }; KXF = 111320 * Math.cos(lat * R2); weather(lat, lon); }
   const dx = (lon - origin.lon) * KXF, dz = -(lat - origin.lat) * ky;
-  if (Math.hypot(dx, dz) > 3000) { origin = { lat, lon }; for (const c of CH.values()) place(c); if (camera) { camera.position.x -= dx; camera.position.z -= dz; tgt.x -= dx; tgt.z -= dz; FOL.p.x -= dx; FOL.p.z -= dz; } weather(lat, lon); }
+  if (Math.hypot(dx, dz) > 3000) { origin = { lat, lon }; KXF = 111320 * Math.cos(lat * R2); for (const c of CH.values()) place(c); if (camera) { camera.position.x -= dx; camera.position.z -= dz; tgt.x -= dx; tgt.z -= dz; FOL.p.x -= dx; FOL.p.z -= dz; } weather(lat, lon); }
   const want = new Map(), add = (z, x, y, s) => { const k = keyOf(z, x, y); if (!want.has(k) || want.get(k)[3] > s) want.set(k, [z, x, y, s]); };
   let hx = 0, hy = 0; if (tr && tr.path && p) { const a = pathMap(tr, p.km + .6); const [ax, ay] = tileF(a.la, a.lon, 15), [bx, by] = tileF(lat, lon, 15); const L = Math.hypot(ax - bx, ay - by) || 1; hx = (ax - bx) / L; hy = (ay - by) / L;
     for (const d of [1.2, 2.2, 3.2, 4.2, 5.4].filter(d => d < 2.5 || (p.kmh || 0) > 120)) { const q = pathMap(tr, p.km + d), [qx, qy] = tileF(q.la, q.lon, 15); add(15, Math.floor(qx), Math.floor(qy), 3 + d); } }
@@ -1899,8 +1900,8 @@ function platGrid(m) { if (m.userData.pg) return m.userData.pg; const G = m.geom
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i + ',' + j; let L = cells.get(k); if (!L) cells.set(k, L = []); L.push(a, b, c); } }
   return m.userData.pg = { cells, cs, P }; }
 function platDown(objs, wx, wy, wz, far) { let best = null;
-  for (const m of objs) { const e = m.matrixWorld.elements; if (e[0] !== 1 || e[10] !== 1) { const r = new THREE.Raycaster(new THREE.Vector3(wx, wy, wz), new THREE.Vector3(0, -1, 0), 0, far).intersectObject(m, false)[0]; if (r && (best == null || r.point.y > best)) best = r.point.y; continue; }
-    const g = platGrid(m), x = wx - e[12], y = wy - e[13], z = wz - e[14], L = g.cells.get(Math.floor(x / g.cs) + ',' + Math.floor(z / g.cs)); if (!L) continue; const P = g.P;
+  for (const m of objs) { const e = m.matrixWorld.elements; if (e[10] !== 1 || e[1] || e[2]) { const r = new THREE.Raycaster(new THREE.Vector3(wx, wy, wz), new THREE.Vector3(0, -1, 0), 0, far).intersectObject(m, false)[0]; if (r && (best == null || r.point.y > best)) best = r.point.y; continue; }
+    const g = platGrid(m), x = (wx - e[12]) / e[0], y = wy - e[13], z = wz - e[14], L = g.cells.get(Math.floor(x / g.cs) + ',' + Math.floor(z / g.cs)); if (!L) continue; const P = g.P;
     for (let q = 0; q < L.length; q += 3) { const a = L[q], b = L[q + 1], c = L[q + 2], x1 = P[b] - P[a], z1 = P[b + 2] - P[a + 2], x2 = P[c] - P[a], z2 = P[c + 2] - P[a + 2], dn = x1 * z2 - x2 * z1, px = x - P[a], pz = z - P[a + 2];
       const u = (px * z2 - x2 * pz) / dn, v = (x1 * pz - px * z1) / dn; if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
       const h = P[a + 1] + u * (P[b + 1] - P[a + 1]) + v * (P[c + 1] - P[a + 1]); if (h <= y && y - h <= far && (best == null || h + e[13] > best)) best = h + e[13]; } }
@@ -1973,7 +1974,7 @@ function stopScene(cs, r) {
 
 
 // ---------- getting off and on (platform.js): out through an open side door, round the platform, into any train standing there ----------
-let FCH = { list: [] }; function footChunks() { const L = []; for (const c of CH.values()) { if (c.z !== 15 || !c.grp || !c.tb) continue; const p = c.grp.position; if (FT.x > c.tb[0] + p.x - 260 && FT.x < c.tb[2] + p.x + 260 && FT.z > c.tb[1] + p.z - 260 && FT.z < c.tb[3] + p.z + 260) L.push(c.grp); } // a platform belongs to the piece its middle lies in
+let FCH = { list: [] }; function footChunks() { const L = []; for (const c of CH.values()) { if (c.z !== 15 || !c.grp || !c.tb) continue; const p = c.grp.position, q = c.grp.scale.x; if (FT.x > c.tb[0] * q + p.x - 260 && FT.x < c.tb[2] * q + p.x + 260 && FT.z > c.tb[1] + p.z - 260 && FT.z < c.tb[3] + p.z + 260) L.push(c.grp); } // a platform belongs to the piece its middle lies in
   if (L.length !== FCH.list.length || L.some((g, i) => g !== FCH.list[i])) FCH = { list: L }; return FCH; }
 const FT = new Foot({ consists: () => consists.values(), chunks: footChunks, origin: () => origin, toW: (a, b) => toW(a, b), fromW: (x, z) => fromW(x, z), platDown, colG: () => M.colG, postG: BG.post, wallM: () => M.vc, walkK: () => walkK(), PLAT: () => PLAT, fast: () => Math.abs(SK.rate ? SK.rate() : 1) > 10, gl2: () => renderer.capabilities.isWebGL2, last: tr => { const p = SK.posOf(tr); return !p || !!p.last || !!p.dead; } });
 const walking = () => camState.mode === 5 && (!followSt || FT.on), eyeS = () => FT.on ? FT : IN_.st;
