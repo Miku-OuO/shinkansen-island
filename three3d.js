@@ -14,7 +14,8 @@ import { Gear } from './cabgear.js?v=1';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=36';
 import * as RID from './riders.js?v=40';
 import { FolkCrowd, Folk, FOLK, startFolk } from './folk.js?v=3';
-import { Foot, yawOf, DOPEN } from './platform.js?v=4';
+import { Foot, yawOf, DOPEN } from './platform.js?v=5';
+import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo, patchCar, CARM, CU, carInfo, winOf, occRow, occFree, occWrite, occCars } from './shell.js?v=1';
 import { Dress, bent, loadKit, floorMat, uPL, uTop, cutOut } from './station.js?v=4';
 import { noseParts, NOSES } from './nose.js?v=3';
 import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=1';
@@ -106,6 +107,7 @@ function envMap() { // soft sky environment so painted bodies and glass reflect 
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
   const sn = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 6, 5.5) })); sn.position.set(20, 30, 25); s.add(sn);
   const pm = new THREE.PMREMGenerator(renderer); ENV = pm.fromScene(s, .02).texture; pm.dispose(); return ENV; }
+const GL1 = () => !renderer.capabilities.isWebGL2; // without WebGL 2 the windows are painted on, as before
 function texFor(key, lead, look) {
   const sp = { ...(SK.SERIES[key] || SK.SERIES.N700S), ...look }, dim = DIM[key] || DIM.N700S, W = 2048, H = 256;
   const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d')]; };
@@ -120,7 +122,7 @@ function texFor(key, lead, look) {
   const noseU = lead ? dim[2] / CL : 0, end = W * (1 - noseU), wy = H * (sp.roofTo && sp.roofTo > .35 ? sp.roofTo - .19 : .31), wh = H * .15;
   // doors (one at each end, lead car only behind the cab)
   const doors = lead ? [W * .055] : [W * .03, W * .935], dw = W * .036;
-  for (const x of doors) { g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; g.strokeRect(x, H * .17, dw, H * .72); g.strokeStyle = 'rgba(255,255,255,.35)'; g.strokeRect(x + 2, H * .17 + 2, dw - 4, H * .72 - 4);
+  if (GL1()) for (const x of doors) { g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; g.strokeRect(x, H * .17, dw, H * .72); g.strokeStyle = 'rgba(255,255,255,.35)'; g.strokeRect(x + 2, H * .17 + 2, dw - 4, H * .72 - 4);
     const gx = x + dw * .22, gw = dw * .56; glass(gx, wy - H * .02, gw, wh * 1.1); }
   function glass(x, y, w, h) { g.fillStyle = 'rgba(20,24,30,.55)'; rr(g, x - 3, y - 3, w + 6, h + 6, 6); g.fill();
     const gg = g.createLinearGradient(0, y, 0, y + h); gg.addColorStop(0, '#5b6c7d'); gg.addColorStop(.35, sp.win); gg.addColorStop(1, '#0c1016'); g.fillStyle = gg; rr(g, x, y, w, h, 5); g.fill();
@@ -128,11 +130,9 @@ function texFor(key, lead, look) {
     ge.fillStyle = '#ffe0a0'; rr(ge, x, y, w, h, 5); ge.fill(); gr.fillStyle = 'rgb(0,15,0)'; rr(gr, x, y, w, h, 5); gr.fill(); }
   // passenger windows
   const x0 = lead ? W * .11 : W * .085, x1 = (lead ? end - W * .03 : W * .915), pitch = W * .0345;
-  for (let x = x0; x + W * .022 < x1; x += pitch) glass(x, wy, W * .022, wh);
+  if (GL1()) for (let x = x0; x + W * .022 < x1; x += pitch) glass(x, wy, W * .022, wh);
   // panel seams
   g.strokeStyle = 'rgba(0,0,0,.08)'; g.lineWidth = 1; for (let x = W * .12; x < end - W * .02; x += W * .11) { g.beginPath(); g.moveTo(x, H * .12); g.lineTo(x, H * .9); g.stroke(); }
-  // car-number plate and small logo dot
-  g.fillStyle = 'rgba(60,60,70,.7)'; g.fillRect(W * (lead ? .09 : .075), H * .80, W * .02, H * .05);
   if (lead) { // cab windscreen and headlights
     const u0 = end; g.fillStyle = '#0d1218'; g.beginPath(); g.moveTo(u0 - W * .004, H * .1); g.quadraticCurveTo(u0 + W * noseU * .3, H * .12, u0 + W * noseU * .46, H * .32); g.lineTo(u0 + W * noseU * .4, H * .5); g.quadraticCurveTo(u0 + W * noseU * .15, H * .52, u0 - W * .004, H * .47); g.fill();
     g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(u0 + W * noseU * .05, H * .16, W * noseU * .15, H * .05);
@@ -163,12 +163,12 @@ function carGeo(key, lead, cut) { // cut: only the straight part behind the nose
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
-function tube(key, sc, w, M = 44) { // a short ring with the car's own cross-section (for the rubber gangway cover)
+function tube(key, sc, w, M = 44) { // a short ring with the car's own cross-section
   const [Wd, Hb] = DIM[key] || DIM.N700S, P = [], I = []; const a = Wd / 2 * sc, zc = Hb / 2, b = Hb / 2 * sc, n = 2 / 4.2;
   for (const x of [-w / 2, w / 2]) for (let j = 0; j <= M; j++) { const th = j / M * Math.PI * 2, c = Math.cos(th), s = Math.sin(th), lower = s < 0 ? 1 - .06 * Math.pow(-s, 3) : 1;
     P.push(x, zc + b * Math.sign(s) * Math.pow(Math.abs(s), s < 0 ? n * .6 : n) + .95, a * lower * Math.sign(c) * Math.pow(Math.abs(c), n)); }
   for (let j = 0; j < M; j++) I.push(j, j + M + 1, j + 1, j + 1, j + M + 1, j + M + 2);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); squash(g, Hb); g.computeVertexNormals(); return g; }
 // merge simple parts into one vertex-coloured geometry (one draw call per car)
 function merge(parts) { const P = [], N = [], C = [], I = []; for (const [geo, col, mtx] of parts) { const g = geo.index ? geo : geo; const off = P.length / 3, p = g.attributes.position, n = g.attributes.normal, nm = new THREE.Matrix3().getNormalMatrix(mtx), v = new THREE.Vector3(), cc = new THREE.Color(col);
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mtx); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); C.push(cc.r, cc.g, cc.b); }
@@ -177,36 +177,35 @@ function merge(parts) { const P = [], N = [], C = [], I = []; for (const [geo, c
 const MX = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 function detailGeo(key, lead, lo, cut) { // lo: seen from far away: rounder parts with fewer corners, without what is under a pixel there. bogies, wheels, underfloor covers, bellows
   const Wd = (DIM[key] || DIM.N700S)[0], len = CL - .5, B = new THREE.BoxGeometry(1, 1, 1), Wh = new THREE.CylinderGeometry(.43, .43, .13, lo ? 8 : 18), Ax = new THREE.CylinderGeometry(.09, .09, 1.6, 8), parts = [];
-  const dark = 0x2a2d31, steel = 0x4a4f55, wheel = 0x3b3e42, rub = 0x17191c, skirt = 0x6b7076;
+  const dark = 0x2a2d31, steel = 0x4a4f55, wheel = 0x3b3e42, skirt = 0x6b7076;
   const BX = lead ? [-8.75, len / 2 - 7.5] : [-8.75, 8.75];
   for (const bx of BX) {
     for (const s of [1, -1]) { parts.push([B, dark, MX(bx, .62, s * .98, 0, 0, 0, 3.1, .34, .2)]); parts.push([B, steel, MX(bx, .55, s * 1.12, 0, 0, 0, .7, .45, .08)]);
       for (const wx of [-1.25, 1.25]) { parts.push([Wh, wheel, MX(bx + wx, .43, s * .72, Math.PI / 2)]); parts.push([B, dark, MX(bx + wx, .5, s * 1.0, 0, 0, 0, .42, .3, .26)]); } }
     if (!lo) for (const wx of [-1.25, 1.25]) parts.push([Ax, steel, MX(bx + wx, .43, 0, Math.PI / 2)]);
     parts.push([B, dark, MX(bx, .82, 0, 0, 0, 0, .7, .22, 2.3)]); }
-  // body-mounted side skirts that hide most of the bogies (as on real Shinkansen cars), leaving the wheel bottoms visible
-  for (const bx of cut ? [BX[0]] : BX) for (const sd of [1, -1]) parts.push([B, skirt, MX(bx, .72, sd * (Wd / 2 - .16) * (lead && bx > 0 ? .93 : 1), 0, 0, 0, 3.6, .46, .06)]);
+  // the skirts under the body, the whole length of the car as on the real ones; lower edge higher in front of the wheels
+  const Hb = (DIM[key] || DIM.N700S)[1], yb = TOP - (Hb * (TOP - .2) / (.95 + Hb - .444)), x1 = lead ? (cut ? len / 2 - (DIM[key] || DIM.N700S)[2] + 1.7 : len / 2 - (DIM[key] || DIM.N700S)[2]) : len / 2 - .12, x0 = -len / 2 + .12, sk = (NOSES[key] && NOSES[key].look.skirt) || skirt, zs = Wd / 2 * .94 - .05;
+  { const cuts = [x0]; for (const bx of BX) if (bx + 1.95 < x1) cuts.push(bx - 1.95, bx + 1.95); else if (bx - 1.95 < x1) cuts.push(bx - 1.95, x1); if (cuts[cuts.length - 1] < x1) cuts.push(x1);
+    for (let i = 0; i + 1 < cuts.length; i++) { const a = cuts[i], b = cuts[i + 1], bog = i % 2 === 1, lo2 = bog ? .47 : .25; if (b - a < .02) continue; for (const sd of [1, -1]) parts.push([B, sk, MX((a + b) / 2, (yb + .22 + lo2) / 2, sd * zs, 0, 0, 0, b - a, yb + .22 - lo2, .05)]); if (!bog) parts.push([B, 0x3a3e44, MX((a + b) / 2, (yb + .1 + .28) / 2, 0, 0, 0, 0, b - a, yb + .1 - .28, zs * 2 - .04)]); } }
   // front skirt / snowplough under the nose of the leading car, and the end skirt of the other cars
   if (lead && !cut) { const Ln = (DIM[key] || DIM.N700S)[2], x0 = len / 2 - Ln; for (let k = 0; k < 6; k++) { const t = (k + .5) / 6, w = Wd * (.92 - .55 * t * t); parts.push([B, skirt, MX(x0 + Ln * .55 * t + 1.2, .62, 0, 0, 0, 0, Ln * .55 / 6 + .05, .62, w)]); }
     parts.push([B, 0x2c2f33, MX(x0 + Ln * .62, .38, 0, 0, 0, 0, .25, .3, Wd * .55)]); }
 
-  { const e = cut ? Math.min(6.6, len / 2 - (DIM[key] || DIM.N700S)[2] + 2.5) : 6.6; parts.push([B, 0x3a3e44, MX((e - 6.6) / 2, .8, 0, 0, 0, 0, 6.6 + e, .42, Wd * .86)]); } // the floor ends where the nose's own lower side has come down
-  // gangway bellows at car ends
-  for (const [ex, dir] of lead ? [[-len / 2, -1]] : [[-len / 2, -1], [len / 2, 1]]) {
-    parts.push([tube(key, .955, .27, lo ? 20 : 44), lo ? 0x323539 : 0x3b3f44, MX(ex + dir * .135, 0, 0)]);
-    if (!lo) for (let k = 0; k < 3; k++) parts.push([tube(key, .972, .035), 0x24272b, MX(ex + dir * (.05 + k * .09), 0, 0)]); }
   return merge(parts); }
-function pantoGeo(Hb) { const B = new THREE.BoxGeometry(1, 1, 1), y = .95 + Hb, P = [], st = 0x9ea4aa, ins = 0x6b4a3a;
-  P.push([B, 0x8d939a, MX(0, y + .05, 0, 0, 0, 0, 2.6, .1, 1.4)]); for (const s of [-1, 1]) P.push([B, ins, MX(s * .9, y + .2, 0, 0, 0, 0, .16, .3, .16)]);
-  P.push([B, st, MX(-.25, y + .52, 0, 0, 0, .42, 1.6, .07, .07)]); P.push([B, st, MX(.25, y + 1.05, 0, 0, 0, -.5, 1.5, .06, .06)]);
-  P.push([B, 0x5b5f63, MX(-.2, y + 1.38, 0, 0, 0, 0, .26, .06, 1.9)]); P.push([B, st, MX(-.2, y + 1.33, 0, 0, 0, 0, .06, .12, 1.5)]);
+// single-arm pantograph: feet on the roof, knee, head at the height of the wire
+function pantoGeo() { const B = new THREE.BoxGeometry(1, 1, 1), y = TOP, P = [], st = 0x9ea4aa, ins = 0x6b4a3a, arm = (x0, y0, x1, y1, w, z = 0) => P.push([B, st, MX((x0 + x1) / 2, (y0 + y1) / 2, z, 0, 0, Math.atan2(y1 - y0, x1 - x0), Math.hypot(x1 - x0, y1 - y0), w, w)]), H = 5.93;
+  P.push([B, 0x8d939a, MX(0, y + .05, 0, 0, 0, 0, 2.6, .1, 1.4)]); for (const s of [-1, 1]) for (const q of [-1, 1]) P.push([B, ins, MX(s * .9, y + .2, q * .45, 0, 0, 0, .15, .3, .15)]); P.push([B, st, MX(0, y + .37, 0, 0, 0, 0, 2, .06, 1)]);
+  arm(.75, y + .4, -.85, y + 1.12, .1); arm(-.85, y + 1.12, .1, H - .06, .075); arm(.55, y + .4, -.78, y + 1.02, .035); 
+  P.push([B, 0x5b5f63, MX(0, H, 0, 0, 0, 0, .26, .06, 1.9)]); P.push([B, st, MX(.05, H - .05, 0, 0, 0, 0, .06, .1, 1.5)]);
   for (const s of [-1, 1]) P.push([B, 0xdfe2e5, MX(0, y + .12, s * .95, 0, 0, 0, 3.4, .38, .06)]); // side covers
   return merge(P); }
+const carInfoOf = (key, lead) => { const [Wd, Hb, Ln] = DIM[key] || DIM.N700S, D = doorDefs(key, lead).filter(d => d.side > 0), lk = carLook(key, 'o'); return carInfo(key, lead, { Wd, Hb, dx: D.map(d => d.xc), dw2: D[0].w / 2, wall: lk.wall, floor: ipal(key).floor, cab: [cabEx(key), CABY, CABX] }); };
 function partsFor(key) {
-  if (!GEO[key]) { const Hb = (DIM[key] || DIM.N700S)[1]; GEO[key] = { lead: carGeo(key, true), mid: carGeo(key, false), dl: detailGeo(key, true), dm: detailGeo(key, false), dlL: detailGeo(key, true, 1), dmL: detailGeo(key, false, 1), panto: pantoGeo(Hb) };
+  if (!GEO[key] || !GEO[key].lead) { const Hb = (DIM[key] || DIM.N700S)[1]; Object.assign(GEO[key] || (GEO[key] = {}), { lead: squash(carGeo(key, true), Hb), mid: squash(carGeo(key, false), Hb), dl: detailGeo(key, true), dm: detailGeo(key, false), dlL: detailGeo(key, true, 1), dmL: detailGeo(key, false, 1), panto: pantoGeo() });
     const env = envMap(); const mat = ([t, e, r]) => new THREE.MeshStandardMaterial({ map: t, emissiveMap: e, emissive: 0xffffff, emissiveIntensity: 0, roughnessMap: r, roughness: 1, metalness: .25, envMap: env, envMapIntensity: 1 });
-    MAT[key] = { lead: mat(texFor(key, true)), mid: mat(texFor(key, false)) };
-    MAT[key].burnt = MAT[key].lead.clone(); MAT[key].burnt.color.set(0x6d665f); MAT[key].burnt.emissiveMap = null; MAT[key].burnt.emissive.set(0); MATX[key] = { lead: MAT[key].lead.clone(), mid: MAT[key].mid.clone() }; for (const m of Object.values(MATX[key])) { m.depthTest = false; m.transparent = true; m.opacity = .55; }
+    MAT[key] = { lead: mat(texFor(key, true)), mid: mat(texFor(key, false)) }; const gl2 = !GL1(), CI = gl2 && [carInfoOf(key, true), carInfoOf(key, false)]; if (gl2) { patchCar(MAT[key].lead, CI[0]); patchCar(MAT[key].mid, CI[1]); }
+    MAT[key].burnt = MAT[key].lead.clone(); if (gl2) patchCar(MAT[key].burnt, { ...CI[0], burnt: 1 }); MAT[key].burnt.color.set(0x6d665f); MAT[key].burnt.emissiveMap = null; MAT[key].burnt.emissive.set(0); MATX[key] = { lead: MAT[key].lead.clone(), mid: MAT[key].mid.clone() }; for (const k in MATX[key]) { const m = MATX[key][k]; m.depthTest = false; m.transparent = true; m.opacity = .55; if (gl2) patchCar(m, CI[k === 'lead' ? 0 : 1]); }
   }
   return GEO[key];
 }
@@ -215,45 +214,41 @@ const NOSED = new Map();
 function noseStep() { for (const key in GEO) { if (!MAT[key] || !NOSES[key]) continue; const N = NOSED.get(key); if (N && !N.on && dryWait()) return;
     if (!N) { NOSED.set(key, { on: true }); gltfLoader().then(gltf => noseParts(key, { THREE, carGeo, detailGeo, texFor, len: CL - .5, Ln: DIM[key][2], gltf })).then(n => NOSED.set(key, n), e => { NOSED.set(key, { on: true, make: 1 }); console.warn('nose', key, e); }); continue; }
     if (N.on) { if (!N.make) DRYMORE = true; /* still on its way */ continue; } N.on = true; DRYMORE = true; const g = GEO[key], M_ = MAT[key], all = [M_.lead, M_.burnt, MATX[key].lead], mids = [M_.mid, MATX[key].mid]; for (const m of [...all, ...mids]) { const U = INSTM.get(m); if (U) (all.includes(m) ? all : mids).push(...Object.values(U)); }
-    const N0 = N.make(), was = [M_.lead, M_.mid].flatMap(m => [m.map, m.emissiveMap, m.roughnessMap]); Object.assign(g, N0.geo); g.doordl = doorDefs(key, true); g.leadC = null; g.leadC = closedGeo(key, true);
+    const N0 = N.make(), was = [M_.lead, M_.mid].flatMap(m => [m.map, m.emissiveMap, m.roughnessMap]); Object.assign(g, N0.geo); squash(g.lead, DIM[key][1]); squash(g.leadF, DIM[key][1]); g.doordl = null; g.doordl = doorDefs(key, true);
     const tex = (m, t) => { m.map = t[0]; if (m.emissiveMap) m.emissiveMap = t[1]; m.roughnessMap = t[2]; }; all.forEach(m => tex(m, N0.lead)); mids.forEach(m => tex(m, N0.mid)); was.forEach(t => t && t.dispose());
     for (const [id, P] of TPOOL) if (/^[BODEQWF]1/.test(id) && id.replace(/^[BODEF]1|^[QW]1\d/, '').replace('*', '') === key) { root.remove(P.im); P.im.dispose(); TPOOL.delete(id); }
-    for (const cs of consists.values()) if (cs.key === key) for (const c of cs.list) if (c.lead) { c.mesh.geometry = closedGeo(key, true); c.holder.children[1].geometry = g.dl; addDoors(c, key); }
+    for (const cs of consists.values()) if (cs.key === key) for (const c of cs.list) if (c.lead) { c.mesh.geometry = g.lead; c.holder.children[1].geometry = g.dl; addDoors(c, key); }
     return; } }
 const DETM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: .05, envMapIntensity: .25 });
 function pantoCars(n) { return n >= 16 ? [4, 12] : n >= 10 ? [3, n - 4] : n >= 8 ? [2, 6] : n >= 6 ? [2] : [1]; }
-const LINKM = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: .95, metalness: 0, side: THREE.DoubleSide }), LINKMX = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: .95, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: .55 }), _la = new THREE.Vector3(), _lb = new THREE.Vector3();
-// closed doors are part of the body: the same panels in the same place, in the body's own mesh, so a car is one draw and not five.
-// The panels become separate moving parts only while a door is open
-function closedGeo(key, lead) { const g = GEO[key], k = lead ? 'leadC' : 'midC'; if (g[k]) return g[k];
-  const b = lead ? g.lead : g.mid, P = [...b.attributes.position.array], N = [...b.attributes.normal.array], U = [...b.attributes.uv.array], I = [...b.index.array];
-  for (const d of doorDefs(key, lead)) { const o = P.length / 3, q = d.pg.attributes; for (let i = 0; i < q.position.count; i++) { P.push(q.position.getX(i) + d.xc, q.position.getY(i), q.position.getZ(i) + d.side * (d.a + .02)); N.push(q.normal.getX(i), q.normal.getY(i), q.normal.getZ(i)); U.push(q.uv.getX(i), q.uv.getY(i)); } for (const v of d.pg.index.array) I.push(v + o); }
-  const c = new THREE.BufferGeometry(); c.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); c.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); c.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); c.setIndex(I); return (g[k] = c); }
+const LINKM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, metalness: 0, side: THREE.DoubleSide }), LINKMX = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: .55 }), _la = new THREE.Vector3(), _lb = new THREE.Vector3();
 function makeConsist(tr) {
   const key = SK.SERIES[tr.ser] ? tr.ser : 'N700S', n = cars(tr), geo = partsFor(key), grp = new THREE.Group(), list = [], pc = pantoCars(n);
   if (ENV) DETM.envMap = ENV;
-  for (let i = 0; i < n; i++) { const isLead = i === 0, isTail = i === n - 1; const m = new THREE.Mesh(closedGeo(key, isLead || isTail), isLead || isTail ? MAT[key].lead : MAT[key].mid); m.castShadow = true; m.receiveShadow = true;
+  for (let i = 0; i < n; i++) { const isLead = i === 0, isTail = i === n - 1; const m = new THREE.Mesh(isLead || isTail ? geo.lead : geo.mid, isLead || isTail ? MAT[key].lead : MAT[key].mid); m.castShadow = true; m.receiveShadow = true;
     const holder = new THREE.Group(); holder.matrixAutoUpdate = false; if (isTail && !isLead) m.rotation.y = Math.PI; holder.add(m);
     const d = new THREE.Mesh(isLead || isTail ? geo.dl : geo.dm, DETM); d.rotation.y = m.rotation.y; d.castShadow = true; holder.add(d);
     const car = { holder, mesh: m, lead: isLead || isTail, tail: isTail && !isLead, panto: pc.includes(i), solo: false, tun: false }; if (car.panto) { const p = new THREE.Mesh(geo.panto, DETM); holder.add(p); } addDoors(car, key, m); list.push(car); }
   // (a car's holder joins the scene only while it is drawn on its own, see trainInst)
   // rubber gangway bellows stretched between every pair of cars, so no gap ever opens on curves or crossovers
-  const G = GEO[key] || (GEO[key] = {}); if (!G.link) G.link = tube(key, .95, 1); const links = []; for (let i = 0; i < n - 1; i++) { const l = new THREE.Mesh(G.link, LINKM); l.castShadow = true; l.matrixAutoUpdate = false; links.push(l); }
+  const G = GEO[key] || (GEO[key] = {}); if (!G.link) G.link = hoodGeo(/^N700/.test(key) ? 'n' : 'e', ...(DIM[key] || DIM.N700S)); const links = []; for (let i = 0; i < n - 1; i++) { const l = new THREE.Mesh(G.link, LINKM); l.castShadow = true; l.matrixAutoUpdate = false; links.push(l); }
   grp.matrixAutoUpdate = false; return { grp, list, links, key, n, len: n * CL };
 }
 // ---------- drawing the trains: every ordinary car on screen goes into one instanced draw per part (bodies, bogies, pantographs, bellows),
 // so 20 trains at Tokyo take about as many draws as one. A car in a special state (door open, wrecked, seen through a hill) is drawn on its own.
 const TPOOL = new Map(), INSTM = new WeakMap(), ROT180 = new THREE.Matrix4().makeRotationY(Math.PI), _tm = new THREE.Matrix4(), _t2 = new THREE.Matrix4(), _t3 = new THREE.Matrix4(), _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere();
 // the instanced copy of a material shares its textures and colours; own: the followed train, which writes alpha 0 so the speed blur leaves it sharp
-function instMat(m, own) { const k = own ? 'own' : 'all'; let U = INSTM.get(m); if (!U) INSTM.set(m, U = {}); if (U[k]) return U[k]; const c = m.clone(); for (const q of ['color', 'emissive']) if (m[q]) c[q] = m[q]; if (m.envMap) c.envMap = m.envMap; Object.defineProperty(c, 'emissiveIntensity', { get: () => m.emissiveIntensity, set() { } }); Object.defineProperty(c, 'envMapIntensity', { get: () => m.envMapIntensity, set() { } });
-  if (own) { c.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.0;'); }; c.customProgramCacheKey = () => 'own'; }
+function instMat(m, own, kind) { const k = (own ? 'own' : 'all') + (kind || ''), C = CARM.get(m); let U = INSTM.get(m); if (!U) INSTM.set(m, U = {}); if (U[k]) return U[k]; const c = m.clone(); for (const q of ['color', 'emissive']) if (m[q]) c[q] = m[q]; if (m.envMap) c.envMap = m.envMap; Object.defineProperty(c, 'emissiveIntensity', { get: () => m.emissiveIntensity, set() { } }); Object.defineProperty(c, 'envMapIntensity', { get: () => m.envMapIntensity, set() { } });
+  if (C) patchCar(c, C, kind || 'b', own); else if (own) { c.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.0;'); }; c.customProgramCacheKey = () => 'own'; }
   return (U[k] = c); }
-function tpool(id, geo, mat, own, cast, recv) { let P = TPOOL.get(id); if (P && P.n < P.cap) return P; const cap = P ? P.cap * 2 : 32, im = new THREE.InstancedMesh(geo, instMat(mat, own), cap); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = cast; im.receiveShadow = recv; im.matrixAutoUpdate = false; im.count = 0;
-  const Q = { im, n: 0, cap, last: P ? P.last : 0 }; if (P) { im.instanceMatrix.array.set(P.im.instanceMatrix.array); Q.n = P.n; root.remove(P.im); P.im.dispose(); } TPOOL.set(id, Q); if (DRYON || anim) gateAdd(im); root.add(im); return Q; }
-const tput = (id, geo, mat, own, cast, recv, mx) => { const P = tpool(id, geo, mat, own, cast, recv); mx.toArray(P.im.instanceMatrix.array, P.n++ * 16); };
+const CAT = ['aW', 'aS', 'aD'];
+function tpool(id, geo, mat, own, cast, recv, kind) { let P = TPOOL.get(id); if (P && P.n < P.cap) return P; const cap = P ? P.cap * 2 : 32, G = kind ? new THREE.BufferGeometry() : geo; if (kind) { for (const k in geo.attributes) G.setAttribute(k, geo.attributes[k]); G.setIndex(geo.index); for (const k of CAT) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); if (P) a.array.set(P.im.geometry.attributes[k].array); G.setAttribute(k, a); } } const im = new THREE.InstancedMesh(G, instMat(mat, own, kind), cap); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = cast; im.receiveShadow = recv; im.matrixAutoUpdate = false; im.count = 0;
+  const Q = { im, kind, n: 0, cap, last: P ? P.last : 0 }; if (P) { im.instanceMatrix.array.set(P.im.instanceMatrix.array); Q.n = P.n; root.remove(P.im); P.im.dispose(); } TPOOL.set(id, Q); if (DRYON || anim) gateAdd(im); root.add(im); return Q; }
+const tput = (id, geo, mat, own, cast, recv, mx, kind, A) => { if (GL1()) kind = undefined; const P = tpool(id, geo, mat, own, cast, recv, kind); if (kind) for (let i = 0; i < 3; i++) P.im.geometry.attributes[CAT[i]].array.set(A[i], P.n * 4); mx.toArray(P.im.instanceMatrix.array, P.n++ * 16); };
+const SEE = 260, SEEN = [], LEAFA = [[0, 1, 0, 1], [-1, 22440, 0, 0], [0, 0, 0, 0]]; // SEEN: the cars whose seats and people are looked up (occStep)
 function trainInst(own) { // after the camera is placed: own = the consists that ride along with it (left out of the speed blur)
   noseStep();
-  for (const P of TPOOL.values()) P.n = 0;
+  for (const P of TPOOL.values()) P.n = 0; SEEN.length = 0;
   _fr.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const pxm = renderer.domElement.height * QL().s / 2 / Math.tan(camera.fov * R2 / 2), cp = camera.position, st = sun.target.position, shR = 385;
   for (const cs of consists.values()) { if (!cs.grp.visible) continue; const key = cs.key, g = GEO[key], ow = own.includes(cs), t = key + (ow ? '*' : ''), M_ = MAT[key];
     for (let i = 0; i < cs.n; i++) { const c = cs.list[i], h = c.holder, solo = !!(cs.crId || c.xr); if (solo !== c.solo) { c.solo = solo; if (solo) cs.grp.add(h); else cs.grp.remove(h); }
@@ -261,11 +256,13 @@ function trainInst(own) { // after the camera is placed: own = the consists that
       if (cs.crId) continue; const p = h.position, d = Math.hypot(p.x - cp.x, p.y - cp.y, p.z - cp.z); _sph.center.copy(p); _sph.center.y += 2.5; _sph.radius = 14; const nearSh = Math.hypot(p.x - st.x, p.z - st.z) < shR; if (!nearSh && !_fr.intersectsSphere(_sph)) continue;
       if (l && !ls) tput('L' + key + (ow ? '*' : ''), g.link, LINKM, ow, true, false, l.matrix);
       if (solo || h === HID) continue; const mx = c.tail ? _tm.multiplyMatrices(h.matrixWorld, ROT180) : h.matrixWorld;
-      const od = c.doorOpen && .9 * pxm > d, fr = c.lead && g.leadF && !od && d > 90 * QL().lod; tput((od ? 'O' : fr ? 'F' : 'B') + (c.lead ? '1' : '0') + t, od ? (c.lead ? g.lead : g.mid) : fr ? g.leadF : closedGeo(key, c.lead), c.lead ? M_.lead : M_.mid, ow, true, true, mx);
-      if (od) c.doors.forEach((dd, k) => { const D = dd.d, id = (c.lead ? '1' : '0') + k + t; tput('Q' + id, D.pg, c.lead ? M_.lead : M_.mid, ow, false, false, _t2.multiplyMatrices(mx, _t3.makeTranslation(dd.px, 0, dd.pz))); if (dd.o > 0) tput('W' + id, D.wg, WAYM, ow, false, false, _t2.multiplyMatrices(mx, _t3.makeTranslation(D.xc, 0, D.side * (D.a + .008)))); });
+      const A = carFace(cs, i), od = c.doorOpen && .9 * pxm > d, fr = c.lead && g.leadF && !od && d > 90 * QL().lod, bm = c.lead ? M_.lead : M_.mid; if (d < SEE) SEEN.push(c, cs, i, d); if (od) c.doors.forEach((dd, k) => { A[2][k] = dd.o; });
+      tput((od ? 'O' : fr ? 'F' : 'B') + (c.lead ? '1' : '0') + t, fr ? g.leadF : c.lead ? g.lead : g.mid, bm, ow, true, true, mx, od ? 'o' : 'b', A);
+      if (od) c.doors.forEach((dd, k) => { if (!(dd.o > 0)) return; const D = dd.d, id = (c.lead ? '1' : '0') + k + t; LEAFA[0][0] = D.xc; tput('Q' + id, D.pg, bm, ow, false, false, _t2.multiplyMatrices(mx, _t3.makeTranslation(dd.px, 0, dd.pz)), 'q', LEAFA); tput('W' + id, D.vg, WAYM, ow, false, false, mx); });
       if (d < 140 * QL().lod) tput((c.lead ? 'D1' : 'D0') + t, c.lead ? g.dl : g.dm, DETM, ow, true, false, mx); else if (.5 * pxm > .7 * d) tput((c.lead ? 'E1' : 'E0') + t, c.lead ? g.dlL : g.dmL, DETM, ow, false, false, mx); // bogies and wheels: left out once half a metre is under a pixel
       if (c.panto && 2 * pxm > .7 * d) tput('P' + t, g.panto, DETM, ow, false, false, h.matrixWorld); } }
-  for (const P of TPOOL.values()) { P.im.count = P.n; P.im.visible = P.n > 0; if (P.n) { const a = P.im.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, P.n * 16); a.needsUpdate = true; } } }
+  if ((DRYON || anim) && !GL1()) for (const cs of consists.values()) { const key = cs.key, g = GEO[key], M_ = MAT[key], t = key + (own.includes(cs) ? '*' : ''); if (TPOOL.has('Q10' + t)) continue; for (const [l, b, G, D] of [['1', M_.lead, g.lead, doorDefs(key, true)], ['0', M_.mid, g.mid, doorDefs(key, false)]]) { tpool('O' + l + t, G, b, own.includes(cs), true, true, 'o'); tpool('Q' + l + '0' + t, D[0].pg, b, own.includes(cs), false, false, 'q'); } tpool('W10' + t, doorDefs(key, true)[0].vg, WAYM, own.includes(cs), false, false); } // an open door is drawn by programs of its own: made ready while the view opens
+  for (const P of TPOOL.values()) { P.im.count = P.n; P.im.visible = P.n > 0; if (P.n) { const a = P.im.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, P.n * 16); a.needsUpdate = true; if (P.kind) for (const k of CAT) { const q = P.im.geometry.attributes[k]; q.clearUpdateRanges(); q.addUpdateRange(0, P.n * 4); q.needsUpdate = true; } } } }
 // ---------- streamed world: 1 km chunks near the camera, 4 km chunks far away ----------
 let HL = null, STL = [], cabOn = false, renderer, scene, farScene, camera, sun, hemi, fsun, fhemi, root, froot, waterMesh, nearWater, snowPts, rainSeg, el, hud, cv3;
 let origin = null, KXF = 0, followTr = null, consists = new Map(), camState = { yaw: 2.6, pitch: .42, dist: 260, mode: 0, px: 0, pz: 0 }, tgt = new THREE.Vector3(), tgtInit = false, heading = 0;
@@ -952,7 +949,7 @@ function placeConsist(cs, tr, p, offsetKm) {
     if (i === 0) { if (m.k) { cs.line = m.k; cs.down = fwdAt(0) !== rv; } cs.lat0 = (a.lat + b.lat) / 2; cs.hk = head; cs.tk = head - len; cs.yaw0 = yaw; } // down: which way the set faces, so the car numbers stay on their cars
     if (i === (rv ? cs.n - 1 : 0)) { inTunnel = tun; cs.head = [h.position.x, y, h.position.z]; cs.heading = rv ? yaw + Math.PI : yaw; } }
   if (cs.links) { const L2 = (CL - .5) / 2; for (let i = 0; i < cs.links.length; i++) { const A = cs.list[i].holder, B = cs.list[i + 1].holder; _la.set(-L2, 0, 0).applyMatrix4(A.matrix); _lb.set(L2, 0, 0).applyMatrix4(B.matrix);
-      const lk = cs.links[i]; lk.position.copy(_la).add(_lb).multiplyScalar(.5); lk.quaternion.copy(A.quaternion).slerp(B.quaternion, .5); _la.sub(_lb); lk.position.y -= 0; lk.scale.set(_la.length() + .34, 1, 1); lk.updateMatrix(); lk.matrixWorld.copy(lk.matrix); } }
+      const lk = cs.links[i]; lk.position.copy(_la).add(_lb).multiplyScalar(.5); lk.quaternion.copy(A.quaternion).slerp(B.quaternion, .5); _la.sub(_lb); lk.position.y -= 0; lk.scale.set(_la.length() + .1, 1, 1); lk.updateMatrix(); lk.matrixWorld.copy(lk.matrix); } }
   return cs.inTun = inTunnel;
 }
 // ---------- tunnel interior: a lined tube built around the followed train while riding in the cab ----------
@@ -1372,7 +1369,7 @@ part(UG.uo, ceramic); part(UG.ui, 0xf1f2f1); part(UG.hole, 0x6d7278, MX(0, UDR[1
   const vW = pal.deckWall || pal.wall, binsAt = [], vest = (x0, x1, endX) => { const xm = (x0 + x1) / 2; box(x1 - x0, .04, 2 * WI + .1, dfl, xm, F - .02, 0); box(x1 - x0, .04, 2 * WI, pal.ceil, xm, yc - .05, 0);
     lamp(x1 - x0 - .3, .02, .3, 0xfffaf0, xm, yc - .08, 0);
     for (const s of [-1, 1]) { let a0 = x0; for (const d of doors) { const a = d.x - d.w / 2, b = d.x + d.w / 2; if (b < x0 || a > x1) continue; if (a > a0) wbox(a - a0, yc - F, .06, vW, (a0 + a) / 2, (F + yc) / 2, s * (WI + .03)); wbox(d.w, yc - F - 1.95, .06, vW, d.x, (F + 1.95 + yc) / 2, s * (WI + .03));
-        for (const e of [a, b]) box(.04, 1.95, .185, dtr, e, F + .975, s * (WI + .0675)); box(d.w + .08, .044, .185, dtr, d.x, F + 1.966, s * (WI + .0675)); box(d.w - .04, .03, .22, 0x9ea2a8, d.x, F + .01, s * (WI + .08)); // the frame stands 2.5 cm proud of the wall: two faces in one plane flicker
+        for (const e of [a, b]) { box(.04, 1.8, .13, dtr, e, F + .9, s * (WI + .04)); box(.04, .15, .09, dtr, e, F + 1.875, s * (WI + .02)); } box(d.w + .08, .044, .09, dtr, d.x, F + 1.966, s * (WI + .02)); box(d.w - .04, .03, .22, 0x9ea2a8, d.x, F + .01, s * (WI + .08)); // the frame stands 2.5 cm proud of the wall: two faces in one plane flicker
         box(.03, 1.1, .03, 0xc4c8cd, d.x + (a < xm ? -1 : 1) * (d.w / 2 + .12), F + 1.0, s * (WI - .04)); a0 = b; }
       if (x1 > a0) wbox(x1 - a0, yc - F, .06, vW, (a0 + x1) / 2, (F + yc) / 2, s * (WI + .03)); }
     // end wall with the gangway opening, rubber bellows ribs through to the next car
@@ -1434,12 +1431,35 @@ function carNoSign(no, lk) { const c = document.createElement('canvas'); c.width
 // seats within a few metres of you are drawn in full, all others simplified; x is where you are along this car
 const SEATBS = new THREE.Sphere(new THREE.Vector3(0, IFY + .7, 0), 14), SEATR = 5.4, _sm = new THREE.Matrix4();
 function seatLod(I, x) { const R = SEATR * Math.max(.67, QL().lod) * Math.max(1, ZM.L.car.c); /* the simplified seats carry the same things and look alike from here on */ if (I.lx != null && Math.abs(I.lr - R) < .3 && Math.abs(x - I.lx) < .35) return; I.lx = x; I.lr = R; for (const r of I.rows) { let a = 0, b = 0, xi = -1; for (const q of r.q.xs) { xi++; if (I.mv.live.size && I.mv.live.has(r.q.id + ':' + xi)) continue; _sm.makeTranslation(q, IFY, 0); Math.abs(q - x) < R ? r.near.setMatrixAt(a++, _sm) : r.far.setMatrixAt(b++, _sm); } r.near.count = a; r.far.count = b; r.near.visible = a > 0; r.far.visible = b > 0; r.near.instanceMatrix.needsUpdate = r.far.instanceMatrix.needsUpdate = true; } }
-// one car's saloon placed in the scene: shared geometry plus the moving parts (glass doors, side door panels)
-function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs.ins[i];
-  const n = cs.list.length, nose = i === 0 ? 1 : i === n - 1 ? -1 : 0, no = carNoOf(tr, n, i), f = carFac(cs.key, n, no), hiS = carNoOf(tr, n, 0) === 1 ? -1 : 1;
+// what one car of a train is like inside: which end it is, its number, class and fittings
+function carOpts(cs, i, tr) { const n = cs.list.length, nose = i === 0 ? 1 : i === n - 1 ? -1 : 0, no = carNoOf(tr, n, i), f = carFac(cs.key, n, no), hiS = carNoOf(tr, n, 0) === 1 ? -1 : 1;
   let pE = hiS > 0 ? f.hi : f.lo, nE = hiS > 0 ? f.lo : f.hi; if (nose === 1 && pE) { nE = nE || pE; pE = null; } if (nose === -1 && nE) { pE = pE || nE; nE = null; }
   const o = { pE, nE, vend: f.vend ? (nose === 1 ? -1 : 1) : 0, ab2: f.ab2, seat: f.seat, alt: f.alt, fab: f.fab, head: f.head, kit: f.kit, gHead: f.gHead, carpet: f.carpet, wheel: pE === 'mp' ? 1 : nE === 'mp' ? -1 : 0 }; for (const k in o) if (!o[k]) delete o[k];
-  const v = saloon(cs.key, nose, carClass(cs.key, n, no), o), g = new THREE.Group();
+  return { nose, no, cls: carClass(cs.key, n, no), o }; }
+// ---------- looking into the cars from outside (shell.js) ----------
+// the places of the seats, doors and windows as saloon() puts them, without building anything: for cars nobody has been in
+const LAY = new Map(); function carLay(key, nose, cls, o) { const ck = key + '|' + nose + '|' + cls + '|' + JSON.stringify(o); let v = LAY.get(ck); if (v) return v; const [Wd] = DIM[key] || DIM.N700S, WI = Wd / 2 - .15, mini = Wd < 3.1, BL = { wc: 2.8, wcw: 2.8, mp: 2.7 }, xv = 9.6, xn = cabEx(key) - CABZ - .12, xvP = xv - (o.pE ? BL[o.pE] : 0), xvN = xv - (o.nE ? BL[o.nE] : 0), xa = nose === -1 ? -xn : -xvN, xb = nose === 1 ? xn : xvP;
+  const ab = cls === 'gran' ? [2, 1] : cls === 'g' || mini || key === '800' || o.ab2 ? [2, 2] : [3, 2], sw = cls === 'gran' ? .62 : cls === 'g' ? (mini ? .48 : .55) : key === '800' || o.ab2 ? .5 : mini ? .43 : .44, pitch = cls === 'gran' ? 1.3 : cls === 'g' ? 1.16 : 1.04, bA = ab[0] * sw + .05, bB = ab[1] * sw + .05, zA0 = -WI + .05, zB0 = WI - .05 - bB, seats = [], rows = [];
+  for (let x = xa + (nose === -1 ? .95 : .62); x + .32 < xb - (nose === 1 ? .5 : 0); x += pitch) rows.push(x); const wrow = o.wheel ? (o.wheel > 0 ? rows[rows.length - 1] : rows[0]) : null; rows.forEach((x, r) => { for (const [n, z0, c0] of [[ab[0], zA0, 0], [ab[1], zB0, ab[0]]]) if (c0 === 0 || x !== wrow) for (let i = 0; i < n; i++) seats.push({ x, z: z0 + .05 / 2 + sw * (i + .5), r, c: c0 + i }); });
+  const D = doorDefs(key, nose !== 0).filter(d => d.side > 0).map(d => ({ x: nose === -1 ? -d.xc : d.xc, w: d.w })), parts = [], xs = [...(nose !== 1 ? [xvP] : []), ...(nose !== -1 ? [-xvN] : [])]; for (const x of xs) parts.push({ x });
+  const L = seatLook(key, cls, o), c = SEATC[L.kit] || SEATC[L.k] || [L.col || o.seat || ipal(key).seat, 0xf1efe9], ex = (CL - .5) / 2 - (DIM[key] || DIM.N700S)[2] + .5, wx = rows.map(x => x + .08), hw = winOf(key).w + .1, vis = nose ? wx.filter(x => x * nose + hw < ex) : wx, bl = []; // on the nose there are no windows
+  rows.forEach((x, r) => { for (const s of [-1, 1]) if (hsh((x + .08) * 7.1 + s * 3) < .35) bl.push([r, s > 0 ? 1 : 0, .12 + hsh((x + .08) * 3.3 + s) * .35]); });
+  v = { seats, doors: D, parts, WI, zAis: (zA0 + bA + zB0) / 2, xa, xb, cls, rows, wx: vis, bl, r0: nose === -1 ? wx.length - vis.length : 0, W: [vis[0] ?? 0, pitch, vis.length], S: [ab[0] * 1e4 + ab[1] * 1e3 + Math.round(sw * 1000), c[0], c[1]] }; LAY.set(ck, v); return v; }
+// colour of the cloth and of the headrest as the modelled seats show them (seats/): seen through the windows from outside
+const SEATC = { N700S: [0x1c62c4, 0xf2f0ea], N700Sg: [0x3e231b, 0xf0ede6], 'KM:C': [0x4a4644, 0xbd9466], 'KM:G': [0x4f6030, 0xb98f60], 'KM:B': [0xa58f5e, 0xc09a70], KMn: [0xc4980e, 0xb98a62], N700Kn: [0x8e2422, 0xd9b08a], N700Kr: [0x8d6224, 0xc79a72], N700Kg: [0x202c48, 0xcfc3a6], 500: [0x6246a4, 0xf2f0ea], 800: [0xa83226, 0xd9c39a], '800:red': [0xc5472c, 0xe6d8bc], '800:check': [0x9a5a50, 0xd9c39a], '800:hide': [0x4a2b1f, 0xd98a3a], '800:ivy': [0x8f5747, 0xe6d8bc],
+  E5: [0x7f766a, 0xefeae0], E5g: [0x6b5142, 0xece4d6], E5s: [0xd2c4aa, 0xf4efe4], E6: [0xd09a12, 0xefece4], E6g: [0x4a3a30, 0x86b3dd], E7: [0xa3182a, 0xf0ece4], E7g: [0x12333d, 0xece6d8], E7s: [0xdccfb4, 0xf6f2e8], E8: [0xd8701c, 0xb9b1a2], E8g: [0x125a38, 0xdcdcd0] };
+const layOf = (cs, i) => { const c = cs.list[i]; if (c.lay && c.layT === cs.tr) return c.lay; const q = carOpts(cs, i, cs.tr); c.layT = cs.tr; c.occ = null; return c.lay = carLay(cs.key, q.nose, q.cls, q.o); };
+// the numbers of one car for its body's material
+function carFace(cs, i) { const c = cs.list[i], v = layOf(cs, i), A = c.face || (c.face = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]), W = A[0], S = A[1]; W[0] = v.W[0] - v.r0 * v.W[1]; W[1] = v.W[1]; W[2] = v.W[2] + v.r0; W[3] = (c.tail ? -1 : 1) * (1 + v.r0); S[0] = c.occ ? c.occ.r : -1; S[1] = v.S[0]; S[2] = v.S[1]; S[3] = v.S[2]; A[2].fill(0); return A; }
+// who sits in the cars near the camera: the same seating plans as inside. One plan a frame at most, each car looked at again about once a second
+function seatPlan(cs, ci) { const tr = cs.tr, q0 = tr.__rp && tr.__rp.m.get(ci); if (q0 && tr.__rp.ds === SK.ds()) return q0; const v = layOf(cs, ci); return planOf(tr, cs, ci, v, tr.__sp && tr.__sp.ds === SK.ds() ? tr.__sp : (tr.__sp = { ds: SK.ds(), m: new Map() })); }
+let OCCN = 0; function occStep() { OCCN++; const now = performance.now(), L = []; for (let k = 0; k < SEEN.length; k += 4) { const c = SEEN[k]; c.seen = OCCN; L.push([SEEN[k + 3], c, SEEN[k + 1], SEEN[k + 2]]); } if (GL1() || !L.length) return; if (OCCN % 60 === 0) for (const c of occCars().keys()) if (OCCN - c.seen > 600) { occFree(c); c.occ = null; }
+  let made = 0, wrote = 0, b = null; for (const q of L) { const c = q[1]; layOf(q[2], q[3]); const w = c.occ ? now - c.occ.t : 1e6 - q[0] * 1e3; if (w > 900 && (c.occ || OCCN % 3 === 0) && (!b || w > b.w)) b = { w, q }; } if (!b) return; const [, c, cs, ci] = b.q, tr = cs.tr, p = tr && SK.posOf(tr), can = p && tr.path && !tr.rogue && !cs.crId && Object.keys(PAX).length; if (!can) { if (c.occ) c.occ.t = now; return; }
+  const K = riderClock(tr, p); if (!K) return; const P = seatPlan(cs, ci), v = layOf(cs, ci), r = c.occ ? c.occ.r : occRow(c); if (r < 0) return; const O = c.occ || (c.occ = { r, h: '' }); O.t = now; const S = P.v === v ? v.seats : null, out = []; let h = '' + tr.no;
+  for (const q of P.recs) { if (q.gone || q.b > K.e0 || !(K.e1 == null ? q.a >= K.e0 : q.a >= K.e1 || q.a === K.e0 && K.t0 <= K.len0)) continue; const s = S ? S[q.s.k] : v.seats.find(s => Math.abs(s.x - q.s.x) < .1 && Math.abs(s.z - q.s.z) < .1); if (s) { out.push([s.r, s.c, q.p]); h += ',' + s.r + '.' + s.c + '.' + q.p.seed; } } if (h !== O.h) { O.h = h; occWrite(r, out, v.bl); } }
+// one car's saloon placed in the scene: shared geometry plus the moving parts (glass doors, side door panels)
+function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs.ins[i];
+  const { nose, no, cls, o } = carOpts(cs, i, tr), v = saloon(cs.key, nose, cls, o), g = new THREE.Group();
   const late = (...L) => { for (const m of L) { m.renderOrder = 2; g.add(m); } }; // walls, floor and ceiling after the seats (0) and the people (1): what those hide is then never coloured
   late(new THREE.Mesh(v.geo, INM)); if (v.lgeo) g.add(new THREE.Mesh(v.lgeo, INL)); for (const [k, fg] of v.fab) g.add(new THREE.Mesh(fg, fabMat(k))); if (v.chr) g.add(new THREE.Mesh(v.chr, washMats().chrome)); if (v.cer) g.add(new THREE.Mesh(v.cer, washMats().ceramic));
   { const R = v.TR; late(new THREE.Mesh(R.geo, bagMat(R.kind)), new THREE.Mesh(R.floor, bagMat(R.fk))); g.add(new THREE.Mesh(R.lamp, INL), new THREE.Mesh(v.glg, glassMat())); }
@@ -1877,19 +1897,16 @@ let PAX = {}; fetch('pax.json').then(r => r.json()).then(j => { PAX = j; }).catc
 let PLAT = null, ROOFS = [];
 function platforms() { if (PLAT === null) { PLAT = []; fetch('stations3d.json?v=2').then(r => r.json()).then(j => { PLAT = j.f.filter(f => f.k === 'p' && f.r.length >= 4).map(f => { let la = 0, lo = 0; for (const p of f.r) { la += p[0]; lo += p[1]; } return { r: f.r, c: [la / f.r.length, lo / f.r.length], s: f.s, x: f.x }; }); ROOFS = j.f.filter(f => f.k === 'r' && f.r.length >= 4); }).catch(() => { }); } return PLAT; }
 const inPolyLL = (la, lo, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[0] > la) !== (b[0] > la) && lo < (b[1] - a[1]) * (la - a[0]) / (b[0] - a[0]) + a[1]) c = !c; } return c; };
-const DOORU = [[.055], [.03, .935]], DWU = .036, WAYM = new THREE.MeshLambertMaterial({ color: 0x2a2622, emissive: 0x1a160f });
+const DOORU = [[.055], [.03, .935]], DWU = .036, WAYM = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); // WAYM: the deck seen through an open door
 const hsh = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
-function doorDefs(key, lead) { // door panels carry the body's own texture, so closed doors look exactly like the painted ones
+function doorDefs(key, lead) { // the door leaf carries the body's own texture; pg: the leaf, wg: the opening, vg: the deck behind it (all three where they belong on the car)
   const g = GEO[key] || (GEO[key] = {}), k = lead ? 'dl' : 'dm'; if (g['door' + k]) return g['door' + k];
-  const [Wd, Hb] = DIM[key] || DIM.N700S, len = CL - .5, a = Wd / 2, y0 = .95 + .11 * Hb, y1 = .95 + .83 * Hb, out = [];
+  const [Wd, Hb] = DIM[key] || DIM.N700S, len = CL - .5, a = Wd / 2, out = [], vs = (lead && g.vs) || 1, uv = (x, y) => [x / len + .5, (unY(y, Hb) - .95) / Hb * vs], pal = ipal(key), P = { wall: pal.deckWall || pal.wall, floor: pal.deckFloor || 0x6e7177, ceil: pal.ceil, trim: pal.deckTrim || pal.frame };
   for (const u of DOORU[lead ? 0 : 1]) { const x0 = u * len - len / 2, x1 = (u + DWU) * len - len / 2, xc = (x0 + x1) / 2, w = x1 - x0;
-    for (const side of [1, -1]) { const P = [-w / 2, y0, 0, w / 2, y0, 0, w / 2, y1, 0, -w / 2, y1, 0], vs = (lead && g.vs) || 1, U = [u, .11 * vs, u + DWU, .11 * vs, u + DWU, .83 * vs, u, .83 * vs], I = side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
-      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); pg.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); pg.setIndex(I); pg.computeVertexNormals();
-      const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 0 ? v * .98 : v), 3)); wg.setIndex(I); wg.computeVertexNormals();
-      out.push({ xc, side, a, pg, wg, sl: xc > 0 ? -1 : 1, w }); } }
+    for (const side of [1, -1]) { const d = { xc, side, a, sl: xc > 0 ? -1 : 1, w }; d.pg = leafGeo(d, Wd, Hb, uv); d.wg = maskGeo(d, Wd, Hb); d.vg = wayGeo(d, Wd, Hb, P); out.push(d); } }
   return (g['door' + k] = out);
 }
-function addDoors(car, key) { car.doors = doorDefs(key, car.lead).map(d => ({ d, px: d.xc, pz: d.side * (d.a + .02), o: 0 })); } // drawn by trainInst: panels and the dark doorway behind them, only while a door of the car is open
+function addDoors(car, key) { car.doors = doorDefs(key, car.lead).map(d => ({ d, px: 0, pz: 0, o: 0, e: 0 })); } // px, pz: how far the leaf has moved; e: how much of the opening it has left free
 // people on the platforms: the same figures as inside the cars (people.js), simpler the further away they are
 let WCR = null, ICR = null, pn = 0, pNear = 99; const PSPOT = new Map(); /* which train's people stand at a car's place: at a terminus the timetable can hold two trains at one platform */ const PMAX = 1600, WPP = new Map(), P36 = new Float32Array(40), WPO = [];
 const pTime = p => p.now ?? SK.simSec(); // the train's own clock: the timetable's, less the delay it runs with
@@ -1950,7 +1967,8 @@ function platformSides(cs) {
 const RCLK = { tr: null, t: -1, K: null }; // where the train is in its run, worked out once a frame
 function riderClock(tr, p) { const n = pTime(p); if (RCLK.tr === tr && RCLK.t === n) return RCLK.K; RCLK.tr = tr; RCLK.t = n; try { RCLK.K = RID.clock(tr, p, n); } catch (e) { RCLK.K = null; } return RCLK.K; }
 // the seating plan of a car whose inside has been built; cars nobody has looked into have none
-function riderPlan(cs, ci) { const I = cs.ins && cs.ins[ci], tr = cs.tr; if (!I || !tr || tr.rogue || !tr.path || !Object.keys(PAX).length || cs.crId) return null; const ds = SK.ds(); let M = tr.__rp; if (!M || M.ds !== ds) M = tr.__rp = { ds, m: new Map() }; let q = M.m.get(ci); if (!q || q.v !== I.v) { const nm = tr.path.ev.map(e => tr.st[e.i][0]), old = q; M.m.set(ci, q = RID.makePlan(ds + tr.kana + tr.no + '#' + ci, I.v, tr.path.ev, nm, { cls: I.v.cls, pax: s => PAX[s] ? PAX[s][2] : 20, cold: RID.coldOf(ds), slow: /こだま|なすの|たにがわ|つるぎ/.test(tr.kana), guests: (M.g || (M.g = RID.guestCars(ds + tr.kana + tr.no, cs.list.length, /はやぶさ|はやて|やまびこ|なすの|こまち|つばさ/.test(tr.kana))))[ci] })); if (old) q.was = old.was || old.me; } return q; }
+function riderPlan(cs, ci) { const I = cs.ins && cs.ins[ci], tr = cs.tr; if (!I || !tr || tr.rogue || !tr.path || !Object.keys(PAX).length || cs.crId) return null; const ds = SK.ds(); let M = tr.__rp; if (!M || M.ds !== ds) M = tr.__rp = { ds, m: new Map() }; return planOf(tr, cs, ci, I.v, M); }
+function planOf(tr, cs, ci, v, M) { const ds = M.ds; let q = M.m.get(ci); if (!q || q.v !== v) { const nm = tr.path.ev.map(e => tr.st[e.i][0]), old = q; M.m.set(ci, q = RID.makePlan(ds + tr.kana + tr.no + '#' + ci, v, tr.path.ev, nm, { cls: v.cls, pax: s => PAX[s] ? PAX[s][2] : 20, cold: RID.coldOf(ds), slow: /こだま|なすの|たにがわ|つるぎ/.test(tr.kana), guests: (M.g || (M.g = RID.guestCars(ds + tr.kana + tr.no, cs.list.length, /はやぶさ|はやて|やまびこ|なすの|こまち|つばさ/.test(tr.kana))))[ci] })); if (old) q.was = old.was || old.me; } return q; }
 const ridersShown = (cs, ci) => { if (FT.on) return !!FT.S && FT.S.cs === cs && FT.S.ci === ci; const S = IN_.st; return cabOn && camState.mode === 5 && S && S.cs === cs && Math.abs(S.ci - ci) < 2 && (S.ci === ci || Math.abs(S.p.x) > CL / 2 - 7 && (S.p.x > 0) === (ci < S.ci)); };
 const RCAR = { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] };
 function ridersFrame(tr, cs, S, dt, p) { folkStart(); if (!ICR) ICR = new FolkCrowd(new Crowd(cabScene, { cars: RCAR, order: 1 }), { cars: RCAR, order: 1, rows: 192, warm: g => renderer.compileAsync ? renderer.compileAsync(g, cabCam, cabScene) : Promise.resolve() }); const K = !p || cs.crId ? null : riderClock(tr, p), q = K && riderPlan(cs, S.ci); if (!q) { ICR.g.visible = false; return; } ICR.g.visible = true; const now = performance.now(); if (q.was) { for (const k of q.was) if (q.Y.S[k]) RID.claim(q, k, K); q.was = null; } // the car was built again: your seats stay yours
@@ -1970,7 +1988,7 @@ function stopScene(cs, r) {
   const pxm = camera ? renderer.domElement.height / 2 / Math.tan(camera.fov * R2 / 2) : 1e3; cs.doorsOut = false;
   for (let ci = 0; ci < cs.list.length; ci++) { const car = cs.list[ci], tail = car.tail, H = car.holder.matrixWorld; let any = false, spot = null; const PL = {}; const few = camera && .45 * pxm < .7 * Math.hypot(H.elements[12] - camera.position.x, H.elements[13] - camera.position.y, H.elements[14] - camera.position.z); // people this far away are thinner than a pixel
     for (let di = 0; di < car.doors.length; di++) { const dd = car.doors[di], d = dd.d, hs = tail ? -d.side : d.side, pdd = cs.pd && cs.pd[ci] ? cs.pd[ci][di] : null, open = stopped && sides.includes(hs) && !!pdd, oo = open ? o : 0;
-      if (oo !== dd.o) { dd.o = oo; const e1 = cl01(oo / .25), e2 = cl01((oo - .25) / .75); dd.px = d.xc + d.sl * d.w * .98 * e2; dd.pz = d.side * (d.a + .02 + .055 * e1); } if (oo > 0) any = true;
+      if (oo !== dd.o) { dd.o = oo; const e1 = cl01(oo / .25), e2 = cl01((oo - .25) / .75); dd.e = e2; dd.px = d.sl * d.w * .99 * e2; dd.pz = -d.side * .062 * e1; } /* the leaf goes into the wall, then along inside it */ if (oo > 0) any = true;
       if (!open || !WCR || few || (spot ??= spotFree(cs, H)) === false) continue;
       // passengers for this door: counts vary door to door around the station's mean
       const LM = pdd.depth, PN = pdd.near, PL_ = PL[hs] || (PL[hs] = { L: pdd.posts ? [-18.75, -6.25, 6.25, 18.75].map(x => [null, x, pdd.y, hs * pdd.posts, 0, 0, 0, true]) : [], lim: [PN, LM + .35] }), PY = pdd.y, XA = pdd.xa, XB = pdd.xb, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
@@ -2018,6 +2036,14 @@ function footBoard(q) { const cs = q.cs, tr = cs.tr, th = yawOf(q.H), l = FT.at(
   followSt = null; followTr = tr; tgtInit = false; camState.mode = 5; S.no = camState.car = carNoOf(tr, cs.list.length, q.ci); S.gt = carGates(S); IN_.st = S; trainNames(tr); hud.querySelector('.cam').textContent = '視角：' + MODES[5]; IN_.hintT = performance.now() + 5000; drvUI(); updCarUI(); updInsideUI(); mapFollow(tr); }
 function trainNames(tr) { footNames(`${tr.kana} ${tr.no}號`, (SK.SERIES[tr.ser] || SK.SERIES.N700S).label + `・${cars(tr)} 節`); }
 function mapFollow(tr) { if (!SK.select || SK.sel() === tr) return; SK.setFollow(false); SK.select(tr); SK.setFollow(true); const i = document.getElementById('info'); if (i) i.style.visibility = 'hidden'; }
+// the windows of the car beside you: cut out of the world like an open door, so the real inside shows, with a pane of tinted glass before it
+const PANES = new Map(); function paneOf(cs, ci) { const v = layOf(cs, ci); let g = PANES.get(v); if (!g) { const D = DIM[cs.key] || DIM.N700S, W = winOf(cs.key), L = v.wx; PANES.set(v, g = { cut: paneGeo(L, W, D[0], D[1], .02), glass: paneGeo(L, W, D[0], D[1], .02) }); } return g; }
+const PNM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: .5 }, sky: CU.uSkyC, r: { value: 1 } }, vertexShader: 'varying vec3 n, e; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); e = p.xyz; gl_Position = projectionMatrix * p; }',
+  fragmentShader: 'varying vec3 n, e; uniform float k, r; uniform vec3 sky; void main() { float c = clamp(-dot(normalize(e), normalize(n)), 0., 1.), f = (.05 + .95 * pow(1. - c, 5.)) * r; gl_FragColor = vec4(sky * f, 1. - k * (1. - f)); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}', blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+// from the platform the inside is drawn only where a window or an open door lets you see it (stencil 1, set by FT.cutOut): its walls are not cut to the curve of the roof
+const STM = new Set(); let stmN = 0; function onlyThrough(on) { if (!on) { if (STM.size) { for (const m of STM) m.stencilWrite = false; STM.clear(); } stmN = 0; return; } if (stmN++ % 20) return; const own = new Set(), mats = (o, f) => o && o.traverse(q => { if (q.material) (Array.isArray(q.material) ? q.material : [q.material]).forEach(f); }), Me_ = meGet(); if (Me_) mats(Me_.P.G, m => own.add(m));
+  for (const G of [IN_.G, ICR && ICR.g]) mats(G, m => { if (STM.has(m) || own.has(m)) return; STM.add(m); m.stencilWrite = true; m.stencilWriteMask = 0; m.stencilFunc = THREE.EqualStencilFunc; m.stencilRef = 1; }); }
+let GLP = null; function glassPane(w, day) { if (!GLP) { if (!w) return; GLP = new THREE.Mesh(w.glass, PNM); GLP.matrixAutoUpdate = false; GLP.frustumCulled = false; GLP.renderOrder = 60; cabScene.add(GLP); } GLP.visible = !!w; if (!w) return; GLP.geometry = w.glass; GLP.matrix.copy(FT.M); GLP.matrixWorldNeedsUpdate = true; PNM.uniforms.k.value = .92 - .37 * day; PNM.uniforms.r.value = .25 + .75 * day; }
 const FTM = new THREE.Matrix4(), FTQ = new THREE.Quaternion(), FTE = new THREE.Euler();
 // one frame on the platform: you move, the camera is your eyes, and the inside of the open car beside you is made ready. The near scene (your body, that car) is laid out round FT.T
 function footFrame(dt, day) { const K = IN_.keys, f = (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0) - IN_.joy[1], st = (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0) + IN_.joy[0]; FT.yaw += ((K.has('arrowleft') ? 1 : 0) - (K.has('arrowright') ? 1 : 0)) * dt * 1.8 * (SETV().sens || 100) / 100;
@@ -2025,11 +2051,12 @@ function footFrame(dt, day) { const K = IN_.keys, f = (K.has('w') || K.has('arro
   FT.eye(camera.position); FTQ.setFromAxisAngle(_g1.set(0, 1, 0), -Math.PI / 2 + FT.yaw).multiply(_jq.setFromEuler(FTE.set(FT.pitch, 0, 0))); camera.quaternion.copy(FTQ); cabCam.position.copy(camera.position).sub(FT.T); cabCam.quaternion.copy(FTQ); tgt.copy(camera.position);
   if (!IN_.G) { IN_.G = new THREE.Group(); cabScene.add(IN_.G); } CAB.G.visible = false; const v = FT.pick(); let show = false;
   if (v) { const { cs, ci } = v, tr = cs.tr, H = cs.list[ci].holder.matrixWorld, th = yawOf(H); if (!FT.S || FT.S.cs !== cs || FT.S.ci !== ci) { if (!(cs.ins && cs.ins[ci]) && FT.doors.some(d => d.cs === cs && d.o > .02)) (cs.late = cs.late || {})[ci] = cs.sk; FT.S = { tr, cs, ci, I: saloonInst(cs, ci, tr), p: new THREE.Vector3(), seat: null }; FT.car = { cs, ci }; IN_.G.children.slice().forEach(c => IN_.G.remove(c)); IN_.G.add(FT.S.I.g); }
-    show = FT.doors.some(d => d.cs === cs && d.ci === ci && d.o > 0); if (show) { const S = FT.S, I = S.I; FT.M = FTM.copy(H); FTM.elements[12] -= FT.T.x; FTM.elements[13] -= FT.T.y; FTM.elements[14] -= FT.T.z; I.g.matrixAutoUpdate = false; I.g.matrix.copy(FTM); RCAR.value[0].copy(FTM); S.p.copy(camera.position).applyMatrix4(v.inv); S.yaw = FT.yaw - th; S.pitch = FT.pitch; seatLod(I, S.p.x); sidePanels(I, cs.list[ci]); for (const D of I.gd) gdStep(I, ci, D, S.p, dt); ridersFrame(tr, cs, S, dt, SK.posOf(tr) || {}); } }
+    show = !cs.crId; FT.wins = paneOf(cs, ci); FT.tail = cs.list[ci].tail; if (show) { const S = FT.S, I = S.I; FT.M = FTM.copy(H); FTM.elements[12] -= FT.T.x; FTM.elements[13] -= FT.T.y; FTM.elements[14] -= FT.T.z; I.g.matrixAutoUpdate = false; I.g.matrix.copy(FTM); RCAR.value[0].copy(FTM); S.p.copy(camera.position).applyMatrix4(v.inv); S.yaw = FT.yaw - th; S.pitch = FT.pitch; seatLod(I, S.p.x); sidePanels(I, cs.list[ci]); for (const D of I.gd) gdStep(I, ci, D, S.p, dt); ridersFrame(tr, cs, S, dt, SK.posOf(tr) || {}); } }
   else { FT.S = FT.car = null; }
-  if (!show) { FT.car = null; if (ICR) ICR.g.visible = false; } IN_.G.visible = show;
+  if (!show) { FT.car = null; if (ICR) ICR.g.visible = false; } else FT.car = { cs: FT.S.cs, ci: FT.S.ci }; IN_.G.visible = show;
   const Me_ = meGet(), li = .25 + .75 * day; if (Me_) { Me_.P.G.visible = Me_.ready; Me_.update({ eye: cabCam.position, yaw: FT.yaw - Math.PI / 2, pitch: FT.pitch, floor: FT.y - FT.T.y, act: 'stand', seatYaw: 0, down: DOWN.k > 0 ? cl01((FT.y + 1.6 - FT.eyeY) / LOW) : 0, move: [FT.vx, FT.vz], ph: FT.ph / 5.5, hands: null }, dt); }
   CAB.amb.intensity = 1.3 + .25 * li; CAB.key.intensity = .35 + .55 * li; CAB.amb.groundColor.setHex(0xddd8ce); CAB.lamp.intensity = 0;
+  glassPane(show && FT.wins, day); onlyThrough(show);
   if (FT.left) { const p = SK.posOf(FT.left); if (!p || !p.stop) { if (p && !p.dead) inMsg(`${FT.left.kana} ${FT.left.no}號 開走了`); FT.left = null; } }
   { const r = FT.rp; if (!r || Math.hypot(r[0] - FT.x, r[1] - FT.z) > .8) { FT.rp = [FT.x, FT.z]; FT.roof = [...DRESSES].some(f => f.g.parent && f.under(FT.x, FT.z)) || ROOFS.some(f => f.s === FT.name && inPolyLL(FT.la, FT.lo, f.r)); } }
   const nd = FT.nearDoor(8), key = !!nd + '|' + FT.others(); if (key !== IN_.ndk) { IN_.ndk = key; updInsideUI(); } if (performance.now() > Math.max(IN_.hintT, IN_.msg ? IN_.msg.until : 0) && !hud.querySelector('.ih').hidden) { IN_.msg = null; updInsideUI(); } footWant(); }
@@ -2111,7 +2138,7 @@ const CRL = 3; // render layer for a wreck in a tunnel: drawn again over the hil
 function crSet(cs, on) { if (cs.links) cs.links.forEach(l => { l.visible = !on; }); if (!on) { for (const c of cs.list) { c.holder.scale.set(1, 1, 1); if (c.caps) c.holder.remove(c.caps); c.caps = null; c.burnt = false; } csEach(cs, m => m.layers.disable(CRL)); for (const I of cs.ins || []) if (I && I.wr) { I.g.remove(I.wr); I.wr = null; } return; }
   cs.list.forEach((c, i) => { c.caps = crCaps(cs.key, i === 0 ? 1 : i === cs.n - 1 ? -1 : 0); c.holder.add(c.caps); }); }
 // the end walls of the cars, seen once the train has come apart: a dark gangway opening in a grey wall
-function crCaps(key, lead) { const g = GEO[key], [Wd, Hb] = DIM[key] || DIM.N700S; if (!g.capW) { const sh = tube(key, .97, .02), p = sh.attributes.position, P = [0, .95 + Hb / 2, 0], I = [], M = 44; for (let j = 0; j <= M; j++) P.push(0, p.getY(j), p.getZ(j)); for (let j = 0; j < M; j++) I.push(0, j + 1, j + 2); g.capW = new THREE.BufferGeometry(); g.capW.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.capW.setIndex(I); g.capW.computeVertexNormals(); g.capD = new THREE.PlaneGeometry(1.05, 2.05); g.capD.rotateY(Math.PI / 2); }
+function crCaps(key, lead) { const g = GEO[key], [Wd, Hb] = DIM[key] || DIM.N700S; if (!g.capW) { const sh = tube(key, .97, .02), p = sh.attributes.position, P = [0, TOP - Hb / 2 * .9, 0], I = [], M = 44; for (let j = 0; j <= M; j++) P.push(0, p.getY(j), p.getZ(j)); for (let j = 0; j < M; j++) I.push(0, j + 1, j + 2); g.capW = new THREE.BufferGeometry(); g.capW.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.capW.setIndex(I); g.capW.computeVertexNormals(); g.capD = new THREE.PlaneGeometry(1.05, 2.05); g.capD.rotateY(Math.PI / 2); }
   const W = CRX.capM || (CRX.capM = new THREE.MeshStandardMaterial({ color: 0x8b9096, roughness: .9, side: THREE.DoubleSide })), D = CRX.capK || (CRX.capK = new THREE.MeshBasicMaterial({ color: 0x0b0c0e, side: THREE.DoubleSide })), G = new THREE.Group();
   for (const s of [1, -1]) { if (s === lead) continue; const w = new THREE.Mesh(g.capW, W), k = new THREE.Mesh(g.capD, D); w.position.x = s * ((CL - .5) / 2 + .03); k.position.set(s * ((CL - .5) / 2 + .06), 2.25, 0); G.add(w, k); } return G; }
 function crashPose(cs, tr) { const C = window.SKCOL && SKCOL.crashOf(tr);
@@ -2307,7 +2334,7 @@ function frame(t) {
   if (snowing) { hor.lerp(_c2.setRGB(.60, .625, .66), .8); top.lerp(_c2.setRGB(.53, .555, .60), .8); }
   const dl1 = Math.pow(day, 1.35); hor.multiplyScalar(dl1).add(_c2.setRGB(.014, .02, .042).multiplyScalar(night * (1 + cl * .8))); top.multiplyScalar(dl1 * dl1).add(_c2.setRGB(.006, .01, .026).multiplyScalar(night * (1 + cl)));
   if (dusk > 0) { hor.lerp(_c2.setRGB(.34, .2, .15), .5 * dusk * (1 - ovc) * Math.min(1, (sa + 9) / 6)); hor.lerp(_c2.setRGB(.075, .115, .22), .45 * dusk * ovc); top.lerp(_c2.setRGB(.05, .095, .24), .4 * dusk); }
-  scene.background = _sky1.copy(hor); scene.fog.color.copy(hor);
+  scene.background = _sky1.copy(hor); scene.fog.color.copy(hor); CU.uSkyC.value.copy(hor);
   let fogD = .00013 + .00005 * night + .00004 * cl + .0001 * cov * ovc; if (raining) fogD *= 1.7; if (sfk) fogD = Math.max(fogD, .00026 + .0021 * Math.pow(sfk, 1.2)); if (WS.fog) fogD = Math.max(fogD, .0011); scene.fog.density += (fogD - scene.fog.density) * (snapS ? 1 : ez(dt, .6));
   if (WS.fog) { hor.lerp(_c2.setRGB(.5, .52, .55).multiplyScalar(dl1), .6); scene.fog.color.copy(hor); scene.background.copy(hor); }
   const sd = sunDir(p.ll[0], p.ll[1]), sh = Math.hypot(sd.x, sd.z) || 1; sun.position.set(cs.head[0] + sd.x / sh * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + sd.z / sh * 400); sun.target.position.set(...cs.head); WXU.uSunD.value.subVectors(sun.position, sun.target.position).normalize(); sun.intensity = (.8 + 1.25 * day) * (1 - .35 * cl - .55 * ovc) * (sfk ? .6 : 1); sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
@@ -2316,7 +2343,7 @@ function frame(t) {
   WXU.uLift.value = .45 * day; WXU.uGain.value = 1.12 + .5 * ovc * day + .1 * day; if (night > .4) hemi.intensity *= 1 - .45 * cov * (night - .4); // the eye takes the snow as white: under cloud it is lifted so it stays as bright as the sky
   if (SKYD) { const u = SKYD.material.uniforms; u.uHor.value.copy(hor); u.uTop.value.copy(top).lerp(hor, Math.min(1, scene.fog.density / .0016)); u.uSun.value.copy(sd); u.uCl.value = Math.max(cl, .15) * (1 - sfk) * day; u.uT.value = (performance.now() / 1e6) % 1; u.uGlow.value.setRGB(1, .62, .32).multiplyScalar((1 - ovc) * (1 - sfk) * Math.max(0, Math.min(1, (sa + 7) / 8)) * (sa > 14 ? .12 : .12 + .5 * (1 - Math.max(0, sa) / 14))); }
   { const nk = Math.round(night * 1e3) + '|' + Object.keys(MAT).length + '|' + !!M.fac + '|' + [...PLL.values()].filter(e => e.grp).length; if (nk !== NEAR.nk) { NEAR.nk = nk; // only when the light has changed, or something new has loaded
-  for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } DETM.envMapIntensity = .25 * (1 - night * .85);
+  for (const k in MAT) for (const m of Object.values(MAT[k])) { m.emissiveIntensity = Math.pow(night, 1.6) * .75; m.envMapIntensity = 1 - night * .85; } CU.uIn.value = .5 + .08 * night; CU.uNt.value = night; WAYM.color.setScalar(.62 + .2 * night); DETM.envMapIntensity = .25 * (1 - night * .85);
   HNI = night * .85; if (M.bld) M.bld.emissive.setRGB(.045 * night, .04 * night, .03 * night); if (M.fac) for (const m of M.fac) m.emissive.setScalar(night * .85); for (const e of PLL.values()) if (e.grp) e.grp.traverse(o => { if (o.userData.fac) o.material.emissive.setScalar(night * .85); }); } } // the colour of each window comes from facPatch
   {
     // night: the lead car's headlights light the track ahead; stations nearby glow with platform lighting
@@ -2591,7 +2618,7 @@ function draw() { for (const [u, c, l] of [['uSunC', sun.color, sun], ['uHemS', 
   const rt = MB.ok !== false && (MB.cs || followSt) && mbInit(); // the world goes through a texture, sharp when nothing moves, so starting and stopping never switches shaders
   const hole = cabOn ? worldHole() : null, cut = (m, w, h) => { const x = Math.max(0, Math.floor((hole[0] - m) * w)), y = Math.max(0, Math.floor((hole[1] - m) * h)); return [x, y, Math.min(w, Math.ceil((hole[2] + m) * w)) - x, Math.min(h, Math.ceil((hole[3] + m) * h)) - y]; };
   let win = null; if (rt) { const w = MB.rt.width, h = MB.rt.height; win = hole ? cut(GLU.uAmt.value > .01 ? .21 : .08, w, h) : [0, 0, w, h]; MB.rt.scissorTest = !!hole; MB.rt.scissor.set(...win); MB.rt.viewport.set(...win); if (hole) camera.setViewOffset(w, h, win[0], h - win[1] - win[3], win[2], win[3]); } // same picture, only that window of it: what lies outside is not even sent to the graphics chip. The margin is what the blur and the raindrops fetch from beside a window
-  TBB = FT.on || !followSt && camState.mode > 0 && camera.position.distanceTo(tgt) < 260 || cabOn; camera.updateMatrixWorld(); fineGround(); trainInst(rt && MB.cs ? [MB.cs, MB.mate] : []); cullChunks(); houseFrame(); dressFrame(Math.min(.1, DRDT)); scene.updateMatrixWorld(); farScene.updateMatrixWorld();
+  TBB = FT.on || !followSt && camState.mode > 0 && camera.position.distanceTo(tgt) < 260 || cabOn; camera.updateMatrixWorld(); fineGround(); trainInst(rt && MB.cs ? [MB.cs, MB.mate] : []); occStep(); cullChunks(); houseFrame(); if (!FT.on && STM.size) onlyThrough(false); dressFrame(Math.min(.1, DRDT)); scene.updateMatrixWorld(); farScene.updateMatrixWorld();
   gateStep(rt, DRYON ? 6e6 : 3e6); if (DRYON && !dryDone()) { scene.background = bg; return; } if (DRYON) { DRY.ok = true; win = [0, 0, 1, 1]; if (rt) { MB.rt.scissorTest = true; MB.rt.scissor.set(...win); } }
   if (rt) renderer.setRenderTarget(MB.rt); else if (hole) { renderer.clear(); const z = renderer.getSize(_hs); renderer.setScissor(...cut(.01, z.x, z.y)); renderer.setScissorTest(true); }
   if (hole !== 0) { renderer.clear(); const sm = rt ? MB.rt.samples : 0; if (rt) MB.rt.samples = 0; /* the edge-smoothed picture is put together once, after the near map, not already after the far one */ renderer.render(farScene, camera); if (rt) MB.rt.samples = sm; renderer.clearDepth(); renderer.render(scene, camera); }
