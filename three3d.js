@@ -4,16 +4,16 @@ import { rivPatch, seaPatch, wetTex } from './water3d.js?v=5';
 import { fineInit, finePatch, fineStep } from './fine.js?v=1';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
 import { deckBin } from './bin.js?v=22';
-import { Me, prep, prepped, loadHands, SITH, RESTY, RESTZ, holdLever, holdTable, mixHold, pose as bodyPose } from './body.js?v=15';
-import { CrewCall } from './crewcall.js?v=15';
+import { Me, prep, prepped, loadHands, SITH, RESTY, RESTZ, holdLever, holdTable, mixHold, pose as bodyPose } from './body.js?v=16';
+import { CrewCall } from './crewcall.js?v=16';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=23';
 import { PS, seatLook, seatRow, seatKit, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=8';
 import { Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=6';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=4';
 import { Gear } from './cabgear.js?v=1';
-import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=35';
-import * as RID from './riders.js?v=39';
-import { FolkCrowd, Folk, FOLK, startFolk } from './folk.js?v=2';
+import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=36';
+import * as RID from './riders.js?v=40';
+import { FolkCrowd, Folk, FOLK, startFolk } from './folk.js?v=3';
 import { Foot, yawOf, DOPEN } from './platform.js?v=2';
 import { Dress, loadKit, floorMat, uPL, cutOut } from './station.js?v=2';
 import { noseParts, NOSES } from './nose.js?v=3';
@@ -1787,7 +1787,7 @@ function meInside(S, inC, eye, tapQ, dt, hh) { const M = meGet(); if (!M) return
   const lean = S.lean || 0, act = s ? (bowl ? 'loo' : 'sit') : S.ur ? 'urinal' : tapQ || S.wk > .3 ? 'wash' : 'stand', fx = Math.cos(S.yaw), fz = -Math.sin(S.yaw), rx = -fz, rz = fx; let hands = hh;
   if (tapQ) S.wt = tapQ.t; S.wk = Math.max(0, Math.min(1, (S.wk || 0) + (tapQ && (!S.ws || Math.abs(S.p.z - S.ws.z) < .12) ? dt / .45 : tapQ ? 0 : -dt / .4))); const wt = S.wk > 0 && S.wt, wash = wt ? { at: new THREE.Vector3(wt.x, wt.y - .075, wt.z - Math.sign(wt.z) * (wt.w.O.throw || .02)), k: S.wk } : null;
   if (S.ur) { const u = S.ur.u, n = Math.sign(u.z), H = x => ({ at: new THREE.Vector3(u.x + rx * x * .325, IFY + 1.17, n * (S.I.v.WI - .2)), f: [-rx * x * .3, .35, n], p: [-rx * x, 0, -.15 * n], curl: .62 }); hands = { R: H(1), L: H(-1) }; }
-  M.P.G.visible = M.ready; M.P.G.rotation.set(0, M.P.G.rotation.y, 0, 'YXZ'); M.update({ eye: mvHead(S, S.eye0 && lean > .002 ? S.eye0 : eye), yaw: S.yaw - T90, pitch: S.pitch, floor: inC && inC.in ? CABY + cabFloorY(inC.z) : IFY, act, seatYaw: (s ? s.room != null ? s.yaw || 0 : seatDir(S.I, s) > 0 ? 0 : Math.PI : S.ur ? (S.ur.u.z > 0 ? -T90 : T90) : S.yaw) - T90, move: q, ph: S.ph / 5.5, hands, wash, fwd: act === 'sit' ? S.fw || 0 : 0, reach: hh ? S.hj && S.hj.kind === 'wall' ? 1.34 : 1.17 : 0 }, dt); if (act === 'sit') mvBody(M, S, lean); }
+  M.P.G.visible = M.ready; M.P.G.rotation.set(0, M.P.G.rotation.y, 0, 'YXZ'); M.update({ eye: mvHead(S, S.eye0 && lean > .002 ? S.eye0 : eye), yaw: S.yaw - T90, pitch: S.pitch, floor: inC && inC.in ? CABY + cabFloorY(inC.z) : IFY, act, seatYaw: (s ? s.room != null ? s.yaw || 0 : seatDir(S.I, s) > 0 ? 0 : Math.PI : S.ur ? (S.ur.u.z > 0 ? -T90 : T90) : S.yaw) - T90, move: q, ph: S.ph / 5.5, hands, wash, fwd: act === 'sit' ? S.fw || 0 : 0, far: act === 'sit' && S.I.v.cls === 'gran', reach: hh ? S.hj && S.hj.kind === 'wall' ? 1.34 : 1.17 : 0 }, dt); if (act === 'sit') mvBody(M, S, lean); }
 const _g1 = new THREE.Vector3(), _g2 = new THREE.Vector3(); function meCab(dt, yaw, pitch, CZ, drive) { const M = meGet(); if (!M) return; let hands = null; CAB.G.updateMatrixWorld(true);
   if (drive) { const k = CAB.gM.scale.x; hands = {}; if (GRIP.p.k > 0) hands.R = Object.assign(holdLever(ME.kind, 'p', CAB.mascon.localToWorld(_g1.set(...CAB.hold.p)), k), { k: GRIP.p.k }); if (GRIP.b.k > 0) hands.L = Object.assign(holdLever(ME.kind, 'b', CAB.brake.localToWorld(_g2.set(...CAB.hold.b)), k, CAB.brake.rotation.y), { k: GRIP.b.k }); }
   M.P.G.visible = M.ready; M.update({ eye: _lc.set(0, 0, -CZ), yaw, pitch, floor: -1.15, act: 'drive', seatYaw: 0, lean: .02 + CZ * .8, hands, rest: drive ? DREST[cabCam.aspect < 1 ? 1 : 0] : null }, dt); }
