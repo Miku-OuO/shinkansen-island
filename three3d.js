@@ -4,8 +4,8 @@ import { rivPatch, seaPatch, wetTex } from './water3d.js?v=5';
 import { fineInit, finePatch, fineStep } from './fine.js?v=1';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
 import { deckBin } from './bin.js?v=22';
-import { Me, prep, holdLever, pose as bodyPose } from './body.js?v=12';
-import { CrewCall } from './crewcall.js?v=12';
+import { Me, prep, prepped, loadHands, holdLever, pose as bodyPose } from './body.js?v=13';
+import { CrewCall } from './crewcall.js?v=13';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=23';
 import { PS, seatLook, seatRow, seatKit, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=7';
 import { Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=5';
@@ -1740,15 +1740,22 @@ function insideFrame(tr, cs, dt, p) { cabOnFoot = false; CAB.G.visible = false;
   cabCam.position.copy(eye); cabCam.quaternion.copy(ql); meInside(S, inC, eye, tapQ, dt);
   return { h, inCab: !!(inC && inC.z < 1.2), eye: eye.clone().applyMatrix4(h.matrixWorld), tq: h.getWorldQuaternion(new THREE.Quaternion()).multiply(ql) }; }
 // ---------- your own body (body.js): drawn under your eyes in the cars and the cab, with its head in the mirrors only ----------
-let ME = null, meKind = null, meT = 0; function meGet() { const k0 = renderer.capabilities.isWebGL2 ? SETV().me || 'm' : 'off', k = k0 + (FOLK.M && k0 !== 'off' ? '+' : ''); if (k === meKind) return ME; if (k0 !== 'off' && (performance.now() - meT < 120 || !(meT = performance.now(), prep(k0)))) return ME; /* made piece by piece; the skinning needs WebGL 2 */ if (ME) ME.dispose(); meKind = k; ME = null; if (k0 === 'off' || !cabScene) { if (!cabScene) meKind = null; return null; }
-  ME = new Me(k0); const m = ME, G = m.P.G; cabScene.add(G); m.ready = !renderer.compileAsync; if (!m.ready) renderer.compileAsync(G, cabCam, cabScene).then(() => { m.ready = true; }, () => { m.ready = true; }); G.visible = false; return ME; }
+let ME = null, meKind = null, meT = 0, MEN = null;
+// It is made as soon as a train is on the screen, whatever the view, so that it is there when you sit down. A new look (the setting changed, or the clothes made in Blender have arrived) takes the
+// old one's place only once it can be drawn: your hands never go away in between. The skinning needs WebGL 2
+function meGet() { const k0 = renderer.capabilities.isWebGL2 ? SETV().me || 'm' : 'off', off = k0 === 'off' || !cabScene, k = off ? 'off' : k0 + (FOLK.M ? '+' : ''), drop = m => { if (m) m.dispose(); };
+  if (off) { drop(ME); drop(MEN); ME = MEN = meKind = null; return null; }
+  if (MEN && MEN.ready) { drop(ME); ME = MEN; meKind = ME.key; MEN = null; }
+  const now = performance.now(), cur = MEN || ME; if (cur && cur.key === k) { if (!prepped(k0) && now - meT > 60) { meT = now; prep(k0); } return ME; }
+  loadHands(); let ok = prep(k0); if (!ME && cabOn) for (let i = 0; i < 3 && !ok; i++) ok = prep(k0); /* you are already sitting there: no spreading out */ if (!ok) return ME; drop(MEN); const m = MEN = new Me(k0), G = m.P.G; m.key = k; if (ME) { m.y = ME.y; m.t = ME.t; } cabScene.add(G); G.visible = false;
+  if (!renderer.compileAsync) m.ready = true; else renderer.compileAsync(G, cabCam, cabScene).then(() => { m.ready = true; }, () => { m.ready = true; }); return ME; }
 function meInside(S, inC, eye, tapQ, dt) { const M = meGet(); if (!M) return; const T90 = Math.PI / 2, s = S.seat != null ? S.I.v.seats[S.seat] : null, bowl = s && s.room != null && S.I.bw.some(q => q.b.k === s.room), q = S.mp && S.mc === S.ci ? [(S.p.x - S.mp[0]) / Math.max(dt, .004), (S.p.z - S.mp[1]) / Math.max(dt, .004)] : [0, 0], sp = Math.hypot(...q); S.mp = [S.p.x, S.p.z]; S.mc = S.ci; if (s || sp > 6) q[0] = q[1] = 0;
   const lean = S.lean || 0, act = s ? (bowl ? 'loo' : 'sit') : S.ur ? 'urinal' : tapQ ? 'wash' : 'stand', fx = Math.cos(S.yaw), fz = -Math.sin(S.yaw), rx = -fz, rz = fx; let hands = null;
   if (tapQ) { const t = tapQ.t, n = Math.sign(t.z), w = performance.now() / 1000 * 7, H = x => ({ at: new THREE.Vector3(t.x + rx * x * .034 + .006 * Math.sin(w) * x, t.y - .062 + .006 * Math.sin(w + x), t.z + rz * x * .034 - n * (.105 + .014 * Math.sin(w) * x)), f: [-rx * x * .35, -.12, n - rz * x * .35], p: [-rx * x * .8, .75, -rz * x * .8], curl: .22 }); hands = { R: H(1), L: H(-1) }; }
   if (S.ur) { const u = S.ur.u, n = Math.sign(u.z), H = x => ({ at: new THREE.Vector3(u.x + rx * x * .325, IFY + 1.17, n * (S.I.v.WI - .2)), f: [-rx * x * .3, .35, n], p: [-rx * x, 0, -.15 * n], curl: .62 }); hands = { R: H(1), L: H(-1) }; }
   M.P.G.visible = M.ready; M.P.G.rotation.set(0, M.P.G.rotation.y, 0, 'YXZ'); M.update({ eye: mvHead(S, S.eye0 && lean > .002 ? S.eye0 : eye), yaw: S.yaw - T90, pitch: S.pitch, floor: inC && inC.in ? CABY + cabFloorY(inC.z) : IFY, act, seatYaw: (s ? s.room != null ? s.yaw || 0 : seatDir(S.I, s) > 0 ? 0 : Math.PI : S.ur ? (S.ur.u.z > 0 ? -T90 : T90) : S.yaw) - T90, move: q, ph: S.ph / 5.5, hands }, dt); if (act === 'sit') mvBody(M, S, lean); }
 const _g1 = new THREE.Vector3(), _g2 = new THREE.Vector3(); function meCab(dt, yaw, pitch, CZ, drive) { const M = meGet(); if (!M) return; let hands = null; CAB.G.updateMatrixWorld(true);
-  if (drive) { const k = CAB.gM.scale.x; hands = {}; if (GRIP.p.k > 0) hands.R = Object.assign(holdLever(meKind, 'p', CAB.mascon.localToWorld(_g1.set(...CAB.hold.p)), k), { k: GRIP.p.k }); if (GRIP.b.k > 0) hands.L = Object.assign(holdLever(meKind, 'b', CAB.brake.localToWorld(_g2.set(...CAB.hold.b)), k, CAB.brake.rotation.y), { k: GRIP.b.k }); }
+  if (drive) { const k = CAB.gM.scale.x; hands = {}; if (GRIP.p.k > 0) hands.R = Object.assign(holdLever(ME.kind, 'p', CAB.mascon.localToWorld(_g1.set(...CAB.hold.p)), k), { k: GRIP.p.k }); if (GRIP.b.k > 0) hands.L = Object.assign(holdLever(ME.kind, 'b', CAB.brake.localToWorld(_g2.set(...CAB.hold.b)), k, CAB.brake.rotation.y), { k: GRIP.b.k }); }
   M.P.G.visible = M.ready; M.update({ eye: _lc.set(0, 0, -CZ), yaw, pitch, floor: -1.15, act: 'drive', seatYaw: 0, lean: .02 + CZ * .8, hands, rest: drive ? DREST[cabCam.aspect < 1 ? 1 : 0] : null }, dt); }
 const meKey = () => { if (!ME || !ME.P.G.visible) return ''; const p = ME.P.G.position, S = IN_.st; return '|me' + p.x.toFixed(2) + p.z.toFixed(2) + ME.y.toFixed(2) + S.yaw.toFixed(2) + S.pitch.toFixed(2) + ME.act + (ME.w > .03 || ME.turn ? S.ph.toFixed(1) + (ME.t * 20 | 0) : '') + (ME.act === 'wash' ? ME.t * 25 | 0 : ''); };
 // tap on a seat to sit down
@@ -2256,7 +2263,7 @@ function frame(t) {
   if (anim) { if (!anim.h0) { anim.h0 = 1; heading = cs.heading; tgt.copy(head); } const u = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
     const T0 = anim.st ? [camState.yaw, camState.pitch, camState.dist] : PRE[0], y0 = anim.abs, y1 = heading + T0[0]; let dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); yaw = y0 + dy * e; pitch = 1.52 + (T0[1] - 1.52) * e; dist = Math.exp(Math.log(anim.dist0) + (Math.log(T0[2]) - Math.log(anim.dist0)) * e); if (u >= 1) anim = null; }
   cabOn = !followSt && camState.mode >= 3; if (TUN.grp) TUN.grp.visible = cabOn; if (M.holeM) M.holeM.visible = farMat(M.holeM).visible = !cabOn; /* the dark plug in tunnel mouths is for outside views; in the cab the lined tube takes over, so the train no longer runs into a black wall */ let fv = FT.on ? (camera.aspect < 1 ? 78 : 66) : 45; if (FT.on && !CAB) buildCab('N700S');
-  if (cabOn) { if (!CAB) buildCab(cs.key); const seatV = camState.mode === 5; if (!seatV) { cabHome(null); CAB.G.visible = true; } if (IN_.G) IN_.G.visible = seatV; if (ICR && !seatV) ICR.g.visible = false;
+  if (CAB && !cabOn && !FT.on) meGet(); if (cabOn) { if (!CAB) buildCab(cs.key); const seatV = camState.mode === 5; if (!seatV) { cabHome(null); CAB.G.visible = true; } if (IN_.G) IN_.G.visible = seatV; if (ICR && !seatV) ICR.g.visible = false;
     const rear = camState.mode === 4, pr = SK.pairNow ? SK.pairNow(tr, p) : null, mcs = pr ? consists.get(pr.mate) : null,
       ccs = mcs && mcs.list && (rear ? pr.lead : !pr.lead) ? mcs : cs, // in a coupled set the cab at that end may be in the other half
       xk = ccs === cs ? 0 : (ccs.n * CL + CPL) / 1000, nC = (!seatV && CAB.ser !== ccs.key && (buildCab(ccs.key), CAB.G.visible = true), ccs.list.length), /* each series has its own cab */ ex = cabEx(ccs.key), tail = !seatV && rear !== !!ccs.rv; /* tail: the set's own rear end, wherever the train is going */ let h;
@@ -2440,7 +2447,7 @@ function init() {
 function open3D(tr, opt = {}) { footEnd(); camState.car = 0; { const DR = window.SKDRV; if (DR && DR.player() && DR.get(tr) !== DR.player()) DR.release(DR.player().tr); } if (SND.on) { try { sndInit(); SND.ctx.resume(); } catch (e) { } }
   if (!el) init(); window.__3don = true; followTr = tr; prewarmTr = null; clearInterval(prewarmT); tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
   hud.querySelector('.nm').textContent = `${tr.kana} ${tr.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[tr.ser] || SK.SERIES.N700S).label + `・${cars(tr)} 節`;
-  seatsOf(tr); if (!CAB) try { buildCab(SK.SERIES[tr.ser] ? tr.ser : 'N700S'); if (renderer.compileAsync) renderer.compileAsync(cabScene, cabCam).catch(() => { }); } catch (e) { console.warn('cab', e); } // built while the view is still fading in, so stepping into the cab later doesn't stop the picture
+  loadHands(); folkStart(); seatsOf(tr); if (!CAB) try { buildCab(SK.SERIES[tr.ser] ? tr.ser : 'N700S'); if (renderer.compileAsync) renderer.compileAsync(cabScene, cabCam).catch(() => { }); } catch (e) { console.warn('cab', e); } // built while the view is still fading in, so stepping into the cab later doesn't stop the picture
   setMode(0); for (const k in ZM.L) ZM.L[k].z = ZM.L[k].c = 1; heading = 0; last = performance.now(); anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); SKPERF.fresh(); SKCAF(raf); raf = SKRAF(frame); drvUI(); LOOK.no = LOOK.click = false; LOOK.bad = 0; lookOn(); lookTip();
 }
 // ---------- driving mode (drive.js): hand the followed train to the player, who works the lever from the cab ----------
@@ -2525,7 +2532,7 @@ let HID = null; function endHide(h) { if (HID && HID !== h) HID.visible = true; 
 // your hands lie in your lap; the one whose handle you move reaches for it, holds it while it moves and lets go a moment later. The handle waits until the hand is there. Right: master controller, left: brake
 const DREST = [[.275, -.27, -.46], [.20, -.185, -.455]].map(([r, l, z]) => ({ R: new THREE.Vector3(r, -.523, z), L: new THREE.Vector3(l, -.523, z) })); // where the wrists rest on the desk: wide, tall screen
 const GRIP = { p: { k: 0, t: 0 }, b: { k: 0, t: 0 } };
-function gripStep(w, moved, dt) { const g = GRIP[w]; if (!(LEV.on && ME && ME.ready && meKind !== 'off')) { g.k = g.t = 0; return true; } if (moved) GRIP[w === 'p' ? 'b' : 'p'].t = Math.min(GRIP[w === 'p' ? 'b' : 'p'].t, .25); /* the other hand lets go sooner */ g.t = moved ? .9 : g.t - dt; g.k = Math.max(0, Math.min(1, g.k + (g.t > 0 ? dt / .2 : -dt / .55))); return g.k > .97; }
+function gripStep(w, moved, dt) { const g = GRIP[w]; if (!(LEV.on && ME && ME.ready)) { g.k = g.t = 0; return true; } if (moved) GRIP[w === 'p' ? 'b' : 'p'].t = Math.min(GRIP[w === 'p' ? 'b' : 'p'].t, .25); /* the other hand lets go sooner */ g.t = moved ? .9 : g.t - dt; g.k = Math.max(0, Math.min(1, g.k + (g.t > 0 ? dt / .2 : -dt / .55))); return g.k > .97; }
 function cabLevers(tr, dt) { if (!CAB) return; const D = window.SKDRV, c = D && D.get(tr), v = c ? lvOf(c.notch) : CAB.lv || { p: 0, b: 7 }, k = ez(dt, 22), L = LEV.drag;
   // the handle follows the finger a little way out of its notch, then drops into the next one
   { const p = v.p + (L && L.which === 'p' ? LEV.fp : 0), b = v.b + (L && L.which === 'b' ? LEV.fb : 0); if (gripStep('p', L && L.which === 'p' || Math.abs(p - LEV.p) > .03, dt)) LEV.p += (p - LEV.p) * k; if (gripStep('b', L && L.which === 'b' || Math.abs(b - LEV.b) > .03, dt)) LEV.b += (b - LEV.b) * k; } LEV.d += ((c ? c.dir : 1) - LEV.d) * ez(dt, 12); CAB.pose(LEV.p, LEV.b, LEV.d); CAB.marks(v.p, v.b); }
