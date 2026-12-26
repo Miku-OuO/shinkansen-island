@@ -13,7 +13,7 @@ import { Gear } from './cabgear.js?v=1';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=35';
 import * as RID from './riders.js?v=37';
 import { Foot, yawOf, DOPEN } from './platform.js?v=1';
-import { noseParts, NOSES } from './nose.js?v=2';
+import { noseParts, NOSES } from './nose.js?v=3';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
 const R2 = Math.PI / 180;
@@ -186,7 +186,7 @@ function detailGeo(key, lead, lo, cut) { // lo: seen from far away: rounder part
   if (lead && !cut) { const Ln = (DIM[key] || DIM.N700S)[2], x0 = len / 2 - Ln; for (let k = 0; k < 6; k++) { const t = (k + .5) / 6, w = Wd * (.92 - .55 * t * t); parts.push([B, skirt, MX(x0 + Ln * .55 * t + 1.2, .62, 0, 0, 0, 0, Ln * .55 / 6 + .05, .62, w)]); }
     parts.push([B, 0x2c2f33, MX(x0 + Ln * .62, .38, 0, 0, 0, 0, .25, .3, Wd * .55)]); }
 
-  parts.push([B, 0x3a3e44, MX(0, .8, 0, 0, 0, 0, 13.2, .42, Wd * .86)]);
+  { const e = cut ? Math.min(6.6, len / 2 - (DIM[key] || DIM.N700S)[2] + 2.5) : 6.6; parts.push([B, 0x3a3e44, MX((e - 6.6) / 2, .8, 0, 0, 0, 0, 6.6 + e, .42, Wd * .86)]); } // the floor ends where the nose's own lower side has come down
   // gangway bellows at car ends
   for (const [ex, dir] of lead ? [[-len / 2, -1]] : [[-len / 2, -1], [len / 2, 1]]) {
     parts.push([tube(key, .955, .27, lo ? 20 : 44), lo ? 0x323539 : 0x3b3f44, MX(ex + dir * .135, 0, 0)]);
