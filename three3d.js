@@ -1005,7 +1005,7 @@ const TUNMAT = new THREE.ShaderMaterial({
       if (vC.r < 0.0 || h < 0.2 && h > -0.31 && abs(x) < uTC + 2.3 && vR.x < 5.0) { // the same track as outside (track.js)
         float cx = x - (uTC > 0.5 ? sign(x) * uTC : 0.0), len = uBed < 0.5 ? 4.65116 : 5.0, b = uRun / 0.42, keep = max(1.0 / (1.0 + b * b), 0.5 * smoothstep(5.0, 26.0, length(vW - cameraPosition))); own = 1.0; if (uRun < 0.001) keep = 1.0;
         bool ra = vC.r < 0.0; vec2 q = vec2(ra ? 0.06 : 0.5 + cx / 4.6, vR.y / len); vec3 tx = texture(uTk, vec3(q, uBed)).rgb, st = texture(uTs, vec3(ra ? 0.5 + 0.2 * sign(cx) : q.x, 0.5, uBed)).rgb; alb = mix(st, tx, keep) * 1.05;
-        if (ra) { float pt = floor(vC.g * 4.0 + 0.5); alb = mix(st, pt < 0.5 ? mix(vec3(0.10, 0.07, 0.05), vec3(0.62, 0.6, 0.57), smoothstep(0.031, 0.024, abs(vR.x * -sign(cx) - 0.005))) : vec3(0.1, 0.066, 0.046) * (0.7 + 0.35 * tx.r / 0.18 * keep + 0.35 * (1.0 - keep)) * (pt > 1.5 ? 0.7 : 1.0), vR.z); } }
+        if (ra) { float pt = floor(vC.g * 4.0 + 0.5); alb = mix(st, pt < 0.5 ? mix(vec3(0.10, 0.07, 0.05), vec3(0.62, 0.6, 0.57), clamp((0.0275 - abs(vR.x * -sign(cx) - 0.005)) / max(0.007, fwidth(vR.x)) + 0.5, 0.0, 1.0) * min(1.0, 0.055 / max(0.007, fwidth(vR.x)))) : vec3(0.1, 0.066, 0.046) * (0.7 + 0.35 * tx.r / 0.18 * keep + 0.35 * (1.0 - keep)) * (pt > 1.5 ? 0.7 : 1.0), vR.z); } }
       #else
       if (h > -0.31 && h < 0.17 && abs(x) < uTC + 1.3) { // slab track: 4.93 m slabs with a gap every 5 m, rail fastenings every 0.625 m
         float cx = x - (uTC > 0.5 ? sign(x) * uTC : 0.0), ax = abs(cx);

@@ -20,13 +20,13 @@ async function pics(renderer) { const gl = renderer.getContext(), A = gl.TEXTURE
   const p = make(gl.SRGB8_ALPHA8, S, S, 11, 8); for (let k = 0; k < n; k++) { const d = await read(NAMES[k] + '.webp'); await nap(); bind(p); gl.texSubImage3D(A, 0, 0, 0, k, S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer)); } await nap(); give('uTk', p, S, S, true);
   const q = make(gl.RG8, S, S, 11, 4), two = new Uint8Array(S * S * 2); for (let k = 0; k < n; k++) { const d = await read(NAMES[k] + '_n.webp'); for (let i = 0, j = 0; j < two.length; i += 4) { two[j++] = d[i]; two[j++] = d[i + 1]; } await nap(); bind(q); gl.texSubImage3D(A, 0, 0, 0, k, S, S, 1, gl.RG, gl.UNSIGNED_BYTE, two); } await nap(); give('uTn', q, S, S, false); }
 // ---------- the surface ----------
-export function material() { const m = new T.MeshLambertMaterial({ side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+export function material() { const m = new T.MeshLambertMaterial({ side: T.DoubleSide });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 tk; attribute vec2 td; uniform float uPx; varying vec4 vTk; varying vec3 vAc, vAl; varying float vCv;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       vTk = tk; vCv = 1.; vAc = (viewMatrix * vec4(td.x, 0., td.y, 0.)).xyz; vAl = (viewMatrix * vec4(td.y, 0., -td.x, 0.)).xyz;
       if (tk.z > 7.5) { float w = max(1., distance((modelMatrix * vec4(position, 1.)).xyz, cameraPosition) * uPx * .55 / .0325); transformed.xz += td * tk.w * (w - 1.); vCv = 1. / w; }`)
-      .replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z -= (tk.z > 7.5 ? 1.2e-6 : tk.z < 3.5 ? 6e-7 : 0.) * gl_Position.w;'); // rails before their bed, the bed before the floor, also where the depth of the picture is too coarse to tell
+      .replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z -= (tk.z > 7.5 ? 1.8e-6 : tk.z < 3.5 ? 1.2e-6 : 6e-7) * gl_Position.w;'); // rails before their bed, the bed before the floor, also where the depth of the picture is too coarse to tell
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform mediump sampler2DArray uTk, uTs, uTn; uniform float uRun; uniform vec3 uSky; varying vec4 vTk; varying vec3 vAc, vAl; varying float vCv; vec3 tRail; vec2 tN; float tR, tS;`)
       .replace('#include <map_fragment>', `{ float ly = floor(vTk.z + .5); tR = step(7.5, ly); float part = mod(ly, 8.), bed = tR > .5 ? floor(ly / 8.) - 1. : ly, len = bed < .5 ? 4.651 : 5.;
@@ -36,7 +36,7 @@ export function material() { const m = new T.MeshLambertMaterial({ side: T.Doubl
         float ph = vTk.y * (tR > .5 ? 1. / 25. : bed < .5 && ly < .5 ? 8. / 43. : .2) * 6.2831853 / 32., big = sin(ph * 5.) * sin(ph * 13. + vTk.x * 2.) * .5 + sin(ph * 29. + 1.) * .3; // no two pieces quite alike
         diffuseColor.rgb = mix(st, t.rgb, keep) * (1. + .09 * big * (1. - tR)); tS = 0.;
         if (tR > .5) { float x = vTk.w, hd = 1. - step(.5, part), l = dot(t.rgb, vec3(.33)) / .16 * keep + (1. - keep);
-          float band = hd * smoothstep(.031, .024, abs(vTk.x * .0325 - .005)); // the strip the wheels run on, a little nearer the inside
+          float bx = vTk.x * .0325 - .005, bw = max(.007, fwidth(bx)), band = hd * clamp((.0275 - abs(bx)) / bw + .5, 0., 1.) * min(1., .055 / bw); // the strip the wheels run on, a little nearer the inside
           vec3 rust = mix(vec3(.14, .083, .051), vec3(.095, .066, .049), clamp(l * .5, 0., 1.)) * (.75 + .25 * l) * (1. + .14 * big); if (part > 1.5 && part < 2.5) rust *= .62; if (part > 2.5 && part < 3.5) rust *= .8;
           tRail = part > 3.5 ? (part > 4.5 ? vec3(.07, .06, .052) : vec3(.15, .128, .108)) * (.8 + .2 * l) : mix(rust, vec3(.43, .42, .405), band); tS = band;
           if (part > 3.5) { float a = abs(fract(vTk.y / 6.39 + .5) - .5) * 6.39, f = fwidth(vTk.y); tRail *= mix(1., .35, (1. - smoothstep(.012, .012 + f, a)) * min(1., .024 / max(f, 1e-4)) * keep); } // joints between the guards
