@@ -13,7 +13,8 @@ import { Gear } from './cabgear.js?v=1';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=35';
 import * as RID from './riders.js?v=39';
 import { FolkCrowd, Folk, FOLK, startFolk } from './folk.js?v=2';
-import { Foot, yawOf, DOPEN } from './platform.js?v=1';
+import { Foot, yawOf, DOPEN } from './platform.js?v=2';
+import { Dress, loadKit, floorMat, uPL } from './station.js?v=1';
 import { noseParts, NOSES } from './nose.js?v=3';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -67,7 +68,7 @@ function trackFor(k, q, tr, plus) { const key = q.nm + '|' + q.tk.join(','), now
   const held = j => A[j] && A[j].tr !== tr && !mate.includes(A[j].tr) && now - A[j].t < 4000, mine = TRKOF.get(tr);
   let idx = mine && mine.key === key && !held(mine.idx) ? mine.idx : -1;
   if (idx < 0) for (const o of mate) { const m = TRKOF.get(o); if (m && m.key === key && A[m.idx] && A[m.idx].tr === o && now - A[m.idx].t < 4000) { idx = m.idx; break; } }
-  if (idx < 0) { const P = q.pref ? q.pref[plus ? 0 : 1] : null, ord = P ? [...P, ...q.tk.map((_, j) => j).filter(j => !P.includes(j))] : q.tk.map((_, j) => j), m = P ? P.length : n, h = Math.abs((tr.no | 0) * 7) % m;
+  if (idx < 0) { const P = q.pref ? q.pref[plus ? 0 : 1] : null, ord = P ? [...P, ...q.tk.map((_, j) => j).filter(j => !P.includes(j))] : q.tk.map((_, j) => j), m = P ? P.length : n, h = P ? ((tr.no | 0) >> 1) % m : Math.abs((tr.no | 0) * 7) % m; /* numbers one way are all odd, the other way all even: their halves share the trains out over both tracks */
     const cand = [...ord.slice(h, m), ...ord.slice(0, h), ...ord.slice(m)]; for (const j of cand) if (!held(j)) { idx = j; break; } if (idx < 0) idx = cand[0]; }
   if (!mine || mine.key !== key || mine.idx !== idx) TRKOF.set(tr, { key, idx }); if (!held(idx)) { A[idx] = { tr, t: now }; OVER.delete(tr); } else OVER.set(tr, { by: A[idx].tr, t: now }); return idx; }
 // more trains than tracks (Tokyo at busy times): two of them would stand inside each other. Only one is shown, yours if it is one of them
@@ -466,8 +467,8 @@ function facPatch(m, kind = 0) { const prev = m.onBeforeCompile, arr = kind === 
       totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=31', import.meta.url), { type: 'module' });
-  const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini, sw: r.sw ? r.km[r.sw[0]] : null }; }
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=32', import.meta.url), { type: 'module' });
+  const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini, sw: r.sw ? r.km[r.sw[0]] : null, st: Object.fromEntries(r.st.map(s => [s[0], r.km[s[2]]])) }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
   WK.onmessage = e => { const r = e.data, c = CH.get(r.key); if (!c || c.id !== r.id) { r.photo && r.photo.close && r.photo.close(); return; } if (r.err) { c.state = 'err'; c.t = performance.now(); return; } c.state = 'built'; upQ.push(r); }; return WK; }
@@ -478,7 +479,7 @@ const keyOf = (z, x, y) => z + '/' + x + '/' + y;
 let SNON = false; function request(z, x, y, lod = 1) { const key = keyOf(z, x, y), sn = z === 15 && SNON; let c = CH.get(key); if (c && c.state === 'err' && performance.now() - c.t >= 8000) { dropChunk(c); c = null; }
   if (c) { if ((c.lod !== lod || c.sn !== sn) && c.state === 'ok') { c.id = ++cid; c.lod = lod; c.sn = sn; c.nco = { ...origin }; wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.nco, kx: KXF, lod, sn }); } return c; }
   c = { key, z, x, y, id: ++cid, state: 'q', lod, sn, co: { ...origin } }; CH.set(key, c); wworker().postMessage({ type: 'chunk', id: c.id, key, z, x, y, o: c.co, kx: KXF, lod, sn }); return c; }
-function freeGrp(grp) { grp.parent && grp.parent.remove(grp); grp.traverse(o => { if (o.geometry && !o.userData.sh) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.userData.own) { o.material.map && o.material.map.dispose(); o.material.userData.wet && o.material.userData.wet.dispose(); o.material.dispose(); } }); }
+function freeGrp(grp) { if (grp.userData.pf) { grp.userData.gone = 1; grp.userData.pf.dispose(); DRESSES.delete(grp); } grp.parent && grp.parent.remove(grp); grp.traverse(o => { if (o.geometry && !o.userData.sh) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.userData.own) { o.material.map && o.material.map.dispose(); o.material.userData.wet && o.material.userData.wet.dispose(); o.material.dispose(); } }); }
 function dropChunk(c) { CH.delete(c.key); if (c.state === 'q' || c.state === 'built') WK.postMessage({ type: 'cancel', key: c.key }); if (c.grp) freeGrp(c.grp); }
 // a chunk never moves by itself: its matrices are worked out when it is put in place and left alone after that
 const freeze = g => { g.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; }); g.matrixWorldAutoUpdate = false; };
@@ -592,6 +593,14 @@ const DET_N = (() => { const S = 256, D = new Uint8Array(S * S * 4), v = DET_V; 
 // turns a worker result into scene objects, one small part after the other (mount does it in one go, pumpUploads spreads it over several frames);
 // answers { g, done }: done() puts the finished group in the place of the old one, so until then nothing changes in the picture
 function mount(r) { const M_ = mountParts(r); let q; while (!(q = M_.next()).done); if (q.value) q.value.done(); }
+// the fittings of a station's platforms (station.js)
+let DRDT = 0; const DRESSES = new Set(), DRESSQ = [], DRESSL = { loadAsync: async u => (await gltfLoader()).loadAsync(u) };
+const smOf = (k, nm) => (SMETA[k] || []).find(q => q.nm === nm), DRESSD = { names: n => STN[n] || [n, '', ''], line: k => SK.RAIL[k].st, colour: k => LCOL[k] || '#0072bc', plus: (k, nm, i) => { const q = smOf(k, nm); return q && q.pref ? q.pref[1].includes(i) : i * 2 < (q && q.tk ? q.tk.length : 2); } /* the first of the two lists is for the trains that run back down the line */,
+  // the next train to leave from one track: [name, time, for, second line, colour]. One that stands there comes first; the others are shown at the track they usually get
+  next: (pf, e) => { const nm = pf.s, q = smOf(pf.k, nm), key = q && q.tk ? nm + '|' + q.tk.join(',') : '', sim = SK.simSec(); let b = null, bd = 18000; for (const tr of SK.TRAINS()) { const i = tr.st.findIndex(x => x[0] === nm); if (i < 0 || i === tr.st.length - 1 || tr.st[i][2] == null) continue; let d = tr.st[i][2] * 60 - sim; if (d < -43200) d += 86400; if (d < 0 || d > bd) continue; const m = TRKOF.get(tr); let t = m && m.key === key ? m.idx : -1; if (t < 0 && q && q.pref) { const J = SK.RAIL[pf.k].st, a = J.findIndex(s => s[0] === nm), z = J.findIndex(s => s[0] === tr.st[i + 1][0]), P = q.pref[z < 0 || z > a ? 1 : 0]; t = P[((tr.no | 0) >> 1) % P.length]; } if (t === e.i) { b = [tr, i]; bd = d; } }
+    if (!b) return null; const [tr, i] = b, J = n => (STN[n] || [n])[0], rest = tr.st.slice(i + 1).filter(x => x[1] != null || x[2] != null).map(x => J(x[0])); return [`${tr.kana} ${tr.no}`, hmm3(tr.st[i][2]), J(tr.st[tr.st.length - 1][0]), '停車駅　' + rest.slice(0, 6).join('・') + (rest.length > 6 ? ' …' : ''), /のぞみ/.test(tr.kana) ? '#ffc83a' : /ひかり/.test(tr.kana) ? '#ff6a5a' : '#7db8ff']; } };
+function dressFrame(dt) { if (DRESSQ.length) { const [g, K] = DRESSQ.shift(); if (!g.userData.gone) { try { g.userData.pf.build(K); DRESSES.add(g); for (const cs of consists.values()) cs.sides = null; /* where people stand depends on it */ } catch (e) { console.error('DRESS', e); } } } for (const g of DRESSES) if (g.visible && g.parent) g.userData.pf.frame(camera.position, dt, consists.values(), SK.simSec()); }
+const dressRoom = (x, z) => { for (const g of DRESSES) { const r = g.userData.pf.room(x, z); if (r) return r; } return null; };
 function* mountParts(r) {
   const c = CH.get(r.key); if (!c) return null; shared(); const g = new THREE.Group(), near = r.z === 15;
   const T = { bbm: null, can: null };
@@ -603,7 +612,7 @@ function* mountParts(r) {
   if (!near) farPatch(tm);
   if (tx && (r.wet || r.low)) { const wt = wetTex(r.wet, renderer.capabilities.isWebGL2); if (r.wet) { tm.userData.wet = wt; renderer.initTexture(wt); yield; } rivPatch(tm, wt, WXU); }
   for (const L of r.layers) { yield; if (L.kind === 'cap') { const m = new THREE.Mesh(geom(L), M.cap); m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; } if (L.kind === 'roof' || L.kind === 'fac' || L.kind === 'rf') { const ge = geom(L), many = L.kind === 'rf' ? M.rfA || M.rf : M.facA || M.fac; if (L.grp && Array.isArray(many)) for (const [t, a, n] of L.grp) ge.addGroup(a, n, t); const m = new THREE.Mesh(ge, L.kind === 'roof' ? (tx ? wxPatch(new THREE.MeshLambertMaterial({ map: tx, color: 0xe6e6e6 })) : M.bld) : many); if (L.kind === 'roof' && tx) m.userData.own = 1; m.castShadow = near; m.receiveShadow = near; m.userData.bk = 1; g.add(m); continue; }
-    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bar' ? M.bar : L.kind === 'bld' ? M.bld : M.vc); if (L.kind === 'plat') m.userData.plat = 1; if (L.kind === 'bld' || L.kind === 'road') m.userData.bk = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
+    const m = new THREE.Mesh(geom(L), L.kind === 'road' ? M.road : L.kind === 'bed' ? M.bed : L.kind === 'slab' ? M.slab : L.kind === 'deck' ? M.deck : L.kind === 'bar' ? M.bar : L.kind === 'bld' ? M.bld : L.kind === 'plat' && L.uv ? floorMat() : M.vc); if (L.kind === 'plat') m.userData.plat = 1; if (L.kind === 'bld' || L.kind === 'road') m.userData.bk = 1; m.castShadow = near && L.kind !== 'road' && L.kind !== 'bed' && L.kind !== 'slab'; m.receiveShadow = near; g.add(m); }
   yield; const I = r.inst, add = o => o && g.add(o);
   yield; add(inst(M.pierG, M.pierM, I.piers, q => { dummy.position.set(q[0], q[1] - q[4] / 2, q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, q[4], 1); }, true));
   yield; add(inst(M.poleG, M.poleM, I.poles, q => { dummy.position.set(q[0], q[1], q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, true));
@@ -618,6 +627,7 @@ function* mountParts(r) {
   yield; add(inst(M.hangG, M.portalM, I.hang, q => { dummy.position.set(q[0], q[1] + (q[4] ? -.3 : 0), q[2]); dummy.rotation.set(0, -q[3], 0); dummy.scale.set(1, 1, 1); }, false));
   for (const q of r.portals) { for (const [G, Mt] of [[M.hoodG, M.hoodM], [M.holeG, M.holeM]]) { const m = new THREE.Mesh(G, Mt); m.userData.sh = 1; m.position.set(q[0], q[1] - .2, q[2]); m.rotation.y = -q[3]; if (q[4]) m.scale.set(1, .7, .6); m.castShadow = true; m.receiveShadow = true; g.add(m); } }
   yield; boards(g, r.signs); yield;
+  if (r.pf && near && r.pf.isl.length) { g.userData.pf = new Dress(DRESSD, r.pf, g); loadKit(DRESSL, WXU).then(K => { if (!g.userData.gone) DRESSQ.push([g, K]); }, e => console.warn('platform', e)); }
   if (!near) for (const m of g.children) if (!m.userData.own) m.material = Array.isArray(m.material) ? m.material.map(farMat) : farMat(m.material);
   const bb = new THREE.Box3(); for (const m of g.children) { if (m.isInstancedMesh) { const b = m.boundingSphere; _bx.setFromCenterAndSize(b.center, new THREE.Vector3(1, 1, 1).multiplyScalar(b.radius * 2)); bb.union(_bx); } else if (m.geometry && m.geometry.boundingBox && !m.userData.sh) bb.union(m.geometry.boundingBox); else { _bx.setFromCenterAndSize(m.position, new THREE.Vector3(60, 60, 60)); bb.union(_bx); } }
   freeze(g);
@@ -1804,7 +1814,7 @@ function doorCrowd(seed, n) { const k = seed + '|' + n; let L = WPP.get(k); if (
 // who stands or walks at the doors of one car: [person, x, y, z, yaw, speed, walked]. A walker goes round the ones who stand still, two walkers give way to each other
 function platPut(H, L, lim, pxm) { const R = .56; for (const o of L) { let ax = 0, az = 0; if (o[5] > .05 && o[7]) { const c = Math.cos(o[4]), s = -Math.sin(o[4]); for (const q of L) { if (q === o || !q[7]) continue; const rx = o[1] - q[1], rz = o[3] - q[3]; if (Math.abs(rx) > 1.2 || Math.abs(rz) > 1.2) continue; if (q[5] > .05) { const d = Math.hypot(rx, rz); if (c * Math.cos(q[4]) - s * Math.sin(q[4]) < -.3) { const k = -s * rx + c * rz, need = R - Math.abs(k), g = need > 0 ? (k < 0 ? -.5 : .5) * need * (1 - cl01((d - .55) / .65)) : 0; ax += -s * g; az += c * g; } /* face to face: each keeps to the side it is on */ else if (d < R && d > .001) { ax += rx / d * (R - d) * .5; az += rz / d * (R - d) * .5; } continue; }
         const k = -s * rx + c * rz, f = Math.abs(c * rx + s * rz), need = R - Math.abs(k); if (need > 0) { const g = (k < 0 ? -1 : 1) * need * (1 - cl01((f - .35) / .75) ** 2 * (3 - 2 * cl01((f - .35) / .75))); ax += -s * g; az += c * g; } } } o[8] = ax; o[9] = az; }
-  for (const o of L) { let z = o[3]; if (o[7]) { const sg = Math.sign(z); z = sg * Math.max(lim[0], Math.min(lim[1], Math.abs(z + o[9]))); if (Math.abs(o[3]) > lim[1] || Math.abs(o[3]) < lim[0]) z = o[3]; } putPerson(H, o[0], o[1] + o[8], o[2], z, o[4], o[5], o[6], pxm); } }
+  for (const o of L) { if (!o[0]) continue; let z = o[3]; if (o[7]) { const sg = Math.sign(z); z = sg * Math.max(lim[0], Math.min(lim[1], Math.abs(z + o[9]))); if (Math.abs(o[3]) > lim[1] || Math.abs(o[3]) < lim[0]) z = o[3]; } putPerson(H, o[0], o[1] + o[8], o[2], z, o[4], o[5], o[6], pxm); } }
 function spotFree(cs, H, first) { const e = H.elements, i = Math.round(e[12] / 14), j = Math.round(e[14] / 14); if (!first) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const L = PSPOT.get((i + a) * 4e5 + j + b); if (L) for (const q of L) if (q[0] !== cs && Math.hypot(q[1] - e[12], q[2] - e[14]) < 12 && Math.abs(q[3] - e[13]) < 2) return false; } const k = i * 4e5 + j, L = PSPOT.get(k); L ? L.push([cs, e[12], e[14], e[13]]) : PSPOT.set(k, [[cs, e[12], e[14], e[13]]]); return true; }
 function putPerson(H, p, x, y, z, yaw, v, w, pxm, dy = 0) { if (pn >= PMAX) return; const e = H.elements, wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14], d = Math.hypot(wx - camera.position.x, wy + 1 - camera.position.y, wz - camera.position.z), px = 1.6 * pxm / Math.max(.3, d) * QL().lod, L = px > 330 ? 0 : px > 100 ? 1 : px > 38 ? 2 : 3; if (FT.on) { FT.meet(wx, wz); if (Math.abs(wx - FT.x) < .3 && Math.hypot(wx - FT.x, wz - FT.z) < .3) return; } if (d < 3) pNear = Math.min(pNear, Math.hypot(wx - camera.position.x, wz - camera.position.z));
   const ph = w / (.70 * p.S * p.ls) * Math.PI, sp = Math.min(1.1, v / 1.1); let ex = p.car || (p.car = p.with || [p.bag, p.cane ? 'cane' : null].filter(Boolean)); if (v > .05) walkPose(WPO, ph, sp, p, { roll: p.bag === 'roll', cane: p.cane, pack: p.bag === 'pack', hold: !!(p.baby || p.with) }); else { const ph1 = !p.baby && !p.with && p.age > 12 && p.age < 60 && p.ph < .4 && L < 3, S = p.baby || p.with ? PPOSE.hold : ph1 ? PPHONE : PPOSE.stand; for (let j = 0; j < S.length; j++) WPO[j] = j < 4 ? 0 : S[j]; WPO[12] = Math.sin(performance.now() / 4100 + p.ph * 40) * (ph1 ? 0 : .45); WPO[14] = -p.stoop; if (ph1) { if (L < 2) ex = [...ex.filter(k => k !== 'tote'), 'phone']; } }
@@ -1844,7 +1854,8 @@ function platformSides(cs) {
     for (let di = 0; di < car.doors.length; di++) { const d = car.doors[di].d, hs = tail ? -d.side : d.side, hx = tail ? -d.xc : d.xc;
       // the door itself and 6 m either side of it (where people queue and walk off): all must stand over the platform
       const c = probe(H, hx, hs); if (!c) { cs.pd[ci][di] = null; continue; } const a = probe(H, hx - 6, hs), b = probe(H, hx + 6, hs);
-      cs.pd[ci][di] = { near: c.near + .35, depth: Math.max(c.near + .6, Math.min(c.last, a ? a.last : c.last, b ? b.last : c.last) - .5), y: c.y, xa: a ? -6 : 0, xb: b ? 6 : 0 }; out.add(hs); } }
+      const rm = DRESSES.size ? dressRoom(o.set(hx, 0, hs * 2.6).applyMatrix4(H).x, o.z) : null; // platform doors in front, stalls and benches in the middle
+      cs.pd[ci][di] = { near: c.near + .35, depth: Math.max(c.near + .6, Math.min(c.last, a ? a.last : c.last, b ? b.last : c.last, rm ? rm.max : 99) - .5), q0: rm ? rm.q0 : 0, posts: rm ? rm.post : 0, y: c.y, xa: a ? -6 : 0, xb: b ? 6 : 0 }; out.add(hs); } }
   cs.sideT = performance.now(); cs.pAny = out.size > 0; cs.pMiss = cs.list.some((car, ci) => car.doors.some((dd, di) => !cs.pd[ci][di] && out.has(car.tail ? -dd.d.side : dd.d.side)));
   return [...out]; }
 // ---------- the passengers inside (riders.js) ----------
@@ -1865,8 +1876,8 @@ function stopScene(cs, r) {
   const key = stopped ? r.tr.no + '|' + r.tr.kana + '|' + p.stop + '|' + p.sa : ''; if (cs.sk !== key) { cs.sk = key; cs.sides = null; cs.pTry = 0; }
   if (stopped && cs.sides && (!cs.pAny || (cs.pMiss && cs.pTry < 3)) && performance.now() - (cs.sideT || 0) > 2500) { cs.sides = null; cs.pTry = (cs.pTry || 0) + 1; } // platform chunks may still be streaming in: look again a few times // platform chunk may not have streamed in yet: look again
   if (stopped && !cs.sides && PLAT !== null && (PLAT.length || platforms())) cs.sides = platformSides(cs); if (stopped) platforms();
-  if (!stopped && !cs.doorsOut) return; // running with the doors shut: nothing to do
-  const sides = cs.sides || [], short = D < 20, oOpen = short ? cl01((t - .5) / 1.5) : cl01((t - 1) / 3), oClose = short ? cl01((D - 1 - t) / 2) : cl01((D - 4 - t) / 4), o = stopped && !(p.first && t < 0) ? Math.min(oOpen, oClose) : 0;
+  if (!stopped) cs.go = 0; if (!stopped && !cs.doorsOut) return; // running with the doors shut: nothing to do
+  const sides = cs.sides || [], short = D < 20, oOpen = short ? cl01((t - .5) / 1.5) : cl01((t - 1) / 3), oClose = short ? cl01((D - 1 - t) / 2) : cl01((D - 4 - t) / 4), o = stopped && !(p.first && t < 0) ? Math.min(oOpen, oClose) : 0; cs.go = stopped && !(p.first && t < 0) ? short ? Math.min(cl01((t - .1) / 1.4), cl01((D - .2 - t) / 2)) : Math.min(cl01((t - .2) / 2.6), cl01((D - 2 - t) / 4)) : 0; // go: the platform doors, open before the train's and shut after them
   const pax = PAX[p.stop] ? PAX[p.stop][2] : 20, nDoorsSide = cs.list.reduce((s, c) => s + c.doors.length / 2, 0) || 1, mean = Math.min(9, pax / nDoorsSide), avail = Math.max(6, (short ? D - 4 : D - 12) - 4);
   const pxm = camera ? renderer.domElement.height / 2 / Math.tan(camera.fov * R2 / 2) : 1e3; cs.doorsOut = false;
   for (let ci = 0; ci < cs.list.length; ci++) { const car = cs.list[ci], tail = car.tail, H = car.holder.matrixWorld; let any = false, spot = null; const PL = {}; const few = camera && .45 * pxm < .7 * Math.hypot(H.elements[12] - camera.position.x, H.elements[13] - camera.position.y, H.elements[14] - camera.position.z); // people this far away are thinner than a pixel
@@ -1874,12 +1885,12 @@ function stopScene(cs, r) {
       if (oo !== dd.o) { dd.o = oo; const e1 = cl01(oo / .25), e2 = cl01((oo - .25) / .75); dd.px = d.xc + d.sl * d.w * .98 * e2; dd.pz = d.side * (d.a + .02 + .055 * e1); } if (oo > 0) any = true;
       if (!open || !WCR || few || (spot ??= spotFree(cs, H)) === false) continue;
       // passengers for this door: counts vary door to door around the station's mean
-      const LM = pdd.depth, PN = pdd.near, PL_ = PL[hs] || (PL[hs] = { L: [], lim: [PN, LM + .35] }), PY = pdd.y, XA = pdd.xa, XB = pdd.xb, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
+      const LM = pdd.depth, PN = pdd.near, PL_ = PL[hs] || (PL[hs] = { L: pdd.posts ? [-18.75, -6.25, 6.25, 18.75].map(x => [null, x, pdd.y, hs * pdd.posts, 0, 0, 0, true]) : [], lim: [PN, LM + .35] }), PY = pdd.y, XA = pdd.xa, XB = pdd.xb, seed = (r.tr.no * 131 + ci * 17 + di * 7 + (p.sa | 0)) % 100003, hx = tail ? -d.xc : d.xc, a = d.a;
       const q = cs.late && cs.late[ci] === cs.sk ? null : riderPlan(cs, ci), K = q && riderClock(r.tr, p), sq = K && K.t0 >= 0 ? RID.scheduleOf(q, K).doors[di >> 1] : null, inn = sq && ridersShown(cs, ci), lIn = inn ? a + .1 : -9; // with a seating plan the same people walk out of the car and onto the platform
       const nA = sq ? sq.A.length : p.first ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed))), nB = sq ? sq.B.length : p.last ? 0 : Math.round(mean * (.3 + 1.4 * hsh(seed + 1)));
       const LA = sq ? sq.A.map(o => o.r.p) : nA ? doorCrowd(seed * 2 + 1, nA) : [], LB = sq ? sq.B.map(o => o.r.p) : nB ? doorCrowd(seed * 2 + 2, nB) : [];
       const ga = Math.min(1.8, avail * .35 / Math.max(1, nA)), tb0 = 4 + nA * ga + 1.2, gb = Math.max(.45, Math.min(1.5, (avail * .5 - nA * ga) / Math.max(1, nB)));
-      const nQ = Math.ceil(nB * .65), tq = tb0 + nQ * gb, span = Math.max(4, (short ? D - 3 : D - 14) - tq), q0 = Math.max(a + .9, PN), per = Math.max(1, Math.floor((LM - .75 - q0) / .78) + 1); let kq = 0, kl = 0;
+      const nQ = Math.ceil(nB * .65), tq = tb0 + nQ * gb, span = Math.max(4, (short ? D - 3 : D - 14) - tq), q0 = Math.max(a + .9, PN, pdd.q0), per = Math.max(1, Math.floor((LM - .75 - q0) / .78) + 1); let kq = 0, kl = 0;
       const lq = Math.min(LM + .3, q0 + (Math.min(per, Math.ceil((sq ? sq.B.filter(o => !o.late).length : nQ) / 2)) - 1) * .78 + .75); // where the queue ends
       for (let j = 0; j < LA.length; j++) { if (sq && sq.A[j].r.a !== K.e0) continue; const e = t - (sq ? sq.A[j].t + RID.lagOf(sq.A[j].r, K.e0) : 4 + j * ga); if (e < 0) { if (!sq) break; continue; } const r1 = hsh(seed + 10 + j), dx = Math.max(XA * 1.5, Math.min(XB * 1.5, (r1 - .5) * 18)), dl = Math.min(LM + .3, Math.max(2.4 + hsh(seed + 30 + j) * 3.2, lq + .1 + hsh(seed + 30 + j) * .8));
         let x, l, y, yaw, w; if (e < 1) { x = hx; l = lerp(a - .4, a + .7, e); if (l < lIn) continue; y = lerp(Math.max(1.32, PY), PY, cl01(e * 1.6)); yaw = -hs * Math.PI / 2; w = e * 1.1; } // straight out between the two lines of people waiting, then round the corner and away
@@ -1941,7 +1952,7 @@ function footNext() { const now = performance.now(); if (now - FT.nxT < 1000) re
 const hmm3 = m => { m = (m + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.floor(m) % 60).padStart(2, '0'); };
 function footLine() { const g = FT.on && FT.doors.find(d => d.o > 0 && !d.no), n = footNext(), D = window.SKDRV, me = D && D.player() && D.player().hold; if (me) return '你開的車在等你'; if (g) return `${g.cs.tr.kana} ${g.cs.tr.no}號 停車中｜往 ${g.cs.tr.to}`; return n ? `下一班 ${n[0].kana} ${n[0].no}號 ${hmm3(n[1])}｜往 ${n[0].to}` : '今天沒有下一班車了'; }
 // 「等下一班」: the clock goes on to shortly before the next train comes in; if it stops at another platform you are taken there
-function footWait() { const n = footNext(); if (!n) { inMsg('今天沒有下一班車了'); return; } if (n[3] > 32) { SK.step(n[3] - 25); if (SK.rate() !== 1) SK.setRate(1); cutFade(); } FT.want = { tr: n[0], t: performance.now() + 350 }; updTB(); inMsg(`${n[0].kana} ${n[0].no}號 快進站了`); }
+function footWait() { const n = footNext(); if (!n) { inMsg('今天沒有下一班車了'); return; } if (n[3] > 32) { SK.step(n[3] - 25); for (const A of TRK.values()) A.forEach((q, i) => { const p = q && SK.posOf(q.tr); if (q && !(p && p.stop)) A[i] = null; }); /* the trains that left in the time jumped over no longer keep their track */ if (SK.rate() !== 1) SK.setRate(1); cutFade(); } FT.want = { tr: n[0], t: performance.now() + 350 }; updTB(); inMsg(`${n[0].kana} ${n[0].no}號 快進站了`); }
 // where a train will stand at this station: the middle of the train and the way out to each side with a platform
 function footStand(tr) { if (!tr.path) SK.build(tr); const e = tr.path.ev.find(e => tr.st[e.i][0] === FT.name); if (!e) return []; for (const d of [0, .05, -.05, .1, -.1]) { const L = footBeside(tr, e.km + d); if (L.length) return L; } return []; } // beside the middle of the train; where two lines meet in the station (Morioka, Hakata) or the platform ends early, beside another car
 function footBeside(tr, km) { const m = pathMap(tr, km), a = pathMap(tr, km + .02), b = pathMap(tr, km - .02), A = toW(a.la, a.lon), B = toW(b.la, b.lon), w = toW(m.la, m.lon), hx = A[0] - B[0], hz = A[1] - B[1], l = Math.hypot(hx, hz) || 1, lat = m.k ? lateral(m.k, m.lkm, !(a.lkm >= b.lkm), stopsOf(tr), tr) : 2.3, x = w[0] + hz / l * lat, z = w[1] - hx / l * lat, y = (m.k ? trackZ(m.k, m.lkm).z : 0) + 1.59, L = [];
@@ -2159,7 +2170,7 @@ const txt = (e, s) => { if (e && e.__s !== s) { e.__s = s; e.textContent = s; } 
 const NEAR = { run: null, org: null, list: [] };
 const SEAS = { ds: '', key: '', m: '' }, _c1 = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color(), _sky1 = new THREE.Color(); // the season at the train, glided
 function frame(t) {
-  raf = SKRAF(frame); const dt = Math.max(0, Math.min(.1, (t - last) / 1000)); last = t;
+  raf = SKRAF(frame); const dt = DRDT = Math.max(0, Math.min(.1, (t - last) / 1000)); last = t;
   MB.cs = null; // set again below once the followed train is placed; until then nothing is blurred
   if (FT.go) { const g = FT.go; FT.go = null; if (g.out) { if (followTr === g.S.tr && IN_.st === g.S) footLeave(g); } else if (FT.on) footBoard(g.in); } FT.people.length = 0;
   const tr = followTr; if (!tr && !followSt) return; const p = followSt ? followSt.p : SK.posOf(tr); if (!p) { txt(hud.querySelector('.st'), '這班車現在不在路上'); draw(); return; }
@@ -2208,7 +2219,7 @@ function frame(t) {
     // night: the lead car's headlights light the track ahead; stations nearby glow with platform lighting
     const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[cs.rv ? cs.n - 1 : 0].holder : null, hx = cs.rv ? -1 : 1;
     if (HL) { if (hc && (nt > 0 || cs.tun)) { hc.updateMatrixWorld(true); HL.position.set(hx * (CL - .5) / 2, 1.2, 0).applyMatrix4(hc.matrixWorld); HL.target.position.set(hx * ((CL - .5) / 2 + 120), -2, 0).applyMatrix4(hc.matrixWorld); HL.intensity = 4 * Math.max(nt, cs.tun ? 1 : 0); } else HL.intensity = 0; }
-    if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt);
+    if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt); uPL.value = .3 + .22 * nt;
     const st = p.stop ? p.stop : null; if (STL.length) { const ps = st && !followSt ? cs.head : followSt ? cs.head : null;
       for (let i = 0; i < STL.length; i++) { const l = STL[i]; if (ps && nt > 0) { l.position.set(ps[0] + Math.cos(cs.heading) * (i ? 90 : -90), ps[1] + 7, ps[2] + Math.sin(cs.heading) * (i ? 90 : -90)); l.intensity = 30 * nt; } else l.intensity = 0; } } }
   // camera
@@ -2468,7 +2479,7 @@ function draw() { for (const [u, c, l] of [['uSunC', sun.color, sun], ['uHemS', 
   const rt = MB.ok !== false && (MB.cs || followSt) && mbInit(); // the world goes through a texture, sharp when nothing moves, so starting and stopping never switches shaders
   const hole = cabOn ? worldHole() : null, cut = (m, w, h) => { const x = Math.max(0, Math.floor((hole[0] - m) * w)), y = Math.max(0, Math.floor((hole[1] - m) * h)); return [x, y, Math.min(w, Math.ceil((hole[2] + m) * w)) - x, Math.min(h, Math.ceil((hole[3] + m) * h)) - y]; };
   let win = null; if (rt) { const w = MB.rt.width, h = MB.rt.height; win = hole ? cut(GLU.uAmt.value > .01 ? .21 : .08, w, h) : [0, 0, w, h]; MB.rt.scissorTest = !!hole; MB.rt.scissor.set(...win); MB.rt.viewport.set(...win); if (hole) camera.setViewOffset(w, h, win[0], h - win[1] - win[3], win[2], win[3]); } // same picture, only that window of it: what lies outside is not even sent to the graphics chip. The margin is what the blur and the raindrops fetch from beside a window
-  TBB = FT.on || !followSt && camState.mode > 0 && camera.position.distanceTo(tgt) < 260 || cabOn; camera.updateMatrixWorld(); trainInst(rt && MB.cs ? [MB.cs, MB.mate] : []); cullChunks(); scene.updateMatrixWorld(); farScene.updateMatrixWorld();
+  TBB = FT.on || !followSt && camState.mode > 0 && camera.position.distanceTo(tgt) < 260 || cabOn; camera.updateMatrixWorld(); trainInst(rt && MB.cs ? [MB.cs, MB.mate] : []); cullChunks(); dressFrame(Math.min(.1, DRDT)); scene.updateMatrixWorld(); farScene.updateMatrixWorld();
   if (rt) renderer.setRenderTarget(MB.rt); else if (hole) { renderer.clear(); const z = renderer.getSize(_hs); renderer.setScissor(...cut(.01, z.x, z.y)); renderer.setScissorTest(true); }
   if (hole !== 0) { renderer.clear(); renderer.render(farScene, camera); renderer.clearDepth(); renderer.render(scene, camera); }
   if (!cabOn && CRX.fx.some(f => f.tun && SKCOL.crashes.includes(f.C))) { const sm = renderer.shadowMap.autoUpdate; if (!CRX.lit) { CRX.lit = 1; scene.traverse(o => { if (o.isLight) o.layers.enable(CRL); }); } renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); camera.layers.set(CRL); renderer.render(scene, camera); camera.layers.set(0); renderer.shadowMap.autoUpdate = sm; } // a wreck inside a tunnel: draw it once more on top of the hill
