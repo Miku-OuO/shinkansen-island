@@ -295,7 +295,8 @@ const S={},PAIR={};
 // smooth the surveyed polyline into a curve (centripetal Catmull-Rom, a point every <=40 m); identical to the offline densify.py
 (()=>{const KXd=lat=>111320*Math.cos(lat*Math.PI/180),cr=(p0,p1,p2,p3,t)=>{const tj=(ti,pi,pj)=>ti+Math.pow(Math.max(1e-6,Math.hypot((pj[0]-pi[0])*KXd(pi[1]),(pj[1]-pi[1])*110574)),.5);
   const t0=0,t1=tj(t0,p0,p1),t2=tj(t1,p1,p2),t3=tj(t2,p2,p3),tt=t1+(t2-t1)*t,L=(A,B,ta,tb)=>[0,1].map(i=>(A[i]*(tb-tt)+B[i]*(tt-ta))/(tb-ta)),A1=L(p0,p1,t0,t1),A2=L(p1,p2,t1,t2),A3=L(p2,p3,t2,t3),B1=L(A1,A2,t0,t2),B2=L(A2,A3,t1,t3);return L(B1,B2,t1,t2)};
-  for(const k in RAIL){const ln=RAIL[k],xy=ln.xy,n=xy.length,out=[],ni={};for(let i=0;i<n-1;i++){const p1=xy[i],p2=xy[i+1],p0=i>0?xy[i-1]:[2*p1[0]-p2[0],2*p1[1]-p2[1]],p3=i+2<n?xy[i+2]:[2*p2[0]-p1[0],2*p2[1]-p1[1]];
+  const BEFORE={joetsu:[139.62381, 35.90445],hokuriku:[139.01465, 36.3115]}; // these two begin on another line's tracks: the point before their first station, so the curve through it is that line's
+  for(const k in RAIL){const ln=RAIL[k],xy=ln.xy,n=xy.length,out=[],ni={};for(let i=0;i<n-1;i++){const p1=xy[i],p2=xy[i+1],p0=i>0?xy[i-1]:BEFORE[k]||[2*p1[0]-p2[0],2*p1[1]-p2[1]],p3=i+2<n?xy[i+2]:[2*p2[0]-p1[0],2*p2[1]-p1[1]];
     const L=Math.hypot((p2[0]-p1[0])*KXd(p1[1]),(p2[1]-p1[1])*110574),m=Math.max(1,Math.ceil(L/40));ni[i]=out.length;for(let j=0;j<m;j++)out.push(j===0?p1.slice():cr(p0,p1,p2,p3,j/m))}
     ni[n-1]=out.length;out.push(xy[n-1].slice());ln.xy=out;ln.st=ln.st.map(s=>[s[0],s[1],ni[s[2]]]);if(ln.sw)ln.sw=ln.sw.map(i=>ni[i])}})();
 for(const k in RAIL){const ln=RAIL[k];ln.km=[0];for(let i=1;i<ln.xy.length;i++)ln.km.push(ln.km[i-1]+hav(ln.xy[i-1],ln.xy[i]));ln.lk=ln.km.map(v=>[k,v]);ln.idx={};ln.st.forEach((s,i)=>{ln.idx[s[0]]=i;const p=ln.xy[s[2]];(S[s[0]]||(S[s[0]]={ll:[p[1],p[0]],lines:[]})).lines.push(k)});

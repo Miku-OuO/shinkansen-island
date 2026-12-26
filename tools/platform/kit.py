@@ -131,6 +131,51 @@ f = obj('bayF', 30); f.far = True
 f.part([q4((-B, roof(E), E), (-B, roof(0), 0), (B, roof(0), 0), (B, roof(E), E), None, 34)], both); f.part([q4((-B, roof(E) + .12, E), (B, roof(E) + .12, E), (B, roof(0) + .12, 0), (-B, roof(0) + .12, 0), TOPR, 8)], both)
 f.part(box(-B, B, YE - .16, YE + .2, E - .04, E + .05, WHITE, 'lr', 10), both); f.part(box(-.16, .16, 0, yc, CZ - .16, CZ + .16, COL, 'tu', 16), both); f.part(box(-B, B, yc, yc + .32, CZ - .1, CZ + .1, BEAM, 'lrt', 10), both); f.part([x for i, x in enumerate(rafter(0, .09, .46, .2, BEAM, 12))], both)
 
+# a narrow island (7 m wide here): the same roof on one row of columns
+E1, Y1, R1 = 3.8, 4.45, 5.05; roof1 = lambda z: R1 + (Y1 - R1) * abs(z) / E1
+def slope(o, r, e, z0=0, den=(26, 12), cop=both, down=ribs((112, 114, 110), .2, .34, True), up=TOPR): # sheet from z0 to e, seen from below and from above
+    o.part([q4((-B, r(e), e), (-B, r(z0), z0), (B, r(z0), z0), (B, r(e), e), down, den[0]), q4((-B, r(e) + .12, e), (B, r(e) + .12, e), (B, r(z0) + .12, z0), (-B, r(z0) + .12, z0), up, den[1])], cop)
+def beam(o, x, w, Z, Y, H, p, den, cop): # across the platform: through the points (Z, Y) of its upper side, H deep there
+    P = []
+    for i in range(len(Z) - 1):
+        a, c, ya, yc_, la, lc = Z[i], Z[i + 1], Y[i], Y[i + 1], Y[i] - H[i], Y[i + 1] - H[i + 1]
+        P += [q4((x + w, lc, c), (x + w, la, a), (x + w, ya, a), (x + w, yc_, c), p, den), q4((x - w, la, a), (x - w, lc, c), (x - w, yc_, c), (x - w, ya, a), p, den), q4((x + w, la, a), (x + w, lc, c), (x - w, lc, c), (x - w, la, a), p, den)]
+    o.part(P, cop)
+ACR = [ID, MZ] + [then(mv(dx), m) for dx in (3.125, -3.125, -6.2) for m in (ID, MZ)]
+o = obj('bay1', 30); slope(o, roof1, E1); o.part([*box(-B, B, Y1 - .16, Y1 + .2, E1 - .02, E1 + .05, WHITE, 'lr', 20)], both)
+o.part(box(-B, B, R1 - .5, R1 - .12, -.11, .11, BEAM, 'lrt', 26))
+for z in (.95, 2.0, 3.1): o.part(box(-B, B, roof1(z) - .1, roof1(z), z - .035, z + .035, BEAM2, 'lrt', 14), both)
+beam(o, 0, .08, [0, .6, E1 - .15], [roof1(0) - .1, roof1(.6) - .1, roof1(E1 - .15) - .1], [.62, .42, .12], BEAM, 30, both); beam(o, 3.125, .04, [0, E1 - .15], [roof1(0) - .1, roof1(E1 - .15) - .1], [.12, .12], BEAM2, 14, [ID, MZ, then(mv(-6.25), ID), then(mv(-6.25), MZ), then(mv(-9.33), ID), then(mv(-9.33), MZ)])
+yc1 = R1 - .5; o.part([*box(-.17, .17, 0, 2.0, -.17, .17, COL, 'tu', 60), *box(-.175, .175, 2.0, 2.34, -.175, .175, draw(hazard), 'tu', 60), *box(-.17, .17, 2.34, yc1, -.17, .17, COL, 'tu', 40), *box(-.24, .24, 0, .06, -.24, .24, BEAM2, 'u', 40), *box(-.13, .13, 1.15, 1.5, .17, .27, draw(sticker_box), 'b', 90), *box(-.22, .22, yc1 - .12, yc1, -.2, .2, BEAM, 't', 30)])
+g = obj('glow1'); g.plain = True; LX1 = (-4.7, -1.6, 1.6, 4.7); g.part(box(-.62, .62, roof1(1.5) - .3, roof1(1.5) - .22, 1.45, 1.55, WHITE, 't', 4), [then(mv(x), m) for x in LX1 for m in both])
+
+# a platform beside the track (7 m deep here, z from its edge): the roof rises toward the track, columns and a wall with windows at the back
+YS, WS = 4.95, 7.0; roofS = lambda z: YS - .075 * z; ONE = [ID]
+WALL = solid((206, 206, 200), 6, .12); FRAME = solid((168, 171, 172), 6)
+o = obj('bayS', 30); slope(o, roofS, WS + .25, -.35, cop=ONE); o.part([*box(-B, B, roofS(-.35) - .14, roofS(-.35) + .2, -.42, -.35, WHITE, 'lr', 20), *box(-B, B, roofS(WS) - .1, roofS(WS) + .16, WS + .25, WS + .32, WHITE, 'lr', 12)])
+for z in (.7, 1.9, 3.1, 4.3, 5.5): o.part(box(-B, B, roofS(z) - .1, roofS(z), z - .035, z + .035, BEAM2, 'lrt', 14))
+beam(o, 0, .08, [-.25, 4.2, WS - .15], [roofS(-.25) - .1, roofS(4.2) - .1, roofS(WS) - .1], [.14, .34, .62], BEAM, 30, ONE); beam(o, 3.125, .04, [-.25, WS - .1], [roofS(-.25) - .1, roofS(WS) - .1], [.12, .16], BEAM2, 14, [ID, mv(-6.25), mv(-9.33)])
+o.part([*box(-.16, .16, 0, 2.0, WS - .42, WS - .1, COL, 'tub', 50), *box(-.165, .165, 2.0, 2.34, WS - .425, WS - .1, draw(hazard), 'tu', 60, b=draw(hazard)), *box(-.16, .16, 2.34, roofS(WS) - .6, WS - .42, WS - .1, COL, 'tub', 34)]); o.part([q4((.16, 0, WS - .42), (-.16, 0, WS - .42), (-.16, 2.0, WS - .42), (.16, 2.0, WS - .42), COL, 50), q4((.16, 2.34, WS - .42), (-.16, 2.34, WS - .42), (-.16, 3.8, WS - .42), (.16, 3.8, WS - .42), COL, 34)])
+def wall(o, z, y0, y1, bands, cop, den=26, inner=WALL): # a wall along the platform: bands of windows (left open, glass goes in) between them; seen from both sides
+    ys = [y0] + [y for b_ in bands for y in b_] + [y1]
+    for i in range(0, len(ys), 2): a_, c_ = ys[i], ys[i + 1]; o.part([q4((B, a_, z - .06), (-B, a_, z - .06), (-B, c_, z - .06), (B, c_, z - .06), inner, den), q4((-B, a_, z + .06), (B, a_, z + .06), (B, c_, z + .06), (-B, c_, z + .06), WALL, den * .6)] + ([q4((-B, c_, z + .06), (B, c_, z + .06), (B, c_, z - .06), (-B, c_, z - .06), FRAME, 12)] if i < len(ys) - 2 else []) + ([q4((-B, a_, z - .06), (B, a_, z - .06), (B, a_, z + .06), (-B, a_, z + .06), FRAME, 12)] if i else []), cop)
+    for lo, hi in bands: o.part(box(-.03, .03, lo, hi, z - .045, z + .045, FRAME, 'tu', 14), [then(mv(-B + .06 + i * 2.0633), m) for i in range(7) for m in cop])
+wall(o, WS, -.6, roofS(WS), [(1.05, 2.5)], ONE)
+def pane(o, z, lo, hi, cop): o.part([q4((-B, lo, z), (B, lo, z), (B, hi, z), (-B, hi, z), None), q4((B, lo, z - .002), (-B, lo, z - .002), (-B, hi, z - .002), (B, hi, z - .002), None)], cop)
+o = obj('baySG'); o.plain = True; pane(o, WS, 1.05, 2.5, ONE)
+g = obj('glowS'); g.plain = True; g.part(box(-.62, .62, roofS(2.5) - .3, roofS(2.5) - .22, 2.45, 2.55, WHITE, 't', 4), [then(mv(x, roofS(z) - roofS(2.5), z - 2.5), ID) for x in LX1 for z in (1.3, 4.6)])
+
+# a hall over tracks and platforms, as in the snow country (26 m wide here): steel frames, walls with two bands of windows
+HH, YH, RH = 13.0, 7.7, 10.6; roofH = lambda z: RH - (RH - YH) * (abs(z) / HH) ** 1.7; ZH = [0, 4.5, 9.0, HH]
+o = obj('hall', 16); HS = ribs((196, 198, 196), .5, .12, True); FRH = solid((214, 215, 212), 6)
+for i in range(3): a_, c_ = ZH[i], ZH[i + 1]; o.part([q4((-B, roofH(c_), c_), (-B, roofH(a_), a_), (B, roofH(a_), a_), (B, roofH(c_), c_), HS, 16), q4((-B, roofH(c_) + .16, c_), (B, roofH(c_) + .16, c_), (B, roofH(a_) + .16, a_), (-B, roofH(a_) + .16, a_), TOPR, 8)], both)
+beam(o, 0, .14, ZH, [roofH(z) - .05 for z in ZH], [.55, .55, .62, .95], FRH, 16, both); beam(o, 6.25 - .1, .07, ZH, [roofH(z) - .05 for z in ZH], [.28, .28, .3, .34], FRH, 12, both)
+o.part([*box(-.14, .14, -1.4, YH - .5, HH - .62, HH - .06, FRH, 'tub', 16), q4((.14, -1.4, HH - .62), (-.14, -1.4, HH - .62), (-.14, YH - .5, HH - .62), (.14, YH - .5, HH - .62), FRH, 16)], both)
+for z in (2.2, 6.6, 10.8): o.part(box(-B, B, roofH(z) - .2, roofH(z) - .02, z - .05, z + .05, FRH, 'lrt', 9), both)
+wall(o, HH, -1.6, YH, [(1.0, 2.6), (4.6, 6.6)], both, 14)
+o = obj('hallG'); o.plain = True; pane(o, HH, 1.0, 2.6, both); pane(o, HH, 4.6, 6.6, both)
+g = obj('glowH'); g.plain = True; g.part(box(-.75, .75, 6.92, 7.0, 6.92, 7.08, WHITE, '', 4), [then(mv(x, dy, dz), m) for x in (-4.7, -1.6, 1.6, 4.7) for dy, dz in ((0, 0), (.0, 2.9)) for m in both])
+
 # the edge: door boxes, sliding panels with glass, railings between the doors
 o = obj('gbox', 130); o.part([*cbox(-.3, .3, 0, 1.32, .12, .47, .035, steel((.03, .57)), 'u'), *box(-.27, .27, 1.32, 1.335, .16, .43, DARK, 'u', 40), *box(-.08, .08, 1.12, 1.2, .47, .478, draw(lambda d, W, H, u: (d.rectangle([0, 0, W, H], fill=(30, 32, 36)), d.rectangle([W * .1, H * .25, W * .9, H * .75], fill=(230, 90, 40)))), 'b', 90)])
 PL = 2.3
@@ -148,6 +193,8 @@ FR = solid((44, 46, 50), 5); GREY = solid((150, 153, 154), 6)
 o = obj('hname', 40); o.part(box(-1.62, 1.62, -.40, .40, -.075, .075, FR)); o.part(box(1.2, 1.24, .40, 1.3, -.02, .02, BEAM2, 'tu', 16), both[:1] + [MX])
 o = obj('hnum', 40); o.part(box(-1.32, 1.32, -.25, .25, -.09, .09, FR)); o.part(box(.95, .99, .25, 1.3, -.02, .02, BEAM2, 'tu', 16), [ID, MX])
 o = obj('hled', 40); o.part([*box(-.98, .98, -.31, .31, -.11, .11, solid((174, 172, 164), 6)), *box(-1.0, 1.0, .31, .34, -.13, .17, BEAM2)]); o.part(box(.7, .74, .34, 1.3, -.02, .02, BEAM2, 'tu', 16), [ID, MX])
+
+o = obj('rod', 16); o.part(box(.7, .73, 1.25, 6.4, -.015, .015, BEAM2, 'tu', 8), [ID, MX])
 
 # things on the floor
 def seat(n=7, m=6): # a moulded seat, back toward -z
@@ -238,7 +285,7 @@ if not FAST:
         at = (i * 60, 0, 0); a = mesh('t' + o.name, *faces(o, True), at); a.data.materials.append(mt); T.append(a); F, U = faces(o, False)
         if F: mesh('c' + o.name, F, U, at)
         if not o.name.startswith('h'): mesh('f' + o.name, *fl(i * 60))
-        if o.name == 'bay':
+        if o.name in ('bay', 'bay1', 'bayS', 'hall'):
             for s in (-12.5, 12.5): F, U = faces(o, None); mesh('n', F, U, (at[0] + s, 0, 0))
     for a in T: a.select_set(True)
     bpy.context.view_layer.objects.active = T[0]; bpy.ops.object.bake(type='AO'); px = np.empty(S * S * 4, 'f'); img.pixels.foreach_get(px); AO = px.reshape(S, S, 4)[::-1, :, 0]
