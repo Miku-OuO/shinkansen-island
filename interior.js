@@ -291,7 +291,7 @@ export const PS = 8; const SEATC = new Map();
 function kitRow(b, K, L, n, sw, z0, side, near) { b.L = []; const a = z0 + .025, bw = n * sw + .05, zm = z0 + bw / 2, cell = k => cellUV(K.lab[k - 2]);
   for (let i = 0; i < n; i++) { const z = a + sw * (i + .5), pi = 1 + i * PS, end = i === 0 || i === n - 1; put(b, K, near, end ? 'end' : 'mid', z, i === 0, pi, cell); put(b, K, near, 'any', z, false, pi, cell); if (K.hinge) b.kin[pi] = [...K.hinge, ...K.foot]; }
   for (let i = 0; i <= n; i++) { const e = i === 0 || i === n; put(b, K, near, e ? 'armE' : 'armM', a + sw * i + (i === 0 ? -.006 : i === n ? .006 : 0), i === 0, 1 + n * PS + i, cell); }
-  b.pt = 0; const c = L.base, d = mixc(c, 0x000000, .35); b.add(near ? cb(.4, .07, bw - .08, .02) : bx(.4, .07, bw - .08), d, mx(-.02, .285, zm)); b.add(near ? cb(.2, .24, bw * .5, .03) : bx(.2, .24, bw * .5), mixc(c, 0x000000, .5), mx(-.02, .15, zm)); b.add(near ? cb(.36, .05, bw * .62, .016) : bx(.36, .05, bw * .62), d, mx(-.02, .035, zm));
+  b.pt = 0; const c = L.base, d = mixc(c, 0x000000, .35); const up = L.inarm && !L.s && !L.g ? .035 : 0; /* the wooden seats have a thinner cushion */ b.add(near ? cb(.4, .07 + up, bw - .08, .02) : bx(.4, .07 + up, bw - .08), d, mx(-.02, .285 + up / 2, zm)); b.add(near ? cb(.2, .24, bw * .5, .03) : bx(.2, .24, bw * .5), mixc(c, 0x000000, .5), mx(-.02, .15, zm)); b.add(near ? cb(.36, .05, bw * .62, .016) : bx(.36, .05, bw * .62), d, mx(-.02, .035, zm));
   if (near) b.add(cb(.07, .02, .03, .006), 0x4a4c50, mx(.2, .24, z0 + (side < 0 ? bw - .06 : .06))); return b; }
 // a row in the second colour of a car (Kyushu's open seats) has a cloth of its own
 const kitKey = (L, col) => L.kit === 'N700Kn' && col != null ? 'N700Kn:N' : L.kit;

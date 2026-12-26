@@ -4,10 +4,10 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const V = 2, url = f => new URL('./seats/' + f + '?v=' + V, import.meta.url).href;
 // which kinds there are: the file of the shape and the light, the cloths; w: another colour for the wood, h: for the piece at the head
-const S8 = { file: '800' }, SK = { file: 'KM' };
+const S8 = { file: '800', w: [1.2, 1.2, 1.25] }, SK = { file: 'KM', w: [1.25, 1.27, 1.4] };
 export const KIT = { N700S: { cloth: ['n7s'] }, KMn: { cloth: ['kmY'] }, 'KM:C': { ...SK, cloth: ['kmC', 'wood'] }, 'KM:G': { ...SK, cloth: ['kmG', 'wood'] }, 'KM:B': { ...SK, cloth: ['kmB', 'wood'] },
   N700Kr: { cloth: ['kGold'] }, N700Kn: { cloth: ['kRed'] }, 'N700Kn:N': { file: 'N700Kn', cloth: ['kNavy'] }, 500: { cloth: ['s5'] },
-  800: { cloth: ['flora', 'wood'] }, '800:red': { ...S8, cloth: ['plainR', 'wood'] }, '800:check': { ...S8, cloth: ['check', 'wood'] }, '800:ivy': { ...S8, cloth: ['ivy', 'wood'] }, '800:hide': { ...S8, cloth: ['hideB', 'wood'], w: [.98, .72, .50], h: [.93, .72, .50] },
+  800: { ...S8, cloth: ['flora', 'wood'] }, '800:red': { ...S8, cloth: ['plainR', 'wood'] }, '800:check': { ...S8, cloth: ['check', 'wood'] }, '800:ivy': { ...S8, cloth: ['ivy', 'wood'] }, '800:hide': { ...S8, cloth: ['hideB', 'wood'], w: [.98, .72, .50], h: [.93, .72, .50] },
   E5: { cloth: ['e5a', 'e5b'] }, E6: { cloth: ['e6'] }, E7: { cloth: ['e7r', 'e7d'] }, E8: { cloth: ['e8'] },
   N700Sg: { cloth: ['n7g'] }, N700Kg: { cloth: ['kgA', 'kgB'] }, E5g: { cloth: ['e5gA', 'e5gB'] }, E6g: { cloth: ['e6g'] }, E7g: { cloth: ['e7gA', 'e7gB'] }, E8g: { cloth: ['e8g'] }, E5s: { cloth: ['e5sA'] }, E7s: { cloth: ['e7sA'] } };
 const LIN = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
@@ -21,10 +21,11 @@ export const kitOf = k => { const q = got.get(k); return q && q.K || null; };
 export function loadKit(k) { const D = KIT[k]; if (!D) return Promise.resolve(null); let q = got.get(k); if (q) return q.p; q = { K: null }; got.set(k, q); const fail = e => { got.delete(k); console.warn('seats', k, e); return null; };
   q.p = Promise.all([shape(D.file || k), ...D.cloth.map(cloth)]).then(([G, map, mapB]) => (q.K = { k, ...G.h, ...G, map, mapB, w: D.w, hd: D.h })).catch(fail); return q.p; }
 // b: the bag (interior.js) that collects the row; set: one part of the kit at height 0, place z, mirrored for the other end of a row
-export function put(b, K, near, set, z, mir, pt, cellUV) { const s = K.S[(near ? 'n' : 'f') + set], o = b.P.length / 3, f = mir ? -1 : 1;
+export function put(b, K, near, set, z, mir, pt, cellUV) { const s = K.S[(near ? 'n' : 'f') + set]; if (!s) return; const o = b.P.length / 3, f = mir ? -1 : 1, arm = set.startsWith('arm'); // (the post an armrest hangs on stays when it folds up)
+ 
   for (let v = 0; v < s.nv; v++) { const a = v * 3, k = s.k[v]; b.P.push(s.p[a] / 1e4, s.p[a + 1] / 1e4, f * s.p[a + 2] / 1e4 + z); b.N.push(s.n[a] / 127, s.n[a + 1] / 127, f * s.n[a + 2] / 127); const hd = K.hd && s.pt[v] === 2 ? K.hd : null; b.C.push(LIN[s.c[a]] * (hd ? hd[0] : 1), LIN[s.c[a + 1]] * (hd ? hd[1] : 1), LIN[s.c[a + 2]] * (hd ? hd[2] : 1));
     if (k > 1) { const [u0, v0, u1, v1] = cellUV(k); b.U.push(u0 + (u1 - u0) * s.t[v * 2] / 8192, v0 + (v1 - v0) * s.t[v * 2 + 1] / 8192); b.B.push(2); } else { b.U.push(f * s.t[v * 2] / 8192, s.t[v * 2 + 1] / 8192); b.B.push(k); }
-    const l = s.l[v * 2]; if (l > 65500) b.L.push(l - 65536, l - 65536); /* -1: a hard part, -2: one covered with the second cloth */ else b.L.push(l / 65000, s.l[v * 2 + 1] / 65000); if (b.T) b.T.push(s.pt[v] === 101 ? 0 : s.pt[v] === 100 ? pt : pt + s.pt[v]); }
+    const l = s.l[v * 2]; if (l > 65500) b.L.push(l - 65536, l - 65536); /* -1: a hard part, -2: one covered with the second cloth */ else b.L.push(l / 65000, s.l[v * 2 + 1] / 65000); if (b.T) b.T.push(s.pt[v] === 101 || arm && !s.pt[v] ? 0 : s.pt[v] === 100 ? pt : pt + s.pt[v]); }
   for (let t = 0; t < s.nt * 3; t += 3) mir ? b.I.push(o + s.i[t], o + s.i[t + 2], o + s.i[t + 1]) : b.I.push(o + s.i[t], o + s.i[t + 1], o + s.i[t + 2]); }
 // the light that was worked out in Blender takes the place of most of the page's own: the shape of the shadows comes from the map, how
 // bright and what colour it is (day, night, tunnel) still from the lamps of the car
@@ -32,7 +33,7 @@ export function kitMat(K, sheet) { if (mats[K.k]) return mats[K.k]; const m = ne
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fb; attribute vec2 lu; varying float vFb; varying vec2 vLu;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvFb = fb; vLu = lu;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFb; varying vec2 vLu; uniform sampler2D tPrint, tLit, tB, tMask; uniform float rB; uniform vec3 wB, c1, c2;').replace('#include <map_fragment>', `vec4 tx2 = texture2D( tPrint, vMapUv ); vec3 cA = texture2D( map, vMapUv ).rgb;
 ${B ? 'vec3 cB = texture2D( tB, vMapUv * rB ).rgb * wB;' : ''}${M ? ` vec3 mk = texture2D( tMask, vLu ).rgb * step( 0.0, vLu.x ); ${B ? 'cA = mix( cA, cB, mk.r );' : ''} cA = mix( mix( cA, c1, mk.g ), c2, mk.b );` : ''}${B ? ' if ( vLu.x < -1.5 ) cA = cB;' : ''} if ( vFb > 0.5 && vFb < 1.5 ) diffuseColor.rgb *= cA;`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif ( vFb > 1.5 ) { if ( tx2.a < 0.35 ) discard; diffuseColor.rgb = tx2.rgb * vColor; }')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif ( vFb > 1.5 ) { if ( tx2.a < 0.35 ) discard; diffuseColor.rgb = tx2.rgb * vColor; }\nelse diffuseColor.rgb = pow( diffuseColor.rgb, vec3( 0.88 ) ); // dark cloth keeps its threads and folds in the dim light of the car')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float q = texture2D( tLit, vLu ).r, sl = vLu.x < -0.5 ? 1.0 : q * q * ${K.gain.toFixed(2)}; vec3 up = ambientLightColor;
 #if NUM_HEMI_LIGHTS > 0
 up += mix( hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor, 0.9 );

@@ -48,7 +48,7 @@ def around(S, x, y, r):  # where copies are needed so that the tile repeats
 def velvet(b, rng, S, amp=.07):
     """short pile: broad soft lights where it has been brushed, fine grain"""
     return b * (1 + amp * wavy(S, rng, 6, 3) * .5 + .05 * rng.normal(0, 1, (S, S)))[..., None]
-def kmY(S=1024): return recolour(n7s(S), '#b4950f', '#e0c02a', '#8f7408', '#f3dc62')
+def kmY(S=1024): return recolour(n7s(S), '#cf9f16', '#f0c632', '#a87f0c', '#fbe27a')
 def recolour(t, base, lt, dk, hi):
     t = t.astype(float); l = (t @ [.3, .59, .11] - 60) / 130; b, a, d, h = cv(base, lt, dk, hi); l = l[..., None]; return done(np.where(l < .35, d + (b - d) * np.clip(l / .35, 0, 1), np.where(l < .6, b + (a - b) * np.clip((l - .35) / .25, 0, 1), a + (h - a) * np.clip((l - .6) / .4, 0, 1))))
 def pebbles(S, rng, n, w):
@@ -60,8 +60,8 @@ def pebbles(S, rng, n, w):
     y, x = np.mgrid[0:S, 0:S]; d1 = np.full((S, S), 1e9); d2 = d1.copy()
     for a, b in p: dx = np.abs(x - a); dy = np.abs(y - b); d = np.hypot(np.minimum(dx, S - dx), np.minimum(dy, S - dy)); m = d < d1; d2 = np.where(m, d1, np.minimum(d2, d)); d1 = np.where(m, d, d1)
     return np.clip(1.4 - np.abs(d2 - d1 - w) / 1.6, 0, 1)[..., None]
-def kmC(S=512): rng = np.random.default_rng(1); b = flat('#474443', S) * threads(S, rng, .10, 2)[..., None]; l = pebbles(S, rng, 120, 5); return done(b * (1 - .5 * l) + hexc('#77726b') * .5 * l)
-def kmG(S=512): rng = np.random.default_rng(2); b = flat('#5a6a33', S) * threads(S, rng, .16, 2)[..., None]; k = (rng.random((S // 4, S // 4)).repeat(4, 0).repeat(4, 1) > .8)[..., None]; b = b + k * (hexc('#7f9150') - b) * .5; l = pebbles(S, rng, 170, 4); return done(b * (1 - .35 * l) + hexc('#38451f') * .35 * l)
+def kmC(S=512): rng = np.random.default_rng(1); b = flat('#55514e', S) * threads(S, rng, .10, 2)[..., None]; l = pebbles(S, rng, 120, 5); return done(b * (1 - .5 * l) + hexc('#8a857d') * .5 * l)
+def kmG(S=512): rng = np.random.default_rng(2); b = flat('#687247', S) * threads(S, rng, .16, 2)[..., None]; k = (rng.random((S // 4, S // 4)).repeat(4, 0).repeat(4, 1) > .8)[..., None]; b = b + k * (hexc('#8b975f') - b) * .5; l = pebbles(S, rng, 170, 4); return done(b * (1 - .35 * l) + hexc('#454d2c') * .35 * l)
 def leaves(S, rng, n, L, W, k=3, curl=.6):
     def f(d, k_):
         for _ in range(n):

@@ -144,8 +144,8 @@ def low(part, s, key, q, tr):
     else: a = [[0, A[1], A[2], A[3]], [0, .5 * A[1], .85 * A[1], A[1], CA, A[2], A[3], A[4], 1]][q]; b = [[0, B1, cap(.25), cap(.45), 1], [0, .15, .4, B1, cap(.13), cap(.27), cap(.45), 1]][q]
     if ql and len(ql) > 1:  # the middles and the seams of the padded rolls
         g = [0, *ql, 1]; m = [(g[i] + g[i + 1]) / 2 for i in range(len(g) - 1)]; keep = [x for x in b if x >= B1]; b = sorted([0] + [B1 * x for x in (m + (list(ql) if q or part is BK else []))] + keep)
-        if part is BK: a = [a[0], [0, .5 * A[1], .85 * A[1], A[1], SA, A[2], A[3], A[4], 1]][q]
-    elif part is BK and big: b = [b[0], [0, .18, .36, .48, .58, .68, .78, B1, cap(.24), cap(.5), 1]][q]
+        if part is BK and q: a = [0, .5 * A[1], .85 * A[1], A[1], SA, A[2], A[3], A[4], 1]
+    elif part is BK and big and q: b = [0, .18, .36, .48, .58, .68, .78, B1, cap(.24), cap(.5), 1]
     AA, BB = np.meshgrid(a, b, indexing='ij'); f = lambda a, b: part.P(np.clip(a, 0, 1), np.clip(b, 0, 1)); e = 2e-3; da = f(AA + e, BB) - f(AA - e, BB); eb = e * (6 if ql else 1); db = f(AA, BB + eb) - f(AA, BB - eb)
     edge = (AA < e) | (AA > 1 - e); da[edge, 0] = 0 if part is BK else da[edge, 0]; N = np.cross(db, da)
     if part is not BK: da0 = np.where(edge[..., None], np.stack([0 * AA, 0 * AA, np.where(AA < .5, 1, -1)], -1), da); N = np.cross(db, da0)
@@ -248,12 +248,12 @@ if __name__ == '__main__' and MODE != 'lib':
     img = bpy.data.images.new('L', 1024, 1024, float_buffer=True, is_data=True); img.generated_color = (0, 0, 0, 1)
     for m in (fab, wh): n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = img; m.node_tree.nodes.active = n
     for o in hi: o.data.uv_layers.active = o.data.uv_layers['L']; o.data.uv_layers['L'].active_render = True
-    bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in hi]; bpy.context.view_layer.objects.active = hi[0]; s.cycles.samples = 40 if FAST else 100; bk_ = lambda: bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, use_clear=True, margin=6, margin_type='EXTEND'); px = np.empty(1024 * 1024 * 4, 'f4'); get = lambda: (img.pixels.foreach_get(px), px.reshape(1024, 1024, 4)[::-1, :, :3].mean(-1) / REF)[1].copy()
+    bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in hi]; bpy.context.view_layer.objects.active = hi[0]; s.cycles.samples = 24 if FAST else 100; bk_ = lambda: bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, use_clear=True, margin=6, margin_type='EXTEND'); px = np.empty(1024 * 1024 * 4, 'f4'); get = lambda: (img.pixels.foreach_get(px), px.reshape(1024, 1024, 4)[::-1, :, :3].mean(-1) / REF)[1].copy()
     if MODE != 'geo': bk_()
     Lm = get(); log('light on the cloth')
     away = [o for o in bpy.data.objects if o.name.split('.')[0] in ('table', 'tab', 'tarm', 'cup', 'HC', 'lever') and o.name not in [q.name for q in obs[0]]]
     for o in away: o.hide_render = True
-    hi[4].select_set(False); hi[2].select_set(False); hi[3].select_set(False); s.cycles.samples = 24 if FAST else 50; MODE != 'geo' and bk_(); bare = get(); log('the same without table and head cloth')
+    hi[4].select_set(False); hi[2].select_set(False); hi[3].select_set(False); s.cycles.samples = 16 if FAST else 50; MODE != 'geo' and bk_(); bare = get(); log('the same without table and head cloth')
     for o in away: o.hide_render = False
     for o in obs[1]: o.hide_render = True
     for o in obs[0]: o.hide_render = False
@@ -265,6 +265,8 @@ if __name__ == '__main__' and MODE != 'lib':
         C_ = HC.inside(a, Y, Z); mc = sst(C_ / .006 + 1) * (C_ > -.006); Lm[q] = Lm[q] * (1 - mc) + np.maximum(Lm[q], .62 * bare[q]) * mc
     if MODE == 'geo': Lm = np.load(f'{TMP}/L.npy')
     else: np.save(f'{TMP}/L.npy', Lm)
+    for k in ('BO', 'BN'):  # where the cloth folds into itself at the top corner there is no light at all: it gets that of the cloth round it
+        x, y, w, h = CH[k]; a, b = np.meshgrid(np.linspace(0, 1, w), np.linspace(1, 0, h)); q = (slice(y, y + h), slice(x, x + w)); m = (a < SA * .97) & (b > BK.B1 * .905); L_ = Lm[q]; L_[m] = np.maximum(L_[m], .88 * np.median(L_[m]))
     Lm = relief(np.maximum(0, Lm) ** .78); Image.fromarray(np.clip(np.sqrt(np.clip(Lm / 1.5, 0, 1)) * 255 + .5, 0, 255).astype('uint8')).save(f'{OUT}/{KEY}.webp', quality=88, method=6)
     if K.get('mask'): masks(512).save(f'{OUT}/{KEY}m.webp', lossless=True, method=6)
     # ---------- the file ----------
@@ -281,7 +283,7 @@ if __name__ == '__main__' and MODE != 'lib':
         for o in obs[q]:
             m = o.data; nl = len(m.loops); vi = np.empty(nl, int); m.loops.foreach_get('vertex_index', vi); P = verts(o)[vi]; nn = np.empty(nl * 3, 'f4'); m.corner_normals.foreach_get('vector', nn); N = S(nn.reshape(-1, 3).astype(float)); lv = np.empty(nl * 4, 'f4'); m.color_attributes['Lv'].data.foreach_get('color', lv); lv = lv.reshape(-1, 4)[:, :3].mean(1) / REF; tl = o['tl']; W_ = P.copy()
             if 'z' in o: P = P - [0, 0, o['z']]
-            key = np.concatenate([np.round(P * 1e4), np.round(N * 24)], 1); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); c = (np.bincount(inv, lv) / np.bincount(inv)) ** .78; nm = o.name.split('.')[0]; c = np.maximum(c, .80) if nm == 'cup' else np.where((N[first] @ np.array([cr, sr, 0])) > .8, .86, c) if nm == 'table' else np.maximum(c, .55) if nm == 'lens' else c; col = enc(np.clip(np.array(lin(o['col']))[None] * c[:, None], 0, 1)); T = []
+            key = np.concatenate([np.round(P * 1e4), np.round(N * 24)], 1); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); c = (np.bincount(inv, lv) / np.bincount(inv)) ** .78; nm = o.name.split('.')[0]; c = np.maximum(c, .80) if nm in ('cup', 'patch') else np.where((N[first] @ np.array([cr, sr, 0])) > .8, .86, c) if nm == 'table' else np.maximum(c, .55) if nm == 'lens' else np.maximum(c, mix(.45, .85, np.clip(P[first, 1] / 1.1, 0, 1))) if nm in ('gshell', 'gtrim', 'gpock') else c; col = enc(np.clip(np.array(lin(o['col']))[None] * c[:, None], 0, 1)); T = []
             for p in m.polygons: l = [inv[i] for i in p.loop_indices]; T += [(l[0], l[i], l[i + 1]) for i in range(1, len(l) - 1)]
             uv = uvs(W_, tl)[first] if tl else np.zeros((len(first), 2)); uv = uv - np.floor(uv.min(0)) if tl else uv
             for k in ({'seat': ME, 'open': ('end',), 'inner': ('end',), 'any': ('any',), 'end': ('armE',), 'mid': ('armM',)}[o['k']]): put(q, k, P[first], N[first], np.full((len(first), 2), -2 if tl[:1] == 'B' else -1), uv, col, max(0, o['pt']) if o['pt'] < 100 else o['pt'], 1 if tl else 0, T)
