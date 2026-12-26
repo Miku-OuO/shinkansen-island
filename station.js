@@ -6,6 +6,7 @@
 // The platform doors stand where the train's own doors come to a stop. They open a little before those and shut a little after, so nobody who
 // may walk through a train's door ever meets a closed one.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { Hall, hallOf, loadHall } from './halls.js?v=1';
 
 const V = 1, CARL = 25, LEAF = 2.3, BAY = 12.5, OV = 1.8, HW0 = 5.45, COLW = 2.45, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), url = f => new URL('./platform/' + f + '?v=' + V, import.meta.url).href;
 export const uTop = { value: 0 }; /* night, 0 to 1 */ export const uPL = { value: .16 }; // the light under the roof, day and night
@@ -80,7 +81,7 @@ export class Dress {
     this.lo = (pf.j0 - pf.n) * pf.sub + 1; this.hi = (pf.j1 - pf.n) * pf.sub - 1; if (D.joins(pf, this.lo)) { this.lo = 0; this.jl = 1; } if (D.joins(pf, this.hi)) this.hi = 0; /* the other line's half goes on there */ this.gate = gateOf(pf.k, pf.s); this.hall = HALL.has(pf.s); this.step = halfCar(pf.k, pf.s) ? CARL / 2 : CARL; pf.tracks = [];
     for (const I of pf.isl) { I.hw = (I.w1 - I.w0) / 2; I.c = (I.w0 + I.w1) / 2; I.W = I.w1 - I.w0; I.two = I.e.length > 1; I.back = I.two ? 0 : I.e[0][0]; I.out = !I.two && (I.back > 0 ? I.w1 > pf.x1 - .5 : I.w0 < pf.x0 + .5); // out: nothing but the open country behind it
       I.kind = this.hall ? 'hall' : I.out ? 'bayS' : I.W >= 8.4 ? 'bay' : 'bay1'; for (const [side, t, i] of I.e) { const e = { I, side, t, i, no: no[i], plus: D.plus(pf.k, pf.s, i), tcs: [] }; this.edges.push(e); pf.tracks.push(e); } }
-    pf.tracks.sort((a, b) => a.i - b.i); this.plan(); }
+    pf.tracks.sort((a, b) => a.i - b.i); const T = this.T = hallOf(pf); this.plan(); if (T) this.inn = new Hall(this, T); }
   // the line of the platforms at u: x, z and the sideways direction
   at(u) { const { pts, n, sub, j0, j1 } = this.pf, f = clamp(u / sub + n, j0, j1 - .001), i = Math.floor(f), t = f - i, a = i * 4, m = k => pts[a + k] + (pts[a + 4 + k] - pts[a + k]) * t; return [m(0), m(1), m(2), m(3)]; }
   // a frame there: w across from the line, x along (turned round for the edge on the far side, so z always runs in from the edge)
@@ -96,7 +97,7 @@ export class Dress {
       if (I.kind !== 'hall') for (let b = nb0; b < nb1; b++) { if (I.kind === 'bayS') { this.put('bayS', this.bay(b, ew, y, side, I.W / 7)); continue; } const sz = I.kind === 'bay' ? I.hw / HW0 : I.hw / 3.5, M = this.bay(b, I.c, y, 1, sz); this.put(I.kind, M); for (const s of I.kind === 'bay' ? [1, -1] : [0]) { const v = Z(M, COLW * s); this.posts.push([v.x, v.z, .2, y]); } }
       if (!I.two) this.back(I, ew, side, y); for (const u of [lo, hi]) this.end(I, u);
       // what stands on it: in the middle of an island, along the back of a platform beside a track
-      const put = (k, u) => { if (u < lo + 6 || u > hi - 6) return; if (k === 'kiosk' && !big) k = 'vends'; if (k === 'stall' && !STALL[this.pf.s]) k = big ? 'kiosk' : 'vends'; const deep = I.two ? I.W > 8.3 : I.W > 7.3; if (!deep && (k === 'kiosk' || k === 'stall' || k === 'wait')) k = k === 'wait' ? 'bench' : 'vends'; if (!I.two && !I.out && k === 'wait') k = 'bench';
+      const put = (k, u) => { if (u < lo + 6 || u > hi - 6 || this.T && Hall.clash(this.T, q, u, SIZE[k][0])) return; if (k === 'kiosk' && !big) k = 'vends'; if (k === 'stall' && !STALL[this.pf.s]) k = big ? 'kiosk' : 'vends'; const deep = I.two ? I.W > 8.3 : I.W > 7.3; if (!deep && (k === 'kiosk' || k === 'stall' || k === 'wait')) k = k === 'wait' ? 'bench' : 'vends'; if (!I.two && !I.out && k === 'wait') k = 'bench';
         const w = I.two ? I.c : ew + side * (I.W - ({ bench: .72, vends: .62, wait: 1.45, kiosk: 1.7, stall: 1.6 })[k]), M = this.M(u, w, y, I.two ? 1 : -side); this.put(k, M); this.solid(M, ...SIZE[k]); this.boxes.push([M.clone().invert(), ...SIZE[k], y]); };
       if (big && hi - lo > 300) for (const [k, u] of PLAN) put(k, q % 2 ? -u : u); else for (const [k, u] of PLAN2) { put(k, u); put(k === 'wait' ? 'bench' : k, -u - 9); } });
     for (const e of this.edges) { const { I, side } = e, y = I.top, w = e.t + side * OV, st = this.step, ga = []; e.w = w; e.y = y; e.gates = ga; if (!this.gate) continue; const F_ = (u, dx = 0) => this.M(u + dx * side, w, y, side);
@@ -136,8 +137,10 @@ export class Dress {
     const p = [], u_ = [], ix = [], nn = [], strip = m => { const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.Float32BufferAttribute(p.splice(0), 3)); e.setAttribute('normal', new THREE.Float32BufferAttribute(nn.splice(0), 3)); e.setAttribute('uv', new THREE.Float32BufferAttribute(u_.splice(0), 2)); e.setIndex(ix.splice(0)); e.computeBoundingSphere(); add(new THREE.Mesh(e, m)); }; const { j0, j1, n: jn, sub } = pf; for (const e of this.edges) { for (let i = j0; i <= j1; i++) { const o = p.length / 3; for (const [w, U] of [[0, 0], [1.2, 1]]) { c.set(0, .012, w).applyMatrix4(this.M((i - jn) * sub, e.w, e.y, e.side)); p.push(c.x, c.y, c.z); u_.push(U, (i - jn) * sub / 1.2); nn.push(0, 1, 0); } if (i < j1) e.side > 0 ? ix.push(o, o + 1, o + 3, o, o + 3, o + 2) : ix.push(o, o + 3, o + 1, o, o + 2, o + 3); } }
     strip(K.edge);
     this.eye = null; this.ready = true; }
+  // stairs, escalators, lifts and the hall they lead to come after the platform itself
+  hallBuild() { const K = this.K; return loadHall({ loadAsync: this.D.load }, K, bent).then(Q => { if (!Q.matP) { Q.matP = lit(new THREE.MeshLambertMaterial({ map: Q.M.map })); } return Q; }); }
   shift(f, M, a, d) { const v = new THREE.Vector3(Math.sin(a) * d, 0, Math.cos(a) * d).transformDirection(M).multiplyScalar(d); for (let k = f.p.length - 12; k < f.p.length; k += 3) { f.p[k] += v.x; f.p[k + 1] += v.y; f.p[k + 2] += v.z; } } // out to the front of a stall
-  dispose() { for (const t of this.tex || []) t.dispose(); for (const m of this.mats || []) m.dispose(); this.ready = false; }
+  dispose() { if (this.inn) this.inn.dispose(); for (const t of this.tex || []) t.dispose(); for (const m of this.mats || []) m.dispose(); this.ready = false; }
 
   // ---------- every frame ----------
   // trains: which stand here, and where: the edge(s) and the place of their middle, worked out once for each stop. Only the doors along the train open
@@ -157,7 +160,8 @@ export class Dress {
   find(x, z) { const { pts, n, sub, j0, j1 } = this.pf; let b = j0, bd = 1e18; for (let i = j0; i <= j1; i++) { const a = i * 4, dx = x - pts[a], dz = z - pts[a + 1], d = dx * dx + dz * dz; if (d < bd) { bd = d; b = i; } } const a = b * 4, dx = x - pts[a], dz = z - pts[a + 1], nx = pts[a + 2], nz = pts[a + 3], al = dx * nz - dz * nx; return { u: (b - n) * sub + al, w: dx * nx + dz * nz, d: Math.abs(al) }; } // d: how far beyond the end
   // for the people at a train's door at (x, z) in the world: how deep the free part of the platform is and where the line may start, both from the track's middle
   room(x, z) { const p = this.g.position, a = this.find((x - p.x) / this.g.scale.x, z - p.z); if (a.d > 12) return null; const e = this.edges.find(e => Math.abs(e.t - a.w) < 1.2 || (a.w - e.t) * e.side > -1.2 && (a.w - e.t) * e.side < 3); if (!e) return null; const { I } = e, deep = I.two ? I.W > 8.3 : I.W > 7.3;
-    return { q0: OV + 1.16, max: I.two ? OV + I.hw - (deep ? 1.3 : .75) : OV + I.W - (deep ? 2.8 : 1.5), post: I.kind === 'bay' ? OV + I.hw - COLW * I.hw / HW0 : I.kind === 'bay1' ? OV + I.hw : 0, e }; }
+    const w_ = this.T && Hall.clash(this.T, this.pf.isl.indexOf(I), a.u, .8), S = p => [p[0] * this.g.scale.x + this.g.position.x, p[2] + this.g.position.z];
+    return { ways: this.inn ? this.inn.near(this.pf.isl.indexOf(I), a.u).map(q => q.map(S)) : null, inn: this.inn, lw: this.T ? OV + I.hw - 2.65 : 99, q0: OV + 1.16, max: w_ ? OV + I.hw - 2.6 : I.two ? OV + I.hw - (deep ? 1.3 : .75) : OV + I.W - (deep ? 2.8 : 1.5), post: I.kind === 'bay' ? OV + I.hw - COLW * I.hw / HW0 : I.kind === 'bay1' ? OV + I.hw : 0, e }; }
   under(x, z) { const p = this.g.position, a = this.find((x - p.x) / this.g.scale.x, z - p.z); return a.d < 5 && (this.hall ? a.w > this.pf.x0 && a.w < this.pf.x1 : this.pf.isl.some(I => a.w > I.w0 - .4 && a.w < I.w1 + .4)); }
   inBox(x, y, z) { const p = this.g.position, S = this.g.scale.x, v = Dress.V; for (const [M, l, w, h] of this.boxes) if (Math.abs(h + p.y - y) < 1.5 && Math.abs(v.set((x - p.x) / S, 0, z - p.z).applyMatrix4(M).x) < l && Math.abs(v.z) < w) return true; return false; }
   // what somebody on foot walks into

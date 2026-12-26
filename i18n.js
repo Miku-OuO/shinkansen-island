@@ -142,7 +142,7 @@
       ['地面：国土地理院 航空写真｜建物・道路：© OpenStreetMap／OpenFreeMap、国土交通省 PLATEAU｜天気：Open-Meteo｜積雪・気温：気象庁 1991〜2020年平年値とアメダス観測（地点間は推定）｜乗降客数：国土数値情報（駅別乗降客数）｜遅延：JR東海「東海道新幹線旅客案内」｜高架・トンネルは地形から推定',
         'Ground: GSI Japan aerial photos | Buildings & roads: © OpenStreetMap / OpenFreeMap, MLIT PLATEAU | Weather: Open-Meteo | Snow depth and temperature: JMA 1991–2020 normals and AMeDAS readings (estimated between stations) | Passenger counts: National Land Numerical Information | Delays: JR Central Tokaido Shinkansen info | Viaducts and tunnels estimated from terrain'],
     '空拍': ['空撮', 'Aerial'], '追車': ['追尾', 'Chase'], '側拍': ['側面', 'Side'], '駕駛室': ['運転台', 'Cab'], '車尾駕駛室': ['後部運転台', 'Rear cab'], '車廂內': ['車内', 'Inside'],
-    '月台': ['ホーム', 'Platform'], '全景': ['全景', 'Overview'],
+    '月台': ['ホーム', 'Platform'], '樓梯': ['階段', 'Stairs'], '剪票口內': ['改札内', 'Inside the gates'], '剪票口外大廳': ['改札外コンコース', 'Outside the gates'], '全景': ['全景', 'Overview'],
     '隧道中': ['トンネル内', 'In a tunnel'], '停放中': ['留置中', 'Parked'], '回送': ['回送', 'Not in service'],
     '駕駛': ['運転', 'Drive'], '結束駕駛': ['運転を終える', 'End driving'],
     '已結束駕駛，列車回到時刻表上的位置': ['運転を終了しました。列車は時刻表どおりの位置に戻ります', 'Driving ended. The train is back at its timetable position'],
