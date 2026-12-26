@@ -157,4 +157,5 @@ KINDS = {f.__name__: f for f in (n7s, kmY, kmC, kmG, kmB, flora, ivy, check, pla
 METRES = {k: .64 for k in KINDS}; METRES.update({k: .32 for k in ('kmC', 'kmG', 'kmB', 'check', 'plainR', 'hideB', 'e6', 'e7d', 'e8', 'n7g', 'kgA', 'e5gA', 'e6g', 'e7gA', 'e8g', 'e5sA', 'e7sA')}); METRES.update({k: .16 for k in ('e5gB', 'e7gB')})  # how wide one tile is on the seat
 def tile(k): return Image.fromarray(KINDS[k]())
 if __name__ == '__main__':
-    for k in sys.argv[2:] or KINDS: tile(k).save(f'{sys.argv[1]}/{k}.webp', quality=82, method=6); print(k, KINDS[k].__name__)
+    LUT = [round(255 * (lambda v: v * 12.92 if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055)(((i / 255 / 12.92) if i / 255 <= .04045 else ((i / 255 + .055) / 1.055) ** 2.4) ** .88)) for i in range(256)]  # see LIN in seats.js
+    for k in sys.argv[2:] or KINDS: tile(k).point(LUT * 3).save(f'{sys.argv[1]}/{k}.webp', quality=82, method=6); print(k, KINDS[k].__name__)
