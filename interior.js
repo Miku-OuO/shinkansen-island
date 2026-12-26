@@ -4,7 +4,7 @@
 // Everything of one car is a handful of draws: a "Bag" collects parts with a colour per vertex and one number that says how a face is
 // coloured: 0 plain, 1 with the bag's fabric or floor pattern, 2 with a cell of the printed sheet (posters, signs, table labels).
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { kitOf, loadKit, put, kitMat } from './seats.js?v=2';
+import { kitOf, loadKit, put, kitMat } from './seats.js?v=3';
 const PI = Math.PI, rnd = s => () => { s = Math.imul(s ^ s >>> 15, 1 | s); s = s + Math.imul(s ^ s >>> 7, 61 | s) ^ s; return ((s ^ s >>> 14) >>> 0) / 4294967296; };
 const E_ = new T.Euler(), Q_ = new T.Quaternion(), V1 = new T.Vector3(), V2 = new T.Vector3(1, 1, 1);
 export const mx = (x, y, z, rx = 0, ry = 0, rz = 0) => new T.Matrix4().compose(V1.set(x, y, z), Q_.setFromEuler(E_.set(rx, ry, rz)), V2);
@@ -279,17 +279,17 @@ function arm(b, L, x, z, wd, pos, near) { const F = 0, [k, c1, c2] = L.arm, A = 
 // a row of n seats against one wall, standing at x = 0 on the floor (y = 0): geometry for close by and for further off
 export function seatRow(L, n, sw, z0, side, col = null) { const kk = kitKey(L, col), K = kitOf(kk), ck = [K ? 'kit' + kk : '', L.k, L.k2, L.fab, L.col, L.head[1], n, sw, z0.toFixed(3), side, col].join('|'); if (SEATC.has(ck)) return SEATC.get(ck); const mk = near => { const b = new Bag(L.fab); if (near) b.T = []; if (K) return kitRow(b, K, L, n, sw, z0, side, near); return fillRow(b, L, n, sw, z0, side, col, near); }; // a row somebody touches is drawn from the same geometry, moved part by part (moves.js)
   const n1 = mk(true), f1 = L.s ? n1 : mk(false), /* the few seats of Gran Class are always drawn in full */ r = { near: n1.geo(), get far() { return this.f_ || (this.f_ = L.s ? this.near : f1.geo()); }, tn: n1.tris, tf: f1.tris, mat: K ? 'kit:' + kk : L.fab, L, n, sw, z0, side, col, kin: n1.kin }; SEATC.set(ck, r); return r; }
-// parts: 0 what never moves, then eight numbers a seat (PS; the last one the long arms of the table), then the armrests
+// parts: 0 what never moves, then nine numbers a seat (PS; the last two the long arms of the table and the lever that holds it up), then the armrests
 function fillRow(b, L, n, sw, z0, side, col, near) { const bw = n * sw + .05, zm = z0 + bw / 2, a = z0 + .025;
     for (let i = 0; i < n; i++) seat(b, L, 0, a + sw * (i + .5), sw, i === 0 ? -1 : i === n - 1 ? 1 : 0, near, col, 1 + i * PS);
     for (let i = 0; i <= n; i++) { const pos = i === 0 ? -1 : i === n ? 1 : 0, wd = L.g || L.s ? .058 : pos ? .052 : .046; b.pt = 1 + n * PS + i; arm(b, L, 0, a + sw * i - pos * .006, wd, pos, near); }
     b.pt = 0; if (near) { b.add(cb(.4, .07, bw - .08, .02), L.base, mx(-.02, .33, zm)); b.add(cb(.2, .24, bw * .5, .03), mixc(L.base, 0x000000, .2), mx(-.02, .19, zm)); b.add(cb(.36, .05, bw * .62, .016), L.base, mx(-.02, .035, zm)); for (const s of [-1, 1]) b.add(prism([[-.2, .3], [.16, .3], [.12, .2], [-.1, .16], [-.2, .2]], .028, .006), L.base, mx(0, 0, zm + s * (bw / 2 - .07))); b.add(cb(.07, .02, .03, .006), 0x9a9da1, mx(.2, .27, z0 + (side < 0 ? bw - .06 : .06))); } // turning base, foot, side plates and the pedal that lets the row turn round
     else { b.add(bx(.4, .07, bw - .08), L.base, mx(-.02, .33, zm)); b.add(bx(.2, .24, bw * .5), mixc(L.base, 0x000000, .2), mx(-.02, .19, zm)); b.add(bx(.36, .05, bw * .62), L.base, mx(-.02, .035, zm)); }
     return b; }
-export const PS = 8; const SEATC = new Map();
+export const PS = 9; const SEATC = new Map();
 // a row of seats made in Blender: the seat at each end has its free shoulder outside, the ones between have a neighbour on both sides
 function kitRow(b, K, L, n, sw, z0, side, near) { b.L = []; const a = z0 + .025, bw = n * sw + .05, zm = z0 + bw / 2, cell = k => cellUV(K.lab[k - 2]);
-  for (let i = 0; i < n; i++) { const z = a + sw * (i + .5), pi = 1 + i * PS, end = i === 0 || i === n - 1; put(b, K, near, end ? 'end' : 'mid', z, i === 0, pi, cell); put(b, K, near, 'any', z, false, pi, cell); if (K.hinge) b.kin[pi] = [...K.hinge, ...K.foot]; }
+  for (let i = 0; i < n; i++) { const z = a + sw * (i + .5), pi = 1 + i * PS, end = i === 0 || i === n - 1; put(b, K, near, end ? 'end' : 'mid', z, i === 0, pi, cell); put(b, K, near, 'any', z, false, pi, cell); if (K.hinge) b.kin[pi] = [...K.hinge, ...K.foot]; if (K.latch) b.kin[pi + 8] = [...K.latch, z]; }
   for (let i = 0; i <= n; i++) { const e = i === 0 || i === n; put(b, K, near, e ? 'armE' : 'armM', a + sw * i + (i === 0 ? -.006 : i === n ? .006 : 0), i === 0, 1 + n * PS + i, cell); }
   b.pt = 0; const c = L.base, d = mixc(c, 0x000000, .35); const up = L.inarm && !L.s && !L.g ? .035 : 0; /* the wooden seats have a thinner cushion */ b.add(near ? cb(.4, .07 + up, bw - .08, .02) : bx(.4, .07 + up, bw - .08), d, mx(-.02, .285 + up / 2, zm)); b.add(near ? cb(.2, .24, bw * .5, .03) : bx(.2, .24, bw * .5), mixc(c, 0x000000, .5), mx(-.02, .15, zm)); b.add(near ? cb(.36, .05, bw * .62, .016) : bx(.36, .05, bw * .62), d, mx(-.02, .035, zm));
   if (near) b.add(cb(.07, .02, .03, .006), 0x4a4c50, mx(.2, .24, z0 + (side < 0 ? bw - .06 : .06))); return b; }

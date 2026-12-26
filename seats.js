@@ -2,7 +2,7 @@
 // the cloth, folds and seams included. A row of seats is put together here from an end seat, a middle seat and the armrests; the parts keep
 // the numbers that moves.js moves them by, and near and far versions carry the same things under the same light.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-const V = 2, url = f => new URL('./seats/' + f + '?v=' + V, import.meta.url).href;
+const V = 3, url = f => new URL('./seats/' + f + '?v=' + V, import.meta.url).href;
 // which kinds there are: the file of the shape and the light, the cloths; w: another colour for the wood, h: for the piece at the head
 const S8 = { file: '800', w: [1.2, 1.2, 1.25] }, SK = { file: 'KM', w: [1.25, 1.27, 1.4] };
 export const KIT = { N700S: { cloth: ['n7s'] }, KMn: { cloth: ['kmY'] }, 'KM:C': { ...SK, cloth: ['kmC', 'wood'] }, 'KM:G': { ...SK, cloth: ['kmG', 'wood'] }, 'KM:B': { ...SK, cloth: ['kmB', 'wood'] },

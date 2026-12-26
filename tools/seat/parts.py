@@ -36,11 +36,10 @@ class Parts:
             add('table', 3, C, flat(rrect(TW, TY1 - TY0, .018, (TY0 + TY1) / 2, n), .017, .005, .0125, back=True))   # its other side is the one you put your cup on
             if q:
                 for r, c, o in ((.037, C2, .0037), (.033, C, .0034)): add('cup', 3, c, rev(flat([(TW * .30 + r * math.cos(t * math.pi / 8), TY1 - .075 + r * math.sin(t * math.pi / 8)) for t in range(16)], .0004, 0, o)))
-                add('tab', 3, C2, flat(rrect(.05, .02, .005, TY1 + .004, 1), .008, .0005, .012))
+                if s.K.get('latch', 'shield') == 'shield': add('tab', 3, C2, flat(rrect(.05, .02, .005, TY1 + .004, 1), .008, .0005, .012))
             for e in (-1, 1): add('tarm', 7, C2, flat([(e * (TW / 2 + .006) + dx, y) for dx, y in ([(-.011, TY0 + .02), (-.0085, -.02), (-.012, -.10), (.012, -.10), (.0095, -.02), (.011, TY0 + .02), (.006, TY0 + .034), (-.006, TY0 + .034)] if q else [(-.010, TY0 + .03), (-.010, -.10), (.011, -.10), (.010, TY0 + .03)])], .013, .004, .010))
-            ly = .705; fr = [(-.048, ly - .032), (.048, ly - .032), (.043, ly + .014), (.026, ly + .033), (-.026, ly + .033), (-.043, ly + .014)] if q < 2 else [(-.048, ly - .032), (.048, ly - .032), (.043, ly + .010), (.036, ly + .026), (.022, ly + .033), (-.022, ly + .033), (-.036, ly + .026), (-.043, ly + .010)]; add('latch', 0, C, flat(fr, .011, .004, .003)); add('well', 0, shade(C, .79), flat([(x * .82, ly + (y - ly) * .78) for x, y in fr], .003, .0005, .0085))
-            if q: P, F = tube([[-.030, ly + .004, 0], [-.026, ly + .004, 0], [.026, ly + .004, 0], [.030, ly + .004, 0]], [.004, .0095, .0095, .004], 5 + 3 * (q > 1)); add('knob', 0, C, (onRear(P + [0, 0, .014]), F))
-            add('lever', 0, C, flat([(-.006, ly + .008), (-.0075, ly - .055), (0, ly - .064), (.0075, ly - .055), (.006, ly + .008)], .009, .003, .020))
+            s.latch(add, q, C, C2, flat)
+            ly = .705
             add('hook', 0, C, (lambda PF: (PF[0] + [0, 0, .068], PF[1]))(flat(rrect(.015, .05, .007, ly + .004, max(1, n - 1)), .013, .005, .006)), side='asym')
             for e in (-1, 1): add('bar', 0, C2, flat([(e * PZ / 2 - .006, .045), (e * PZ / 2 + .006, .045), (e * PZ / 2 + .006, .275), (e * PZ / 2 - .006, .275)], .016, .005, .007))
             add('barl', 0, C2, flat([(-PZ / 2, .042), (PZ / 2, .042), (PZ / 2, .054), (-PZ / 2, .054)], .014, .005, .006))
@@ -61,6 +60,23 @@ class Parts:
                 for e in (-1, 1): P, F = tube([[-.45, .15, e * fw * .44], [-.41, .20, e * fw * .44], [-.37, .29, e * fw * .44]], .008, 5); add('fbar', 5, 0x4b4a4b, (P, F), None)
         if K.get('s'): s.shell(add, q)
         return L
+    # What holds the table up, after photos: a short lever on a round boss, hanging down over the table's edge; turned a quarter to the side it lets go.
+    # shield: in a hollow above the table (N700 family); half: under a small arch that stands on the table's edge (JR East, E7/W7); ring: in a round hollow (500)
+    def pivot(s): return {'shield': .706, 'half': .664, 'ring': .674}[s.K.get('latch', 'shield')]
+    def latch(s, add, q, C, C2, flat):
+        k = s.K.get('latch', 'shield'); y0 = s.pivot(); on = s.onRear; m = [5, 10, 24][q]
+        if k == 'shield': o = [(-.048, y0 - .032), (.048, y0 - .032), (.043, y0 + .012), (.034, y0 + .027), (.020, y0 + .033), (-.020, y0 + .033), (-.034, y0 + .027), (-.043, y0 + .012)]; i = [(x * .84, y0 + (y - y0) * .82) for x, y in o]
+        else:
+            r, ri, cy = (.041, .033, TY1 - .002) if k == 'half' else (.041, .031, .666); T = [mix(-.08, math.pi + .08, t / m) for t in range(m + 1)] if k == 'half' else [t / m * 2 * math.pi for t in range(m)]; arc = lambda r_: [(r_ * math.cos(t), cy + r_ * math.sin(t)) for t in T]; o, i = arc(r), arc(ri)
+        P, F = strip([[(x, y, -.002), (x, y, .0095), (mix(x, u, .25), mix(y, v, .25), .012), (u, v, .012), (u, v, .001)] for (x, y), (u, v) in zip(o, i)] + ([] if k == 'half' else [[(o[0][0], o[0][1], -.002), (o[0][0], o[0][1], .0095), (mix(o[0][0], i[0][0], .25), mix(o[0][1], i[0][1], .25), .012), (*i[0], .012), (*i[0], .001)]])); add('latch', 0, C, (on(P), F))
+        add('well', 0, shade(C, .82), flat([(x * 1.03, y) for x, y in i], .003, 0, .0015))
+        if q:
+            for e in (-1, 1): P, F = sph(.0034, (e * (.021 if k == 'shield' else .0195), y0, .0035), 6 + 4 * (q > 1), 4 + 2 * (q > 1)); add('stud', 0, C, (on(P), F))
+        P, F = tube([[0, y0, .002], [0, y0, .0165], [0, y0, .0195], [0, y0, .0202]], [.0112, .0112, .0088, .004], [6, 12, 24][q]); add('lever', 8, C2 if k == 'half' else C, (on(P), F))
+        tip = TY1 - (.011 if k == 'shield' else .017); n = [4, 8, 16][q]; S = []
+        for t in np.linspace(0, 1, [3, 6, 14][q]): S.append((mix(y0 + .004, tip, t), mix(.0092, .0062, sst(t * 1.6)) * (1 if t < .9 else .82), mix(.0135, .0292, sst((t - .12) / .7)) + (.0035 * math.sin(t * 2 * math.pi) if k == 'ring' else 0), .0045 if t < .9 else .0036))
+        V = np.array([[(w * np.sign(math.cos(a)) * abs(math.cos(a)) ** .7, y, z + h * np.sign(math.sin(a)) * abs(math.sin(a)) ** .7) for a in (np.arange(n) + .5) / n * 2 * math.pi] for y, w, z, h in S]).reshape(-1, 3); L = len(S); F = [(a * n + j, a * n + (j + 1) % n, (a + 1) * n + (j + 1) % n, (a + 1) * n + j) for a in range(L - 1) for j in range(n)] + [tuple(range(n))[::-1], tuple(range((L - 1) * n, L * n))]; add('lever', 8, C2 if k == 'half' else C, (on(V), F))
+    def boss(s): return s.toSeat(np.array([s.BK.rear(.3, s.pivot() / s.H) - .015, s.pivot(), 0]))[:2]
     def grab(s, add, q):
         k, c = s.K['grab'] if s.K.get('grab') else (None, None); c = c or s.K['plas'][0]; H, w = s.H, s.w; zt = w / 2 * .80; xt = -.018 if s.K.get('table', 1) and not s.K.get('g') else -.03; o = 'open'
         top = lambda z: s.BK.P(np.array([s.BK.A[1] * z / (w / 2)]), np.array([.999]))[0]

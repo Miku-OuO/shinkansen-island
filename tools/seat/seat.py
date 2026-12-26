@@ -208,6 +208,12 @@ def rows(hi, ob): # the seats beside, in front and behind: they shade each other
     bs = principled('bs', 0x3a3632, .6)
     for x in XS: zc = -SW * (NS - 1) / 2; R += [box('b', (.4, .07, SW * NS * .9), (x - .02, .29, zc), bs), box('b', (.2, .24, SW * NS * .5), (x - .02, .16, zc), bs)]
     return R
+def heal(M, BK, table):
+    """the coat hook hides a spot of cloth on one side only, but both sides share the picture: that spot gets the light round it; and the picture runs on a little past the middle of the back"""
+    M = M.copy(); x, y, w, h = CH['BO']
+    if table: a, b = np.meshgrid(np.linspace(0, 1, w), np.linspace(1, 0, h)); P = BK.P(a, b); m = (a > .6) & (np.abs(P[..., 2] - .068) < .017) & (np.abs(P[..., 1] - .709) < .038); r, c = np.where(m); r0, r1, c0, c1 = r.min() + y, r.max() + y, c.min() + x, c.max() + x; t = np.linspace(0, 1, c1 - c0 + 1); M[r0:r1 + 1, c0:c1 + 1] = M[r0:r1 + 1, c0 - 2:c0 - 1] * (1 - t) + M[r0:r1 + 1, c1 + 2:c1 + 3] * t
+    for k in ('BO', 'BN'): x, y, w, h = CH[k]; M[y:y + h, x + w - 2:x + w + 5] = M[y:y + h, x + w - 3:x + w - 2]; M[y:y + h, x - 4:x + 1] = M[y:y + h, x + 1:x + 2]
+    return M
 lin = lambda c: [((v / 255) / 12.92 if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4) for v in ((c >> 16) & 255, (c >> 8) & 255, c & 255)]
 def uvs(P, tl): a = {'xy': (0, 1), 'zy': (2, 1), 'xz': (2, 0)}[tl[1:]]; return P[:, a] / MT
 if __name__ == '__main__' and MODE == 'look':
@@ -224,8 +230,8 @@ if __name__ == '__main__' and MODE == 'look':
         if k not in pm: m_ = np.asarray(fabric.tile(K['fab2'] if tl and tl[0] == 'B' else K['fab'])).reshape(-1, 3).mean(0) if tl else 0; pm[k] = principled('p%x' % c, c if not tl else sum(int(((c >> s_) & 255) * m_[i_] / 255) << s_ for i_, s_ in enumerate((16, 8, 0))), .55)
         return pm[k]
     fm = cloth_mat(); hi = softObj('b', BK, hB, (SA, SB), 70, 120, toSeat, ('BO', 'BN'), fm) + softObj('c', CU, hC, (CA,), 60, 80, cuSeat, ('CO', 'CN'), fm) + [clothObj(principled('wh', HC.col2, .9))]; ob = scene(2, pmat, hi); [o.data.set_sharp_from_angle(angle=math.radians(50)) for o in ob]; rows(hi, ob); car(ZA)
-    for i, (pos, look, fov) in enumerate((((1.45, 1.32, .95), (-.05, .62, -.22), 50), ((-1.0 - .9, 1.45, .80), (-.35, .72, -.25), 50), ((.75, .95, .62), (.02, .55, .08), 48))): s = render_setup(500, 440, 8); s.cycles.max_bounces = 2; [bpy.data.objects.remove(o) for o in list(bpy.data.objects) if o.type == 'CAMERA']; camera(pos, look, fov); s.view_settings.exposure = .45; s.render.filepath = f'{TMP}/look{i}.png'; bpy.ops.render.render(write_still=True)
-    ims = [Image.open(f'{TMP}/look{i}.png').convert('RGB') for i in range(3)]; c = Image.new('RGB', (500 * 3, 440)); [c.paste(m, (500 * i, 0)) for i, m in enumerate(ims)]; c.save(f'{OUT}/look_{KEY}.jpg', quality=88); log('looked'); sys.exit()
+    for i, (pos, look, fov) in enumerate((((1.45, 1.32, .95), (-.05, .62, -.22), 50), ((-1.0 - .9, 1.45, .80), (-.35, .72, -.25), 50), ((.75, .95, .62), (.02, .55, .08), 48), ((-PITCH + .18, 1.27, .16), (-.36, 1.13, 0), 22))): s = render_setup(500, 440, 8); s.cycles.max_bounces = 2; [bpy.data.objects.remove(o) for o in list(bpy.data.objects) if o.type == 'CAMERA']; camera(pos, look, fov); s.view_settings.exposure = .45; s.render.filepath = f'{TMP}/look{i}.png'; bpy.ops.render.render(write_still=True)
+    ims = [Image.open(f'{TMP}/look{i}.png').convert('RGB') for i in range(4)]; c = Image.new('RGB', (500 * 4, 440)); [c.paste(m, (500 * i, 0)) for i, m in enumerate(ims)]; c.save(f'{OUT}/look_{KEY}.jpg', quality=88); log('looked'); sys.exit()
 if __name__ == '__main__' and MODE != 'lib':
     clear(); os.makedirs(OUT, exist_ok=True)
     fab = principled('fab', 0x7d8796, .95); wh = principled('wh', HC.col2 if HC.col2 > 0x808080 else 0x808080, .95); pm = {}  # the cloth bounces a paler light than its colour, so one map serves every colour of it
@@ -267,7 +273,7 @@ if __name__ == '__main__' and MODE != 'lib':
     else: np.save(f'{TMP}/L.npy', Lm)
     for k in ('BO', 'BN'):  # where the cloth folds into itself at the top corner there is no light at all: it gets that of the cloth round it
         x, y, w, h = CH[k]; a, b = np.meshgrid(np.linspace(0, 1, w), np.linspace(1, 0, h)); q = (slice(y, y + h), slice(x, x + w)); m = (a < SA * .97) & (b > BK.B1 * .905); L_ = Lm[q]; L_[m] = np.maximum(L_[m], .88 * np.median(L_[m]))
-    Lm = relief(np.maximum(0, Lm) ** .78); Image.fromarray(np.clip(np.sqrt(np.clip(Lm / 1.5, 0, 1)) * 255 + .5, 0, 255).astype('uint8')).save(f'{OUT}/{KEY}.webp', quality=88, method=6)
+    Lm = relief(np.maximum(0, Lm) ** .78); Lm = heal(Lm, BK, HT); Image.fromarray(np.clip(np.sqrt(np.clip(Lm / 1.5, 0, 1)) * 255 + .5, 0, 255).astype('uint8')).save(f'{OUT}/{KEY}.webp', quality=88, method=6)
     if K.get('mask'): masks(512).save(f'{OUT}/{KEY}m.webp', lossless=True, method=6)
     # ---------- the file ----------
     sets = {}
@@ -291,7 +297,7 @@ if __name__ == '__main__' and MODE != 'lib':
         if HT:
             for cell, a in enumerate(((0, (TY0 + TY1) / 2, TW - .03, TY1 - TY0 - .03, .0222), (0, .165, PZ - .01, .222, .0125))): Q, u = quad(*a); P = toSeat(Q); put(q, 'any', P, np.tile(nr, (4, 1)), np.full((4, 2), -1), u, np.full((4, 3), .80), 3 if cell == 0 else 0, 2 + cell, orient(P, np.tile(nr, (4, 1)), [(0, 1, 2, 3)]))
     head = {'key': KEY, 'sets': [], 'gain': 1.5, 'mt': [MT, fabric.METRES[K['fab2']] if K.get('fab2') else 1], 'mask': int(bool(K.get('mask'))), 'c1': K.get('c1'), 'c2': K.get('c2'), 'lab': [K.get('lab', 'tblW'), K.get('net', 'net')]}
-    if HT: head['hinge'], head['foot'] = PT.hinge().round(4).tolist(), PT.foot().round(4).tolist()
+    if HT: head['hinge'], head['foot'], head['latch'] = PT.hinge().round(4).tolist(), PT.foot().round(4).tolist(), [*PT.boss().round(4).tolist(), rb]
     blob = b''
     for (q, k), e in sets.items():
         P, N, L, t, col, pt, kind = [np.concatenate(v) for v in e[:7]]; T = np.concatenate(e[7]); head['sets'].append([q, k, len(P), len(T), len(blob)])

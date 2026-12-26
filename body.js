@@ -188,9 +188,17 @@ export class FolkWalker extends Walker { constructor(size = 1) { super(null, siz
 // ---------- you ----------
 // on a seat of the train: the hip joints above the cushion (its top is at .50), the wrists on the thighs
 export const SITH = .575, RESTY = .662, RESTZ = -.165;
-const LAP = mixPose(HP.flat, HP.relax, .55), DESK = mixPose(HP.flat, HP.relax, .42), SOAP = mixPose(HP.flat, HP.relax, .75), ln3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
+const LAP = mixPose(HP.flat, HP.relax, .55), DESK = mixPose(HP.flat, HP.relax, .42), SOAP = mixPose(HP.flat, HP.relax, .75), PINCH = mixPose(HP.relax, HP.fist, .42), HOOK = mixPose(HP.flat, HP.fist, .09), ln3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
 // from the lap to a handle: up over the edge of the desk with an open hand, which closes as it arrives. k 0 .. 1
 function reachTo(a, b, k) { const u = sm(0, .82, k), g = sm(.62, 1, k), up = 4 * u * (1 - u), at = ln3(a.at, b.at, u); at[1] += .055 * up; at[2] += .035 * up; const op = mixPose(HP.open, HP.relax, .35); return { at, f: ln3(a.f, b.f, sm(0, .7, k)), p: ln3(a.p, b.p, u), pole: a.pole, hp: g > 0 ? mixPose(op, b.hp, g) : mixPose(a.hp, op, sm(0, .5, k)) }; }
+// A hand on the table of the seat in front (or on the wall, or out of the armrest). what: 'lev' its fingers round the lever, 'edge' over the upper edge of the table, 'side' over the free edge
+// of the one from the armrest; to: the point it holds; fx: which way the seat looks along the car (1 or -1); x: 1 right hand, -1 left; open: how far the table is down, 0..1
+export function holdTable(what, to, fx, x, open) { const r = fx * x, n = v => { const l = Math.hypot(...v); return v.map(q => q / l); }, u = sm(0, .45, open), L = (a, b) => ln3(a, b, u); let f, p, a, h, hp = HOOK;
+  if (what === 'lev') { f = n([fx * .60, .76, -r * .22]); p = n([fx * .52, -.24, -r * .82]); a = .128; h = .026; hp = PINCH; }
+  else if (what === 'side') { f = n([fx * .55, -.10, -r * .80]); p = [0, -1, 0]; a = .118; h = .014; }
+  else { f = n(L([fx * .60, .78, -r * .16], [fx * .97, -.14, -r * .18])); p = n(L([fx * .78, -.60, 0], [-fx * .14, -1, 0])); a = lerp(.160, .108, u); h = lerp(.014, .030, u); }
+  return { at: new T.Vector3(to.x - f[0] * a - p[0] * h, to.y - f[1] * a - p[1] * h, to.z - f[2] * a - p[2] * h), f, p, hp, pole: [x * .75, -.72, .3] }; }
+export const mixHold = (a, b, k) => { k = sm(0, 1, k); const at = a.at.clone().lerp(b.at, k); at.x -= (b.f[0] > 0 ? 1 : -1) * .03 * 4 * k * (1 - k); return { at, f: ln3(a.f, b.f, k), p: ln3(a.p, b.p, k), hp: mixPose(a.hp, b.hp, k), pole: b.pole }; };
 /* Hangs the body under your eyes. o: { eye (in the scene the body is drawn in), yaw (as the camera: 0 = -z, + = left), pitch, floor, act: 'stand' | 'sit' | 'loo' | 'urinal' | 'wash' | 'drive',
    seatYaw, move: [x, z] m/s in the scene, ph: metres walked, hands: { R, L } points in the scene to hold, lean } */
 export class Me { constructor(kind) { this.P = person(kind, true); this.kind = kind; this.y = null; this.w = 0; this.k = {}; this.t = 0; this.md = [0, -1]; }
@@ -202,14 +210,15 @@ export class Me { constructor(kind) { this.P = person(kind, true); this.kind = k
     const hy = Math.max(-1.25, Math.min(1.25, wrap(o.yaw - this.y))), S = { head: [hy, o.pitch], hands: {}, feet: {} }, w = this.w, w2 = this.turn ? Math.max(w, .35) : w;
     if (seat) for (const [n, x] of [['R', 1], ['L', -1]]) S.feet[n] = [x * (a === 'loo' ? .15 : .11), 0, a === 'drive' ? -.44 : -.38, 0, -x * .14]; else gait(S, this.turn && w < .3 ? this.t * 1.7 * .92 : o.ph || 0, w, w2, this.md);
     const rest = x => ({ at: [x * .115, a === 'loo' ? .64 : RESTY, a === 'loo' ? -.3 : seat ? RESTZ : 0], pole: [x * .6, -.6, .5], f: [-x * .25, a === 'loo' || !seat ? -.12 : -.2, -1], p: [0, -1, 0], hp: LAP });
+    const hang = x => ({ at: [x * .24, .80, -.05], f: [-x * .05, -1, -.12], p: [-x, 0, 0], pole: [x * .45, -.75, .5], hp: HP.relax });
     // in the driver's seat: the fingers lie on the desk in front of the handles. o.rest: { R, L } points of the wrists in the scene
     const deskRest = x => { const q = _v.copy(o.rest[x > 0 ? 'R' : 'L']).sub(G.position), l = loc(q.x, q.z); return { at: [l[0], q.y, l[1]], pole: [x * .7, -.6, .35], f: [-x * .16, -.10, -1], p: [x * .10, -1, .05], hp: DESK }; };
-    if (seat) { S.hip = [0, a === 'drive' ? .5 : a === 'loo' ? .515 : SITH, 0]; S.lean = a === 'loo' ? .2 : a === 'drive' ? o.lean || .02 : -.2; S.hands = o.rest ? { R: deskRest(1), L: deskRest(-1) } : { R: rest(1), L: rest(-1) }; S.knee = a === 'loo' ? .3 : .12; if (a === 'drive') S.reach = 1.34; }
+    if (seat) { S.hip = [0, a === 'drive' ? .5 : a === 'loo' ? .515 : SITH, 0]; S.lean = a === 'loo' ? .2 : a === 'drive' ? o.lean || .02 : -.2 + (o.fwd || 0); S.hands = o.rest ? { R: deskRest(1), L: deskRest(-1) } : { R: rest(1), L: rest(-1) }; S.knee = a === 'loo' ? .3 : .12; if (a === 'drive') S.reach = 1.34; }
     else S.lean = a === 'wash' ? .3 : .03 * w;
     // place the body so its eyes are yours; looking down, it also draws back a little, as a neck does
     G.rotation.y = this.y; G.position.set(0, 0, 0); pose(P, S); const e = eyeOf(P), back = a === 'drive' ? -.06 : .045 * sm(.2, 1, -o.pitch), ex = e.x, ezz = e.z - back; G.position.set(o.eye.x - (c * ex + s * ezz), o.floor, o.eye.z - (-s * ex + c * ezz));
-    let any = false; if (o.wash) { // hands under the tap: one on the other, rubbing slowly; the arms bring them up from your sides and let them sink again. o.wash: { at: where the water runs between them, k: 0..1 }
-      const q = _v.copy(o.wash.at).sub(G.position), l = loc(q.x, q.z), u = Math.sin(this.t * 6.2), v = Math.sin(this.t * 3.1 + .6), hang = x => ({ at: [x * .24, .80, -.05], f: [-x * .05, -1, -.12], p: [-x, 0, 0], pole: [x * .45, -.75, .5], hp: HP.relax });
+    if (o.reach) S.reach = o.reach; let any = false; if (o.wash) { // hands under the tap: one on the other, rubbing slowly; the arms bring them up from your sides and let them sink again. o.wash: { at: where the water runs between them, k: 0..1 }
+      const q = _v.copy(o.wash.at).sub(G.position), l = loc(q.x, q.z), u = Math.sin(this.t * 6.2), v = Math.sin(this.t * 3.1 + .6);
       for (const [n, x, up] of [['R', 1, 1], ['L', -1, -1]]) S.hands[n] = reachTo(hang(x), { at: [l[0] + x * (.062 - .006 * u), q.y + (up > 0 ? .012 : -.030) + .004 * v * up, l[1] + .088 - .016 * u * up], f: [-x * (.52 + .06 * v), -.10 + .05 * up, -1], p: [-x * .30, -up, .08 * up], pole: [x * .62, -.75, .35], hp: SOAP }, o.wash.k); any = true; }
-    if (o.hands) for (const n of 'RL') { const h = o.hands[n]; if (!h) continue; const q = _v.copy(h.at).sub(G.position), l = loc(q.x, q.z), D = v => { const z = loc(v[0], v[2]); return [z[0], v[1], z[1]]; }; const from = S.hands[n]; S.hands[n] = { at: [l[0], q.y, l[1]], f: h.body ? h.f : D(h.f), p: h.body ? h.p : D(h.p), curl: h.curl, hp: h.hp, pole: h.pole }; if (h.k != null) S.hands[n] = reachTo(from || rest(n === 'R' ? 1 : -1), S.hands[n], h.k); any = true; } if (any) pose(P, S); }
+    if (o.hands) for (const n of 'RL') { const h = o.hands[n]; if (!h) continue; const q = _v.copy(h.at).sub(G.position), l = loc(q.x, q.z), D = v => { const z = loc(v[0], v[2]); return [z[0], v[1], z[1]]; }; const from = S.hands[n]; S.hands[n] = { at: [l[0], q.y, l[1]], f: h.body ? h.f : D(h.f), p: h.body ? h.p : D(h.p), curl: h.curl, hp: h.hp, pole: h.pole }; if (h.k != null) S.hands[n] = reachTo(from || (seat ? rest : hang)(n === 'R' ? 1 : -1), S.hands[n], h.k); any = true; } if (any) pose(P, S); this.hs = S.hands; }
   dispose() { if (this.P.G.parent) this.P.G.parent.remove(this.P.G); } }
