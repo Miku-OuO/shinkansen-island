@@ -199,8 +199,12 @@ export function holdTable(what, to, fx, x, open) { const r = fx * x, n = v => { 
   else { f = n(L([fx * .60, .78, -r * .16], [fx * .97, -.14, -r * .18])); p = n(L([fx * .78, -.60, 0], [-fx * .14, -1, 0])); a = lerp(.160, .108, u); h = lerp(.014, .030, u); }
   return { at: new T.Vector3(to.x - f[0] * a - p[0] * h, to.y - f[1] * a - p[1] * h, to.z - f[2] * a - p[2] * h), f, p, hp, pole: [x * .75, -.72, .3] }; }
 export const mixHold = (a, b, k) => { k = sm(0, 1, k); const at = a.at.clone().lerp(b.at, k); at.x -= (b.f[0] > 0 ? 1 : -1) * .03 * 4 * k * (1 - k); return { at, f: ln3(a.f, b.f, k), p: ln3(a.p, b.p, k), hp: mixPose(a.hp, b.hp, k), pole: b.pole }; };
+// down on your heels, k 0 .. 1: one foot in front flat, the other behind on its toes, the hips so low that the eyes come out at height ey, the hands on the knees; walking like that (w) the feet go on stepping
+const REAR = [.10, .10, .20, -.85, 0]; function crouch(P, S, k, w, ey) { const q = k * (1 - w), F = S.feet; for (const [n, x] of [['R', 1], ['L', -1]]) { const f = F[n]; if (w < 1) S.feet[n] = (x > 0 ? [.13, 0, -.13, 0, -.2] : [-REAR[0], ...REAR.slice(1)]).map((v, i) => lerp(f[i], v, q)); }
+  S.lean = lerp(S.lean || 0, .42, k); S.knee = lerp(.12, .42, k); S.hip[2] += .05 * k; S.sw = (S.sw || 0) * (1 - k); P.G.position.set(0, 0, 0); for (let i = 0; i < 2; i++) { pose(P, S); S.hip[1] = Math.max(.24, Math.min(.9, S.hip[1] + ey - eyeOf(P).y)); }
+  pose(P, S); P.G.updateMatrixWorld(true); const inv = _m.copy(P.G.matrixWorld).invert().clone(); for (const [n, x] of [['R', 1], ['L', -1]]) { const j = V().setFromMatrixPosition(P.b('shin' + n).matrixWorld).applyMatrix4(inv); S.hands[n] = reachTo({ at: [x * .24, S.hip[1] - .1, -.05], f: [-x * .05, -1, -.12], p: [-x, 0, 0], pole: [x * .45, -.75, .5], hp: HP.relax }, { at: [j.x + x * .01, j.y + .085, j.z + .10], f: [-x * .15, -.35, -1], p: [0, -1, .3], pole: [x * .8, -.5, .4], hp: LAP }, k); } }
 /* Hangs the body under your eyes. o: { eye (in the scene the body is drawn in), yaw (as the camera: 0 = -z, + = left), pitch, floor, act: 'stand' | 'sit' | 'loo' | 'urinal' | 'wash' | 'drive',
-   seatYaw, move: [x, z] m/s in the scene, ph: metres walked, hands: { R, L } points in the scene to hold, lean } */
+   seatYaw, move: [x, z] m/s in the scene, down: 0 .. 1 crouching, ph: metres walked, hands: { R, L } points in the scene to hold, lean } */
 export class Me { constructor(kind) { this.P = person(kind, true); this.kind = kind; this.y = null; this.w = 0; this.k = {}; this.t = 0; this.md = [0, -1]; }
   update(o, dt) { const P = this.P, G = P.G, a = o.act, seat = a === 'sit' || a === 'loo' || a === 'drive', mv = Math.hypot(...(o.move || [0, 0])), k = ez(dt, 9); this.t += dt;
     if (this.y == null || Math.abs(wrap(o.yaw - this.y)) > 2.6 && a !== this.act) this.y = seat ? o.seatYaw : o.yaw; this.act = a; face(P, blink(this.t), 0, -.0004, 0);
@@ -215,6 +219,7 @@ export class Me { constructor(kind) { this.P = person(kind, true); this.kind = k
     const deskRest = x => { const q = _v.copy(o.rest[x > 0 ? 'R' : 'L']).sub(G.position), l = loc(q.x, q.z); return { at: [l[0], q.y, l[1]], pole: [x * .7, -.6, .35], f: [-x * .16, -.10, -1], p: [x * .10, -1, .05], hp: DESK }; };
     if (seat) { S.hip = [0, a === 'drive' ? .5 : a === 'loo' ? .515 : SITH, 0]; S.lean = a === 'loo' ? .2 : a === 'drive' ? o.lean || .02 : -.2 + (o.fwd || 0); S.hands = o.rest ? { R: deskRest(1), L: deskRest(-1) } : { R: rest(1), L: rest(-1) }; S.knee = a === 'loo' ? .3 : .12; if (a === 'drive') S.reach = 1.34; }
     else S.lean = a === 'wash' ? .3 : .03 * w;
+    if (o.down > 0 && a === 'stand') crouch(P, S, o.down, w, o.eye.y - o.floor);
     // place the body so its eyes are yours; looking down, it also draws back a little, as a neck does
     G.rotation.y = this.y; G.position.set(0, 0, 0); pose(P, S); const e = eyeOf(P), back = a === 'drive' ? -.06 : .045 * sm(.2, 1, -o.pitch), ex = e.x, ezz = e.z - back; G.position.set(o.eye.x - (c * ex + s * ezz), o.floor, o.eye.z - (-s * ex + c * ezz));
     if (o.reach) S.reach = o.reach; let any = false; if (o.wash) { // hands under the tap: one on the other, rubbing slowly; the arms bring them up from your sides and let them sink again. o.wash: { at: where the water runs between them, k: 0..1 }
