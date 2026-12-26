@@ -13,8 +13,9 @@ X2 = [ID, MX]; Z2 = [ID, MZ]
 # ---------- stairs ----------
 def tread(d, W, H, u): # x along the step (1 m), y from its front edge back
     q = np.random.RandomState(2); d.rectangle([0, 0, W, H], fill=(150, 147, 141)); [d.point((q.randint(W), q.randint(H)), fill=[(120, 117, 112), (176, 173, 166)][q.randint(2)]) for _ in range(int(W * H / 14))]
-    d.rectangle([0, H - .055 * u, W, H], fill=(214, 164, 46)); [d.line([0, H - (.012 + i * .014) * u, W, H - (.012 + i * .014) * u], fill=(150, 108, 24), width=2) for i in range(3)]
+    d.rectangle([0, H - .062 * u, W, H - .044 * u], fill=(84, 82, 80)); d.rectangle([0, H - .044 * u, W, H], fill=(214, 164, 46)); [d.line([0, H - (.012 + i * .012) * u, W, H - (.012 + i * .012) * u], fill=(150, 108, 24), width=2) for i in range(2)]
 o = obj('step', 150); o.part([q4((-.5, 0, .3), (.5, 0, .3), (.5, 0, 0), (-.5, 0, 0), draw(tread)), q4((-.5, -.16, .3), (.5, -.16, .3), (.5, 0, .3), (-.5, 0, .3), solid((132, 129, 123), 10, .25))]) # going down toward +z, 1 m wide
+o = obj('hcap', 60); o.part([*box(-.02, .02, .60, .90, 0, .105, INOX, 'b', 40)]) # where the two rails end: a plate back to the wall
 o = obj('hrail', 60); T = [(.022 * math.cos(a), .022 * math.sin(a)) for a in (math.pi / 3 * i for i in range(6))] # two round rails on brackets, 1 m long, the wall is at z = 0
 for y in (.86, .64): o.part([q4((0, y + T[i - 1][1], .07 + T[i - 1][0]), (1, y + T[i - 1][1], .07 + T[i - 1][0]), (1, y + T[i][1], .07 + T[i][0]), (0, y + T[i][1], .07 + T[i][0]), INOX, 40) for i in range(6)])
 o.part(box(.48, .52, y - .06, .62, 0, .05, INOX, 'b', 40))
@@ -24,11 +25,16 @@ def esct(d, W, H, u): # a tread seen from above, x across it
     d.rectangle([0, 0, W, H], fill=(116, 119, 122)); n = int(W / u / .016); [d.rectangle([i * W / n, 0, (i + .5) * W / n, H], fill=(64, 66, 70)) for i in range(n)]
     b = .045 * u; d.rectangle([0, 0, W, b], fill=(228, 182, 40)); d.rectangle([0, H - b, W, H], fill=(228, 182, 40)); d.rectangle([0, 0, b, H], fill=(228, 182, 40)); d.rectangle([W - b, 0, W, H], fill=(228, 182, 40))
 o = obj('est', 110); o.part([q4((.4, 0, .5), (.4, 0, -.5), (0, 0, -.5), (0, 0, .5), draw(esct)), q4((.4, -.24, .5), (.4, -.24, -.5), (.4, 0, -.5), (.4, 0, .5), draw(lambda d, W, H, u: (d.rectangle([0, 0, W, H], fill=(70, 72, 76)), [d.rectangle([i * W / 60, 0, (i + .5) * W / 60, H], fill=(112, 115, 118)) for i in range(60)])))]) # one step, going down toward +x
-BAL = steel((), (188, 190, 190))
-o = obj('bal', 70); o.part([*box(0, 1, -.3, .86, .5, .53, BAL, 'lrtub', 60, b=BAL), *box(0, 1, -.06, .12, .53, .77, BAL, 'lrub', 40), *box(0, 1, .82, .88, .5, .62, INOX, 'lru', 50), *box(0, 1, .88, .97, .515, .605, BLK, 'lru', 50), q4((0, -.3, .77), (1, -.3, .77), (1, .12, .77), (0, .12, .77), PANEL, 40)], Z2) # one metre of balustrade: panel, deck, rubber rail
-o.parts[-1] = ([f for f in o.parts[-1][0]] + [q4((1, -.3, .5), (0, -.3, .5), (0, .86, .5), (1, .86, .5), BAL, 60)], Z2)
-FLAT = solid((186, 188, 188), 4); o = obj('bale', 70); N_ = 8; A = [math.pi / 2 + math.pi * i / N_ for i in range(N_ + 1)]; P_ = [(.44 * math.cos(a), .53 + .44 * math.sin(a)) for a in A] # its round end, at x = 0, sticking out toward -x
-o.part([q4((P_[i + 1][0], P_[i + 1][1], .515), (P_[i][0], P_[i][1], .515), (P_[i][0], P_[i][1], .605), (P_[i + 1][0], P_[i + 1][1], .605), BLK, 40) for i in range(N_)] + [q4((P_[i + 1][0], P_[i + 1][1], .575), (0, P_[i + 1][1], .575), (0, P_[i][1], .575), (P_[i][0], P_[i][1], .575), FLAT, 40) for i in range(N_)] + [q4((0, P_[i + 1][1], .545), (P_[i + 1][0], P_[i + 1][1], .545), (P_[i][0], P_[i][1], .545), (0, P_[i][1], .545), FLAT, 40) for i in range(N_)] + [*box(-.3, 0, 0, .12, .5, .77, BAL, 'ur', 40)], Z2)
+BAL = steel((), (188, 190, 190)); DECK = steel((), (168, 171, 173)); PNL = solid((222, 226, 226), 3); FLAT = solid((214, 218, 218), 3)
+o = obj('bal', 70); o.part([*box(0, 1, -.34, .10, .5, .77, DECK, 'lru', 50), *box(0, 1, .10, .82, .585, .605, PNL, 'lrtu', 36), *box(0, 1, .80, .84, .57, .62, INOX, 'lrt', 40), *box(0, 1, .84, .92, .545, .645, BLK, 'lru', 50)], Z2) # one metre of balustrade: low deck, thin panel, rubber rail
+o = obj('bale', 70); N_ = 10; A = [math.pi / 2 + math.pi * i / N_ for i in range(N_ + 1)]; ring = lambda r: [(r * math.cos(a), .46 + r * math.sin(a)) for a in A]; P_, PI_ = ring(.46), ring(.37) # its round end, at x = 0, sticking out toward -x: the panel, the rail round it, the deck's end
+o.part([q4((P_[i + 1][0], P_[i + 1][1], .545), (P_[i][0], P_[i][1], .545), (P_[i][0], P_[i][1], .645), (P_[i + 1][0], P_[i + 1][1], .645), BLK, 40) for i in range(N_)]
+  + [q4((P_[i][0], P_[i][1], .645), (PI_[i][0], PI_[i][1], .645), (PI_[i + 1][0], PI_[i + 1][1], .645), (P_[i + 1][0], P_[i + 1][1], .645), BLK, 40) for i in range(N_)][:0]
+  + [q4((P_[i + 1][0], P_[i + 1][1], .645), (P_[i][0], P_[i][1], .645), (PI_[i][0], PI_[i][1], .645), (PI_[i + 1][0], PI_[i + 1][1], .645), BLK, 40) for i in range(N_)]
+  + [q4((P_[i][0], P_[i][1], .545), (P_[i + 1][0], P_[i + 1][1], .545), (PI_[i + 1][0], PI_[i + 1][1], .545), (PI_[i][0], PI_[i][1], .545), BLK, 40) for i in range(N_)]
+  + [q4((PI_[i + 1][0], PI_[i + 1][1], .605), (0, PI_[i + 1][1], .605), (0, PI_[i][1], .605), (PI_[i][0], PI_[i][1], .605), FLAT, 40) for i in range(N_)] + [q4((0, PI_[i + 1][1], .585), (PI_[i + 1][0], PI_[i + 1][1], .585), (PI_[i][0], PI_[i][1], .585), (0, PI_[i][1], .585), FLAT, 40) for i in range(N_)]
+  + [*box(-.40, 0, 0, .10, .5, .77, DECK, 'ur', 50)], Z2)
+o = obj('wcap', 60); o.part([*box(0, 1, -.03, .03, -.05, .05, INOX, 'lr', 50)]) # the capping of a low wall, 1 m
 o = obj('comb', 90); o.part([q4((-1.1, .006, .5), (0, .006, .5), (0, .006, -.5), (-1.1, .006, -.5), draw(lambda d, W, H, u: (d.rectangle([0, 0, W, H], fill=(150, 153, 155)), [d.line([x, 0, x, H], fill=(128, 131, 134), width=3) for x in range(0, W, max(4, int(.03 * u)))], d.rectangle([W - .05 * u, 0, W, H], fill=(226, 180, 40)))))]) # plate where the steps go under; the steps start at x = 0
 
 # round the opening on the platform

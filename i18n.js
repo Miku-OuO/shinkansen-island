@@ -153,7 +153,7 @@
     '拉開簾子': ['カーテンを開ける', 'Open curtain'], '拉上簾子': ['カーテンを閉める', 'Close curtain'], '關門': ['ドアを閉める', 'Close door'],
     '請車掌開門': ['車掌に開けてもらう', 'Ask the conductor to open'], '開門': ['ドアを開ける', 'Open door'],
     // 下車、月台（platform.js）
-    '上車': ['乗る', 'Board'], '下車': ['降りる', 'Get off'], '月台': ['ホーム', 'Platform'], '月台上': ['ホームの上', 'On foot'], '等下一班': ['次の列車を待つ', 'Next train'], '換月台': ['別のホームへ', 'Other platform'],
+    '上車': ['乗る', 'Board'], '下車': ['降りる', 'Get off'], '月台': ['ホーム', 'Platform'], '月台上': ['ホームの上', 'On foot'], '走路': ['歩く', 'On foot'], '等下一班': ['次の列車を待つ', 'Next train'], '換月台': ['別のホームへ', 'Other platform'],
     '你開的車在等你': ['運転していた列車が待っています', 'Your train is waiting for you'], '今天沒有下一班車了': ['本日の列車は終わりました', 'No more trains today'],
     '車門開了，走出去就是月台': ['ドアが開きました。外はホームです', 'The doors are open. Step out onto the platform'], '車門開了，起身走到門口就能下車': ['ドアが開きました。立ってドアまで歩くと降りられます', 'The doors are open. Stand up and walk to the door to get off'],
     '搖桿走動，推到底是快走・拖曳轉頭・車門開著就能走進去，或按「上車」': ['スティックで移動、端まで倒すと早歩き・ドラッグで見回す・開いているドアから乗れます。「乗る」でも乗れます', 'Stick to walk, push it to the edge to hurry · drag to look around · walk in through any open door, or press Board'],
