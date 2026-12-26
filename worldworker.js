@@ -587,7 +587,7 @@ async function buildChunk(m) {
   const span = 2 ** (12 - z) * 256, X0 = x * span, Y0 = y * span; // z12 pixels
   await ensureDem(Math.floor(X0) - 1, Math.floor(Y0) - 1, Math.ceil(X0 + span) + 1, Math.ceil(Y0 + span) + 1);
   const photoP = photo(z, x, y, true), vtP = near ? vtile(x >> 1, y >> 1) : null;
-  if (near) { await stReady; await depReady; }
+  if (near) { await stReady; await depReady; } await Promise.all([photoP, vtP]); await turn(m); // six fetch at a time, but only two are worked out, the most wanted first and the place itself alone
   // terrain grid (+ skirt): 33x33 at DEM pixels, finer where the line runs and finest round a tunnel mouth, so the ground can be
   // cut away in front of every open stretch and laid over every tunnel instead of hanging over the track or through the tube
   const TN = near ? trackNear(x, y) : null, MPP = 156543.034 * Math.cos(tileLL(x + .5, y + .5, z)[0] * R2) / 4096, wet = await wetIn(X0, Y0, span, near && !TN ? 256 : 512, MPP, near);
@@ -806,12 +806,13 @@ async function buildChunk(m) {
   if (ph) res.photo = ph.bitmap; if (wet && wet.tex) res.wet = { tex: wet.tex, S: wet.S }; res.low = hs.some(h => h < -.5);
   return res;
 }
-const queue = []; let busy = 0;
+const queue = []; let busy = 0, ORD = {}, work = 0, top = 0; const waitQ = [];
+const turn = m => new Promise(r => { waitQ.push([m, r]); next(); }), next = () => { while (work < (top ? 1 : 2) && waitQ.length) { let k = 0; for (let i = 1; i < waitQ.length; i++) if ((ORD[waitQ[i][0].key] ?? 1e9) < (ORD[waitQ[k][0].key] ?? 1e9)) k = i; const [[m, r]] = waitQ.splice(k, 1); m.on = (ORD[m.key] ?? 9) < 1.6 ? 2 : 1; if (m.on > 1) top++; work++; r(); } };
 self.onmessage = async e => { const m = e.data;
   if (m.type === 'init') { initRail(m); pump(); return; }
   if (m.type === 'chunk') { queue.push(m); pump(); }
   if (m.type === 'cancel') { const i = queue.findIndex(q => q.key === m.key); if (i >= 0) queue.splice(i, 1); }
-  if (m.type === 'prio') { queue.sort((a, b) => (m.order[a.key] ?? 1e9) - (m.order[b.key] ?? 1e9)); } };
+  if (m.type === 'prio') { ORD = m.order; queue.sort((a, b) => (m.order[a.key] ?? 1e9) - (m.order[b.key] ?? 1e9)); } };
 // nothing is built before the line data is here: a chunk built without it had no track, no cutting and no tunnel mouth, only bare hillside across the bore
 async function pump() { while (RAIL && busy < 6 && queue.length) { const m = queue.shift(); busy++; buildChunk(m).then(r => { const tr = new Set(); for (const l of [r.terrain, r.wet, r.inst.canopy, r.inst, ...r.layers]) if (l) for (const k in l) if (ArrayBuffer.isView(l[k])) tr.add(l[k].buffer); /* everything is handed over, nothing copied */ if (r.photo) tr.add(r.photo); self.postMessage(r, [...tr]); })
-    .catch(err => self.postMessage({ id: m.id, key: m.key, err: String(err) })).finally(() => { busy--; pump(); }); } }
+    .catch(err => self.postMessage({ id: m.id, key: m.key, err: String(err) })).finally(() => { busy--; if (m.on) { work--; if (m.on > 1) top--; next(); } pump(); }); } }

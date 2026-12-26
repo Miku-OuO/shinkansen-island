@@ -15,7 +15,7 @@ import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tic
 import * as RID from './riders.js?v=39';
 import { FolkCrowd, Folk, FOLK, startFolk } from './folk.js?v=2';
 import { Foot, yawOf, DOPEN } from './platform.js?v=2';
-import { Dress, loadKit, floorMat, uPL, cutOut } from './station.js?v=1';
+import { Dress, loadKit, floorMat, uPL, cutOut } from './station.js?v=2';
 import { noseParts, NOSES } from './nose.js?v=3';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -211,9 +211,9 @@ function partsFor(key) {
 }
 // The noses made in Blender (nose.js): a series starts with the plain nose drawn here and gets the modelled one, with its paint, as soon as its files are in; at most one series a frame, so nothing stutters
 const NOSED = new Map();
-function noseStep() { for (const key in GEO) { if (!MAT[key] || !NOSES[key]) continue; const N = NOSED.get(key);
-    if (!N) { NOSED.set(key, { on: true }); gltfLoader().then(gltf => noseParts(key, { THREE, carGeo, detailGeo, texFor, len: CL - .5, Ln: DIM[key][2], gltf })).then(n => NOSED.set(key, n), e => console.warn('nose', key, e)); continue; }
-    if (N.on) continue; N.on = true; const g = GEO[key], M_ = MAT[key], all = [M_.lead, M_.burnt, MATX[key].lead], mids = [M_.mid, MATX[key].mid]; for (const m of [...all, ...mids]) { const U = INSTM.get(m); if (U) (all.includes(m) ? all : mids).push(...Object.values(U)); }
+function noseStep() { for (const key in GEO) { if (!MAT[key] || !NOSES[key]) continue; const N = NOSED.get(key); if (N && !N.on && dryWait()) return;
+    if (!N) { NOSED.set(key, { on: true }); gltfLoader().then(gltf => noseParts(key, { THREE, carGeo, detailGeo, texFor, len: CL - .5, Ln: DIM[key][2], gltf })).then(n => NOSED.set(key, n), e => { NOSED.set(key, { on: true, make: 1 }); console.warn('nose', key, e); }); continue; }
+    if (N.on) { if (!N.make) DRYMORE = true; /* still on its way */ continue; } N.on = true; DRYMORE = true; const g = GEO[key], M_ = MAT[key], all = [M_.lead, M_.burnt, MATX[key].lead], mids = [M_.mid, MATX[key].mid]; for (const m of [...all, ...mids]) { const U = INSTM.get(m); if (U) (all.includes(m) ? all : mids).push(...Object.values(U)); }
     const N0 = N.make(), was = [M_.lead, M_.mid].flatMap(m => [m.map, m.emissiveMap, m.roughnessMap]); Object.assign(g, N0.geo); g.doordl = doorDefs(key, true); g.leadC = null; g.leadC = closedGeo(key, true);
     const tex = (m, t) => { m.map = t[0]; if (m.emissiveMap) m.emissiveMap = t[1]; m.roughnessMap = t[2]; }; all.forEach(m => tex(m, N0.lead)); mids.forEach(m => tex(m, N0.mid)); was.forEach(t => t && t.dispose());
     for (const [id, P] of TPOOL) if (/^[BODEQWF]1/.test(id) && id.replace(/^[BODEF]1|^[QW]1\d/, '').replace('*', '') === key) { root.remove(P.im); P.im.dispose(); TPOOL.delete(id); }
@@ -248,7 +248,7 @@ function instMat(m, own) { const k = own ? 'own' : 'all'; let U = INSTM.get(m); 
   if (own) { c.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.0;'); }; c.customProgramCacheKey = () => 'own'; }
   return (U[k] = c); }
 function tpool(id, geo, mat, own, cast, recv) { let P = TPOOL.get(id); if (P && P.n < P.cap) return P; const cap = P ? P.cap * 2 : 32, im = new THREE.InstancedMesh(geo, instMat(mat, own), cap); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = cast; im.receiveShadow = recv; im.matrixAutoUpdate = false; im.count = 0;
-  const Q = { im, n: 0, cap, last: P ? P.last : 0 }; if (P) { im.instanceMatrix.array.set(P.im.instanceMatrix.array); Q.n = P.n; root.remove(P.im); P.im.dispose(); } TPOOL.set(id, Q); root.add(im); return Q; }
+  const Q = { im, n: 0, cap, last: P ? P.last : 0 }; if (P) { im.instanceMatrix.array.set(P.im.instanceMatrix.array); Q.n = P.n; root.remove(P.im); P.im.dispose(); } TPOOL.set(id, Q); if (DRYON || anim) gateAdd(im); root.add(im); return Q; }
 const tput = (id, geo, mat, own, cast, recv, mx) => { const P = tpool(id, geo, mat, own, cast, recv); mx.toArray(P.im.instanceMatrix.array, P.n++ * 16); };
 function trainInst(own) { // after the camera is placed: own = the consists that ride along with it (left out of the speed blur)
   noseStep();
@@ -274,7 +274,10 @@ const fromW = (x, z) => [origin.lat - z / ky, origin.lon + x / KXF];
 const tileF = (lat, lon, z) => { const n = 2 ** z, r = lat * R2; return [(lon + 180) / 360 * n, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n]; };
 const CH = new Map(), upQ = []; let WK = null, cid = 0;
 const M = {}; // shared materials / geometries
-function shared() { if (M.ok) return; shared0(); M.ok = 1; wxPatch(M.bld); wxPatch(M.road, 'road'); for (const k of ['bed', 'slab', 'deck']) wxPatch(M[k], 'trk'); for (const k of ['bar', 'stM', 'hoodM', 'pierM']) if (M[k]) wxPatch(M[k]); }
+let SHG = null; // its steps, a few milliseconds each: taken one per frame while the map is shown, all at once when something needs them now
+function sharedStep() { if (M.ok) return false; if ((SHG = SHG || shared0()).next().done) sharedEnd(); return true; }
+function shared() { while (sharedStep()); }
+function sharedEnd() { M.ok = 1; wxPatch(M.bld); wxPatch(M.road, 'road'); for (const k of ['bed', 'slab', 'deck']) wxPatch(M[k], 'trk'); for (const k of ['bar', 'stM', 'hoodM', 'pierM']) if (M[k]) wxPatch(M[k]); }
 // Trees seen from the side are pictures that turn to the camera, single trees or whole clumps, one draw for each chunk. The pictures (trees.webp,
 // drawn by tools/trees.py) hold how open each spot is to the sky, where snow settles first (red), light and shade (green) and the outline (blue),
 // so one picture serves every season. Upper row: 3 cedars, 3 bare and 2 leafy trees; below: clumps of the same, and shrubs.
@@ -318,7 +321,7 @@ function canoMat(tex) { const m = new THREE.MeshLambertMaterial({ map: tex }); m
       diffuseColor.rgb = mix(tc, vec3(.86, .89, .94) * uGain * (.55 + .45 * smoothstep(.1, .6, g)), sk);`); };
   m.customProgramCacheKey = () => 'cano'; return m; }
 const treePic = (f, rep) => { const t = new THREE.TextureLoader().load(f + '?v=20'); t.flipY = false; if (rep) t.anisotropy = 4; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
-function shared0() {
+function* shared0() {
   { const tx = treePic('trees.webp'); M.bbM = bbMat(tx); M.bbS = treeShadow(tx); } M.canM = canoMat(treePic('crown.webp', 1)); M.bbP = new THREE.Float32BufferAttribute([0, 1, 2, 3].flatMap(y => [-.5, y, 0, .5, y, 0]), 3); M.bbI = new THREE.Uint16BufferAttribute([0, 2, 4].flatMap(a => [a, a + 1, a + 3, a, a + 3, a + 2]), 1); M.bbF = new THREE.Float32BufferAttribute([-.5, 0, 1, .5, 0, 1, -.5, 3, 1, .5, 3, 1], 3); M.bbJ = new THREE.Uint16BufferAttribute([0, 1, 3, 0, 3, 2], 1);
   // the snow shapes made in the worker, lifted by the depth of the day
   M.cap = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }); M.cap.onBeforeCompile = s => { bindWX(s); s.uniforms.uDet = { value: DET_T };
@@ -327,13 +330,13 @@ function shared0() {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + SNF + 'uniform sampler2D uDet; varying vec3 vWP; varying float vD;').replace('#include <map_fragment>', 'if (vD < .03) discard; { float d1 = texture2D(uDet, vWP.xz / 6.3).r, d2 = texture2D(uDet, vWP.xz / 1.1).r; diffuseColor.rgb = vec3(.905, .925, .955) * uGain * (.955 + .05 * d1 + .03 * d2); }'); }; M.cap.customProgramCacheKey = () => 'cap';
   M.vc = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   M.bld = new THREE.MeshLambertMaterial({ vertexColors: true });
-  M.fac = [...Array(10).keys()].map(t => facPatch(new THREE.MeshLambertMaterial({ map: facadeTex(t), emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true }), t === 6 ? 2 : t === 5 || t === 7 || t === 8 ? 1 : 0));
+  { const L = []; for (let t = 0; t < 10; t++) { yield; const map = facadeTex(t); yield; L.push(facPatch(new THREE.MeshLambertMaterial({ map, emissiveMap: facadeTex(t, 1), emissive: 0x000000, vertexColors: true }), t === 6 ? 2 : t === 5 || t === 7 || t === 8 ? 1 : 0)); } M.fac = L; } yield;
   M.rf = [0, 1, 2].map(t => wxPatch(new THREE.MeshLambertMaterial({ map: roofTex(t), vertexColors: true, side: THREE.DoubleSide })));
-  if (renderer.capabilities.isWebGL2) { M.facA = facPatch(arrayMat(arrayTex(M.fac.map(m => m.map)), arrayTex(M.fac.map(m => m.emissiveMap))), 'array'); M.rfA = wxPatch(arrayMat(arrayTex(M.rf.map(m => m.map)), null, { side: THREE.DoubleSide })); M.fac.push(M.facA); }
+  yield; if (renderer.capabilities.isWebGL2) { const a = arrayTex(M.fac.map(m => m.map)); yield; M.facA = facPatch(arrayMat(a, arrayTex(M.fac.map(m => m.emissiveMap))), 'array'); yield; M.rfA = wxPatch(arrayMat(arrayTex(M.rf.map(m => m.map)), null, { side: THREE.DoubleSide })); M.fac.push(M.facA); }
   M.road = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   M.bed = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   M.deck = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  { // viaduct deck (u across, v = 5 m along): concrete cable-trough lids on both edges, one lid every 1 m, and a joint line per metre
+  yield; { // viaduct deck (u across, v = 5 m along): concrete cable-trough lids on both edges, one lid every 1 m, and a joint line per metre
     const c = document.createElement('canvas'); c.width = 128; c.height = 320; const g = c.getContext('2d'); g.fillStyle = '#c2c3c4'; g.fillRect(0, 0, 128, 320);
     for (let i = 0; i < 900; i++) { const v = 150 + Math.random() * 70 | 0; g.fillStyle = `rgba(${v},${v},${v},.4)`; g.fillRect(Math.random() * 128, Math.random() * 320, 2, 2); }
     for (const x0 of [4, 100]) { g.fillStyle = '#d8d8d6'; g.fillRect(x0, 0, 24, 320); for (let k = 0; k < 5; k++) { g.fillStyle = '#5c5d5f'; g.fillRect(x0, k * 64, 24, 5); g.fillStyle = '#8b8c8e'; g.fillRect(x0 + 10, k * 64 + 28, 4, 8); } }
@@ -346,14 +349,14 @@ function shared0() {
     for (let i = 0; i < 1400; i++) { const v = 70 + Math.random() * 90 | 0; g.fillStyle = `rgb(${v},${v - 6},${v - 12})`; g.fillRect(Math.random() * 128, Math.random() * 64, 2 + Math.random() * 2, 2 + Math.random() * 2); }
     g.fillStyle = '#a9a8a3'; g.fillRect(8, 22, 112, 20); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(8, 40, 112, 2); g.fillStyle = '#5a5550'; for (const x of [34, 90]) g.fillRect(x, 26, 6, 12);
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; M.bed.map = t; M.bed.needsUpdate = true; }
-  { // slab track: 4.95 m precast slab, mortar joint, rail fastenings every 0.625 m
+  yield; { // slab track: 4.95 m precast slab, mortar joint, rail fastenings every 0.625 m
     const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#a7a59f'; g.fillRect(0, 0, 128, 256);
     for (let i = 0; i < 700; i++) { const v = 150 + Math.random() * 30 | 0; g.fillStyle = `rgba(${v},${v},${v - 4},.35)`; g.fillRect(Math.random() * 128, Math.random() * 256, 2, 2); }
     g.fillStyle = '#6d6a64'; g.fillRect(0, 0, 128, 5); g.fillStyle = '#8f8c86'; g.fillRect(0, 5, 128, 3); g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(52, 20, 24, 210);
     for (let k = 0; k < 8; k++) { const y = 12 + k * 31; for (const x of [28, 94]) { g.fillStyle = '#4b4a48'; g.fillRect(x - 9, y, 18, 10); g.fillStyle = '#2f2e2c'; g.fillRect(x - 3, y + 2, 6, 6); } }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     M.slab = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); }
-  { // viaduct sound barrier: 8 m of wall (u) by its 1.8 m height (v); the seams sliding past the window are what show the real speed
+  yield; { // viaduct sound barrier: 8 m of wall (u) by its 1.8 m height (v); the seams sliding past the window are what show the real speed
     const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d9d9d4'; g.fillRect(0, 0, 512, 128);
     for (let i = 0; i < 2600; i++) { const v = 196 + Math.random() * 40 | 0; g.fillStyle = `rgba(${v},${v},${v - 6},.45)`; g.fillRect(Math.random() * 512, Math.random() * 128, 2, 2); }
     for (let k = 0; k < 9; k++) { const x = Math.random() * 512, w = 6 + Math.random() * 22, gr = g.createLinearGradient(0, 18, 0, 128); gr.addColorStop(0, 'rgba(90,88,80,.22)'); gr.addColorStop(1, 'rgba(90,88,80,0)'); g.fillStyle = gr; g.fillRect(x, 18, w, 110); }
@@ -363,7 +366,7 @@ function shared0() {
     g.fillStyle = 'rgba(60,60,58,.3)'; for (let k = 0; k < 4; k++) for (const y of [44, 96]) g.fillRect(k * 128 + 60, y, 8, 5);
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     M.bar = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide }); }
-  const mergeG = parts => { const P = [], N = [], C = [], I = []; for (const [geo, col, m] of parts) { const g = geo.clone().applyMatrix4(m), o = P.length / 3, cc = new THREE.Color(col); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) C.push(cc.r, cc.g, cc.b); for (const v of g.index.array) I.push(v + o); }
+  yield; const mergeG = parts => { const P = [], N = [], C = [], I = []; for (const [geo, col, m] of parts) { const g = geo.clone().applyMatrix4(m), o = P.length / 3, cc = new THREE.Color(col); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) C.push(cc.r, cc.g, cc.b); for (const v of g.index.array) I.push(v + o); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; };
   const Mx = (x, y, z, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz)), new THREE.Vector3(sx, sy, sz));
   const B1 = new THREE.BoxGeometry(1, 1, 1), steel = 0x8e959c;
@@ -372,7 +375,7 @@ function shared0() {
   { const C1 = new THREE.CylinderGeometry(.13, .13, .05, 10), P = [[B1, 0x6f767d, Mx(0, 7.95, 0, 0, .05, .5, .05)]]; for (let k = 0; k < 6; k++) P.push([C1, 0x7a4a32, Mx(0, 7.6 - k * .07, 0)]);
     P.push([B1, 0x6f767d, Mx(0, 6.9, 0, 0, .04, 1.1, .04)], [B1, 0x6f767d, Mx(.25, 6.45, 0, .9, .04, .6, .04)]); M.hangG = mergeG(P); }
   M.boxG = new THREE.BoxGeometry(1, 1, 1); M.stM = new THREE.MeshLambertMaterial({ color: 0xd9d2c3 });
-  { // tunnel portal: concrete headwall with a horseshoe opening, wing walls, and a cut-and-cover hood reaching out of the hill
+  yield; { // tunnel portal: concrete headwall with a horseshoe opening, wing walls, and a cut-and-cover hood reaching out of the hill
     const C = 0x9c9890, horse = (sh, r, yc, w) => { sh.moveTo(-w, 0); sh.lineTo(-w, yc); sh.absarc(0, yc, r, Math.PI, 0, true); sh.lineTo(w, 0); sh.lineTo(-w, 0); };
     const wall = new THREE.Shape(); wall.moveTo(-9, -1.5); wall.lineTo(9, -1.5); wall.lineTo(9, 10.5); wall.lineTo(-9, 10.5); wall.lineTo(-9, -1.5); const hole = new THREE.Path(); horse(hole, 5.8, 4.2, 5.8); wall.holes.push(hole);
     const head = new THREE.ExtrudeGeometry(wall, { depth: 1.2, bevelEnabled: false }); head.rotateY(-Math.PI / 2); head.translate(.6, 0, 0); // face plane spans local z (across) and y
@@ -397,7 +400,7 @@ function arrayMat(tex, lit, o) { if (!WHITE) { WHITE = new THREE.DataTexture(new
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float lay; varying float vLay;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLay = lay;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform mediump sampler2DArray uArr${lit ? ', uArrL' : ''}; varying float vLay;`).replace('#include <map_fragment>', 'float lay = floor( vLay + .5 ); diffuseColor *= texture( uArr, vec3( vMapUv, lay ) );\n#include <map_fragment>'); };
   m.customProgramCacheKey = () => 'arr' + !!lit; return m; }
-function facadeTex(t, lit) { const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); let sd = 11 + t * 37; const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+function facadeTex(t, lit) { const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently: true }); /* read back for the array texture: fetching it from the graphics chip took most of a second for all of them */ let sd = 11 + t * 37; const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
   const F = (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x, y, w, h); }, W = (col, x, y, w, h) => { if (!lit) F(col, x, y, w, h); }, L = (col, x, y, w, h) => { if (lit) F(col, x, y, w, h); };
   const noise = (a, n = 1400) => { if (lit) return; for (let i = 0; i < n; i++) { g.fillStyle = `rgba(0,0,0,${R() * a})`; g.fillRect(R() * S, R() * S, 2, 2); } };
   const glass = (x, y, w, h, warm = '#ffd8a0') => { if (lit) { F(warm, x, y, w, h); return; } const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#aebfcc'); gr.addColorStop(.55, '#55636f'); gr.addColorStop(1, '#3a444d'); F(gr, x, y, w, h); F('rgba(255,255,255,.14)', x, y, w * .28, h); };
@@ -437,7 +440,7 @@ function facadeTex(t, lit) { const S = 256, c = document.createElement('canvas')
     else for (let x = 52; x <= 204; x += 38) F('#000', x - 2, 68, 4, 100); W('#4a3a2c', 0, 146, S, 6); }
   const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = 8; if (!lit) tx.colorSpace = THREE.SRGBColorSpace; return tx; }
 // roof tiles, 1 unit = 2 m of roof: u along the eaves, v up the slope (canvas row 0 is the ridge side)
-function roofTex(t) { const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); let sd = 5 + t * 13; const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+function roofTex(t) { const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently: true }); let sd = 5 + t * 13; const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
   g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, S, S);
   if (t === 0) { // clay tile (桟瓦): rolls down the slope every 32 px, a shadow at each course
     for (let x = 0; x < S; x += 32) { const gr = g.createLinearGradient(x, 0, x + 32, 0); gr.addColorStop(0, '#9a9a9a'); gr.addColorStop(.35, '#f2f2f2'); gr.addColorStop(.75, '#d8d8d8'); gr.addColorStop(1, '#8c8c8c'); g.fillStyle = gr; g.fillRect(x, 0, 32, S); }
@@ -468,11 +471,11 @@ function facPatch(m, kind = 0) { const prev = m.onBeforeCompile, arr = kind === 
       totalEmissiveRadiance *= e * step( home ? .48 : .42, h1 ) * ( .55 + .45 * h3 );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=32', import.meta.url), { type: 'module' });
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=33', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini, sw: r.sw ? r.km[r.sw[0]] : null, st: Object.fromEntries(r.st.map(s => [s[0], r.km[s[2]]])) }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({}))]).then(([, px]) => WK.postMessage({ type: 'init', rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
-  WK.onmessage = e => { const r = e.data, c = CH.get(r.key); if (!c || c.id !== r.id) { r.photo && r.photo.close && r.photo.close(); return; } if (r.err) { c.state = 'err'; c.t = performance.now(); return; } c.state = 'built'; upQ.push(r); }; return WK; }
+  WK.onmessage = e => { const r = e.data, c = CH.get(r.key); if (!c || c.id !== r.id) { r.photo && r.photo.close && r.photo.close(); return; } if (r.err) { c.state = 'err'; c.t = performance.now(); return; } c.state = 'built'; upQ.push(r); kick(); }; return WK; }
 const keyOf = (z, x, y) => z + '/' + x + '/' + y;
 // lod: 1 full buildings (pitched roofs, doors, footings), 0 far away (same walls, flat roofs from the aerial photo, no sheds). A chunk
 // that should change level is built again in the background and swapped in when ready, so nothing disappears meanwhile.
@@ -614,7 +617,7 @@ const DRESSD = { names: n => STN[n] || [n, '', ''], joins: (pf, u) => (pf.s === 
 // the PLATEAU models give way to the platforms, one mesh in a frame; again when they have been moved up or down, or another platform has come
 let CUTT = 0; function cutPL() { const now = performance.now(); if (now - CUTT < 60) return; CUTT = now; for (const e of PLL.values()) { if (!e.grp || !e.pd) continue; const p = e.grp.position, L = [...DRESSES].filter(f => { const q = f.pf.pts, k = f.pf.n * 4; return Math.hypot(q[k] + f.g.position.x - p.x, q[k + 1] + f.g.position.z - p.z) < 1500; }); if (!L.length) continue; const key = (e.off || 0).toFixed(2) + '|' + L.map(f => f.id || (f.id = ++CUTN)).join(); if (e.cutK !== key) { e.cutK = key; e.cutQ = []; e.grp.traverse(o => { if (o.isMesh) e.cutQ.push(o); }); } const o = e.cutQ.shift(); if (!o) continue; o.updateMatrixWorld(); if (!o.userData.g0) { o.userData.g0 = o.geometry; o.userData.o0 = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).sub(p); } const g = cutOut(o.userData.g0, o.userData.o0.clone().add(p), L); if (o.geometry !== o.userData.g0) o.geometry.dispose(); o.geometry = g || o.userData.g0; return; } }
 let CUTN = 0;
-function dressFrame(dt) { if (DRESSQ.length) { const [g, K, f] = DRESSQ.shift(); if (!g.userData.gone) { try { f.build(K); DRESSES.add(f); for (const cs of consists.values()) cs.sides = null; /* where people stand depends on it */ } catch (e) { console.error('DRESS', e); } } } if (DRESSES.size && PLL.size) cutPL(); for (const f of DRESSES) if (f.g.visible && f.g.parent) f.frame(camera.position, dt, consists.values(), SK.simSec()); }
+function dressFrame(dt) { if (DRESSQ.length) DRYMORE = true; if (DRESSQ.length && !dryWait()) { const [g, K, f] = DRESSQ.shift(); if (!g.userData.gone) { try { const had = new Set(g.children); f.build(K); for (const m of [...g.children]) if (!had.has(m)) gateAdd(m); DRESSES.add(f); for (const cs of consists.values()) cs.sides = null; /* where people stand depends on it */ } catch (e) { console.error('DRESS', e); } } } if (DRESSES.size && PLL.size) cutPL(); for (const f of DRESSES) if (f.g.visible && f.g.parent) f.frame(camera.position, dt, consists.values(), SK.simSec()); }
 const dressRoom = (x, z) => { for (const f of DRESSES) { const r = f.room(x, z); if (r) return r; } return null; };
 function* mountParts(r) {
   const c = CH.get(r.key); if (!c) return null; shared(); const g = new THREE.Group(), near = r.z === 15;
@@ -673,16 +676,29 @@ let MJ = null; const bytesOf = m => { let n = 0; const G = m.geometry; for (cons
 function mjDrop() { const J = MJ; MJ = null; if (J.o) freeGrp(J.o.g); else if (J.r.tx) J.r.tx.dispose(); }
 function mjBatch(on) { for (const q of MJ.b) { const m = q.m; m.visible = on ? true : q.v; m.frustumCulled = on ? false : q.f; if (m.isInstancedMesh) { if (on) { q.c = m.count; m.count = 0; } else m.count = q.c; } /* its shape is shared with other chunks */ else m.geometry.setDrawRange(0, on ? 0 : Infinity); } }
 // shaders a new part of the world needs for the first time are compiled in the background before it is shown
-function warmGpu(g, S) { if (!renderer.properties || !renderer.capabilities.isWebGL2) return null; const w = { L: [], t: performance.now() }, rt = renderer.getRenderTarget(), into = MB.ok && MB.ok !== false && MB.rt && (MB.cs || followSt); try { if (into) renderer.setRenderTarget(MB.rt); for (const m of renderer.compile(g, camera, S)) { const p = renderer.properties.get(m).currentProgram; if (p && !w.L.includes(p)) w.L.push(p); } } catch (e) { w.L = []; } if (into) renderer.setRenderTarget(rt); return w; }
+function warmGpu(g, S, tex) { if (!renderer.properties || !renderer.capabilities.isWebGL2) return null; const w = { L: [], t: performance.now() }, rt = renderer.getRenderTarget(), into = MB.ok && MB.ok !== false && MB.rt && (tex || MB.cs || followSt); try { if (into) renderer.setRenderTarget(MB.rt); for (const m of renderer.compile(g, camera, S)) { const p = renderer.properties.get(m).currentProgram; if (p && !w.L.includes(p)) w.L.push(p); } } catch (e) { w.L = []; } if (into) renderer.setRenderTarget(rt); return w; }
 const warming = w => { if (!w || performance.now() - w.t > 3000) return false; while (w.L.length) { try { if (w.L[0].program && !w.L[0].isReady()) return true; } catch (e) { /* thrown away meanwhile */ } w.L.shift(); } return false; };
-function mjStep(rush) { const J = MJ, r = J.r, c = CH.get(r.key); if (!c || c.id !== r.id) { if (J.b) mjBatch(false); mjDrop(); return; }
-  if (!J.o) { const t0 = performance.now(); do { const q = J.it.next(); if (q.done) { if (!q.value) { MJ = null; return; } J.o = q.value; J.L = J.o.g.children.filter(m => m.geometry && !(m.userData.sh && !m.isInstancedMesh)).map(m => ({ m, v: m.visible, f: m.frustumCulled })); J.b = null; for (const x of J.o.g.children) x.visible = false; { const S = J.o.near ? scene : farScene; for (const x of J.o.g.children) x.visible = true; J.w = warmGpu(J.o.g, S); for (const x of J.o.g.children) x.visible = false; S.add(J.o.g); } J.o.g.updateMatrixWorld(true); break; } } while (performance.now() - t0 < (rush ? 3 : 1.2)); return; }
-  if (warming(J.w)) return; if (J.b) { mjBatch(false); for (const q of J.b) q.m.visible = false; } J.b = []; let n = 0; while (J.L.length && n < (rush ? 2e6 : 6e5)) { const q = J.L.shift(); J.b.push(q); n += bytesOf(q.m); J.all.push(q); }
-  if (J.b.length) { mjBatch(true); return; } for (const x of J.o.g.children) x.visible = true; for (const q of J.all) q.m.visible = q.v; MJ = null; J.o.done(); }
+// Things that come new into the picture (blocks made ready beforehand, trains, platform fittings, city models) first wait in GQ, unseen: their shaders are compiled
+// in the background, then their data goes to the graphics chip a few MB a frame, drawn into a single pixel, and only then do they show. Without this the
+// first picture after opening the view did all of it at once and stood still for half a second.
+const GQ = [], GW = [], GL_ = 31;
+function gateAdd(g) { g.traverse(o => { if (o.isLight) o.layers.enable(GL_); if (!o.geometry || !o.material || o.userData.gq) return; o.userData.gq = o.layers.mask || 1; o.layers.mask = 0; GQ.push(o); }); }
+const texBytes = m => { let n = 0; for (const x of Array.isArray(m) ? m : [m]) for (const k of ['map', 'emissiveMap', 'normalMap']) { const t = x[k], i = t && t.image; if (i && !renderer.properties.get(t).__webglTexture) n += (i.width || 0) * (i.height || 0) * 4; } return n; };
+function gateWarm() { if (!GQ.length) return; const L = [[], []]; for (const o of GQ.splice(0)) { let q = o; while (q.parent) q = q.parent; const i = q === farScene ? 0 : q === scene ? 1 : -1; if (i < 0) { o.layers.mask = o.userData.gq; o.userData.gq = 0; } else L[i].push(o); }
+  GW.push({ L, w: L.map((l, i) => l.length ? warmGpu({ traverse: f => l.forEach(f), traverseVisible() { } }, i ? scene : farScene, true) : null) }); }
+function gateStep(rt, max) { gateWarm(); const k = GW.findIndex(g => !warming(g.w[0]) && !warming(g.w[1])); if (k < 0) return; // the first group whose shaders are there
+  const { L } = GW[k], sh = renderer.shadowMap.autoUpdate, lm = camera.layers.mask, sc = [], old = renderer.getRenderTarget(); let n = 0; renderer.shadowMap.autoUpdate = false; camera.layers.set(GL_);
+  if (rt) { sc.push(MB.rt.scissorTest, MB.rt.scissor.clone()); MB.rt.scissorTest = true; MB.rt.scissor.set(0, 0, 1, 1); renderer.setRenderTarget(MB.rt); } else { renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true); }
+  for (let i = 0; i < 2; i++) { const B = []; while (L[i].length && n < max) { const o = L[i].shift(); n += bytesOf(o) + texBytes(o.material) + 2e4; B.push([o, o.frustumCulled]); o.frustumCulled = false; o.layers.mask = 1 << GL_; } if (!B.length) continue;
+    try { renderer.render(i ? scene : farScene, camera); } catch (e) { console.error('GATE', e); } for (const [o, f] of B) { o.frustumCulled = f; o.layers.mask = o.userData.gq; o.userData.gq = 0; } }
+  if (rt) { MB.rt.scissorTest = sc[0]; MB.rt.scissor.copy(sc[1]); } else renderer.setScissorTest(false); renderer.setRenderTarget(old); renderer.shadowMap.autoUpdate = sh; camera.layers.mask = lm; if (!L[0].length && !L[1].length) GW.splice(k, 1); }
+// answers true when the next step has to wait for a frame to be drawn. gpu: the picture is being drawn, so the chunk can go to the graphics chip piece by piece here
+function mjStep(rush, gpu) { const J = MJ, r = J.r, c = CH.get(r.key); if (!c || c.id !== r.id) { if (J.b) mjBatch(false); mjDrop(); return false; }
+  if (!J.o) { const t0 = performance.now(); do { const q = J.it.next(); if (q.done) { if (!q.value) { MJ = null; return false; } J.o = q.value; if (!gpu) { MJ = null; gateAdd(J.o.g); J.o.done(); return false; } J.L = J.o.g.children.filter(m => m.geometry && !(m.userData.sh && !m.isInstancedMesh)).map(m => ({ m, v: m.visible, f: m.frustumCulled })); J.b = null; for (const x of J.o.g.children) x.visible = false; { const S = J.o.near ? scene : farScene; for (const x of J.o.g.children) x.visible = true; J.w = warmGpu(J.o.g, S); for (const x of J.o.g.children) x.visible = false; S.add(J.o.g); } J.o.g.updateMatrixWorld(true); return true; } } while (performance.now() - t0 < (rush ? 3 : 1.2)); return false; }
+  if (warming(J.w)) return true; if (J.b) { mjBatch(false); for (const q of J.b) q.m.visible = false; } J.b = []; let n = 0; while (J.L.length && n < (rush ? 2e6 : 6e5)) { const q = J.L.shift(); J.b.push(q); n += bytesOf(q.m); J.all.push(q); }
+  if (J.b.length) { mjBatch(true); return true; } for (const x of J.o.g.children) x.visible = true; for (const q of J.all) q.m.visible = q.v; MJ = null; J.o.done(); return true; }
 function pumpUploads(budgetMs) { if (!upQ.length && !MJ) return; let calm = false; if (followTr || followSt) { let n = 0; for (const c of CH.values()) if (c.z === 15 && c.grp) n++; calm = n >= 9; }
-  if (calm) { try { if (!MJ && upQ.length) { const r = upQ.shift(); MJ = { r, it: mountParts(r), o: null, b: null, L: null, all: [] }; } mjStep(upQ.length > 3); } catch (e) { MJ = null; console.error('MOUNT', e); } return; }
-  if (MJ) { const r = MJ.r; if (MJ.b) mjBatch(false); mjDrop(); try { r.photo && !r.photo.width || mount(r); } catch (e) { console.error('MOUNT', e); } }
-  const t0 = performance.now(); let n = 0; while (upQ.length && (n === 0 || performance.now() - t0 < budgetMs)) { const r = upQ.shift(); try { mount(r); } catch (e) { console.error('MOUNT', e); } n++; } }
+  const on = window.__3don, t0 = performance.now(); do { try { if (!MJ) { if (!upQ.length) return; const r = upQ.shift(); MJ = { r, it: mountParts(r), o: null, b: null, L: null, all: [] }; } if (mjStep(!on || !calm || upQ.length > 3, on && calm)) return; } catch (e) { MJ = null; console.error('MOUNT', e); } } while ((!calm || !on) && performance.now() - t0 < budgetMs); }
 // ground height from loaded chunks (near first, then far)
 function groundAt(lat, lon) { for (const z of [15, 13]) { const [fx, fy] = tileF(lat, lon, z), c = CH.get(keyOf(z, Math.floor(fx), Math.floor(fy))); if (!c || !c.hs) continue;
     const G = c.G || 33, N = G - 1, u = (fx - c.x) * N, v = (fy - c.y) * N, i = Math.max(0, Math.min(N - 1, Math.floor(u))), j = Math.max(0, Math.min(N - 1, Math.floor(v))), a = u - i, b = v - j, p = c.hs, h = (q, w) => p[((j + w) * G + i + q) * 3 + 1];
@@ -701,7 +717,7 @@ async function loadPL(n, s) { const e = { s }; PLL.set(n, e);
         for (let i = 0; i < P.count; i++) { const nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); if (Math.abs(ny) < .5) { const L = Math.hypot(nx, nz) || 1; uv[i * 2] = (P.getX(i) * -nz / L + P.getZ(i) * nx / L) / 3.2; uv[i * 2 + 1] = P.getY(i) / 3.6; } else { uv[i * 2] = .02; uv[i * 2 + 1] = .5; } }
         ge.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (ge !== o.geometry) o.geometry.dispose(); o.geometry = ge; o.material.dispose(); o.material = facPatch(new THREE.MeshLambertMaterial({ map: M.fac[5].map, emissiveMap: M.fac[5].emissiveMap, emissive: 0 }), 1); o.userData.fac = 1; o.castShadow = true; o.receiveShadow = true; return; }
       if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.castShadow = true; o.receiveShadow = true; const m = o.material; o.material = wxPatch(new THREE.MeshLambertMaterial({ map: m.map || null, color: m.map ? 0xffffff : 0xd6d4ce })); if (m.map) { m.map.anisotropy = 4; m.map.colorSpace = THREE.SRGBColorSpace; } m.dispose(); } }); grp.add(g.scene); }
-    if (!PLL.has(n)) return; e.grp = grp; e.smp = smp; root.add(grp); placePL(); } catch (err) { console.warn('PLATEAU', n, err); } }
+    if (!PLL.has(n)) return; e.grp = grp; e.smp = smp; gateAdd(grp); root.add(grp); placePL(); } catch (err) { console.warn('PLATEAU', n, err); } }
 function placePL() { for (const [n, e] of PLL) { if (!e.grp) continue; const ck = origin.lat + '|' + [...CH.values()].reduce((a, c) => a + (c.hs ? c.id : 0), 0); if (e.ck === ck) continue; e.ck = ck; const s = e.s, [x, z] = toW(s.lat, s.lon), kx0 = 111320 * Math.cos(s.lat * R2), d = [];
     for (const q of e.smp) { const g = groundOpt(s.lat - q[1] / ky, s.lon + q[0] / kx0); if (g != null) d.push(Math.max(0, g) - q[2]); }
     if (d.length > 5) { d.sort((a, b) => a - b); e.off = d[d.length >> 1]; } const y = e.off ?? -1e4, q = e.grp.position; if (!e.fz) { freeze(e.grp); e.fz = 1; } if (q.x !== x || q.y !== y || q.z !== z || !e.pd) { e.pd = 1; q.set(x, y, z); e.grp.updateMatrix(); e.grp.updateMatrixWorld(true); } } }
@@ -709,7 +725,7 @@ function plateauNear(lat, lon) { if (!PLX) return; for (const n in PLX) { const 
   for (const [n, e] of PLL) { const s = e.s; if (Math.hypot((s.lon - lon) * KXF, (s.lat - lat) * ky) > 6000) { if (e.grp) { root.remove(e.grp); e.grp.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o.userData.g0) o.userData.g0.dispose(); if (!o.userData.fac) o.material.map && o.material.map.dispose(); o.material.dispose(); } }); } PLL.delete(n); } }
   placePL(); }
 // which chunks we want, most important first
-function stream(lat, lon, tr, p) {
+function stream(lat, lon, tr, p, few) { // few: only the nearest blocks, while nobody has asked for the 3D view yet
   if (!origin || (followTr && Math.hypot((lon - origin.lon) * KXF, (lat - origin.lat) * ky) > 60000)) { for (const c of [...CH.values()]) dropChunk(c); origin = { lat, lon }; KXF = 111320 * Math.cos(lat * R2); weather(lat, lon); }
   const dx = (lon - origin.lon) * KXF, dz = -(lat - origin.lat) * ky;
   if (Math.hypot(dx, dz) > 3000) { origin = { lat, lon }; for (const c of CH.values()) place(c); if (camera) { camera.position.x -= dx; camera.position.z -= dz; tgt.x -= dx; tgt.z -= dz; FOL.p.x -= dx; FOL.p.z -= dz; } weather(lat, lon); }
@@ -722,7 +738,7 @@ function stream(lat, lon, tr, p) {
   const fine = matchMedia('(pointer: coarse)').matches ? .5 : 1, lodOf = (X, Y) => { const ex = Math.max(X - cx, 0, cx - X - 1), ey = Math.max(Y - cy, 0, cy - Y - 1), d = Math.hypot(ex, ey), o = CH.get(keyOf(15, X, Y));
     return d < fine || (o && o.lod === 1 && d < fine + .25) ? 1 : 0; };
   { const a = SK.seaAt(lat, lon, Math.max(0, groundAt(lat, lon) || 0)), d = p && p.z != null ? SK.seaAt(lat, lon, Math.max(0, p.z - 6)).d : a.d; SNON = d > (SNON ? .07 : .1); }
-  const order = {}; for (const [k, v] of [...want].sort((a, b) => a[1][3] - b[1][3])) { request(v[0], v[1], v[2], v[0] === 15 ? lodOf(v[1], v[2]) : 1); order[k] = v[3]; }
+  const order = {}; for (const [k, v] of [...want].sort((a, b) => a[1][3] - b[1][3])) { if (few && v[3] > 3.3) continue; request(v[0], v[1], v[2], v[0] === 15 ? lodOf(v[1], v[2]) : 1); order[k] = v[3]; }
   WK && WK.postMessage({ type: 'prio', order });
   plateauNear(lat, lon);
   for (const c of [...CH.values()]) if (!want.has(c.key)) { const [tx, ty] = tileF(lat, lon, c.z), d = Math.max(Math.abs(c.x + .5 - tx), Math.abs(c.y + .5 - ty)); if (d > (c.z === 15 ? 4 : 2.6) || c.state === 'q') dropChunk(c); }
@@ -2204,10 +2220,25 @@ function crInit() { if (!window.SKCOL) return;
 let prewarmTr = null, prewarmT = 0, anim = null, idleRaf = 0;
 // on the worker's clock nothing else holds back a graphics chip that can't keep up: wait while two pictures are still being drawn
 const GPUQ = []; function gpuBusy() { const gl = renderer.getContext(); while (GPUQ.length && (gl.getSyncParameter(GPUQ[0][0], gl.SYNC_STATUS) === gl.SIGNALED || performance.now() - GPUQ[0][1] > 300)) gl.deleteSync(GPUQ.shift()[0]); return GPUQ.length >= 2; }
-function idlePump() { idleRaf = 0; if (followTr) return; pumpUploads(6); if (upQ.length || prewarmTr) idleRaf = requestAnimationFrame(idlePump); }
-function prewarm3D(tr) { if (!GLOK) return; if (!el) init(); prewarmTr = tr; if (!tr.path) SK.build(tr); clearInterval(prewarmT);
-  const go = () => { if (followTr || prewarmTr !== tr) return; const p = SK.posOf(tr); if (p) stream(p.ll[0], p.ll[1], tr, p); if (!idleRaf) idleRaf = requestAnimationFrame(idlePump); }; go(); prewarmT = setInterval(go, 1000); }
-function ready3D(tr) { return new Promise(res => { const t0 = performance.now(); const chk = () => { const p = SK.posOf(tr); if (!p || ready(p.ll[0], p.ll[1]) || performance.now() - t0 > 4000) res(); else setTimeout(chk, 50); }; chk(); }); }
+// Before the view opens the blocks round the place are put together in small steps while the map is still shown (every result of the worker starts the loop).
+// Once the 3D button is pressed the coming view also runs unseen (DRY): its frames set everything up and send it to the graphics chip, one pixel wide,
+// so the first picture that is really shown costs no more than any other
+let DRY = null, DRYON = false, DRYMORE = false;
+const dryWait = () => DRYON && performance.now() - DRY.t0 < 1650; // while the map is still gliding toward the place, only small steps
+const kick = () => { if (!idleRaf && !window.__3don) idleRaf = requestAnimationFrame(idlePump); };
+function idlePump() { idleRaf = 0; if (window.__3don) return; if (DRY && !DRY.ok) { DRY.ms = performance.now() - DRY.t0 < 1600 ? 5 : 14; if (DRY.tr && !CAB && !DRY.cab && performance.now() - DRY.t0 > 1650) { DRY.cab = 1; cabFirst(DRY.tr); } else dryFrame(); } else if (!sharedStep() && !(!ENV && envMap())) { pumpUploads(4); if (renderer.capabilities.isWebGL2 && (drySize(), mbInit())) gateWarm(); } if (!M.ok || !ENV || upQ.length || MJ || DRY && !DRY.ok) kick(); }
+function dryFrame() { const K = [followTr, followSt, anim, last, heading, tgtInit, raf], C = { ...camState }; DRYON = true; try { followTr = DRY.tr || null; followSt = DRY.st || null; camState.mode = 0; camState.car = 0; anim = { t0: performance.now(), dur: 2600, abs: 0, dist0: 3000, st: DRY.st ? 1 : 0, h0: 1 }; tgtInit = false; if (DRY.st) stHome();
+    drySize(); frame(performance.now()); } catch (e) { console.error('DRY', e); DRY.ok = true; }
+  DRYON = false; [followTr, followSt, anim, last, heading, tgtInit, raf] = K; Object.assign(camState, C); }
+// done: the ground at the place itself is there and on the graphics chip; the blocks round about may follow while you are already looking
+function dryDone() { const more = DRYMORE && performance.now() - DRY.t0 < 3000; DRYMORE = false; if (DRY.ok || more) return false; const ll = DRY.at(); return !ll || ready(...ll) && [15, 13].every(z => { const [x, y] = tileF(...ll, z), c = CH.get(keyOf(z, Math.floor(x), Math.floor(y))); return !c || !c.grp || !c.grp.children.some(o => o.userData.gq); }); }
+const drySize = () => { const v = renderer.getSize(_hs); if (v.x !== innerWidth || v.y !== innerHeight) { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); } };
+// the first cab takes a quarter of a second to put together
+function cabFirst(tr) { if (!CAB) try { buildCab(SK.SERIES[tr.ser] ? tr.ser : 'N700S'); if (renderer.compileAsync) renderer.compileAsync(cabScene, cabCam).catch(() => { }); } catch (e) { console.warn('cab', e); } }
+const dryStart = o => { DRY = { t0: performance.now(), ms: 5, ok: !renderer.capabilities.isWebGL2, ...o }; kick(); };
+function prewarm3D(tr, go) { if (!GLOK) return; if (!el) init(); prewarmTr = tr; if (!tr.path) SK.build(tr); clearInterval(prewarmT);
+  const at = () => { const p = SK.posOf(tr); return p && p.ll; }, run = () => { if (followTr || prewarmTr !== tr) return; const p = SK.posOf(tr); if (p) stream(p.ll[0], p.ll[1], tr, p); kick(); }; run(); prewarmT = setInterval(run, 1000); if (go) dryStart({ tr, at }); }
+function ready3D(tr) { return new Promise(res => { const t0 = performance.now(); const chk = () => { const p = SK.posOf(tr); if (!p || ready(p.ll[0], p.ll[1]) && (!DRY || DRY.ok) || performance.now() - t0 > 4000) res(); else setTimeout(chk, 50); }; chk(); }); }
 window.prewarm3D = prewarm3D; window.ready3D = ready3D;
 let lastStream = -1e9, last = performance.now(), raf = 0, ptrs = new Map(), pinch = null, tap = null;
 const ez = (dt, k) => 1 - Math.pow(1 - Math.min(.95, k / 60), dt * 60); // how far a smooth movement gets in dt seconds: the same path on a 30, 60, 120 or 165 Hz screen
@@ -2216,16 +2247,16 @@ const txt = (e, s) => { if (e && e.__s !== s) { e.__s = s; e.textContent = s; } 
 const NEAR = { run: null, org: null, list: [] };
 const SEAS = { ds: '', key: '', m: '' }, _c1 = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color(), _sky1 = new THREE.Color(); // the season at the train, glided
 function frame(t) {
-  raf = SKRAF(frame); const dt = DRDT = Math.max(0, Math.min(.1, (t - last) / 1000)); last = t;
+  if (!DRYON) raf = SKRAF(frame); const dt = DRDT = Math.max(0, Math.min(.1, (t - last) / 1000)); last = t;
   MB.cs = null; // set again below once the followed train is placed; until then nothing is blurred
   if (FT.go) { const g = FT.go; FT.go = null; if (g.out) { if (followTr === g.S.tr && IN_.st === g.S) footLeave(g); } else if (FT.on) footBoard(g.in); } FT.people.length = 0;
   const tr = followTr; if (!tr && !followSt) return; const p = followSt ? followSt.p : SK.posOf(tr); if (!p) { txt(hud.querySelector('.st'), '這班車現在不在路上'); draw(); return; }
-  if (!origin || t - lastStream > 250) { stream(p.ll[0], p.ll[1], tr, p); lastStream = t; } pumpUploads(4); if (!origin) return;
+  if (!origin || t - lastStream > 250) { stream(p.ll[0], p.ll[1], tr, p); lastStream = t; } pumpUploads(DRYON ? DRY.ms : 6); if (!origin) return;
   // trains near
   const RN = SK.running(); if (NEAR.run !== RN || NEAR.org !== origin) { NEAR.run = RN; NEAR.org = origin; NEAR.list = RN.filter(r => Math.hypot((r.p.ll[1] - origin.lon) * 91, (r.p.ll[0] - origin.lat) * 111) < 7); } const near = NEAR.list; // the list of trains is renewed 5 times a second, their places on every frame
   const seen = new Set(); peopleMeshes(); pn = 0; pNear = 99; PSPOT.clear(); { const c = consists.get(tr); if (c && c.list && !followSt) for (const q of c.list) spotFree(c, q.holder.matrixWorld, true); } WCR.begin(Math.min(.1, (performance.now() - (WCR.at || 0)) / 1000)); WCR.at = performance.now(); pTick(performance.now() / 1000);
   const fpr = tr && !followSt && SK.pairNow ? SK.pairNow(tr, p) : null, isF = t => t === tr || (fpr && t === fpr.mate) || (t.rogue && t.rg.target === tr); // the followed train, both halves of a coupled set
-  for (const r0 of near) { const r = { tr: r0.tr, p: r0.tr === tr ? p : (SK.posOf(r0.tr) || r0.p) }; if (!r.tr.path) continue; seen.add(r.tr); let cs = consists.get(r.tr); if (!cs) { cs = makeConsist(r.tr); cs.tr = r.tr; consists.set(r.tr, cs); root.add(cs.grp); }
+  let mk = 0; for (const r0 of near) { const r = { tr: r0.tr, p: r0.tr === tr ? p : (SK.posOf(r0.tr) || r0.p) }; if (!r.tr.path) continue; let cs = consists.get(r.tr); if (!cs && (dryWait() || !isF(r.tr) && (DRYON || anim) && mk++)) { DRYMORE = true; continue; } /* while the view opens, one new train a frame */ seen.add(r.tr); if (!cs) { cs = makeConsist(r.tr); cs.tr = r.tr; consists.set(r.tr, cs); gateAdd(cs.grp); root.add(cs.grp); }
     // a coupled set (はやぶさ+こまち, やまびこ+つばさ) is one train: the two halves sit nose to nose with no gap, centred where the
     // timetable puts the train, the mini on the Tokyo side (in front going to Tokyo, behind going away from it)
     let off = 0; const pr = SK.pairNow ? SK.pairNow(r.tr, r.p) : null;
@@ -2324,6 +2355,7 @@ function frame(t) {
     if (SUNSP) { const vis = clear * Math.max(0, Math.min(1, (sa + 1.5) / 4)) * (tun ? 0 : 1); SUNSP.visible = vis > .02;
       if (SUNSP.visible) { SUNSP.position.copy(camera.position).addScaledVector(sdir, 15000); SUNSP.scale.setScalar(15000 * (sa < 10 ? .42 : .34)); SUNSP.material.opacity = vis; SUNSP.material.color.set(sa < 6 ? 0xffc890 : sa < 14 ? 0xffe6c0 : 0xffffff); } }
     WXT.inTun = false; }
+  if (DRYON) { draw(); return; }
   // HUD
   if (rainSeg && rainSeg.near) rainSeg.near.visible = !(FT.on && FT.roof); // under the platform roof it stays dry
   txt(hud.querySelector('.st'), FT.here ? footLine() : followSt ? `附近列車 ${near.length} 班｜${LOOK.mouse ? '滑鼠旋轉／滾輪縮放／按住 Shift 移動' : '單指旋轉／雙指縮放、移動、轉向'}` : p.dead ? (p.svc === 'park' ? `停放中｜${p.dn}` : `${p.kmh} km/h｜回送｜${p.svc === 'in' ? '往 ' : '從 '}${p.dn}`) : `${p.kmh} km/h｜${p.stop ? '停靠 ' + p.stop : '開往 ' + (p.ni != null ? tr.st[p.ni][0] : '')}${cs.tun ? '｜隧道中' : wxShort()}`); if (performance.now() - layT > 250) { layT = performance.now(); layTop(); lookTip(); }
@@ -2425,7 +2457,7 @@ function init() {
   hemi = new THREE.HemisphereLight(0xdfefff, 0x3a4a30, .9); scene.add(hemi); fhemi = hemi.clone(); fsun = new THREE.DirectionalLight(0xffffff, 2); farScene.add(fhemi, fsun, fsun.target);
   sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -260; sc.right = 260; sc.top = 260; sc.bottom = -260; sc.near = 10; sc.far = 1600; sunShadow(2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.8; scene.add(sun, sun.target);
   waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), seaPatch(new THREE.MeshLambertMaterial({ color: 0x254f58, transparent: true, opacity: .62 }), WXU, DET_N, true)); waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -1; farScene.add(waterMesh); nearWater = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200), seaPatch(new THREE.MeshLambertMaterial({ color: 0x254f58, transparent: true, opacity: .62 }), WXU, DET_N)); nearWater.rotation.x = -Math.PI / 2; root.add(nearWater);
-  rainSeg = makePrecip(); snowPts = makeSnow(); scene.add(rainSeg, snowPts); makeSun(); makeSky(); makeDust();
+  rainSeg = makePrecip(); snowPts = makeSnow(); scene.add(rainSeg, snowPts); makeSun(); makeSky(); makeDust(); gateAdd(scene); gateAdd(farScene);
   hud.querySelector('.wx').onclick = () => { const M = SK.WXM; SK.setWxMode(M[(M.indexOf(SK.wxMode()) + 1) % M.length]); hud.querySelector('.wx').textContent = wxLabel(); };
   const tb = hud.querySelector('.tb3'); tb.onclick = e => { const b = e.target.closest('button'); if (b && b.classList.contains('snd')) { try { localStorage.setItem('si_snd', SND.on ? '0' : '1'); } catch (er) { } sndToggle(!SND.on); return; } if (b && b.classList.contains('dt')) { IN_.keys.clear(); IN_.joy = [0, 0]; window.openDate && window.openDate(); return; } if (b && b.classList.contains('sv')) { window.snowView && window.snowView(); return; } if (b && b.classList.contains('set')) { IN_.keys.clear(); IN_.joy = [0, 0]; if (window.openSettings) window.openSettings(); return; } if (!b || !SK.setRate) return; const r = SK.rate();
     if (b.classList.contains('pp')) SK.setRate(r === 0 ? 1 : 0); else if (b.classList.contains('lv')) SK.goLive(); else { const d = +b.dataset.r, seq = d < 0 ? [-60, -300] : [10, 60, 300], i = seq.indexOf(r); SK.setRate(seq[(i + 1) % seq.length]); } updTB(); };
@@ -2463,9 +2495,9 @@ function init() {
   cv3.addEventListener('wheel', e => { e.preventDefault(); zmSet(zmGet() * Math.exp(-Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 33 : 1))) * (e.ctrlKey ? .01 : .0012))); /* ctrl: a pinch on a laptop's touch pad */ }, { passive: false });
 }
 function open3D(tr, opt = {}) { footEnd(); camState.car = 0; { const DR = window.SKDRV; if (DR && DR.player() && DR.get(tr) !== DR.player()) DR.release(DR.player().tr); } if (SND.on) { try { sndInit(); SND.ctx.resume(); } catch (e) { } }
-  if (!el) init(); window.__3don = true; followTr = tr; prewarmTr = null; clearInterval(prewarmT); tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
+  if (!el) init(); window.__3don = true; followTr = tr; prewarmTr = null; DRY = null; clearInterval(prewarmT); tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
   hud.querySelector('.nm').textContent = `${tr.kana} ${tr.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[tr.ser] || SK.SERIES.N700S).label + `・${cars(tr)} 節`;
-  loadHands(); folkStart(); seatsOf(tr); if (!CAB) try { buildCab(SK.SERIES[tr.ser] ? tr.ser : 'N700S'); if (renderer.compileAsync) renderer.compileAsync(cabScene, cabCam).catch(() => { }); } catch (e) { console.warn('cab', e); } // built while the view is still fading in, so stepping into the cab later doesn't stop the picture
+  loadHands(); folkStart(); seatsOf(tr); cabFirst(tr); // normally built just before the view opens, so stepping into the cab later doesn't stop the picture
   setMode(0); for (const k in ZM.L) ZM.L[k].z = ZM.L[k].c = 1; heading = 0; last = performance.now(); anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); SKPERF.fresh(); SKCAF(raf); raf = SKRAF(frame); drvUI(); LOOK.no = LOOK.click = false; LOOK.bad = 0; lookOn(); lookTip();
 }
 // ---------- driving mode (drive.js): hand the followed train to the player, who works the lever from the cab ----------
@@ -2489,11 +2521,13 @@ function stSubject() { const s = followSt, [x0, z0] = FT.here ? toW(FT.la, FT.lo
 // move the station view around: the ground follows the fingers
 function panBy(dx, dy) { if (!camera) return; const d = new THREE.Vector3(); camera.getWorldDirection(d); let fx = d.x, fz = d.z, L = Math.hypot(fx, fz) || 1; fx /= L; fz /= L; const rx = -fz, rz = fx, k = camState.dist * .0018 + .05;
   camState.px -= (rx * dx - fx * dy) * k; camState.pz -= (rz * dx - fz * dy) * k; const r = Math.hypot(camState.px, camState.pz); if (r > 3000) { camState.px *= 3000 / r; camState.pz *= 3000 / r; } }
-function prewarmStation(name) { if (!GLOK) return; if (!el) init(); const s = stationAt(name); if (!s) return; stream(s.lat, s.lon, null, null); if (!idleRaf) idleRaf = requestAnimationFrame(idlePump); }
-function readyStation(name) { const s = stationAt(name); return new Promise(res => { const t0 = performance.now(); const chk = () => { if (!s || ready(s.lat, s.lon) || performance.now() - t0 > 4000) res(); else setTimeout(chk, 50); }; chk(); }); }
+const stHome = () => { camState.px = 0; camState.pz = 0; camState.yaw = 2.2; camState.pitch = .55; camState.dist = 420; };
+const stState = (s, name) => ({ ...s, p: { ll: [s.lat, s.lon], km: 0, kmh: 0, stop: name } });
+function prewarmStation(name, go) { if (!GLOK) return; if (!el) init(); const s = stationAt(name); if (!s) return; prewarmTr = null; clearInterval(prewarmT); stream(s.lat, s.lon, null, null, !go); kick(); if (go) dryStart({ st: stState(s, name), at: () => [s.lat, s.lon] }); }
+function readyStation(name) { const s = stationAt(name); return new Promise(res => { const t0 = performance.now(); const chk = () => { if (!s || ready(s.lat, s.lon) && (!DRY || DRY.ok) || performance.now() - t0 > 4000) res(); else setTimeout(chk, 50); }; chk(); }); }
 function open3DStation(name, opt = {}) { const s = stationAt(name); if (!s) return; footEnd(); if (!el) init(); window.__3don = true; followTr = null; prewarmTr = null; clearInterval(prewarmT); tgtInit = false;
-  followSt = { ...s, p: { ll: [s.lat, s.lon], km: 0, kmh: 0, stop: name } }; el.classList.add('on'); onResize();
-  hud.querySelector('.nm').textContent = name + ' 站'; hud.querySelector('.sr').textContent = '車站 3D'; setMode(0); camState.px = 0; camState.pz = 0; camState.yaw = 2.2; camState.pitch = .55; camState.dist = ZM.d0 = 420; heading = 0; last = performance.now();
+  followSt = stState(s, name); DRY = null; el.classList.add('on'); onResize();
+  hud.querySelector('.nm').textContent = name + ' 站'; hud.querySelector('.sr').textContent = '車站 3D'; setMode(0); stHome(); ZM.d0 = 420; heading = 0; last = performance.now();
   anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000, st: 1 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); SKPERF.fresh(); SKCAF(raf); raf = SKRAF(frame); drvUI(); LOOK.no = LOOK.click = false; LOOK.bad = 0; lookOn(); lookTip(); }
 window.prewarmStation = prewarmStation; window.readyStation = readyStation; window.open3DStation = open3DStation;
 window.open3D = open3D; window.has3D = () => GLOK;
@@ -2531,10 +2565,11 @@ function draw() { for (const [u, c, l] of [['uSunC', sun.color, sun], ['uHemS', 
   const hole = cabOn ? worldHole() : null, cut = (m, w, h) => { const x = Math.max(0, Math.floor((hole[0] - m) * w)), y = Math.max(0, Math.floor((hole[1] - m) * h)); return [x, y, Math.min(w, Math.ceil((hole[2] + m) * w)) - x, Math.min(h, Math.ceil((hole[3] + m) * h)) - y]; };
   let win = null; if (rt) { const w = MB.rt.width, h = MB.rt.height; win = hole ? cut(GLU.uAmt.value > .01 ? .21 : .08, w, h) : [0, 0, w, h]; MB.rt.scissorTest = !!hole; MB.rt.scissor.set(...win); MB.rt.viewport.set(...win); if (hole) camera.setViewOffset(w, h, win[0], h - win[1] - win[3], win[2], win[3]); } // same picture, only that window of it: what lies outside is not even sent to the graphics chip. The margin is what the blur and the raindrops fetch from beside a window
   TBB = FT.on || !followSt && camState.mode > 0 && camera.position.distanceTo(tgt) < 260 || cabOn; camera.updateMatrixWorld(); fineGround(); trainInst(rt && MB.cs ? [MB.cs, MB.mate] : []); cullChunks(); dressFrame(Math.min(.1, DRDT)); scene.updateMatrixWorld(); farScene.updateMatrixWorld();
+  gateStep(rt, DRYON ? 6e6 : 3e6); if (DRYON && !dryDone()) { scene.background = bg; return; } if (DRYON) { DRY.ok = true; win = [0, 0, 1, 1]; if (rt) { MB.rt.scissorTest = true; MB.rt.scissor.set(...win); } }
   if (rt) renderer.setRenderTarget(MB.rt); else if (hole) { renderer.clear(); const z = renderer.getSize(_hs); renderer.setScissor(...cut(.01, z.x, z.y)); renderer.setScissorTest(true); }
   if (hole !== 0) { renderer.clear(); const sm = rt ? MB.rt.samples : 0; if (rt) MB.rt.samples = 0; /* the edge-smoothed picture is put together once, after the near map, not already after the far one */ renderer.render(farScene, camera); if (rt) MB.rt.samples = sm; renderer.clearDepth(); renderer.render(scene, camera); }
   if (!cabOn && CRX.fx.some(f => f.tun && SKCOL.crashes.includes(f.C))) { const sm = renderer.shadowMap.autoUpdate; if (!CRX.lit) { CRX.lit = 1; scene.traverse(o => { if (o.isLight) o.layers.enable(CRL); }); } renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); camera.layers.set(CRL); renderer.render(scene, camera); camera.layers.set(0); renderer.shadowMap.autoUpdate = sm; } // a wreck inside a tunnel: draw it once more on top of the hill
-  if (rt) { if (hole) camera.clearViewOffset(); renderer.setRenderTarget(null); renderer.clear(); if (hole) { const z = renderer.getSize(_hs); renderer.setScissor(...cut(.01, z.x, z.y)); renderer.setScissorTest(true); } if (hole !== 0) mbPass(); } else if (hole === 0) renderer.clear(); if (hole) renderer.setScissorTest(false);
+  if (rt) { if (hole) camera.clearViewOffset(); renderer.setRenderTarget(null); renderer.clear(); if (hole) { const z = renderer.getSize(_hs); renderer.setScissor(...cut(.01, z.x, z.y)); renderer.setScissorTest(true); } if (hole !== 0) { if (DRYON) { renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true); } mbPass(); if (DRYON) renderer.setScissorTest(false); } } else if (hole === 0) renderer.clear(); if (hole) renderer.setScissorTest(false);
   if (cabOn && cabScene) { renderer.clearDepth(); renderer.render(cabScene, cabCam); } else if (FT.on && cabScene) { FT.cutOut(renderer, rt ? MB.rt : null, cabCam); renderer.render(cabScene, cabCam); } scene.background = bg; if (SKCLK.off && SKCLK.fast()) { const gl = renderer.getContext(); if (gl.fenceSync) { GPUQ.push([gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), performance.now()]); gl.flush(); } } }
 // ---------- speed feel ----------
 // The world is at true scale and trains run at their real speed, but a screen hides most of the cues the eye uses: there is no
