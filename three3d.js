@@ -7,8 +7,8 @@ import { deckBin } from './bin.js?v=22';
 import { Me, prep, holdLever, pose as bodyPose } from './body.js?v=12';
 import { CrewCall } from './crewcall.js?v=12';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=23';
-import { seatLook, seatRow, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=5';
-import { Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=3';
+import { seatLook, seatRow, seatKit, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=6';
+import { Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=4';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=4';
 import { Gear } from './cabgear.js?v=1';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=35';
@@ -1415,6 +1415,7 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
   late(new THREE.Mesh(v.geo, INM)); if (v.lgeo) g.add(new THREE.Mesh(v.lgeo, INL)); for (const [k, fg] of v.fab) g.add(new THREE.Mesh(fg, fabMat(k))); if (v.chr) g.add(new THREE.Mesh(v.chr, washMats().chrome)); if (v.cer) g.add(new THREE.Mesh(v.cer, washMats().ceramic));
   { const R = v.TR; late(new THREE.Mesh(R.geo, bagMat(R.kind)), new THREE.Mesh(R.floor, bagMat(R.fk))); g.add(new THREE.Mesh(R.lamp, INL), new THREE.Mesh(v.glg, glassMat())); }
   const rows = v.rowsets.map(q => { const f = geo => { const m = new THREE.InstancedMesh(geo, bagMat(q.row.mat), q.xs.length); m.boundingSphere = SEATBS; m.count = 0; g.add(m); return m; }; return { q, near: f(q.row.near), far: f(q.row.far) }; });
+  for (const r of rows) if (!r.q.row.mat.startsWith('kit:')) seatKit(r.q.row.L).then(K => K && cs.ins && cs.ins[i] === I && kitSwap(I)); // the seats made in Blender, if they were not here in time
   const ms = mvState(tr, no), mv = { st: ms, live: new Map(), blinds: new Blinds(v.blinds, v.wood, ms.bl, g), tabs: v.TR.tabs ? new WallTabs(v.TR.tabs, ms.tab, g) : null, bins: null };
   // the automatic doors: a leaf in the style of the series that slides into the wall beside the opening
   const gd = v.parts.map(pp => { const m = new THREE.Group(), R = v.TR; m.add(new THREE.Mesh(R.leaf, bagMat(R.leafK))); if (R.glass) { R.glg = R.glg || (() => { const q = plate(R.glass), G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.Float32BufferAttribute(q.p, 3)); G2.setAttribute('normal', new THREE.Float32BufferAttribute(q.n, 3)); G2.setIndex(q.i); G2.rotateY(Math.PI / 2); return G2; })(); m.add(new THREE.Mesh(R.glg, INDG)); }
@@ -1453,6 +1454,8 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
   mv.bins = new Bins(v.bins, { bake, quads, paint: INM, chrome: washMats().chrome, print: panelMats().fix }, g);
   const I = { mv, rows, g, v, gd, sd, no, nose, rd, bw, ur, tp, wash, mirs, crew, pl }; cs.ins[i] = I; for (const k in ms.rows) mvRow(I, k); return I; }
 // ---------- what you can move in the car (moves.js) ----------
+// seats that have arrived take the places of the ones drawn in the meantime
+function kitSwap(I) { for (const r of I.rows) { const o = r.q.row; if (!o.mat.startsWith('kit:')) r.q.row = seatRow(o.L, o.n, o.sw, o.z0, o.side, o.col); if (r.near.geometry === r.q.row.near) continue; r.near.geometry = r.q.row.near; r.far.geometry = r.q.row.far; r.near.material = r.far.material = bagMat(r.q.row.mat); } for (const [k, R] of [...I.mv.live]) { R.dispose(); I.mv.live.delete(k); mvRow(I, k); } I.lx = null; }
 // How everything stands is kept with the train and the car number, so you find it the way you left it: rows (turned, backs, tables, ..), blinds, wall tables
 function mvState(tr, no) { const m = tr.__mv || (tr.__mv = {}); return m[no] || (m[no] = { rows: {}, bl: {}, tab: {}, fold: {} }); }
 const rowAt = (I, k) => { const [a, b] = k.split(':'); return [I.v.rowsets[a], I.v.rowsets[a].xs[b]]; };
@@ -2434,7 +2437,7 @@ function init() {
 function open3D(tr, opt = {}) { footEnd(); camState.car = 0; { const DR = window.SKDRV; if (DR && DR.player() && DR.get(tr) !== DR.player()) DR.release(DR.player().tr); } if (SND.on) { try { sndInit(); SND.ctx.resume(); } catch (e) { } }
   if (!el) init(); window.__3don = true; followTr = tr; prewarmTr = null; clearInterval(prewarmT); tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
   hud.querySelector('.nm').textContent = `${tr.kana} ${tr.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[tr.ser] || SK.SERIES.N700S).label + `・${cars(tr)} 節`;
-  if (!CAB) try { buildCab(SK.SERIES[tr.ser] ? tr.ser : 'N700S'); if (renderer.compileAsync) renderer.compileAsync(cabScene, cabCam).catch(() => { }); } catch (e) { console.warn('cab', e); } // built while the view is still fading in, so stepping into the cab later doesn't stop the picture
+  seatKit(seatLook(tr.ser, 'o')); if (!CAB) try { buildCab(SK.SERIES[tr.ser] ? tr.ser : 'N700S'); if (renderer.compileAsync) renderer.compileAsync(cabScene, cabCam).catch(() => { }); } catch (e) { console.warn('cab', e); } // built while the view is still fading in, so stepping into the cab later doesn't stop the picture
   setMode(0); for (const k in ZM.L) ZM.L[k].z = ZM.L[k].c = 1; heading = 0; last = performance.now(); anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); SKPERF.fresh(); SKCAF(raf); raf = SKRAF(frame); drvUI(); LOOK.no = LOOK.click = false; LOOK.bad = 0; lookOn(); lookTip();
 }
 // ---------- driving mode (drive.js): hand the followed train to the player, who works the lever from the cab ----------

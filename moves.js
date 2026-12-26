@@ -4,7 +4,7 @@
 // How it stays cheap: untouched rows are drawn together as before. A row somebody has touched leaves that group and becomes one mesh of its own, drawn from the
 // same geometry: every corner knows its part, and the shader turns and shifts each part (one vec4 a part), so a moving row is still a single draw.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { bagMat } from './interior.js?v=5';
+import { bagMat } from './interior.js?v=6';
 const PI = Math.PI, cl = v => Math.max(0, Math.min(1, v)), sst = v => { v = cl(v); return v * v * (3 - 2 * v); }, NP = 27;
 // arm: the middle armrests fold up; sink / slide: what the cushion does when you lean back; rec: how far the back leans (radians); pil: pillow goes up and down;
 // near: the back table can be pulled closer; side: table in the armrest
@@ -22,7 +22,7 @@ export function partMat(kind) { const base = bagMat(kind), m = new T.MeshLambert
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float pt; uniform vec4 uM[${NP}]; varying float vLit;`).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec4 mq = uM[int(pt + .5)]; float ml = length(mq.xy); mq.xy /= ml; vLit = ml - 1.; objectNormal.xy = vec2(mq.x * objectNormal.x - mq.y * objectNormal.y, mq.y * objectNormal.x + mq.x * objectNormal.y);')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xy = vec2(mq.x * transformed.x - mq.y * transformed.y, mq.y * transformed.x + mq.x * transformed.y) + mq.zw;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vLit * 1.6;'); };
-  m.customProgramCacheKey = () => 'saloonparts'; return m; }
+  m.customProgramCacheKey = () => 'saloonparts' + (kind.startsWith('kit:') ? base.customProgramCacheKey() : ''); return m; }
 const setPart = (u, k, q, lit = 0) => { const s = lit ? 2 : 1; u[k].set(q[0] * s, q[1] * s, q[2], q[3]); };
 // the box round every part at rest, to find what a finger is on
 function boxes(geo) { if (geo.userData.bx) return geo.userData.bx; const p = geo.attributes.position, t = geo.attributes.pt, B = []; for (let i = 0; i < p.count; i++) { const k = t.getX(i), b = B[k] || (B[k] = [9, 9, 9, -9, -9, -9]), x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (z < b[2]) b[2] = z; if (x > b[3]) b[3] = x; if (y > b[4]) b[4] = y; if (z > b[5]) b[5] = z; } return (geo.userData.bx = B); }
@@ -42,8 +42,8 @@ export class Row { constructor(row, x, F, st, parent) { const { L, n, sw, z0 } =
   pose() { const { q, sp, L, n } = this, u = this.mat.userData.u, rb = L.s ? .24 : .2, H = L.s ? .86 : L.g ? .83 : .8, up = this.turning ? 1 : 0; this.G.rotation.y = PI * sst(q.turn);
     for (let i = 0; i < n; i++) { const s = q.s[i], b = 1 + i * 7, r = sst(s.r), D = sp.rec * r - .12 * up * Math.sin(PI * q.turn), sl = L.s ? .27 * r : sp.slide ? .05 * r : 0, B = mul(shift(sl, 0), about(BKX, BKY, D)); this.set(b, B);
       this.set(b + 1, mul(shift(sl, 0), sp.sink || L.s ? about(.2, .4, (L.s ? .1 : .06) * r) : ONE)); this.set(b + 2, sp.pil ? mul(B, shift(-Math.sin(rb) * (s.pl - (s.pl > 1.5 ? 2.6 : 0)) * .045, Math.cos(rb) * (s.pl - (s.pl > 1.5 ? 2.6 : 0)) * .045)) : B);
-      const k = this.row.kin[b]; if (k) { const o = sst(Math.min(1, s.tr)); this.set(b + 3, mul(mul(shift(-.1 * sst(s.tr - 1), 0), B), about(k[0], k[1], o * (PI / 2 - rb - .02 - D)))); } else this.set(b + 3, B);
-      this.set(b + 4, mul(shift(sl, 0), about(L.s ? .3 : .235, .39, sst(s.leg) * 1.1))); this.set(b + 5, about(-.38, .28, sst(s.ft) * .62)); this.set(b + 6, B, s.lamp > .5); }
+      const k = this.row.kin[b]; if (k && k.length > 2) { const o = sst(Math.min(1, s.tr)), G = o > 0 ? mul(shift(0, 0), about(k[2], k[3], .38 * o)) : ONE, hold = about(BKX, BKY, D * (1 - o)), A = mul(hold, G); /* a table on long arms that stand on the seat's foot: down, it stays where it is when the back leans */ this.set(b + 5, A); this.set(b + 3, mul(A, about(k[0], k[1], o * (PI / 2 - rb - .38)))); } else if (k) { const o = sst(Math.min(1, s.tr)); this.set(b + 3, mul(mul(shift(-.1 * sst(s.tr - 1), 0), B), about(k[0], k[1], o * (PI / 2 - rb - .02 - D)))); } else this.set(b + 3, B);
+      this.set(b + 4, mul(shift(sl, 0), about(L.s ? .3 : .235, .39, sst(s.leg) * 1.1))); if (!(k && k.length > 2)) this.set(b + 5, about(-.38, .28, sst(s.ft) * .62)); this.set(b + 6, B, s.lamp > .5); }
     for (let j = 0; j <= n; j++) this.set(1 + n * 7 + j, q.arm[j] ? about(-.255, .645, sst(q.arm[j]) * (PI / 2 + rb)) : ONE); for (const b of this.bd) this.board(b); void u; }
   set(k, m, lit = 0) { this.P[k] = m; setPart(this.mat.userData.u, k, m, lit); }
   // the table that comes up out of the armrest and folds over your lap

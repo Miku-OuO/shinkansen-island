@@ -1,0 +1,35 @@
+// Seats modelled in Blender (tools/seat): one file for each kind, with the soft parts, the plastics and a map of the light that falls on
+// the cloth, folds and seams included. A row of seats is put together here from an end seat, a middle seat and the armrests; the parts keep
+// the numbers that moves.js moves them by, and near and far versions carry the same things under the same light.
+import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const V = 1, url = f => new URL('./seats/' + f + '?v=' + V, import.meta.url).href;
+export const KIT = { N700S: { file: 'N700S', cloth: 'n7s' } }; // which kinds are modelled so far
+const LIN = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+const got = new Map(), mats = {};
+const pic = (f, srgb) => new Promise((ok, no) => new T.TextureLoader().load(url(f), t => { t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; if (srgb) t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = srgb ? 8 : 4; ok(t); }, undefined, no));
+export const kitOf = k => { const q = got.get(k); return q && q.K || null; };
+export function loadKit(k) { if (!KIT[k]) return Promise.resolve(null); let q = got.get(k); if (q) return q.p; q = { K: null }; got.set(k, q); const { file, cloth } = KIT[k];
+  q.p = Promise.all([fetch(url(file + '.bin')).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }), pic(file + '.webp'), pic(cloth + '.webp', 1)]).then(([b, light, map]) => { const n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, S = {};
+    for (const [near, name, nv, nt, at] of h.sets) { let a = o + at; const g = (C, k) => { const r = new C(b, a, k); a += r.byteLength + (-r.byteLength & 3); return r; }; S[(near ? 'n' : 'f') + name] = { nv, nt, p: g(Int16Array, nv * 3), l: g(Uint16Array, nv * 2), t: g(Int16Array, nv * 2), i: g(Uint16Array, nt * 3), n: g(Int8Array, nv * 3), c: g(Uint8Array, nv * 3), pt: g(Uint8Array, nv), k: g(Uint8Array, nv) }; }
+    return (q.K = { k, S, light, map, hinge: h.hinge, foot: h.foot, gain: h.gain }); }).catch(e => { got.delete(k); console.warn('seats', k, e); return null; }); return q.p; }
+// b: the bag (interior.js) that collects the row; set: one part of the kit at height 0, place z, mirrored for the other end of a row
+export function put(b, K, near, set, z, mir, pt, cellUV) { const s = K.S[(near ? 'n' : 'f') + set], o = b.P.length / 3, f = mir ? -1 : 1;
+  for (let v = 0; v < s.nv; v++) { const a = v * 3, k = s.k[v]; b.P.push(s.p[a] / 1e4, s.p[a + 1] / 1e4, f * s.p[a + 2] / 1e4 + z); b.N.push(s.n[a] / 127, s.n[a + 1] / 127, f * s.n[a + 2] / 127); b.C.push(LIN[s.c[a]], LIN[s.c[a + 1]], LIN[s.c[a + 2]]);
+    if (k > 1) { const [u0, v0, u1, v1] = cellUV(k); b.U.push(u0 + (u1 - u0) * s.t[v * 2] / 8192, v0 + (v1 - v0) * s.t[v * 2 + 1] / 8192); b.B.push(2); } else { b.U.push(f * s.t[v * 2] / 8192, s.t[v * 2 + 1] / 8192); b.B.push(k); }
+    b.L.push(s.l[v * 2] === 65535 ? -1 : s.l[v * 2] / 65000, s.l[v * 2] === 65535 ? -1 : s.l[v * 2 + 1] / 65000); if (b.T) b.T.push(s.pt[v] === 100 ? pt : s.pt[v] === 0 && pt == null ? 0 : (pt || 0) + s.pt[v]); }
+  for (let t = 0; t < s.nt * 3; t += 3) mir ? b.I.push(o + s.i[t], o + s.i[t + 2], o + s.i[t + 1]) : b.I.push(o + s.i[t], o + s.i[t + 1], o + s.i[t + 2]); }
+// the light that was worked out in Blender takes the place of most of the page's own: the shape of the shadows comes from the map, how
+// bright and what colour it is (day, night, tunnel) still from the lamps of the car
+export function kitMat(K, sheet) { if (mats[K.k]) return mats[K.k]; const m = new T.MeshLambertMaterial({ vertexColors: true, map: K.map }), pt = { value: sheet }, lt = { value: K.light };
+  m.onBeforeCompile = s => { s.uniforms.tPrint = pt; s.uniforms.tLit = lt; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fb; attribute vec2 lu; varying float vFb; varying vec2 vLu;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvFb = fb; vLu = lu;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFb; varying vec2 vLu; uniform sampler2D tPrint, tLit;').replace('#include <map_fragment>', 'vec4 tx1 = texture2D( map, vMapUv ), tx2 = texture2D( tPrint, vMapUv ); if ( vFb > 0.5 && vFb < 1.5 ) diffuseColor.rgb *= tx1.rgb;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif ( vFb > 1.5 ) { if ( tx2.a < 0.35 ) discard; diffuseColor.rgb = tx2.rgb * vColor; }')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float q = texture2D( tLit, vLu ).r, sl = vLu.x < -0.5 ? 1.0 : q * q * ${K.gain.toFixed(2)}; vec3 up = ambientLightColor;
+#if NUM_HEMI_LIGHTS > 0
+up += mix( hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor, 0.9 );
+#endif
+#if NUM_DIR_LIGHTS > 0
+up += directionalLights[ 0 ].color * 0.8;
+#endif
+reflectedLight.indirectDiffuse = up * BRDF_Lambert( diffuseColor.rgb ) * sl; reflectedLight.directDiffuse *= 0.22; }`); };
+  m.customProgramCacheKey = () => 'seatkit' + K.gain; return (mats[K.k] = m); }
