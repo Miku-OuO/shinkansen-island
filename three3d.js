@@ -1802,7 +1802,7 @@ function cabScreens(tr, p, acc, line) {
 // ---------- doors and passengers at stops (crowd size from each station's daily ridership) ----------
 let PAX = {}; fetch('pax.json').then(r => r.json()).then(j => { PAX = j; }).catch(() => { });
 let PLAT = null, ROOFS = [];
-function platforms() { if (PLAT === null) { PLAT = []; fetch('stations3d.json').then(r => r.json()).then(j => { PLAT = j.f.filter(f => f.k === 'p' && f.r.length >= 4).map(f => { let la = 0, lo = 0; for (const p of f.r) { la += p[0]; lo += p[1]; } return { r: f.r, c: [la / f.r.length, lo / f.r.length], s: f.s, x: f.x }; }); ROOFS = j.f.filter(f => f.k === 'r' && f.r.length >= 4); }).catch(() => { }); } return PLAT; }
+function platforms() { if (PLAT === null) { PLAT = []; fetch('stations3d.json?v=2').then(r => r.json()).then(j => { PLAT = j.f.filter(f => f.k === 'p' && f.r.length >= 4).map(f => { let la = 0, lo = 0; for (const p of f.r) { la += p[0]; lo += p[1]; } return { r: f.r, c: [la / f.r.length, lo / f.r.length], s: f.s, x: f.x }; }); ROOFS = j.f.filter(f => f.k === 'r' && f.r.length >= 4); }).catch(() => { }); } return PLAT; }
 const inPolyLL = (la, lo, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[0] > la) !== (b[0] > la) && lo < (b[1] - a[1]) * (la - a[0]) / (b[0] - a[0]) + a[1]) c = !c; } return c; };
 const DOORU = [[.055], [.03, .935]], DWU = .036, WAYM = new THREE.MeshLambertMaterial({ color: 0x2a2622, emissive: 0x1a160f });
 const hsh = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
@@ -1929,7 +1929,7 @@ const walking = () => camState.mode === 5 && (!followSt || FT.on), eyeS = () => 
 function carGates(S) { const cs = S.cs, c = cs.list[S.ci], P = cs.pd && cs.sk && cs.sides && !cs.crId && cs.pd[S.ci]; return P ? c.doors.map((dd, di) => { const t = c.tail ? -1 : 1; return P[di] && { cs, ci: S.ci, di, H: c.holder.matrixWorld, x: t * dd.d.xc, s: t * dd.d.side, a: dd.d.a, w: dd.d.w, o: dd.o, dd }; }).filter(Boolean) : []; }
 const sideGate = (S, x, z) => !!S.gt && S.gt.some(q => q.o >= DOPEN && Math.abs(x - q.x) <= q.w / 2 - .16 && z * q.s > S.I.v.WI - .55 && z * q.s < q.a + .4);
 function gateBack(S, dt) { const m = S.I.v.WI - .165, e = Math.abs(S.p.z); if (!(e > m && e < m + .9) || cabAt(S)) return false; S.p.z -= Math.sign(S.p.z) * Math.min(1.5 * dt, e - m + .001); return true; } // a door closing with you in it moves you back into the car
-function footOut(S) { for (const q of S.gt || []) if (q.o >= DOPEN && S.p.z * q.s > q.a + .12) { FT.go = { out: q, S }; return; } }
+function footOut(S) { let b = null; for (const q of S.gt || []) if (q.o >= DOPEN && S.p.z * q.s > q.a + .12 && (!b || Math.abs(q.x - S.p.x) < Math.abs(b.x - S.p.x))) b = q; if (b) FT.go = { out: b, S }; } // the door you stand in, not the one at the car's other end
 // the open side door in front of you
 function outDoor(S) { if (!S || S.seat != null || !S.gt || S.ur) return null; let b = null, bd = 1.6; for (const q of S.gt) { if (q.o < DOPEN) continue; const dx = q.x - S.p.x, dz = q.s * S.I.v.WI - S.p.z, l = Math.hypot(dx, dz); if (l < bd && (l < .5 || (Math.cos(S.yaw) * dx - Math.sin(S.yaw) * dz) / l > .25)) { bd = l; b = q; } } return b; }
 // 「下車」「上車」 pressed: you walk through the door by yourself; any key or the stick takes over again
