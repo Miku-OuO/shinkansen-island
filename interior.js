@@ -120,9 +120,12 @@ const PTX = {}; function patTex(k) { if (PTX[k]) return PTX[k]; const S = 256, c
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return (PTX[k] = t); }
 
 // ---------- the printed sheet: table labels, seat plates, signs, notices and posters (all invented, in the style of the real ones) ----------
-const AS = 1024, CELLS = {}, PAINT = []; let shX = 0, shY = 0, shH = 0;
-function cell(k, w, h, f) { if (shX + w > AS) { shX = 0; shY += shH + 2; shH = 0; } CELLS[k] = [shX, shY, w, h]; PAINT.push([shX, shY, w, h, f]); shX += w + 2; shH = Math.max(shH, h); }
-const cellUV = k => { const [x, y, w, h] = CELLS[k]; return [(x + .5) / AS, 1 - (y + h - .5) / AS, (x + w - .5) / AS, 1 - (y + .5) / AS]; };
+// Each picture is drawn in its own small units (w, h) and stored CK times finer: the seat plates, which you look at closest (up to 8 times enlarged), finest of all, plain nets as they are.
+// The places are given out when the first one is asked for, the tallest first, so that little is left empty
+const AS = 2048, CELLS = {}, CK = k => /^[jn][A-Z]+$/.test(k) ? 5 : /^[jn]\d+$/.test(k) ? 4 : /^net/.test(k) ? 1 : /^(p[A-Z]|stk|auto|cl)/.test(k) ? 3 : 2; let AH = 0;
+function cell(k, w, h, f) { CELLS[k] = { k, w, h, f, s: CK(k), x: 0, y: 0 }; }
+function layCells() { let x = 0, y = 0, r = 0; for (const c of Object.values(CELLS).sort((a, b) => b.h * b.s - a.h * a.s)) { const w = c.w * c.s, h = c.h * c.s; if (x + w > AS) { x = 0; y += r + 4; r = 0; } c.x = x; c.y = y; x += w + 4; r = Math.max(r, h); } AH = Math.ceil((y + r) / 4) * 4; }
+const cellUV = k => { if (!AH) layCells(); const c = CELLS[k], e = .5 * c.s; return [(c.x + e) / AS, 1 - (c.y + c.h * c.s - e) / AH, (c.x + c.w * c.s - e) / AS, 1 - (c.y + e) / AH]; };
 export const hasCell = k => !!CELLS[k];
 const fit = (g, s, x, y, max, px, w = 'bold') => { for (; px > 5; px--) { g.font = `${w} ${px}px "Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif`; if (g.measureText(s).width <= max) break; } g.fillText(s, x, y); };
 const round = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
@@ -162,8 +165,8 @@ poster('p1', 190, 134, ['#2b3e73', '#c2688a', '#f6c178'], ['#6b4a78', '#3c3058',
 poster('p2', 190, 134, ['#3f8fcf', '#a9dcec', '#e6f4ef'], ['#2f8aa0', '#1f6c88', '#e9d9ae'], '海が見える席。', '窓側をえらぶ、それだけの旅。', (g, w, h) => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(130, h * .55); g.lineTo(140, h * .36); g.lineTo(146, h * .55); g.fill(); });
 poster('p3', 134, 180, ['#8fa9c8', '#d9e4ee', '#f7f9fb'], ['#c6d5e4', '#e4ecf3', '#ffffff'], '雪、見にいこう', '冬の東北・北陸', (g, w, h, R) => { g.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 70; i++) { g.beginPath(); g.arc(R() * w, R() * h, .8 + R() * 1.6, 0, 7); g.fill(); } g.fillStyle = '#4a3b34'; g.fillRect(40, 128, 46, 24); g.fillStyle = '#fbfcfd'; g.beginPath(); g.moveTo(32, 130); g.lineTo(63, 106); g.lineTo(94, 130); g.fill(); g.fillStyle = '#ffd070'; g.fillRect(50, 136, 8, 8); g.fillRect(68, 136, 8, 8); });
 poster('p4', 134, 180, ['#10183a', '#3a3a70', '#d98a6a'], ['#1d2246', '#12162f', '#0a0d1e'], '街の灯り', 'きょうの終点、あしたの始まり', (g, w, h, R) => { for (let i = 0; i < 9; i++) { const x = i * 15, H = 26 + R() * 44; g.fillStyle = '#0c1026'; g.fillRect(x, h - H, 13, H); g.fillStyle = '#ffd98a'; for (let y = h - H + 4; y < h - 4; y += 6) for (let q = 0; q < 3; q++) if (R() < .5) g.fillRect(x + 2 + q * 4, y, 2, 3); } });
-let ATX = null; function sheetTex() { if (ATX) return ATX; const c = document.createElement('canvas'); c.width = c.height = AS; const g = c.getContext('2d'); for (const [x, y, w, h, f] of PAINT) { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); f(g, w, h); g.restore(); } ATX = new T.CanvasTexture(c); ATX.colorSpace = T.SRGBColorSpace; ATX.anisotropy = 4; return ATX; }
-export const sheetUse = () => [shY + shH, AS];
+let ATX = null; function sheetTex() { if (ATX) return ATX; if (!AH) layCells(); const c = document.createElement('canvas'); c.width = AS; c.height = AH; const g = c.getContext('2d'); for (const q of Object.values(CELLS)) { g.save(); g.translate(q.x, q.y); g.scale(q.s, q.s); g.beginPath(); g.rect(0, 0, q.w, q.h); g.clip(); q.f(g, q.w, q.h); g.restore(); } ATX = new T.CanvasTexture(c); ATX.colorSpace = T.SRGBColorSpace; ATX.anisotropy = 8; return ATX; }
+export const sheetUse = () => { if (!AH) layCells(); return [AH, AS]; };
 
 // ---------- one material per pattern; they all share one small program ----------
 const MATS = {}; export function bagMat(kind) { const k = kind || 'moq'; if (k.startsWith('kit:')) return kitMat(kitOf(k.slice(4)), sheetTex()); if (MATS[k]) return MATS[k]; const m = new T.MeshLambertMaterial({ vertexColors: true, map: patTex(k) }), pt = { value: sheetTex() };

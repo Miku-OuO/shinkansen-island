@@ -4,7 +4,7 @@
 // How it stays cheap: untouched rows are drawn together as before. A row somebody has touched leaves that group and becomes one mesh of its own, drawn from the
 // same geometry: every corner knows its part, and the shader turns and shifts each part (one vec4 a part), so a moving row is still a single draw.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { bagMat, PS } from './interior.js?v=8';
+import { bagMat, PS } from './interior.js?v=9';
 const PI = Math.PI, cl = v => Math.max(0, Math.min(1, v)), sst = v => { v = cl(v); return v * v * (3 - 2 * v); }, NP = 32, NS = 3;
 // arm: the middle armrests fold up; sink / slide: what the cushion does when you lean back; rec: how far the back leans (radians); pil: pillow goes up and down;
 // near: the back table can be pulled closer; side: table in the armrest
@@ -68,10 +68,11 @@ export class Row { constructor(row, x, F, st, parent) { const { L, n, sw, z0 } =
 // which seat of the row stands at place i now, and the other way round
 export const placeOf = (st, i, n) => st && st.turn ? n - 1 - i : i;
 // the nearest part of one row under the ray (o, d in the car's frame); R: the row as it is moved, or null
-export function rowHit(row, x, F, R, o, d) { const zm = row.z0 + (row.n * row.sw + .05) / 2, f = R && R.q.turn > .5 ? -1 : 1, o2 = [f * (o.x - x - PVX) + PVX, o.y - F, f * (o.z - zm) + zm], d2 = [f * d.x, d.y, f * d.z], B = boxes(row.near); let best = null;
+// skip: parts to look through
+export function rowHit(row, x, F, R, o, d, skip) { const zm = row.z0 + (row.n * row.sw + .05) / 2, f = R && R.q.turn > .5 ? -1 : 1, o2 = [f * (o.x - x - PVX) + PVX, o.y - F, f * (o.z - zm) + zm], d2 = [f * d.x, d.y, f * d.z], B = boxes(row.near); let best = null;
   if (rayBox(o2, d2, [-1.05, 0, row.z0 - .1, 1.0, 1.55, row.z0 + row.n * row.sw + .15], 0) == null) return null;
-  B.forEach((b, k) => { const c = k ? (k - 1) % PS : -1, seat = k >= 1 && k <= row.n * PS; if (seat && c === 6) return; const q = R ? R.P[k] : ONE, [a, e] = back2(o2, d2, q), h = rayBox(a, e, b, seat && c === 3 ? .015 : 0); if (h == null) return; if (!best || h < best.d) best = { d: h, k, part: !k ? 'base' : seat ? ['back', 'cush', 'pil', 'tray', 'leg', 'foot', '', 'back', 'back'][c] : 'arm', i: seat ? Math.floor((k - 1) / PS) : k - 1 - row.n * PS, from: d2[0] > 0 ? 'rear' : 'front', y: a[1] + e[1] * h, x: a[0] + e[0] * h }; });
-  if (R) for (const b of R.bd) if (b.m.visible) { const p = b.m.position, h = rayBox([o2[0], o2[1], o2[2]], d2, [p.x + PVX - .16, p.y - .03, zm + p.z + Math.min(0, b.m.scale.z * .34), p.x + PVX + .16, p.y + .03, zm + p.z + Math.max(0, b.m.scale.z * .34)], .01); if (h != null && (!best || h < best.d + .02)) best = { d: h, part: 'side', i: b.i }; }
+  B.forEach((b, k) => { const c = k ? (k - 1) % PS : -1, seat = k >= 1 && k <= row.n * PS; if (seat && c === 6 || skip && skip(k ? seat ? c : 9 : -1)) return; const q = R ? R.P[k] : ONE, [a, e] = back2(o2, d2, q), h = rayBox(a, e, b, seat && c === 3 ? .015 : 0); if (h == null) return; if (!best || h < best.d) best = { d: h, k, part: !k ? 'base' : seat ? ['back', 'cush', 'pil', 'tray', 'leg', 'foot', '', 'back', 'back'][c] : 'arm', i: seat ? Math.floor((k - 1) / PS) : k - 1 - row.n * PS, from: d2[0] > 0 ? 'rear' : 'front', y: a[1] + e[1] * h, x: a[0] + e[0] * h }; });
+  if (R && !skip) for (const b of R.bd) if (b.m.visible) { const p = b.m.position, h = rayBox([o2[0], o2[1], o2[2]], d2, [p.x + PVX - .16, p.y - .03, zm + p.z + Math.min(0, b.m.scale.z * .34), p.x + PVX + .16, p.y + .03, zm + p.z + Math.max(0, b.m.scale.z * .34)], .01); if (h != null && (!best || h < best.d + .02)) best = { d: h, part: 'side', i: b.i }; }
   return best; }
 
 // ---------- tables on the wall in front of the first row ----------
