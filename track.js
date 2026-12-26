@@ -32,12 +32,16 @@ export function material() { const m = new T.MeshLambertMaterial({ side: T.Doubl
       .replace('#include <map_fragment>', `{ float ly = floor(vTk.z + .5); tR = step(7.5, ly); float part = mod(ly, 8.), bed = tR > .5 ? floor(ly / 8.) - 1. : ly, len = bed < .5 ? 4.651 : 5.;
         // what is left of the pattern along the track at this speed: near the eye nearly nothing, further off some of it, as in a film
         float b = uRun / .42, far = smoothstep(5., 26., length(vViewPosition)), keep = max(1. / (1. + b * b), .5 * far); keep = mix(1., keep, step(.001, uRun));
-        vec2 q = tR > .5 ? vec2(.06, vTk.y / 4.651) : vTk.xy; vec4 t = texture(uTk, vec3(q, bed)); vec3 st = texture(uTs, vec3(tR > .5 ? .5 + .2 * sign(vTk.w) : q.x, .5, bed)).rgb; tN = (texture(uTn, vec3(q, bed)).rg * 2. - 1.) * keep * (1. - tR);
+        vec2 q = tR > .5 ? vec2(.06, vTk.y / 4.651) : vTk.xy; vec4 t = texture(uTk, vec3(q, bed));
+        if (ly > 2.5 && ly < 3.5) { vec2 p = vec2(q.x - .5, fract(q.y) - .5) * vec2(4.6, 5.), H = vec2(.4416, 1.48); vec2 gx = dFdx(q), gy = dFdy(q); // the hole in the slab is 19 cm deep: follow the eye down to its floor or to its wall
+          if (length(max(abs(p) - H + .12, 0.)) < .12) { vec3 e = -vViewPosition, d = vec3(dot(e, normalize(vAc)), dot(e, normalize(vAl)), dot(e, (viewMatrix * vec4(0., 1., 0., 0.)).xyz)); vec2 dr = d.xy / max(.001, -d.z), w = (H * sign(dr) - p) / (abs(dr) + 1e-5) * sign(dr); float dp = min(.19, min(w.x, w.y)); vec2 r = p + dr * dp, o = H - abs(r);
+            vec3 fl = textureGrad(uTk, vec3(clamp(r, .05 - H, H - .05) / vec2(4.6, 5.) + .5, bed), gx, gy).rgb; t.rgb = dp < .1899 ? vec3(.24, .225, .195) * mix(.75, .4, dp / .19) : fl * mix(.55, .95, smoothstep(0., .3, min(o.x, o.y))); } }
+        vec3 st = texture(uTs, vec3(tR > .5 ? .5 + .2 * sign(vTk.w) : q.x, .5, bed)).rgb; tN = (texture(uTn, vec3(q, bed)).rg * 2. - 1.) * keep * (1. - tR);
         float ph = vTk.y * (tR > .5 ? 1. / 25. : bed < .5 && ly < .5 ? 8. / 43. : .2) * 6.2831853 / 32., big = sin(ph * 5.) * sin(ph * 13. + vTk.x * 2.) * .5 + sin(ph * 29. + 1.) * .3; // no two pieces quite alike
         diffuseColor.rgb = mix(st, t.rgb, keep) * (1. + .09 * big * (1. - tR)); tS = 0.;
         if (tR > .5) { float x = vTk.w, hd = 1. - step(.5, part), l = dot(t.rgb, vec3(.33)) / .16 * keep + (1. - keep);
           float bx = vTk.x * .0325 - .005, bw = max(.007, fwidth(bx)), band = hd * clamp((.0275 - abs(bx)) / bw + .5, 0., 1.) * min(1., .055 / bw); // the strip the wheels run on, a little nearer the inside
-          vec3 rust = mix(vec3(.14, .083, .051), vec3(.095, .066, .049), clamp(l * .5, 0., 1.)) * (.75 + .25 * l) * (1. + .14 * big); if (part > 1.5 && part < 2.5) rust *= .62; if (part > 2.5 && part < 3.5) rust *= .8;
+          vec3 rust = mix(vec3(.14, .083, .051), vec3(.095, .066, .049), clamp(l * .5, 0., 1.)) * (.75 + .25 * l) * (1. + .14 * big); if (part > 1.5 && part < 2.5) rust *= .78; if (part > 2.5 && part < 3.5) rust *= .8;
           tRail = part > 3.5 ? (part > 4.5 ? vec3(.07, .06, .052) : vec3(.15, .128, .108)) * (.8 + .2 * l) : mix(rust, vec3(.43, .42, .405), band); tS = band;
           if (part > 3.5) { float a = abs(fract(vTk.y / 6.39 + .5) - .5) * 6.39, f = fwidth(vTk.y); tRail *= mix(1., .35, (1. - smoothstep(.012, .012 + f, a)) * min(1., .024 / max(f, 1e-4)) * keep); } // joints between the guards
           tRail = mix(st, tRail, vCv); tS *= vCv; } }`)

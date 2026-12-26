@@ -19,7 +19,7 @@ import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo,
 import { Dress, bent, loadKit, floorMat, uPL, uTop, cutOut } from './station.js?v=5';
 import { noseParts, NOSES } from './nose.js?v=3';
 import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=1';
-import { U as TKU, ready as trackReady, material as trackMat, Near as TrackNear } from './track.js?v=1';
+import { U as TKU, ready as trackReady, material as trackMat, Near as TrackNear } from './track.js?v=2';
 import { setBed, bedAt } from './bed.js?v=1';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
