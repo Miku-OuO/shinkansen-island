@@ -17,8 +17,8 @@ async function pics(renderer) { const gl = renderer.getContext(), A = gl.TEXTURE
   const give = (k, X, w, h, srgb) => { bind(X); gl.generateMipmap(A); const t = new T.DataArrayTexture(null, w, h, n); if (srgb) t.colorSpace = T.SRGBColorSpace; renderer.properties.get(t).__webglTexture = X; const o = U[k].value; U[k].value = t; o.dispose(); };
   const read = async (f, h = S) => { const im = await image(f); await nap(); g.clearRect(0, 0, S, S); g.drawImage(im, 0, 0); im.close(); return g.getImageData(0, 0, S, h).data; };
   const st = await read('streak.png', n), s = make(gl.SRGB8_ALPHA8, S, 1, 11, 0); for (let k = 0; k < n; k++) gl.texSubImage3D(A, 0, 0, 0, k, S, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(st.buffer, k * S * 4, S * 4)); give('uTs', s, S, 1, true);
-  const p = make(gl.SRGB8_ALPHA8, S, S, 11, 8); for (let k = 0; k < n; k++) { const d = await read(NAMES[k] + '.webp'); await nap(); bind(p); gl.texSubImage3D(A, 0, 0, 0, k, S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer)); } await nap(); give('uTk', p, S, S, true);
-  const q = make(gl.RG8, S, S, 11, 4), two = new Uint8Array(S * S * 2); for (let k = 0; k < n; k++) { const d = await read(NAMES[k] + '_n.webp'); for (let i = 0, j = 0; j < two.length; i += 4) { two[j++] = d[i]; two[j++] = d[i + 1]; } await nap(); bind(q); gl.texSubImage3D(A, 0, 0, 0, k, S, S, 1, gl.RG, gl.UNSIGNED_BYTE, two); } await nap(); give('uTn', q, S, S, false); }
+  const p = make(gl.SRGB8_ALPHA8, S, S, 11, 4); for (let k = 0; k < n; k++) { const d = await read(NAMES[k] + '.webp'); await nap(); bind(p); gl.texSubImage3D(A, 0, 0, 0, k, S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer)); } await nap(); give('uTk', p, S, S, true);
+  const q = make(gl.RG8, S, S, 11, 2), two = new Uint8Array(S * S * 2); for (let k = 0; k < n; k++) { const d = await read(NAMES[k] + '_n.webp'); for (let i = 0, j = 0; j < two.length; i += 4) { two[j++] = d[i]; two[j++] = d[i + 1]; } await nap(); bind(q); gl.texSubImage3D(A, 0, 0, 0, k, S, S, 1, gl.RG, gl.UNSIGNED_BYTE, two); } await nap(); give('uTn', q, S, S, false); }
 // ---------- the surface ----------
 export function material() { const m = new T.MeshLambertMaterial({ side: T.DoubleSide });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
@@ -36,7 +36,8 @@ export function material() { const m = new T.MeshLambertMaterial({ side: T.Doubl
         if (ly > 2.5 && ly < 3.5) { vec2 p = vec2(q.x - .5, fract(q.y) - .5) * vec2(4.6, 5.), H = vec2(.4416, 1.48); vec2 gx = dFdx(q), gy = dFdy(q); // the hole in the slab is 19 cm deep: follow the eye down to its floor or to its wall
           if (length(max(abs(p) - H + .12, 0.)) < .12) { vec3 e = -vViewPosition, d = vec3(dot(e, normalize(vAc)), dot(e, normalize(vAl)), dot(e, (viewMatrix * vec4(0., 1., 0., 0.)).xyz)); vec2 dr = d.xy / max(.001, -d.z), w = (H * sign(dr) - p) / (abs(dr) + 1e-5) * sign(dr); float dp = min(.19, min(w.x, w.y)); vec2 r = p + dr * dp, o = H - abs(r);
             vec3 fl = textureGrad(uTk, vec3(clamp(r, .05 - H, H - .05) / vec2(4.6, 5.) + .5, bed), gx, gy).rgb; t.rgb = dp < .1899 ? vec3(.24, .225, .195) * mix(.75, .4, dp / .19) : fl * mix(.55, .95, smoothstep(0., .3, min(o.x, o.y))); } }
-        vec3 st = texture(uTs, vec3(tR > .5 ? .5 + .2 * sign(vTk.w) : q.x, .5, bed)).rgb; tN = (texture(uTn, vec3(q, bed)).rg * 2. - 1.) * keep * (1. - tR);
+        vec3 st = t.rgb; if (uRun > .001 || tR > .5) st = texture(uTs, vec3(tR > .5 ? .5 + .2 * sign(vTk.w) : q.x, .5, bed)).rgb; // look up only what shows: this is most of what the track costs
+        float nr = keep * (1. - smoothstep(30., 45., length(vViewPosition))); tN = vec2(0.); if (tR < .5 && nr > .02) tN = (texture(uTn, vec3(q, bed)).rg * 2. - 1.) * nr;
         float ph = vTk.y * (tR > .5 ? 1. / 25. : bed < .5 && ly < .5 ? 8. / 43. : .2) * 6.2831853 / 32., big = sin(ph * 5.) * sin(ph * 13. + vTk.x * 2.) * .5 + sin(ph * 29. + 1.) * .3; // no two pieces quite alike
         diffuseColor.rgb = mix(st, t.rgb, keep) * (1. + .09 * big * (1. - tR)); tS = 0.;
         if (tR > .5) { float x = vTk.w, hd = 1. - step(.5, part), l = dot(t.rgb, vec3(.33)) / .16 * keep + (1. - keep);
