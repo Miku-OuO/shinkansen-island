@@ -4,11 +4,11 @@
 // How it stays cheap: untouched rows are drawn together as before. A row somebody has touched leaves that group and becomes one mesh of its own, drawn from the
 // same geometry: every corner knows its part, and the shader turns and shifts each part (one vec4 a part), so a moving row is still a single draw.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { bagMat } from './interior.js?v=6';
-const PI = Math.PI, cl = v => Math.max(0, Math.min(1, v)), sst = v => { v = cl(v); return v * v * (3 - 2 * v); }, NP = 27;
+import { bagMat, PS } from './interior.js?v=7';
+const PI = Math.PI, cl = v => Math.max(0, Math.min(1, v)), sst = v => { v = cl(v); return v * v * (3 - 2 * v); }, NP = 29;
 // arm: the middle armrests fold up; sink / slide: what the cushion does when you lean back; rec: how far the back leans (radians); pil: pillow goes up and down;
 // near: the back table can be pulled closer; side: table in the armrest
-const SPEC = { N700S: { arm: 1, sink: 1, rec: .19 }, KM: { sink: 1, rec: .19, side: 1 }, N700A: { arm: 1, rec: .17 }, N700Kr: { arm: 1, sink: 1, rec: .19 }, N700Kn: { arm: 1, sink: 1, rec: .17 }, 500: { arm: 1, rec: .17 }, 800: { side: 1, rec: .17, round: 1 },
+const SPEC = { N700S: { arm: 1, sink: 1, rec: .19 }, KM: { sink: 1, rec: .19, side: 1 }, KMn: { arm: 1, sink: 1, rec: .19 }, N700A: { arm: 1, rec: .17 }, N700Kr: { arm: 1, sink: 1, rec: .19 }, N700Kn: { arm: 1, sink: 1, rec: .17 }, 500: { arm: 1, rec: .17 }, 800: { side: 1, rec: .17, round: 1 },
   E5: { pil: 1, slide: 1, rec: .19 }, E6: { pil: 1, slide: 1, rec: .15 }, E8: { slide: 1, rec: .17 }, E7: { pil: 1, sink: 1, rec: .19 }, E2: { slide: 1, rec: .17 }, E3: { arm: 1, slide: 1, rec: .17 },
   N700Sg: { side: 1, near: 1, sink: 1, rec: .26, foot: 1 }, N700Ag: { side: 1, near: 1, sink: 1, rec: .26, foot: 1 }, N700Kg: { side: 1, near: 1, sink: 1, rec: .26, foot: 1, leg: 1, pil: 1 }, E5g: { side: 1, near: 1, sink: 1, rec: .28, leg: 1, pil: 1 }, E7g: { sink: 1, rec: .28, leg: 1, pil: 1 },
   E6g: { side: 1, near: 1, rec: .24, leg: 1, pil: 1 }, E8g: { side: 1, near: 1, rec: .24, leg: 1, pil: 1 }, E2g: { rec: .24, leg: 1, pil: 1 }, E3g: { side: 1, rec: .24, leg: 1 }, E5s: { side: 1, big: 1, rec: .42, leg: 1, pil: 1 }, E7s: { side: 1, big: 1, rec: .42, leg: 1, pil: 1 } };
@@ -40,11 +40,11 @@ export class Row { constructor(row, x, F, st, parent) { const { L, n, sw, z0 } =
   get idle() { return rest0(this.st) && !this.moving; }
   // the pose of every part from the numbers in q
   pose() { const { q, sp, L, n } = this, u = this.mat.userData.u, rb = L.s ? .24 : .2, H = L.s ? .86 : L.g ? .83 : .8, up = this.turning ? 1 : 0; this.G.rotation.y = PI * sst(q.turn);
-    for (let i = 0; i < n; i++) { const s = q.s[i], b = 1 + i * 7, r = sst(s.r), D = sp.rec * r - .12 * up * Math.sin(PI * q.turn), sl = L.s ? .27 * r : sp.slide ? .05 * r : 0, B = mul(shift(sl, 0), about(BKX, BKY, D)); this.set(b, B);
+    for (let i = 0; i < n; i++) { const s = q.s[i], b = 1 + i * PS, r = sst(s.r), D = sp.rec * r - .12 * up * Math.sin(PI * q.turn), sl = L.s ? .27 * r : sp.slide ? .05 * r : 0, B = mul(shift(sl, 0), about(BKX, BKY, D)); this.set(b, B);
       this.set(b + 1, mul(shift(sl, 0), sp.sink || L.s ? about(.2, .4, (L.s ? .1 : .06) * r) : ONE)); this.set(b + 2, sp.pil ? mul(B, shift(-Math.sin(rb) * (s.pl - (s.pl > 1.5 ? 2.6 : 0)) * .045, Math.cos(rb) * (s.pl - (s.pl > 1.5 ? 2.6 : 0)) * .045)) : B);
-      const k = this.row.kin[b]; if (k && k.length > 2) { const o = sst(Math.min(1, s.tr)), G = o > 0 ? mul(shift(0, 0), about(k[2], k[3], .38 * o)) : ONE, hold = about(BKX, BKY, D * (1 - o)), A = mul(hold, G); /* a table on long arms that stand on the seat's foot: down, it stays where it is when the back leans */ this.set(b + 5, A); this.set(b + 3, mul(A, about(k[0], k[1], o * (PI / 2 - rb - .38)))); } else if (k) { const o = sst(Math.min(1, s.tr)); this.set(b + 3, mul(mul(shift(-.1 * sst(s.tr - 1), 0), B), about(k[0], k[1], o * (PI / 2 - rb - .02 - D)))); } else this.set(b + 3, B);
-      this.set(b + 4, mul(shift(sl, 0), about(L.s ? .3 : .235, .39, sst(s.leg) * 1.1))); if (!(k && k.length > 2)) this.set(b + 5, about(-.38, .28, sst(s.ft) * .62)); this.set(b + 6, B, s.lamp > .5); }
-    for (let j = 0; j <= n; j++) this.set(1 + n * 7 + j, q.arm[j] ? about(-.255, .645, sst(q.arm[j]) * (PI / 2 + rb)) : ONE); for (const b of this.bd) this.board(b); void u; }
+      const k = this.row.kin[b]; if (k && k.length > 2) { const o = sst(Math.min(1, s.tr)), G = o > 0 ? mul(shift(0, 0), about(k[2], k[3], .38 * o)) : ONE, hold = about(BKX, BKY, D * (1 - o)), A = mul(shift(-.1 * sst(s.tr - 1), 0), mul(hold, G)); /* a table on long arms that stand on the seat's foot: down, it stays where it is when the back leans */ this.set(b + 7, A); this.set(b + 3, mul(A, about(k[0], k[1], o * (PI / 2 - rb - .38)))); } else if (k) { const o = sst(Math.min(1, s.tr)); this.set(b + 3, mul(mul(shift(-.1 * sst(s.tr - 1), 0), B), about(k[0], k[1], o * (PI / 2 - rb - .02 - D)))); } else this.set(b + 3, B);
+      this.set(b + 4, mul(shift(sl, 0), about(L.s ? .3 : .235, .39, sst(s.leg) * 1.1))); this.set(b + 5, about(-.38, .28, sst(s.ft) * .62)); this.set(b + 6, B, s.lamp > .5); }
+    for (let j = 0; j <= n; j++) this.set(1 + n * PS + j, q.arm[j] ? about(-.255, .645, sst(q.arm[j]) * (PI / 2 + rb)) : ONE); for (const b of this.bd) this.board(b); void u; }
   set(k, m, lit = 0) { this.P[k] = m; setPart(this.mat.userData.u, k, m, lit); }
   // the table that comes up out of the armrest and folds over your lap
   armOf(i) { return this.L.s ? (this.n > 1 ? 1 : 0) : i === this.n - 1 && i > 0 ? this.n : i; }
@@ -61,7 +61,7 @@ export const placeOf = (st, i, n) => st && st.turn ? n - 1 - i : i;
 // the nearest part of one row under the ray (o, d in the car's frame); R: the row as it is moved, or null
 export function rowHit(row, x, F, R, o, d) { const zm = row.z0 + (row.n * row.sw + .05) / 2, f = R && R.q.turn > .5 ? -1 : 1, o2 = [f * (o.x - x - PVX) + PVX, o.y - F, f * (o.z - zm) + zm], d2 = [f * d.x, d.y, f * d.z], B = boxes(row.near); let best = null;
   if (rayBox(o2, d2, [-1.05, 0, row.z0 - .1, 1.0, 1.55, row.z0 + row.n * row.sw + .15], 0) == null) return null;
-  B.forEach((b, k) => { const c = k ? (k - 1) % 7 : -1, seat = k >= 1 && k <= row.n * 7; if (seat && c === 6) return; const q = R ? R.P[k] : ONE, [a, e] = back2(o2, d2, q), h = rayBox(a, e, b, seat && c === 3 ? .015 : 0); if (h == null) return; if (!best || h < best.d) best = { d: h, k, part: !k ? 'base' : seat ? ['back', 'cush', 'pil', 'tray', 'leg', 'foot'][c] : 'arm', i: seat ? Math.floor((k - 1) / 7) : k - 1 - row.n * 7, from: d2[0] > 0 ? 'rear' : 'front', y: a[1] + e[1] * h, x: a[0] + e[0] * h }; });
+  B.forEach((b, k) => { const c = k ? (k - 1) % PS : -1, seat = k >= 1 && k <= row.n * PS; if (seat && c === 6) return; const q = R ? R.P[k] : ONE, [a, e] = back2(o2, d2, q), h = rayBox(a, e, b, seat && c === 3 ? .015 : 0); if (h == null) return; if (!best || h < best.d) best = { d: h, k, part: !k ? 'base' : seat ? ['back', 'cush', 'pil', 'tray', 'leg', 'foot', '', 'back'][c] : 'arm', i: seat ? Math.floor((k - 1) / PS) : k - 1 - row.n * PS, from: d2[0] > 0 ? 'rear' : 'front', y: a[1] + e[1] * h, x: a[0] + e[0] * h }; });
   if (R) for (const b of R.bd) if (b.m.visible) { const p = b.m.position, h = rayBox([o2[0], o2[1], o2[2]], d2, [p.x + PVX - .16, p.y - .03, zm + p.z + Math.min(0, b.m.scale.z * .34), p.x + PVX + .16, p.y + .03, zm + p.z + Math.max(0, b.m.scale.z * .34)], .01); if (h != null && (!best || h < best.d + .02)) best = { d: h, part: 'side', i: b.i }; }
   return best; }
 

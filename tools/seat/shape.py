@@ -6,18 +6,24 @@ import numpy as np
 def sst(t): t = np.clip(t, 0, 1); return t * t * (3 - 2 * t)
 def mix(a, b, t): return a + (b - a) * t
 
+def puff(t, g):
+    """cloth sewn down at the places g and full in between: 0 at a seam, 1 half way"""
+    g = np.array([0, *g, 1.]); i = np.clip(np.searchsorted(g, np.asarray(t), side='right') - 1, 0, len(g) - 2); q = np.clip((t - g[i]) / (g[i + 1] - g[i]), 0, 1); return np.maximum(0, 1 - np.abs(2 * q - 1) ** 2.6) ** .6
+
 class Back:
     """The back in its own frame: x to the front, y up along the back, z >= 0."""
     A = [0, .36, .425, .575, .64, 1.0]      # front | front corner | side | rear corner | rear
     B1 = .885                               # up to here the height, beyond it the rounded top
-    def __init__(s, w, H, T=.125, ear=.05, flare=.03, bol=.045, waist=.05, rc=.02, rt=.026, taper=.36, lum=.022, drop=.012):
-        s.w, s.H, s.T, s.ear, s.flare, s.bol, s.waist, s.rc, s.rt, s.taper, s.lum, s.drop = w / 2, H, T, ear, flare, bol, waist, rc, rt, taper, lum, drop
+    def __init__(s, w, H, T=.125, ear=.05, flare=.03, bol=.045, waist=.05, rc=.02, rt=.026, taper=.36, lum=.022, drop=.012, ear0=.64, u0=None, quilt=None, qd=.012):
+        s.ear0, s.u0, s.quilt, s.qd = ear0, u0, quilt, qd; s.w, s.H, s.T, s.ear, s.flare, s.bol, s.waist, s.rc, s.rt, s.taper, s.lum, s.drop = w / 2, H, T, ear, flare, bol, waist, rc, rt, taper, lum, drop
         s.size = (.60, H / s.B1)            # metres of the chart
     def hw(s, v): return s.w * (1 - s.waist + s.waist * sst((v - .5) / .32) + .02 * sst(1 - v / .25))
     def front(s, u, v):
         u = np.abs(u); f = .05 - s.lum * np.sin(np.pi * np.minimum(1, v * 1.2)) * (1 - u * u)
         f = f + s.bol * u ** 3 * (.55 + .45 * sst((v - .1) / .3)) * (1 - .35 * sst((v - .5) / .2)) + .010 * np.exp(-((v - .86) / .1) ** 2) * (1 - u ** 4)
-        return f + s.ear * sst((v - .64) / .20) * sst((u - .60) / .38)
+        if s.u0: f = f - .007 * np.exp(-((u - s.u0) / .03) ** 2)
+        if s.quilt: f = f + s.qd * (puff(v, s.quilt) - .55)
+        return f + s.ear * sst((v - s.ear0) / (.84 - s.ear0)) * sst((u - .60) / .38) * (1 - (.30 if s.ear > .1 else 0) * sst((v - .90) / .10))
     def rear(s, u, v): u = np.abs(u); return .05 - s.T * (1 - s.taper * sst(v / .9)) - .006 * (1 - u * u) + .012 * u ** 6 + .012 * sst((v - .75) / .25) * u ** 2
     def half(s, a, v):
         """outline at height v (arrays of the same shape)"""
@@ -41,11 +47,11 @@ class Back:
 class Cushion:
     """The cushion lying flat with its front at x = L; a: middle of the top, edge, side, lower edge, middle of the underside."""
     A = [0, .45, .52, .80, .86, 1.0]; B1 = .74
-    def __init__(s, w, L, h, rc=.022, rf=.045, crown=.006, wall=.008):
-        s.w, s.L, s.h, s.rc, s.rf, s.crown, s.wall = w / 2, L, h, rc, rf, crown, wall; s.size = (.46, L / s.B1)
+    def __init__(s, w, L, h, rc=.022, rf=.045, crown=.006, wall=.008, quilt=None, qd=.008):
+        s.quilt, s.qd = quilt, qd; s.w, s.L, s.h, s.rc, s.rf, s.crown, s.wall = w / 2, L, h, rc, rf, crown, wall; s.size = (.46, L / s.B1)
     def P(s, a, b):
         A = s.A; w, r, h = s.w, s.rc, s.h; q = np.clip((b - s.B1) / (1 - s.B1), 0, 1); x0 = np.clip(b / s.B1, 0, 1) * (s.L - s.rf)
-        t = x0 / s.L; yt = h + s.crown * np.sin(np.pi * np.clip(t * 1.15 - .1, 0, 1)) - .010 * sst(1 - t / .25)
+        t = x0 / s.L; yt = h + s.crown * np.sin(np.pi * np.clip(t * 1.15 - .1, 0, 1)) - .010 * sst(1 - t / .25) + (s.qd * (puff(t, s.quilt) - .7) if s.quilt else 0)
         y = np.zeros_like(a); z = np.zeros_like(a); u = np.clip(a / A[1], 0, 1); k = a <= A[1]; y = np.where(k, yt + s.wall * u ** 4 - s.crown * u * u, y); z = np.where(k, u * (w - r), z); ye = yt + s.wall - s.crown
         th = np.clip((a - A[1]) / (A[2] - A[1]), 0, 1) * np.pi / 2; k = (a > A[1]) & (a <= A[2]); y = np.where(k, ye - r + r * np.cos(th), y); z = np.where(k, w - r + r * np.sin(th), z)
         g = np.clip((a - A[2]) / (A[3] - A[2]), 0, 1); k = (a > A[2]) & (a <= A[3]); y = np.where(k, mix(ye - r, .012, g), y); z = np.where(k, w + .004 * np.sin(np.pi * g), z)
@@ -57,4 +63,4 @@ class Cushion:
         x = x0 + s.rf * np.sin(th) - .026 * (1 - np.clip(y / h, 0, 1)) * sst(q / .5)
         return np.stack([x, y, z], -1)
     def tile(s, a, b):  # the lines of the cloth run from the back to the front and down over the edge
-        P = s.P(a, b); q = np.clip((b - s.B1) / (1 - s.B1), 0, 1); return np.minimum(a, .8) * s.size[0] + .3, P[..., 0] + np.where(q > 0, np.maximum(0, s.h - P[..., 1]), 0)
+        P = s.P(a, b); q = np.clip((b - s.B1) / (1 - s.B1), 0, 1); return np.minimum(a, .8) * s.size[0] - np.where(a > .8, s.w - P[..., 2], 0) + .3, P[..., 0] + np.where(q > 0, np.maximum(0, s.h - P[..., 1]), 0)

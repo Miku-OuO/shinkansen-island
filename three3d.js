@@ -7,8 +7,8 @@ import { deckBin } from './bin.js?v=22';
 import { Me, prep, holdLever, pose as bodyPose } from './body.js?v=12';
 import { CrewCall } from './crewcall.js?v=12';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=23';
-import { seatLook, seatRow, seatKit, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=6';
-import { Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=4';
+import { PS, seatLook, seatRow, seatKit, carLook, trim, gangway, bagMat, plate, mx } from './interior.js?v=7';
+import { Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=5';
 import { makeCab, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=4';
 import { Gear } from './cabgear.js?v=1';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick } from './people.js?v=35';
@@ -1171,8 +1171,8 @@ function carClass(key, n, no) {
 function carFac(key, n, no) { const odd = no % 2 === 1, f = { hi: null, lo: null };
   if ((key === 'N700S' || key === 'N700A') && n === 16) { if (odd) f.hi = no === 11 ? 'mp' : 'wcw'; }
   else if (key === 'N700K' || key === 'N700S' || key === 'N700A') { if (odd) f.hi = no === 7 ? 'mp' : 'wc'; f.vend = no === 3 || no === 7; f.ab2 = no >= 4; f.seat = no === 6 ? 0x1e2a4a : no >= 4 ? 0xc0952c : 0x8b2e2a; if (no <= 3) f.alt = 0x22365e; if (no === 6) { f.gHead = 0xf1efea; f.carpet = 'carpetK'; } else if (no >= 4) f.fab = 'gold'; } // Kyushu: gold-brown moquette; the green car navy with white covers on a patterned carpet
-  else if (key === 'N700KM') { if (no === 3) f.hi = 'mp'; if (no === 4) f.lo = 'wc'; }
-  else if (key === '800') { if (no === 1) f.hi = 'wc'; if (no === 5) f.hi = 'mp'; const k8 = ['flora', 'red', 'flora', 'leather', 'flora', 'red'][(no - 1) % 6]; if (k8 === 'flora') f.fab = 'flora'; else if (k8 === 'red') f.seat = 0xc5372c; else { f.seat = 0x4a2b1f; f.head = 0xd98a3a; f.fab = 'none'; } } // flower fabric, plain red and brown leather cars (which car has which is a guess)
+  else if (key === 'N700KM') { if (no === 3) f.hi = 'mp'; if (no === 4) f.lo = 'wc'; if (no <= 3) { f.ab2 = 1; f.kit = ['C', 'G', 'B'][no - 1]; f.seat = [0x4a4644, 0x5d6b38, 0xa58f5e][no - 1]; } } // Kamome: reserved seats two by two in wood and wool (charcoal, green, beige), open seats yellow
+  else if (key === '800') { if (no === 1) f.hi = 'wc'; if (no === 5) f.hi = 'mp'; const k8 = ['', 'red', 'check', 'hide', 'ivy', 'red'][(no - 1) % 6]; if (!k8) f.fab = 'flora'; else { f.kit = k8; f.seat = { red: 0xc5472c, check: 0x9d6656, hide: 0x4a2b1f, ivy: 0x8f5747 }[k8]; if (k8 === 'hide') { f.head = 0xd98a3a; f.fab = 'none'; } } } // flowers, plain red, red and grey checks, brown leather, ivy (which car has which is a guess)
   else if (key === 'E5' || key === 'H5' || key === 'E2') { if (odd) f.hi = no === (key === 'E2' ? 9 : 5) ? 'mp' : key !== 'E2' && no <= 7 ? 'wcw' : 'wc'; }
   else if (key === 'E7' || key === 'W7') { if (odd) f.hi = no === 7 ? 'mp' : no <= 9 ? 'wcw' : 'wc'; if (no === 12) f.lo = 'wcw'; }
   else if (key === 'E6' || key === 'E3') { if (no === 2) f.lo = 'mp'; if (no === 3 || no === 4 || no === 6) f.hi = 'wc'; }
@@ -1219,7 +1219,7 @@ function saloon(key, nose, cls, o = {}) {
   }
   // seats: all rows face the direction of travel (+x), like the real cars after the seats are turned at the terminus
   // (the seats themselves are drawn as instances of a few modelled rows: near ones in full, the rest simplified; see saloonInst)
-  const rowsets = new Map(), block = (x, z0, n, side) => { const bw = n * sw + .05, alt = o.alt && Math.round(x) % 2 ? o.alt : null, k = side + '|' + alt; let q = rowsets.get(k); if (!q) rowsets.set(k, q = { id: rowsets.size, side, xs: [], row: seatRow(LK, n, sw, z0, side, alt) }); q.xs.push(x);
+  const rowsets = new Map(), block = (x, z0, n, side) => { const bw = n * sw + .05, alt = o.alt && side > 0 ? o.alt : null, k = side + '|' + alt; let q = rowsets.get(k); if (!q) rowsets.set(k, q = { id: rowsets.size, side, xs: [], row: seatRow(LK, n, sw, z0, side, alt) }); q.xs.push(x);
     for (let i = 0; i < n; i++) seats.push({ x, z: z0 + .05 / 2 + sw * (i + .5), win: i === 0 && z0 < 0 || i === n - 1 && z0 > 0, rk: q.id + ':' + (q.xs.length - 1), i, n });
     solid.push([x - .47, x + .32, z0, z0 + bw]); };
   const wrow = o.wheel ? (o.wheel > 0 ? rows[rows.length - 1] : rows[0]) : null, marks = [];
@@ -1409,13 +1409,13 @@ function seatLod(I, x) { const R = SEATR * Math.max(.67, QL().lod) * Math.max(1,
 function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs.ins[i];
   const n = cs.list.length, nose = i === 0 ? 1 : i === n - 1 ? -1 : 0, no = carNoOf(tr, n, i), f = carFac(cs.key, n, no), hiS = carNoOf(tr, n, 0) === 1 ? -1 : 1;
   let pE = hiS > 0 ? f.hi : f.lo, nE = hiS > 0 ? f.lo : f.hi; if (nose === 1 && pE) { nE = nE || pE; pE = null; } if (nose === -1 && nE) { pE = pE || nE; nE = null; }
-  const o = { pE, nE, vend: f.vend ? (nose === 1 ? -1 : 1) : 0, ab2: f.ab2, seat: f.seat, alt: f.alt, fab: f.fab, head: f.head, gHead: f.gHead, carpet: f.carpet, wheel: pE === 'mp' ? 1 : nE === 'mp' ? -1 : 0 }; for (const k in o) if (!o[k]) delete o[k];
+  const o = { pE, nE, vend: f.vend ? (nose === 1 ? -1 : 1) : 0, ab2: f.ab2, seat: f.seat, alt: f.alt, fab: f.fab, head: f.head, kit: f.kit, gHead: f.gHead, carpet: f.carpet, wheel: pE === 'mp' ? 1 : nE === 'mp' ? -1 : 0 }; for (const k in o) if (!o[k]) delete o[k];
   const v = saloon(cs.key, nose, carClass(cs.key, n, no), o), g = new THREE.Group();
   const late = (...L) => { for (const m of L) { m.renderOrder = 2; g.add(m); } }; // walls, floor and ceiling after the seats (0) and the people (1): what those hide is then never coloured
   late(new THREE.Mesh(v.geo, INM)); if (v.lgeo) g.add(new THREE.Mesh(v.lgeo, INL)); for (const [k, fg] of v.fab) g.add(new THREE.Mesh(fg, fabMat(k))); if (v.chr) g.add(new THREE.Mesh(v.chr, washMats().chrome)); if (v.cer) g.add(new THREE.Mesh(v.cer, washMats().ceramic));
   { const R = v.TR; late(new THREE.Mesh(R.geo, bagMat(R.kind)), new THREE.Mesh(R.floor, bagMat(R.fk))); g.add(new THREE.Mesh(R.lamp, INL), new THREE.Mesh(v.glg, glassMat())); }
   const rows = v.rowsets.map(q => { const f = geo => { const m = new THREE.InstancedMesh(geo, bagMat(q.row.mat), q.xs.length); m.boundingSphere = SEATBS; m.count = 0; g.add(m); return m; }; return { q, near: f(q.row.near), far: f(q.row.far) }; });
-  for (const r of rows) if (!r.q.row.mat.startsWith('kit:')) seatKit(r.q.row.L).then(K => K && cs.ins && cs.ins[i] === I && kitSwap(I)); // the seats made in Blender, if they were not here in time
+  for (const r of rows) if (!r.q.row.mat.startsWith('kit:')) seatKit(r.q.row.L, r.q.row.col).then(K => K && cs.ins && cs.ins[i] === I && kitSwap(I)); // the seats made in Blender, if they were not here in time
   const ms = mvState(tr, no), mv = { st: ms, live: new Map(), blinds: new Blinds(v.blinds, v.wood, ms.bl, g), tabs: v.TR.tabs ? new WallTabs(v.TR.tabs, ms.tab, g) : null, bins: null };
   // the automatic doors: a leaf in the style of the series that slides into the wall beside the opening
   const gd = v.parts.map(pp => { const m = new THREE.Group(), R = v.TR; m.add(new THREE.Mesh(R.leaf, bagMat(R.leafK))); if (R.glass) { R.glg = R.glg || (() => { const q = plate(R.glass), G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.Float32BufferAttribute(q.p, 3)); G2.setAttribute('normal', new THREE.Float32BufferAttribute(q.n, 3)); G2.setIndex(q.i); G2.rotateY(Math.PI / 2); return G2; })(); m.add(new THREE.Mesh(R.glg, INDG)); }
@@ -1455,6 +1455,9 @@ function saloonInst(cs, i, tr) { cs.ins = cs.ins || []; if (cs.ins[i]) return cs
   const I = { mv, rows, g, v, gd, sd, no, nose, rd, bw, ur, tp, wash, mirs, crew, pl }; cs.ins[i] = I; for (const k in ms.rows) mvRow(I, k); return I; }
 // ---------- what you can move in the car (moves.js) ----------
 // seats that have arrived take the places of the ones drawn in the meantime
+// the seats of the train you are looking at, one kind after the other, the most common first
+async function seatsOf(tr) { const n = cars(tr), L = []; for (const c of ['o', 'g', 'gran']) for (let no = 1; no <= n; no++) if (carClass(tr.ser, n, no) === c) L.push([c, carFac(tr.ser, n, no)]);
+  for (const [c, f] of L) { const k = seatLook(tr.ser, c, f); await seatKit(k); if (f.alt) await seatKit(k, f.alt); if (followTr !== tr) return; } }
 function kitSwap(I) { for (const r of I.rows) { const o = r.q.row; if (!o.mat.startsWith('kit:')) r.q.row = seatRow(o.L, o.n, o.sw, o.z0, o.side, o.col); if (r.near.geometry === r.q.row.near) continue; r.near.geometry = r.q.row.near; r.far.geometry = r.q.row.far; r.near.material = r.far.material = bagMat(r.q.row.mat); } for (const [k, R] of [...I.mv.live]) { R.dispose(); I.mv.live.delete(k); mvRow(I, k); } I.lx = null; }
 // How everything stands is kept with the train and the car number, so you find it the way you left it: rows (turned, backs, tables, ..), blinds, wall tables
 function mvState(tr, no) { const m = tr.__mv || (tr.__mv = {}); return m[no] || (m[no] = { rows: {}, bl: {}, tab: {}, fold: {} }); }
@@ -1495,7 +1498,7 @@ function mvHit(S, ray) { const o = ray.origin, d = ray.direction, I = S.I, v = I
   I.gd.forEach(({ pp, o: op }) => { const t = (pp.x - o.x) / d.x; if (!(t > 0) || t > 6) return; const z = o.z + d.z * t, y = o.y + d.y * t - IFY; if (Math.abs(z - pp.z) < pp.w / 2 && y < pp.h && op > .5) return; put(t + .02, null); }); // the wall between the seats and the deck
   for (const q of v.rowsets) for (let xi = 0; xi < q.xs.length; xi++) { const x = q.xs[xi]; if (Math.abs(x - o.x) > 3.2) continue; const rk = q.id + ':' + xi, R = I.mv.live.get(rk), h = rowHit(q.row, x, IFY, R, o, d); if (!h) continue; const n = q.row.n, sp = specOf(q.row.L), pl = i => rowSeats(I, rk).find(s => placeOf(R && R.st, s.i, n) === i), mine = S.seat != null && v.seats[S.seat].rk === rk;
       let run = null; const low = !mine && S.seat == null && (h.part === 'arm' ? h.y < .56 && !(h.i > 0 && h.i < n) : h.y < .36 && /base|leg|foot/.test(h.part)); /* the side panel and the foot, where the pedal is */ if (low) run = () => mvTurn(S, rk); else if (h.part === 'arm') { const mid = h.i > 0 && h.i < n; if (mid && sp.arm) run = () => mvArm(S, rk, h.i); else if (mine) { const s = v.seats[S.seat], g = placeOf(R && R.st, s.i, n); if (h.i === g || h.i === g + 1) run = () => mvSeat(S, s, sp.side && !q.row.kin[1 + g * 7] ? 'side' : 'r'); } }
-      else if (h.part === 'side') run = () => mvSeat(S, pl(h.i), 'side'); else if (h.part === 'tray') run = q.row.kin[1 + h.i * 7] ? () => mvSeat(S, pl(h.i), 'tr') : null; else if (h.part === 'back' && h.from === 'rear' && !mine && q.row.kin[1 + h.i * 7] && h.y > .62 && h.y < 1.2) run = () => mvSeat(S, pl(h.i), 'tr');
+      else if (h.part === 'side') run = () => mvSeat(S, pl(h.i), 'side'); else if (h.part === 'tray') run = q.row.kin[1 + h.i * PS] ? () => mvSeat(S, pl(h.i), 'tr') : null; else if (h.part === 'back' && h.from === 'rear' && !mine && q.row.kin[1 + h.i * PS] && h.y > .62 && h.y < 1.2) run = () => mvSeat(S, pl(h.i), 'tr');
       else if (h.part === 'leg' && sp.leg) run = () => mvSeat(S, pl(h.i), 'leg'); else if (h.part === 'foot' && sp.foot) run = () => mvSeat(S, pl(h.i), 'ft');
       if (!(mine && h.d < .3 && !run)) put(h.d, run); }
   I.mv.vend.forEach(q => { const t = (q.q.z - o.z) / d.z, x = o.x + d.x * t, y = o.y + d.y * t; if (t > 0 && Math.abs(x - q.q.x) < .3 && Math.abs(y - q.q.y) < .85) put(t, () => mvVend(S, q), 2.2); });
@@ -1538,7 +1541,7 @@ function mvFrame(S, cs, dt) { const now = performance.now(), chk = now - (IN_.mv
     if (chk && j === S.ci && M.live.size) for (const [k, R] of M.live) for (const s of rowSeats(I, k)) if (seatOthers(S, s)) { const st = R.st; if (st.turn) st.turn = 0; const q = st.s[placeOf(st, s.i, s.n)]; q.r = q.side = q.leg = 0; } // somebody sits down there: they put their seat right
     if (chk && j === S.ci) for (const [k, R] of M.live) for (const s of rowSeats(I, k)) { const q = R.st.s[placeOf(R.st, s.i, s.n)]; if (!q.tr) continue; const f = seatDir(I, s), b = I.v.seats.find(p => p.rk && Math.abs(p.z - s.z) < .12 && (s.x - p.x) * f > .3 && (s.x - p.x) * f < 1.45); if (b && seatOthers(S, b)) q.tr = 0; } } }
 // your eyes when the back leans: they swing round the same axis as the back; S.eye0 is where they would be sitting up, for the body
-function mvEye(S) { const e = S.p.clone(), s = S.seat != null ? S.I.v.seats[S.seat] : null; S.lean = 0; S.eye0 = null; if (!s || !s.rk) return e; const R = S.I.mv.live.get(s.rk); if (!R) return e; const g = placeOf(R.st, s.i, s.n), P = R.P[2 + g * 7 - 1], D = Math.atan2(P[1], P[0]), f = seatDir(S.I, s), sl = P[2] - (-.25 - Math.cos(D) * -.25 + Math.sin(D) * .47); if (Math.abs(D) < 1e-4) return e;
+function mvEye(S) { const e = S.p.clone(), s = S.seat != null ? S.I.v.seats[S.seat] : null; S.lean = 0; S.eye0 = null; if (!s || !s.rk) return e; const R = S.I.mv.live.get(s.rk); if (!R) return e; const g = placeOf(R.st, s.i, s.n), P = R.P[1 + g * PS], D = Math.atan2(P[1], P[0]), f = seatDir(S.I, s), sl = P[2] - (-.25 - Math.cos(D) * -.25 + Math.sin(D) * .47); if (Math.abs(D) < 1e-4) return e;
   S.lean = D; e.x += f * sl; S.eye0 = e.clone(); const rx = (e.x - f * sl - s.x) * f + .25, ry = e.y - IFY - .47; e.x = s.x + f * (-.25 + sl + Math.cos(D) * rx - Math.sin(D) * ry); e.y = IFY + .47 + Math.sin(D) * rx + Math.cos(D) * ry; return e; }
 const mvHead = (S, e) => { const s = S.seat != null ? S.I.v.seats[S.seat] : null; return s && s.rk ? new THREE.Vector3(e.x, e.y, s.z) : e; }; // you lean a little out of the middle to see more, your body stays between the armrests
 // your body leans back with the seat, turned about the hips, and the legrest lifts your legs
@@ -2437,7 +2440,7 @@ function init() {
 function open3D(tr, opt = {}) { footEnd(); camState.car = 0; { const DR = window.SKDRV; if (DR && DR.player() && DR.get(tr) !== DR.player()) DR.release(DR.player().tr); } if (SND.on) { try { sndInit(); SND.ctx.resume(); } catch (e) { } }
   if (!el) init(); window.__3don = true; followTr = tr; prewarmTr = null; clearInterval(prewarmT); tgtInit = false; if (!tr.path) SK.build(tr); el.classList.add('on'); onResize();
   hud.querySelector('.nm').textContent = `${tr.kana} ${tr.no}號`; hud.querySelector('.sr').textContent = (SK.SERIES[tr.ser] || SK.SERIES.N700S).label + `・${cars(tr)} 節`;
-  seatKit(seatLook(tr.ser, 'o')); if (!CAB) try { buildCab(SK.SERIES[tr.ser] ? tr.ser : 'N700S'); if (renderer.compileAsync) renderer.compileAsync(cabScene, cabCam).catch(() => { }); } catch (e) { console.warn('cab', e); } // built while the view is still fading in, so stepping into the cab later doesn't stop the picture
+  seatsOf(tr); if (!CAB) try { buildCab(SK.SERIES[tr.ser] ? tr.ser : 'N700S'); if (renderer.compileAsync) renderer.compileAsync(cabScene, cabCam).catch(() => { }); } catch (e) { console.warn('cab', e); } // built while the view is still fading in, so stepping into the cab later doesn't stop the picture
   setMode(0); for (const k in ZM.L) ZM.L[k].z = ZM.L[k].c = 1; heading = 0; last = performance.now(); anim = opt.fromMap ? { t0: performance.now(), dur: 2600, abs: Math.PI / 2 - (opt.rot || 0), dist0: opt.alt || 3000 } : null; el.style.opacity = 0; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 1; }); SKPERF.fresh(); SKCAF(raf); raf = SKRAF(frame); drvUI(); LOOK.no = LOOK.click = false; LOOK.bad = 0; lookOn(); lookTip();
 }
 // ---------- driving mode (drive.js): hand the followed train to the player, who works the lever from the cab ----------
