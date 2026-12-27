@@ -144,8 +144,9 @@
   let MATES = null;
   const mateOf = tr => {
     if (!MATES) { MATES = new Map(); const all = SK.TRAINS ? SK.TRAINS() : [], bigs = all.filter(t => BIG.includes(t.ser));
-      for (const m of all) { if (!MINI.includes(m.ser)) continue; let best = null, bn = 1;
-        for (const b of bigs) { const n = shared(m, b).length; if (n > bn) { bn = n; best = b; } }
+      const at = new Map(), put = (k, b) => { const L = at.get(k); L ? L.push(b) : at.set(k, [b]); }; for (const b of bigs) for (const x of b.st) { if (x[1] != null) put(x[0] + 'a' + x[1], b); if (x[2] != null) put(x[0] + 'd' + x[2], b); } // who is where, and when
+      for (const m of all) { if (!MINI.includes(m.ser)) continue; let best = null, bn = 1; const c = new Set(); for (const x of m.st) { for (const b of x[1] != null && at.get(x[0] + 'a' + x[1]) || []) c.add(b); for (const b of x[2] != null && at.get(x[0] + 'd' + x[2]) || []) c.add(b); }
+        for (const b of bigs) { if (!c.has(b)) continue; const n = shared(m, b).length; if (n > bn) { bn = n; best = b; } }
         if (best && !MATES.has(best)) { MATES.set(m, best); MATES.set(best, m); } } }
     return MATES.get(tr) || null; };
   const upbound = tr => { const S = SK.S || {}, a = S[tr.st[0][0]], b = S[tr.st[tr.st.length - 1][0]]; return !!(a && b && b.ll[0] < a.ll[0]); };

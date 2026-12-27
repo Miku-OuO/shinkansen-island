@@ -400,20 +400,23 @@ function clearTime(times,t,tm,lo,hi,out){ // first start (or arrival) time near 
   if(!times||!times.length)return t;const busy=(a,b)=>{let l=0,r=times.length;while(l<r){const m=(l+r)>>1;if(times[m]<a)l=m+1;else r=m}return l<times.length&&times[l]<=b};
   for(let k=0;k<=40;k++){for(const sgn of out?[1,-1]:[1]){const c=t+sgn*k*30;if(c<lo||c>hi)continue;const a=out?c-tm-60:c-60,b=out?c+60:c+tm+60;if(!busy(a,b))return c}}return t}
 function routeAt(st,k){const R=DEPOT.routes;if(R[st+'|'+k]&&R[st+'|'+k].slots.length)return R[st+'|'+k];for(const key in R)if(key.startsWith(st+'|')&&R[key].slots.length)return R[key];return null}
-function planService(){if(!DEPOT||!TRAINS.length||TRAINS.planned)return;TRAINS.planned=1;
-  const EVT=new Map();for(const tr of TRAINS){const s=tr.st;for(let i=0;i<s.length;i++){if(s[i][1]==null&&s[i][2]==null)continue;const nb=s[i+1]?s[i+1][0]:s[i-1]?s[i-1][0]:null;if(!nb)continue;const k=s[i][0]+'|'+lineOf(s[i][0],nb);let L=EVT.get(k);if(!L)EVT.set(k,L=[]);if(s[i][1]!=null)L.push(s[i][1]*60);if(s[i][2]!=null&&s[i][2]!==s[i][1])L.push(s[i][2]*60)}}for(const L of EVT.values())L.sort((a,b)=>a-b);
-  const arr=[],dep=[];for(const tr of TRAINS){tr.pre=tr.post=null;const s=stops(tr);if(s.length<2)continue;tr.len=nCars(tr)*25;
+function planService(){if(!DEPOT||!TRAINS.length||TRAINS.planned)return;TRAINS.planned=1;PLJ=planG(TRAINS)}
+// a few ms a frame (all at once took .2 s on a phone): trains get their way from and to the depots one after the other
+let PLJ=null;function planStep(ms){const t0=performance.now();while(PLJ&&performance.now()-t0<ms)if(PLJ.next().done)PLJ=null}
+function* planG(TRAINS){
+  const EVT=new Map();let ny=0;for(const tr of TRAINS){if(++ny%60===0)yield;const s=tr.st;for(let i=0;i<s.length;i++){if(s[i][1]==null&&s[i][2]==null)continue;const nb=s[i+1]?s[i+1][0]:s[i-1]?s[i-1][0]:null;if(!nb)continue;const k=s[i][0]+'|'+lineOf(s[i][0],nb);let L=EVT.get(k);if(!L)EVT.set(k,L=[]);if(s[i][1]!=null)L.push(s[i][1]*60);if(s[i][2]!=null&&s[i][2]!==s[i][1])L.push(s[i][2]*60)}}for(const L of EVT.values())L.sort((a,b)=>a-b);
+  yield;const arr=[],dep=[];for(const tr of TRAINS){tr.pre=tr.post=null;const s=stops(tr);if(s.length<2)continue;tr.len=nCars(tr)*25;
     arr.push({tr,st:tr.to,nb:s.at(-2)[0],t:tr.t1});dep.push({tr,st:tr.from,nb:s[1][0],t:tr.t0})}
   // turnbacks: an arriving set leaves again from the same platform toward where it came from
   const byKey=new Map();for(const d of dep){const k=d.st+'|'+d.nb+'|'+d.tr.ser+'|'+d.tr.len;(byKey.get(k)||byKey.set(k,[]).get(k)).push(d)}for(const v of byKey.values())v.sort((a,b)=>a.t-b.t);
-  arr.sort((a,b)=>a.t-b.t);for(const a of arr){const L=byKey.get(a.st+'|'+a.nb+'|'+a.tr.ser+'|'+a.tr.len);if(!L)continue;const i=L.findIndex(d=>!d.used&&d.t>=a.t+360&&d.t<=a.t+3000);if(i<0)continue;const d=L[i];d.used=a.used=1;
+  yield;arr.sort((a,b)=>a.t-b.t);for(const a of arr){const L=byKey.get(a.st+'|'+a.nb+'|'+a.tr.ser+'|'+a.tr.len);if(!L)continue;const i=L.findIndex(d=>!d.used&&d.t>=a.t+360&&d.t<=a.t+3000);if(i<0)continue;const d=L[i];d.used=a.used=1;
     a.tr.post={type:'turn',until:a.t+90,next:d.tr};d.tr.pre={type:'turn',from:a.t+90,prev:a.tr}}
   // the rest run empty to or from a depot (or wait at the platform where there is none)
   const ev=[];for(const a of arr){if(a.used)continue;const r=routeAt(a.st,lineOf(a.st,a.nb));if(r&&r.slots.length)ev.push({io:1,a,r,t:a.t+240});else a.tr.post={type:'stand',until:a.t+600}}
   for(const d of dep){if(d.used)continue;const r=routeAt(d.st,lineOf(d.st,d.nb));if(r&&r.slots.length)ev.push({io:0,d,r,t:d.t-900});else d.tr.pre={type:'stand',from:d.t-900}}
   const occ=new Map(),parked=new Map(),free=(dn,id,t0,t1)=>!(occ.get(dn+'|'+id)||[]).some(([a,b])=>a<t1&&b>t0),take=(dn,id,t0,t1,o)=>{const k=dn+'|'+id;(occ.get(k)||occ.set(k,[]).get(k)).push(o?o:[t0,t1])};
   ev.sort((x,y)=>x.t-y.t);
-  for(const e of ev){const tr=e.io?e.a.tr:e.d.tr,dn=e.r.d,len=tr.len;
+  for(const e of ev){yield;const tr=e.io?e.a.tr:e.d.tr,dn=e.r.d,len=tr.len;
     if(e.io){ // into the depot: pick a free parking track long enough for this set
       const cand=e.r.slots.filter(s=>s.L>=len+15);let best=null,legs=null;for(const s of cand){legs=slotLegs(tr.to,s,len);if(!legs)continue;const tin=e.t+legsTime(legs);if(free(dn,s.n.at(-1),tin,tin+3600)){best=s;break}}
       if(!best){tr.post={type:'stand',until:e.a.t+600};continue}const ts=clearTime(EVT.get(tr.to+'|'+lineOf(tr.to,e.a.nb)),e.t,mainLineTime(legs,0),e.t,e.t+720,0),tin=ts+legsTime(legs),iv=[tin,86400];take(dn,best.n.at(-1),0,0,iv);
@@ -617,7 +620,7 @@ $('back').onclick=()=>{setFollow(true);if(view.z<FZ*4)view.z=FZ*6};
 $('rnd').onclick=()=>pickRandom();
 const setZen=v=>{zen=v;$('zen').setAttribute('aria-pressed',v);if(v){pickRandom();zenAt=performance.now()}};$('zen').onclick=()=>setZen(!zen);
 let running=[],lastRun=-1e9,lastSim=null;const SCAN={i:0,L:[],T:null};
-function scan(n){for(const e=Math.min(TRAINS.length,SCAN.i+n);SCAN.i<e;SCAN.i++){const tr=TRAINS[SCAN.i];if(stopOf(tr)==='all')continue;const ts=sim-delayOf(tr);let p=window.SKDRV&&SKDRV.pos(tr)||posOf(tr,ts);if(!p&&ts<3*3600)p=posOf(tr,ts+86400);if(window.SKCOL)p=SKCOL.pos(tr,p);if(p)SCAN.L.push({tr,p})}}
+function scan(n,ms=1e9){const t0=performance.now();for(const e=Math.min(TRAINS.length,SCAN.i+n);SCAN.i<e&&(SCAN.i%4||performance.now()-t0<ms);SCAN.i++){const tr=TRAINS[SCAN.i];if(stopOf(tr)==='all')continue;const ts=sim-delayOf(tr);let p=window.SKDRV&&SKDRV.pos(tr)||posOf(tr,ts);if(!p&&ts<3*3600)p=posOf(tr,ts+86400);if(window.SKCOL)p=SKCOL.pos(tr,p);if(p)SCAN.L.push({tr,p})}}
 function pickRandom(){const c=running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&!r.p.svc&&!r.tr.rogue&&r.tr!==sel);if(!c.length)return;select(c[Math.floor(Math.random()*c.length)].tr);setFollow(true);if(view.z<FZ*4)view.z=FZ*6}
 let sceneScroll=0,sceneInfo={kind:'rural',sun:30,snow:false,fuji:false,tunnel:false},sceneAt=0;
 function select(tr){sel=tr;board=null;$('board').classList.remove('on');if(!tr.path)build(tr);
@@ -687,9 +690,12 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;SKREC.at('時刻�
   const ds=jstDate(dayOff);loadTT(kindOf(ds));
   if(rotAnim){const u=Math.min(1,(t-rotAnim.t)/400);const e=u*u*(3-2*u);const tgt=rotAnim.from+(rotAnim.to-rotAnim.from)*e;rotateAt(OX,OY,tgt-view.rot);if(u>=1)rotAnim=null}
   put('t',hm(sim));put('dkind',(dayOff&&!live?ds.replace(/^(\d+)-0?(\d+)-0?(\d+)$/,'$1/$2/$3'):'JST')+(ttKind?'・'+KNAME[ttKind]:''));put('mode',live&&rate===1?'LIVE':rate===0?'暫停':rate<0?'倒轉 '+(-rate)+'×':rate===1?'指定時間':rate+'× 快轉');
+  if(PLJ)planStep(window.__3don?3:5);
   // the whole timetable is looked through 5 times a second, a slice on each frame, so no single frame carries all of it
-  if(lastSim===null||Math.abs(sim-lastSim)>600||SCAN.T!==TRAINS){SCAN.T=TRAINS;SCAN.i=0;SCAN.L=[];scan(TRAINS.length)}else if(SCAN.i<TRAINS.length)scan(Math.max(8,Math.ceil(TRAINS.length*dt/.17)));
-  if(SCAN.i>=TRAINS.length&&t-lastRun>=200||lastSim===null||Math.abs(sim-lastSim)>600){lastRun=t;lastSim=sim;running=SCAN.L;if(window.SKCOL)running.push(...SKCOL.extra());SCAN.i=0;SCAN.L=[]}
+  if(lastSim===null||Math.abs(sim-lastSim)>600||SCAN.T!==TRAINS){SCAN.T=TRAINS;SCAN.i=0;SCAN.L=[];SCAN.full=1;lastSim=sim;if(!running.length)running=SCAN.L}
+  // a new timetable or another time of day: all trains at once took .3 s on a phone, so a few ms a frame; the old ones stay till the new ones are all found
+  if(SCAN.full){scan(TRAINS.length,window.__3don?4:7);if(SCAN.i>=TRAINS.length){SCAN.full=0;lastRun=-1e9}}else if(SCAN.i<TRAINS.length)scan(Math.max(8,Math.ceil(TRAINS.length*dt/.17)));
+  if(SCAN.i>=TRAINS.length&&t-lastRun>=200){lastRun=t;lastSim=sim;running=SCAN.L;if(window.SKCOL)running.push(...SKCOL.extra());SCAN.i=0;SCAN.L=[]}
   if(window.__3don){SKRAF(frame);return}
   SKPERF.drawn(t);SKREC.at('地圖底圖');
   let sp=null;if(sel){const r=running.find(r=>r.tr===sel);sp=r?(r.p=SK.posOf(sel)||r.p):null}
@@ -772,12 +778,12 @@ Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,
   step:d=>{live=false;sim+=d;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}},ttReady:()=>ttKind===kindOf(curDS()),load3D,fail3D,closeAll,setFollow:v=>setFollow(v)});
 // the ring round the button in use is for the keyboard: with a finger or the mouse it only stayed lit where nobody had asked for it
 addEventListener('pointerdown',()=>document.documentElement.classList.add('ptr'),true);addEventListener('keydown',e=>{if(e.key==='Tab')document.documentElement.classList.remove('ptr')},true);
-let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=87')})().catch(e=>{threeP=null;throw e});return threeP}
+let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=88')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 // the map lies still: no finger on it, no flight, nothing moved for a moment
-let restT=0;for(const t of ['pointerdown','pointermove','pointerup','wheel'])addEventListener(t,()=>{restT=performance.now()},{capture:true,passive:true});SK.rest=()=>!ptrs.size&&!zoomAnim&&performance.now()-restT>500;
+let restT=0;for(const t of ['pointerdown','pointermove','pointerup','wheel'])addEventListener(t,()=>{restT=performance.now()},{capture:true,passive:true});SK.rest=(ms=500)=>!ptrs.size&&!zoomAnim&&performance.now()-restT>ms;
 // while it does, the station in the middle (名古屋 while all of Japan is in view) is made ready before anybody taps it
-let warmSt='';setInterval(()=>{if(!window.warm3D||window.__3don||sel||board||window.SKDSP&&window.SKDSP.on||!SK.rest()||performance.now()-restT<900||document.hidden||navigator.connection&&navigator.connection.saveData)return;let n='名古屋',d=Math.min(W,H)*.6;if(W/view.z*111<50){n=null;for(const k in S){const [x,y]=P(...S[k].ll),q=Math.hypot(x-W/2,y-H/2);if(q<d){d=q;n=k}}}else if(warmSt)return;else d=0;if(n&&n!==warmSt&&window.warm3D(n,!!d))warmSt=n},500);
+let warmSt='';setInterval(()=>{if(!window.warm3D||window.__3don||sel||board||window.SKDSP&&window.SKDSP.on||!SK.rest(2500)||document.hidden||navigator.connection&&navigator.connection.saveData)return;let n='名古屋',d=Math.min(W,H)*.6;if(W/view.z*111<50){n=null;for(const k in S){const [x,y]=P(...S[k].ll),q=Math.hypot(x-W/2,y-H/2);if(q<d){d=q;n=k}}}else if(warmSt)return;else d=0;if(n&&n!==warmSt&&window.warm3D(n,!!d))warmSt=n},500);
 let zoomAnim=null,back2D=null;
 $('go3d').onclick=async()=>{if(!sel||zoomAnim)return;const tr=sel;$('go3d').disabled=true;
   setFollow(true);setZen(false);$('info').style.visibility='hidden';const z0=view.z,z1=111000/3;zoomAnim={t0:performance.now(),dur:1600,z0,z1};back2D={z:z0};
@@ -846,7 +852,7 @@ if(!document.hidden)start();
 </script>
 <script src="settings.js?v=30"></script>
 <script src="sound.js"></script>
-<script src="drive.js?v=23"></script>
+<script src="drive.js?v=24"></script>
 <script src="collide.js"></script>
 <script src="dispatch.js"></script>
 <script src="curve.js"></script>
