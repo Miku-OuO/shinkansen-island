@@ -34,7 +34,7 @@ const BAND = { C: '#f08300', W: '#1c4f9c', E: '#3f9a3c', K: '#4a4f57', H: '#8cc1
 // things in the middle of the platform: [kind, u]
 const PLAN = [['bench', -183], ['wait', -160], ['bench', -139], ['vends', -121], ['bench', -96], ['kiosk', -78], ['bench', -57], ['bench', -36], ['vends', -17], ['bench', 7], ['stall', 30], ['bench', 52], ['wait', 72], ['bench', 92], ['kiosk', 114], ['vends', 139], ['bench', 160], ['bench', 185]];
 const PLAN2 = [['bench', 6], ['vends', 30], ['bench', 54], ['wait', 78], ['bench', 101], ['bench', 124], ['vends', 146], ['bench', 170], ['bench', 191]]; // mirrored to the other half, without the waiting room there
-const SIZE = { bench: [1.1, .55], wait: [3.95, 1.2], vends: [2.45, .5], kiosk: [2.65, 1.45], stall: [2.85, 1.25] };
+const SIZE = { bench: [1.1, .55], wait: [3.95, 1.2], vends: [2.45, .5], kiosk: [2.65, 1.45], stall: [2.85, 1.25], pkB: [3.1, 1.36], pkK: [3.1, 1.36], pkN: [3.66, 1.34] };
 const FAR = { bay: 40, rail: 24, bench: 80, glow: 60, glowH: 140, wait: 400, all: 1e4 };
 
 let KIT = null; // geometry by name, materials
@@ -99,7 +99,9 @@ export class Dress {
       // what stands on it: in the middle of an island, along the back of a platform beside a track
       const put = (k, u) => { if (u < lo + 6 || u > hi - 6 || this.T && Hall.clash(this.T, q, u, SIZE[k][0])) return; if (k === 'kiosk' && !big) k = 'vends'; if (k === 'stall' && !STALL[this.pf.s]) k = big ? 'kiosk' : 'vends'; const deep = I.two ? I.W > 8.3 : I.W > 7.3; if (!deep && (k === 'kiosk' || k === 'stall' || k === 'wait')) k = k === 'wait' ? 'bench' : 'vends'; if (!I.two && !I.out && k === 'wait') k = 'bench';
         const w = I.two ? I.c : ew + side * (I.W - ({ bench: .72, vends: .62, wait: 1.45, kiosk: 1.7, stall: 1.6 })[k]), M = this.M(u, w, y, I.two ? 1 : -side); this.put(k, M); this.solid(M, ...SIZE[k]); this.boxes.push([M.clone().invert(), ...SIZE[k], y]); };
-      if (big && hi - lo > 300) for (const [k, u] of PLAN) put(k, q % 2 ? -u : u); else for (const [k, u] of PLAN2) { put(k, u); put(k === 'wait' ? 'bench' : k, -u - 9); } });
+      // where the shops of a platform are known (halls.js) they stand there, drawn by the hall; the rest of the plan goes round them
+      const own = (this.T && this.T.plat || []).filter(p => p[0] === q); for (const [, k, u] of own) { const M = this.M(u, I.c, y, 1); this.solid(M, ...SIZE[k]); this.boxes.push([M.clone().invert(), ...SIZE[k], y]); }
+      if (big && hi - lo > 300) for (const [k, u0] of PLAN) { const u = q % 2 ? -u0 : u0; if (own.length && (k === 'kiosk' || k === 'stall' || own.some(p => Math.abs(p[2] - u) < SIZE[p[1]][0] + SIZE[k][0] + 1.6))) continue; put(k, u); } else for (const [k, u] of PLAN2) { put(k, u); put(k === 'wait' ? 'bench' : k, -u - 9); } });
     for (const e of this.edges) { const { I, side } = e, y = I.top, w = e.t + side * OV, st = this.step, ga = []; e.w = w; e.y = y; e.gates = ga; if (!this.gate) continue; const F_ = (u, dx = 0) => this.M(u + dx * side, w, y, side);
       for (let j = this.jl ? 0 : Math.ceil((lo + 4) / st); j * st <= hi - 4; j++) { const u = j * st, G = { u, o: 0, want: 0 }; ga.push(G); if (this.gate < 2) continue; for (const s of [1, -1]) { this.put('gbox', F_(u, s * (LEAF + .3))); this.solid(F_(u, s * (LEAF + .3)).multiply(new THREE.Matrix4().makeTranslation(0, 0, .29)), .3, .17); } this.fence(F_(u), -LEAF, LEAF, G); }
       const gp = LEAF + (this.gate > 1 ? .6 : 0), cuts = [lo, ...ga.flatMap(G => [G.u - gp, G.u + gp]), !hi ? -LEAF - .6 : hi]; for (let i = 0; i < cuts.length; i += 2) this.rail(cuts[i], cuts[i + 1], w, y, side); } }
@@ -138,7 +140,7 @@ export class Dress {
     strip(K.edge);
     this.eye = null; this.ready = true; }
   // stairs, escalators, lifts and the hall they lead to come after the platform itself
-  hallBuild() { const K = this.K; return loadHall({ loadAsync: this.D.load }, K, bent).then(Q => { if (!Q.matP) { Q.matP = lit(new THREE.MeshLambertMaterial({ map: Q.M.map })); } return Q; }); }
+  hallBuild() { const K = this.K; return loadHall({ loadAsync: this.D.load }, K, bent).then(Q => { if (!Q.matP) { Q.matP = lit(new THREE.MeshLambertMaterial({ map: Q.M.map })); Q.matS = lit(new THREE.MeshLambertMaterial({ map: Q.M.shop.map })); } return Q; }); }
   shift(f, M, a, d) { const v = new THREE.Vector3(Math.sin(a) * d, 0, Math.cos(a) * d).transformDirection(M).multiplyScalar(d); for (let k = f.p.length - 12; k < f.p.length; k += 3) { f.p[k] += v.x; f.p[k + 1] += v.y; f.p[k + 2] += v.z; } } // out to the front of a stall
   dispose() { if (this.inn) this.inn.dispose(); for (const t of this.tex || []) t.dispose(); for (const m of this.mats || []) m.dispose(); this.ready = false; }
 
