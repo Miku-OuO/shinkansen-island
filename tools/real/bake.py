@@ -1,6 +1,6 @@
 # second half of stall.py: works out the light and writes the files
 import time; T0_ = time.time()
-SMP = 32 if FAST else 420; SC.cycles.samples = SMP; SC.render.bake.use_pass_direct = True; SC.render.bake.use_pass_indirect = True; SC.render.bake.use_pass_color = False; SC.render.bake.margin = 4; NAMES = ['stall', 'near', 'bay', 'edge']; LI = {n: np.zeros((len(AR[n]['p']), 3), np.float32) for n in NAMES}
+SMP = 32 if FAST else 420; SC.cycles.samples = SMP; SC.render.bake.use_pass_direct = True; SC.render.bake.use_pass_indirect = True; SC.render.bake.use_pass_color = False; SC.render.bake.margin = 4; NAMES = ['stall', 'prox', 'bay', 'edge']; LI = {n: np.zeros((len(AR[n]['p']), 3), np.float32) for n in NAMES}
 FM = surf('floorM', None, (.56, .49, .37)); FL.data.materials[0] = FM; FI = bpy.data.images.new('fl', 1000, 440, float_buffer=True); FI.colorspace_settings.name = 'Non-Color'; nd = FM.node_tree.nodes.new('ShaderNodeTexImage'); nd.image = FI; FM.node_tree.nodes.active = nd; FLO = np.zeros((440, 1000, 3), np.float32)
 CAMD = bpy.data.cameras.new('pan'); CAMD.type = 'PANO'
 try: CAMD.panorama_type = 'EQUIRECTANGULAR'

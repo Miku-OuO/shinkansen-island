@@ -1,6 +1,6 @@
 # third part of stall.py: the files for the page (run again alone with ONLYWRITE=1 to change only this)
 from PIL import Image, ImageFilter
-Q = np.load(os.path.join(DIR, 'light.npz')); FLO, ENV = Q['FLO'], Q['ENV']; LI = {n: Q[n] for n in ('stall', 'near', 'bay', 'edge')}
+Q = np.load(os.path.join(DIR, 'light.npz')); FLO, ENV = Q['FLO'], Q['ENV']; LI = {n: Q[n] for n in ('stall', 'prox', 'bay', 'edge')}
 CAP = [max(np.percentile(np.concatenate([v[:, k] for v in LI.values()]), 99.7), np.percentile(FLO[..., k], 99.9)) for k in range(3)]; print('brightest', [round(float(c), 2) for c in CAP])
 enc = lambda v: np.sqrt(np.clip(v / np.array(CAP, np.float32), 0, 1))
 def soft(a, r): # a little smoother, without the grain of few samples
@@ -9,8 +9,6 @@ FLO = soft(FLO, 1.2); q = np.random.RandomState(8); im = lambda w, h: np.asarray
 wear = .42 * im(26, 12) + .30 * im(70, 31) + .18 * im(210, 92) + .10 * im(700, 300); zz = np.abs(np.linspace(-HW, HW, 440))[:, None]; wear = np.clip((wear - .5) * 2.4 + .5, 0, 1) * .75 + .25 * np.exp(-((zz - 3.4) / .9) ** 2) # walked darker and duller along the way
 FE = np.dstack([enc(FLO)[::-1] if 0 else enc(FLO), wear]); FE = FE[::-1]; Image.fromarray((FE * 255).round().astype('uint8'), 'RGBA').save(os.path.join(DIR, 'floorL.webp'), quality=94, method=6, alpha_quality=80)
 EC = 6.; e = np.sqrt(np.clip(ENV / EC, 0, 1)); Image.fromarray((e * 255).round().astype('uint8')).save(os.path.join(DIR, 'envL.webp'), quality=94, method=6)
-from mathutils.kdtree import KDTree
-def nearest(P, src): t = KDTree(len(src)); [t.insert(Vector(p), i) for i, p in enumerate(AR['near']['p'])]; t.balance(); return np.array([np.mean([LI['near'][i] for _, i, _ in t.find_n(Vector(p), 14)], 0) for p in P], np.float32)
 P_ = np.asarray(AR['stall']['p']); OUT = dict(stall=(abs(P_[:, 0]) > L - .01) | (P_[:, 1] > 2.3) | (P_[:, 1] < .02) | (P_[:, 2] > W - .06) | (abs(np.asarray(AR['stall']['n'])[:, 0]) > .9), bay=True, edge=True) # not the inside of the shelves, which really is dark
 def unhide(n): # a point that sits inside another part got no light at all and would draw a black smear over the face it belongs to: take the light from its neighbours
     I, N, L = AR[n]['i'], np.asarray(AR[n]['n']), LI[n].copy(); E_ = np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]]); E_ = np.concatenate([E_, E_[:, ::-1]]); tot = L @ np.array([1, 3.5, .4]); c = 0
@@ -18,14 +16,24 @@ def unhide(n): # a point that sits inside another part got no light at all and w
         w = tot[E_[:, 1]]; mx = np.zeros(len(L)); np.maximum.at(mx, E_[:, 0], w); bad = (tot < .16 * mx) & OUT[n]; ok = ~bad[E_[:, 1]] & bad[E_[:, 0]] & (w > .5 * mx[E_[:, 0]]); s_ = np.zeros_like(L); k_ = np.zeros(len(L)); np.add.at(s_, E_[ok, 0], L[E_[ok, 1]]); np.add.at(k_, E_[ok, 0], 1); d = k_ > 0; L[d] = s_[d] / k_[d][:, None] * .62; tot = L @ np.array([1, 3.5, .4]); c += int(d.sum())
     print(n, 'hidden points', c); LI[n] = L
 [unhide(n) for n in ('stall', 'bay', 'edge')]
-P_, N_ = np.asarray(AR['stall']['p']), np.asarray(AR['stall']['n']); to = np.where((abs(P_[:, 0] - T1) < .002) & (N_[:, 0] < -.9) & (P_[:, 2] < .57))[0]; fr = np.where((abs(P_[:, 0] - T0 + .004) < .003) & (N_[:, 0] > .9) & (P_[:, 2] < .57))[0]; print('side wall behind the counter', len(to), len(fr)) # it was turned the wrong way when the light was worked out: it takes that of the wall opposite
-for i in to: LI['stall'][i] = LI['stall'][fr[((P_[fr, 1:] - P_[i, 1:]) ** 2).sum(1).argmin()]]
 P_ = np.asarray(AR['bay']['p']); near_ = abs(abs(P_[:, 2]) - CZ) < .12; arm = near_ & (abs(P_[:, 0]) > .15) & (abs(P_[:, 0]) < 1.05) & (P_[:, 1] > 3.3) & (P_[:, 1] < roof(CZ) - .30); top_ = near_ & (abs(P_[:, 0]) < .17) & (P_[:, 1] > 3.) & (P_[:, 1] < 4.); m_ = LI['bay'][top_ | arm].max(0) * .55; LI['bay'][arm] = np.maximum(LI['bay'][arm], m_) # the slanting arms: one side was worked out from within
-LI['far'] = nearest(AR['far']['p'], AR['near']['p']); LI['glass'] = np.zeros((len(AR['glass']['p']), 3), np.float32); blob = bytearray(); META = dict(cap=[float(c) for c in CAP], envcap=EC, zone=[ZX, HW], env=[0, 1.6, 3.35], steel=K.trim['steel'][:2], mesh={})
-for n in ('stall', 'near', 'far', 'glass', 'bay', 'edge'):
-    A = AR[n]; sc = 8. if n == 'bay' else 16. if n == 'edge' else 4.; o = np.argsort(A['s'][A['i'][:, 0]], kind='stable'); I = A['i'][o]; n0 = int((A['s'][I[:, 0]] == 0).sum()); N = A['n'] / np.linalg.norm(A['n'], axis=1, keepdims=True); M = dict(scale=sc, count=len(A['p']), split=n0 * 3, index=len(I) * 3)
-    def put(k, a):
-        while len(blob) % 4: blob.append(0)
-        M[k] = len(blob); blob.extend(a.tobytes())
-    P = np.zeros((len(A['p']), 4), np.int16); P[:, :3] = np.clip(np.round(A['p'] / sc * 32767), -32767, 32767); put('pos', P); q8 = np.zeros((len(N), 4), np.int8); q8[:, :3] = np.round(N * 127); put('nor', q8); put('uv', A['u'].astype(np.float32)); L8 = np.zeros((len(N), 4), np.uint8); L8[:, :3] = np.round(enc(LI[n]) * 255); L8[:, 3] = np.round(np.clip(A['e'], 0, 1) * 255); put('lit', L8); put('idx', I.astype(np.uint16 if len(N) < 65536 else np.uint32)); M['wide'] = len(N) >= 65536; META['mesh'][n] = M
+LI['glass'] = np.zeros((len(AR['glass']['p']), 3), np.float32); blob = bytearray(); META = dict(cap=[float(c) for c in CAP], envcap=EC, zone=[ZX, HW], env=[0, 1.6, 3.35], steel=K.trim['steel'][:2], mesh={}, photos=K.phn, model={}, inst={})
+def put(M, k, a):
+    while len(blob) % 4: blob.append(0)
+    M[k] = len(blob); blob.extend(a.tobytes())
+for n in ('stall', 'glass', 'bay', 'edge'):
+    A = AR[n]; sc = 8. if n == 'bay' else 16. if n == 'edge' else 4.; o = np.argsort(A['s'][A['i'][:, 0]], kind='stable'); I = A['i'][o]; S_ = A['s'][I[:, 0]]; N = A['n'] / np.linalg.norm(A['n'], axis=1, keepdims=True); M = dict(scale=sc, count=len(A['p']), groups=[[int(np.argmax(S_ == g)) * 3, int((S_ == g).sum()) * 3, int(g)] for g in np.unique(S_)], index=len(I) * 3)
+    P = np.zeros((len(A['p']), 4), np.int16); P[:, :3] = np.clip(np.round(A['p'] / sc * 32767), -32767, 32767); put(M, 'pos', P); q8 = np.zeros((len(N), 4), np.int8); q8[:, :3] = np.round(N * 127); put(M, 'nor', q8); put(M, 'uv', A['u'].astype(np.float32)); L8 = np.zeros((len(N), 4), np.uint8); L8[:, :3] = np.round(enc(LI[n]) * 255); L8[:, 3] = np.round(np.clip(A['e'], 0, 1) * 255); put(M, 'lit', L8); put(M, 'idx', I.astype(np.uint16 if len(N) < 65536 else np.uint32)); M['wide'] = len(N) >= 65536; META['mesh'][n] = M
+# ---- the shapes laid many times over, and where each one lies with the light at its four corners (left / right; below / above, or front / back for what lies flat)
+import shapes as SH; Mo = SH.models(DIR)
+for n, (V, N, I, U) in Mo.items():
+    M = dict(count=len(V), index=len(I) * 3); put(M, 'pos', V.astype(np.float32)); N = N / (np.linalg.norm(N, axis=1, keepdims=True) + 1e-9); q8 = np.zeros((len(N), 4), np.int8); q8[:, :3] = np.round(N * 127); put(M, 'nor', q8); U is not None and put(M, 'uv', U.astype(np.float32)); put(M, 'idx', I.astype(np.uint16)); META['model'][n] = M
+LS = {}; L_ = LI['prox']; rnd = random.Random(4); STRIP = [(DECK[j + 1][0] - .0165, DECK[j + 1][1] + DECK[j + 1][2] - .041) for j in range(3)]
+for q in K.inst:
+    b, r_, c_ = q['v']; g = L_[b:b + r_ * c_].reshape(r_, c_, 3); x, y, z = q['p']
+    if q['t'][0] == 'b': h = c_ // 2; m = r_ // 2; C4 = [g[1:m + 1, :h + 1].mean((0, 1)), g[1:m + 1, h:].mean((0, 1)), g[m:, :h + 1].mean((0, 1)), g[m:, h:].mean((0, 1))]; row = (x, y, z, rnd.uniform(-.28, .28), 0, q['k'], *q['led'], q['st'], q['row'], q['top'], 0); LS.setdefault(('b_' if q['row'] in (0, 3) else 'r_') + q['t'][2:], []).append((row, C4))
+    else: # row 0 lies in front
+        d_ = min(range(4), key=lambda j: abs(DECK[j][0] - y) if DECK[j][0] < y + .03 else 9); s_ = STRIP[d_] if d_ < 3 else (2.055, W - .143); C4 = [g[0, 0], g[0, -1], g[-1, 0], g[-1, -1]]; row = (x, y, z, q['a'], q['tilt'], K_ if 0 else float(q['top']), *s_, *[(v / 255) ** 2.2 for v in q['wall']], 0); LS.setdefault(q['t'], []).append((row, C4))
+for n, l in LS.items(): M = dict(n=len(l)); put(M, 'a', np.array([r for r, _ in l], np.float32)); q8 = np.zeros((len(l), 4, 4), np.uint8); q8[..., :3] = np.round(enc(np.array([c for _, c in l], np.float32)) * 255); put(M, 'l', q8); META['inst'][n] = M
+import drinks as DR; F_ = lambda k: DR.FILL.get(k, 0); META['drinks'] = dict(liq=[[*(l[1][0] if l[1] and l[1][1] else [((v / 255) ** 2.2) for v in l[1][0]] if l[1] else (0, 0, 0)), l[1][1] if l[1] else 0] for l in DR.L], pl=[[l[3], l[4], F_(l[0]), DR.CAP[l[0]]] for l in DR.L], cap=[[(v / 255) ** 2.2 for v in (l[5] or (200, 200, 200))] for l in DR.L]); META['box'] = [float(v) for v in (G0, G1, GB, W - .086)]; print({n: v['n'] for n, v in META['inst'].items()})
 open(os.path.join(DIR, 'real.bin'), 'wb').write(blob); json.dump(META, open(os.path.join(DIR, 'real.json'), 'w')); print({f: os.path.getsize(os.path.join(DIR, f)) // 1024 for f in ('real.bin', 'floorL.webp', 'envL.webp')}, 'kB')
