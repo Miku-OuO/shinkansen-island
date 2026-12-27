@@ -12,9 +12,11 @@ with open(job, 'w') as f:
     for d in I['doors']:
         for s in (-1, 1): print('win', d['x'] - d['w'] / 2 + .12, d['x'] + d['w'] / 2 - .12, F + 1.0, F + 1.7, WI + .1, s, file=f)
     for s in S: print('slab', *s, file=f)
+    print('env', mid, mid + pitch, F + 1.45, 0, file=f)   # the saloon, evened out over one seat pitch; the entrance
+    print('env', (xb + 12.32) / 2 - .035, (xb + 12.32) / 2 - .035, F + 1.45, 0, file=f)
     print('rack', YR + .03, WI - .05, xa, xb, file=f); print('grid', G['y0'], G['dy'], G['ny'], G['z0'], G['dz'], G['nz'], file=f)
-raw = '/tmp/car.raw'
-if not os.environ.get('PACK'): subprocess.run(['/tmp/trace', src, job, raw, rays], check=True)
+raw = os.environ.get('RAW', '/tmp/car.raw')
+subprocess.run(['/tmp/trace', src, job, raw, '0' if os.environ.get('PACK') else rays], check=True)
 nx = sum(s[2] for s in S); ny, nz = G['ny'], G['nz']; A = np.fromfile(raw, 'f4').reshape(nx, ny, nz, 25); E = A[..., :24].reshape(nx, ny, nz, 6, 4).copy(); bk = A[..., 24].copy(); hi = int(round((F + 1.75 - G['y0']) / G['dy'])); o = 0
 for s in S: q = bk[o:o + s[2], hi:]; q[:] = q.mean(0, keepdims=True) if s[2] < 48 else q; o += s[2]   # racks and ceiling run on unchanged along the saloon: one answer for the whole length
 bad = bk > .22
@@ -54,5 +56,7 @@ B = np.sqrt(np.clip(E / np.array(cap, 'f4'), 0, 1)); B = np.round(B * 255).astyp
 T = B.transpose(3, 2, 1, 0, 4).reshape(6 * nz, ny, nx, 4)   # depth: direction, then across the car; rows: height; columns: along
 d = T.astype('i2'); d[:, :, 1:] -= T[:, :, :-1].astype('i2'); D = (d & 255).astype('u1'); D = D.transpose(3, 0, 1, 2)   # differences along the car, kind by kind: small numbers pack well
 os.makedirs(out, exist_ok=True); gz = gzip.compress(D.tobytes(), 9, mtime=0); open(out + '/N700S.bin', 'wb').write(gz)
-json.dump(dict(slab=S, nx=nx, **G, cap=cap, pitch=pitch, mid=mid, xa=xa, xb=xb, WI=WI, yc=YC, F=F, win=[wx[0], len(wx), w0[3] / 2, w0[1], w0[4] / 2], row=[x0, rows[1]], z=[round(I['mats'][0][3], 3), round(I['mats'][0][3] + 3 * .44 + .05, 3), round(I['mats'][1][3], 3), round(I['mats'][1][3] + 2 * .44 + .05, 3)], door=[[d['x'], d['w']] for d in I['doors']]), open(out + '/N700S.json', 'w'))
+V = np.fromfile(raw + '.env', 'f4').reshape(-1, 4); ecap = [.12, 1, 1, float(V[:, 3].max()) + 1e-6]; V = np.round(np.sqrt(np.clip(V / np.array(ecap, 'f4'), 0, 1)) * 255).astype('u1')
+open(out + '/N700S.env', 'wb').write(gzip.compress(V.tobytes(), 9, mtime=0))
+json.dump(dict(ecap=ecap, slab=S, nx=nx, **G, cap=cap, pitch=pitch, mid=mid, xa=xa, xb=xb, WI=WI, yc=YC, F=F, win=[wx[0], len(wx), w0[3] / 2, w0[1], w0[4] / 2], row=[x0, rows[1]], z=[round(I['mats'][0][3], 3), round(I['mats'][0][3] + 3 * .44 + .05, 3), round(I['mats'][1][3], 3), round(I['mats'][1][3] + 2 * .44 + .05, 3)], door=[[d['x'], d['w']] for d in I['doors']]), open(out + '/N700S.json', 'w'))
 print(T.shape, 'packed', len(gz))
