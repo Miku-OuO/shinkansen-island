@@ -18,7 +18,7 @@ export const DOPEN = .55; // a side door this far open lets you through
 
 export class Foot {
   constructor(D) { this.D = D; this.down = 0; /* m the eyes are lower, crouching */ this.clear(); this.T = new THREE.Vector3(); this.inv = new THREE.Matrix4(); this.tm = new THREE.Matrix4(); this.t2 = new THREE.Matrix4(); this.wins = null; this.tail = false; this.v = new THREE.Vector3(); }
-  clear() { Object.assign(this, { on: false, here: false, name: '', x: 0, y: 0, z: 0, la: 0, lo: 0, org: null, yaw: 0, pitch: 0, ph: 0, eyeY: 0, auto: null, people: [], side: 1, push: 0, vx: 0, vz: 0, car: null, S: null, from: null, go: null, want: null, obs: null, nx: null, nxT: -1e9, doors: [], left: null, roof: false, rp: null, polyT: 0 }); }
+  clear() { Object.assign(this, { on: false, here: false, name: '', x: 0, y: 0, z: 0, la: 0, lo: 0, org: null, yaw: 0, pitch: 0, ph: 0, eyeY: 0, auto: null, people: [], side: 1, push: 0, vx: 0, vz: 0, car: null, S: null, from: null, go: null, want: null, obs: null, pose: null, nx: null, nxT: -1e9, doors: [], left: null, roof: false, rp: null, polyT: 0 }); }
 
   // ---------- what there is to stand on and to walk into ----------
   // the platform meshes, pillars and walls of the pieces of the world round you: listed again only when a piece has come or gone, or you have walked on
@@ -63,7 +63,8 @@ export class Foot {
   meet(x, z) { if (Math.abs(x - this.x) < 4 && Math.abs(z - this.z) < 4) this.people.push([x, z]); }
   // out of a car: q is the doorway you went through
   enter(name, q, S) { const w = new THREE.Vector3(S.p.x, 1.35, S.p.z).applyMatrix4(q.H), th = yawOf(q.H); this.clear(); this.on = this.here = true; this.name = name; this.T.copy(w).round(); this.y = w.y; this.place(w.x, w.z, w.y); this.yaw = S.yaw + th; this.pitch = S.pitch; this.ph = S.ph; this.eyeY = S.p.y - 1.35 + w.y; this.from = this.left = q.cs.tr; this.gates(); return th; }
-  move(dt, f, st, fast) { const D = this.D; if (this.org !== D.origin()) { [this.x, this.z] = D.toW(this.la, this.lo); this.org = D.origin(); this.T.set(this.x, this.y, this.z).round(); this.obs = null; }
+  move(dt, f, st, fast) { const D = this.D; if (this.pose && this.org === D.origin()) { if (Math.hypot(f, st) < .3) { this.gates(); this.vx = this.vz = 0; const ey = this.y + this.pose.h; this.eyeY += (ey - this.eyeY) * ez(dt, 7); return; } this.rise(); }
+    if (this.org !== D.origin()) { [this.x, this.z] = D.toW(this.la, this.lo); this.org = D.origin(); this.T.set(this.x, this.y, this.z).round(); this.obs = null; }
     this.gates(); const x0 = this.x, z0 = this.z; let mv = Math.hypot(f, st); if (mv > .08) this.auto = null;
     if (this.auto) { const A = this.auto, q = this.doors.find(d => d.cs === A.cs && d.ci === A.ci && d.di === A.di); if (!q || q.o < DOPEN || (A.t += dt) > 9) this.auto = null; else if (A.out && (A.t > (A.cs.gd ? 5 : 2.5) || this.at(q, this.x, this.z).z * q.s > q.near + (A.cs.gd ? 2.3 : .7))) this.auto = null; /* past the platform doors, where there are any */ else { const l = this.at(q, this.x, this.z), e = l.z * q.s, line = Math.abs(l.x - q.x) < .12, g = A.out ? [q.x, q.near + (A.cs.gd ? 2.6 : 1)] : line || e < q.near - .1 ? [q.x, 0] : [q.x, Math.max(q.near + .3, Math.min(e, q.near + 1))], w = this.v.set(g[0], 1.35, g[1] * q.s).applyMatrix4(q.H), dx = w.x - this.x, dz = w.z - this.z, a = Math.atan2(-dz, dx); this.yaw += wrap(a - this.yaw) * ez(dt, 6); if (Math.abs(wrap(a - this.yaw)) < 1.2) { f = Math.cos(a - this.yaw); st = -Math.sin(a - this.yaw); mv = 1; } } }
     if (mv > .08) { const all = (fast ? 2.6 : 1.4) * D.walkK() * (1 - .75 * this.down) * Math.min(1, mv) * Math.min(dt, .1), N = Math.ceil(all / .07), a = Math.atan2(f * -Math.sin(this.yaw) + st * Math.cos(this.yaw), f * Math.cos(this.yaw) + st * Math.sin(this.yaw)); let got = 0;
@@ -76,6 +77,9 @@ export class Foot {
     if (!this.free(this.x, this.z, true)) this.settle(dt);
     this.y = this.height(this.x, this.z); const jump = Math.hypot(this.x - x0, this.z - z0) > 2; this.vx = jump ? 0 : (this.x - x0) / Math.max(dt, .004); this.vz = jump ? 0 : (this.z - z0) / Math.max(dt, .004); [this.la, this.lo] = D.fromW(this.x, this.z);
     const ey = this.y + EYE - this.down; this.eyeY += (ey - this.eyeY) * (Math.abs(ey - this.eyeY) > 1.5 ? 1 : ez(dt, 7)); }
+  // you stay at one place, sitting or standing at a basin or a urinal, and only the stick gets you away: { x, z: there, h: height of the eyes, out: [x, z] where you get up to }
+  hold(p) { const b = this.pose ? this.back : [this.x, this.z]; this.auto = null; this.pose = p; this.back = b; this.place(p.x, p.z, this.y); }
+  rise() { const p = this.pose; this.pose = null; if (!p) return; const o = p.out || this.back, s = this.spot(o[0], o[1], this.y, 1.6); if (s) this.place(s[0], s[1], this.y); }
   settle(dt) { const q = this.doors[0]; if (q && q.d < 3.2) { const l = this.at(q, this.x, this.z), e = l.z * q.s; if (Math.abs(l.x - q.x) < q.w && e < q.near + .5) { const k = this.D.fast() ? 3 : 1.5 * dt, w = this.v.set(l.x, 1.35, (e + Math.min(k, q.near + .5 - e)) * q.s).applyMatrix4(q.H); this.x = w.x; this.z = w.z; return; } }
     const s = this.spot(this.x, this.z, this.y); if (!s) return; const d = Math.hypot(s[0] - this.x, s[1] - this.z), k = d > 2 ? 1 : Math.min(1, 2.2 * dt / (d || 1)); this.x += (s[0] - this.x) * k; this.z += (s[1] - this.z) * k; }
   // the doorway you have just stepped through into a car
