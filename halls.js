@@ -9,7 +9,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { plan as wcPlan, Wc } from './stwc.js?v=1';
 import { Life } from './stfolk.js?v=1';
-import { RU } from './real.js?v=1';
+import { RU } from './real.js?v=2';
 
 const V = 4, url = f => new URL('./platform/' + f + '?v=' + V, import.meta.url).href, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), F = (w, px) => `${w} ${px}px "Noto Sans JP","Hiragino Sans","Yu Gothic","Noto Sans TC","Noto Sans CJK JP",sans-serif`;
 export const WH = 2.12; // half the width of a stairwell on a platform

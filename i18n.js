@@ -114,7 +114,9 @@
     '請檢查網路後再試一次': ['接続を確認して、もう一度お試しください', 'Check your connection and try again'],
     '在 1 秒內': ['1秒以内', 'Under 1 second'],
     '超過 4 秒，先顯示已載入的部分': ['4秒を超えたので、読み込めた部分から表示します', 'Over 4 s, showing what has loaded so far'],
-    '超過 8 秒，先顯示已載入的部分': ['8秒を超えたので、読み込めた部分から表示します', 'Over 8 s, showing what has loaded so far'],
+    '超過 9 秒，先顯示已載入的部分': ['9秒を超えたので、読み込めた部分から表示します', 'Over 9 s, showing what has loaded so far'],
+    '還在載入，點一下地圖可以取消': ['読み込み中です。地図をタップすると中止できます', 'Still loading. Tap the map to cancel'], '已取消': ['中止しました', 'Cancelled'],
+    '有新版': ['新しいバージョンがあります', 'A new version is out'], '回到地圖後會自動更新': ['地図に戻ると自動で更新します', 'It loads by itself when you are back on the map'], '已更新到新版': ['新しいバージョンに更新しました', 'Updated to the new version'],
     '超過 1 秒': ['1秒超', 'Over 1 second'],
     'WebGL 無法使用': ['WebGLを使用できません', 'WebGL is not available'],
     // 路線
