@@ -24,14 +24,14 @@ o.part(box(.48, .52, y - .06, .62, 0, .05, INOX, 'b', 40))
 def esct(d, W, H, u): # a tread seen from above, x across it
     d.rectangle([0, 0, W, H], fill=(116, 119, 122)); n = int(W / u / .016); [d.rectangle([i * W / n, 0, (i + .5) * W / n, H], fill=(64, 66, 70)) for i in range(n)]
     b = .045 * u; d.rectangle([0, 0, W, b], fill=(228, 182, 40)); d.rectangle([0, H - b, W, H], fill=(228, 182, 40)); d.rectangle([0, 0, b, H], fill=(228, 182, 40)); d.rectangle([W - b, 0, W, H], fill=(228, 182, 40))
-o = obj('est', 110); o.part([q4((.4, 0, .5), (.4, 0, -.5), (0, 0, -.5), (0, 0, .5), draw(esct)), q4((.4, -.24, .5), (.4, -.24, -.5), (.4, 0, -.5), (.4, 0, .5), draw(lambda d, W, H, u: (d.rectangle([0, 0, W, H], fill=(70, 72, 76)), [d.rectangle([i * W / 60, 0, (i + .5) * W / 60, H], fill=(112, 115, 118)) for i in range(60)])))]) # one step, going down toward +x
+o = obj('est', 110); o.part([q4((.4, 0, .5), (.4, 0, -.5), (0, 0, -.5), (0, 0, .5), draw(esct)), q4((.4, -.30, .5), (.4, -.30, -.5), (.4, 0, -.5), (.4, 0, .5), draw(lambda d, W, H, u: (d.rectangle([0, 0, W, H], fill=(70, 72, 76)), [d.rectangle([i * W / 60, 0, (i + .5) * W / 60, H], fill=(112, 115, 118)) for i in range(60)])))]) # one step, going down toward +x
 BAL = steel((), (188, 190, 190)); DECK = steel((), (168, 171, 173)); PNL = solid((222, 226, 226), 3); FLAT = solid((214, 218, 218), 3)
 o = obj('bal', 70); o.part([*box(0, 1, -.34, .10, .5, .77, DECK, 'lru', 50), *box(0, 1, .10, .82, .585, .605, PNL, 'lrtu', 36), *box(0, 1, .80, .84, .57, .62, INOX, 'lrt', 40), *box(0, 1, .84, .92, .545, .645, BLK, 'lru', 50)], Z2) # one metre of balustrade: low deck, thin panel, rubber rail
 o = obj('bale', 70); N_ = 10; A = [math.pi / 2 + math.pi * i / N_ for i in range(N_ + 1)]; ring = lambda r: [(r * math.cos(a), .46 + r * math.sin(a)) for a in A]; P_, PI_ = ring(.46), ring(.37) # its round end, at x = 0, sticking out toward -x: the panel, the rail round it, the deck's end
-o.part([q4((P_[i + 1][0], P_[i + 1][1], .545), (P_[i][0], P_[i][1], .545), (P_[i][0], P_[i][1], .645), (P_[i + 1][0], P_[i + 1][1], .645), BLK, 40) for i in range(N_)]
-  + [q4((P_[i][0], P_[i][1], .645), (PI_[i][0], PI_[i][1], .645), (PI_[i + 1][0], PI_[i + 1][1], .645), (P_[i + 1][0], P_[i + 1][1], .645), BLK, 40) for i in range(N_)][:0]
-  + [q4((P_[i + 1][0], P_[i + 1][1], .645), (P_[i][0], P_[i][1], .645), (PI_[i][0], PI_[i][1], .645), (PI_[i + 1][0], PI_[i + 1][1], .645), BLK, 40) for i in range(N_)]
-  + [q4((P_[i][0], P_[i][1], .545), (P_[i + 1][0], P_[i + 1][1], .545), (PI_[i + 1][0], PI_[i + 1][1], .545), (PI_[i][0], PI_[i][1], .545), BLK, 40) for i in range(N_)]
+o.part([q4((P_[i][0], P_[i][1], .545), (P_[i + 1][0], P_[i + 1][1], .545), (P_[i + 1][0], P_[i + 1][1], .645), (P_[i][0], P_[i][1], .645), BLK, 40) for i in range(N_)]
+  + [q4((PI_[i + 1][0], PI_[i + 1][1], .545), (PI_[i][0], PI_[i][1], .545), (PI_[i][0], PI_[i][1], .645), (PI_[i + 1][0], PI_[i + 1][1], .645), BLK, 40) for i in range(N_)]
+  + [q4((P_[i][0], P_[i][1], .645), (P_[i + 1][0], P_[i + 1][1], .645), (PI_[i + 1][0], PI_[i + 1][1], .645), (PI_[i][0], PI_[i][1], .645), BLK, 40) for i in range(N_)]
+  + [q4((P_[i + 1][0], P_[i + 1][1], .545), (P_[i][0], P_[i][1], .545), (PI_[i][0], PI_[i][1], .545), (PI_[i + 1][0], PI_[i + 1][1], .545), BLK, 40) for i in range(N_)]
   + [q4((PI_[i + 1][0], PI_[i + 1][1], .605), (0, PI_[i + 1][1], .605), (0, PI_[i][1], .605), (PI_[i][0], PI_[i][1], .605), FLAT, 40) for i in range(N_)] + [q4((0, PI_[i + 1][1], .585), (PI_[i + 1][0], PI_[i + 1][1], .585), (PI_[i][0], PI_[i][1], .585), (0, PI_[i][1], .585), FLAT, 40) for i in range(N_)]
   + [*box(-.40, 0, 0, .10, .5, .77, DECK, 'ur', 50)], Z2)
 o = obj('wcap', 60); o.part([*box(0, 1, -.03, .03, -.05, .05, INOX, 'lr', 50)]) # the capping of a low wall, 1 m
