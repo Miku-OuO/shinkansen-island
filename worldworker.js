@@ -80,7 +80,15 @@ function earcut(pts) { const ring = pts.map((_, i) => i); let area = 0; for (let
 // ---------- rail data ----------
 const SM = {}; const sst = x => x * x * (3 - 2 * x);
 function stInfl(k, i) { const L = SM[k]; if (!L) return null; let best = null, bb = 0; for (const q of L) { const d = Math.abs(i - q[2]) - q[7] - 1, b = d <= 0 ? 1 : d >= 12 ? 0 : sst(1 - d / 12); if (b > bb) { bb = b; best = q; } } return best ? [best, bb] : null; }
-let PLS = []; const inPL = (la, lo) => PLS.some(p => Math.hypot((lo - p[1]) * 111320 * Math.cos(p[0] * R2), (la - p[0]) * ky) < p[2]);
+let PLS = []; 
+// places with a real ground of their own (ground.js): its streets, yard tracks, platforms and trees come from ground/*.json, so the photo ground sinks a little below it and what stood for them before stays away
+const GRD = []; let grReady = null; const grUW = (g, la, lo) => { const x = (lo - g.lon) * g.kx, z = -(la - g.lat) * ky; return [x * g.dir[0] + z * g.dir[1], -x * g.dir[1] + z * g.dir[0]]; };
+const grAt = (la, lo) => { for (const g of GRD) { const [u, w] = grUW(g, la, lo), d = Math.min(u - g.box[0], g.box[2] - u, w - g.box[1], g.box[3] - w); if (d > 0) return [g, d, u, w]; } return null; }, inRing = (R, u, w) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[1] > w) !== (b[1] > w) && u < (b[0] - a[0]) * (w - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+const inYard = (la, lo) => { const q = grAt(la, lo); return !!q && q[0].yard.some(R => inRing(R, q[2], q[3])); };
+function initGround(ks) { grReady = Promise.all((ks || []).map(k => fetch(`ground/${k}.json?v=1`).then(r => r.json()).then(async g => { g.kx = 111320 * Math.cos(g.lat * R2); await depReady; for (const [k2, L] of DEPB) { const M = L.filter(([a, b]) => !grIn(g, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)); if (M.length < L.length) DEPB.set(k2, M); }
+  for (const P of g.tracks) for (let i = 0; i < P.length - 1; i++) { const a = [P[i][0], P[i][1], P[i][2], P[i][2]], b = [P[i + 1][0], P[i + 1][1], P[i + 1][2], P[i + 1][2]], [px, py] = mercPx((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), key = Math.floor(px / 32) + ',' + Math.floor(py / 32); (DEPB.get(key) || DEPB.set(key, []).get(key)).push([a, b, g.gauge]); } GRD.push(g); }).catch(() => { }))); }
+const grIn = (g, la, lo) => { const [u, w] = grUW(g, la, lo); return u > g.box[0] && u < g.box[2] && w > g.box[1] && w < g.box[3]; };
+const inPL = (la, lo) => PLS.some(p => Math.hypot((lo - p[1]) * 111320 * Math.cos(p[0] * R2), (la - p[0]) * ky) < p[2]);
 let OKA = 1e9; const SLAB = (k, i) => k === 'tokaido' || RAIL[k].mini ? false : k === 'sanyo' ? i > OKA : true;
 function initRail(m) { RAIL = m.rail; TRACK = {}; STATIONS = m.stations; PLS = m.plateau || []; for (const q of m.meta || []) (SM[q[0]] = SM[q[0]] || []).push(q); for (const s of m.stations) if (s[0] === 'sanyo' && s[1] === '岡山') OKA = s[2];
   for (const k in m.track) { const t = m.track[k]; TRACK[k] = { n: t.n, step: t.step, z: new Int16Array(t.z), t: new Uint8Array(t.t) }; }
@@ -480,7 +488,7 @@ class Track { constructor() { this.p = []; this.i = []; this.k = []; this.d = []
   // a strip from cross-section A to B (back: its good side is the other one; it must be right, the shadows start there); [wa, ya] and [wb, yb] are its two edges there, u0 and u1 where in the picture they lie, o0 and o1 for rails
   strip(A, B, a0, y0, a1, y1, b0, z0, b1, z1, ly, u0, u1, va, vb, o0 = 0, o1 = 0, back = false) { const s = this.p.length / 3; for (const [Q, w, y, u, v, o] of [[A, a0, y0, u0, va, o0], [B, b0, z0, u0, vb, o0], [B, b1, z1, u1, vb, o1], [A, a1, y1, u1, va, o1]]) { this.p.push(Q[0] + Q[3] * w, Q[1] + y, Q[2] + Q[4] * w); this.k.push(u, v, ly, o); this.d.push(Q[3], Q[4]); } back ? this.i.push(s, s + 1, s + 2, s, s + 2, s + 3) : this.i.push(s, s + 2, s + 1, s, s + 3, s + 2); }
   // both rails (60 kg, 174 mm high, 65 mm head) of a track whose middle runs from wa to wb; guard: the angle irons against derailment on the Tokaido Shinkansen
-  rails(A, B, wa, wb, bed, m, guard) { for (const s of [1, -1]) { const q = (o0, h0, o1, h1, part, e) => this.strip(A, B, wa + s * .75 + o0, RT + h0, wa + s * .75 + o1, RT + h1, wb + s * .75 + o0, RT + h0, wb + s * .75 + o1, RT + h1, 8 + part + 8 * bed, -s * Math.sign(o0 || 1), -s * Math.sign(o1 || 1), m, m + 25, o0, o1, e < 0);
+  rails(A, B, wa, wb, bed, m, guard, gw = .75) { for (const s of [1, -1]) { const q = (o0, h0, o1, h1, part, e) => this.strip(A, B, wa + s * gw + o0, RT + h0, wa + s * gw + o1, RT + h1, wb + s * gw + o0, RT + h0, wb + s * gw + o1, RT + h1, 8 + part + 8 * bed, -s * Math.sign(o0 || 1), -s * Math.sign(o1 || 1), m, m + 25, o0, o1, e < 0);
       q(-.0325, 0, .0325, 0, 0); for (const e of [1, -1]) { q(.0325 * e, 0, .0325 * e, -.038, 1, e); q(.0325 * e, -.038, .009 * e, -.05, 1, e); q(.009 * e, -.05, .009 * e, -.148, 2, e); q(.009 * e, -.148, .0725 * e, -.166, 3, e); }
       if (guard) { const g = (o0, h0, o1, h1, part, e) => this.strip(A, B, wa + s * (.75 - o0), RT + h0, wa + s * (.75 - o1), RT + h1, wb + s * (.75 - o0), RT + h0, wb + s * (.75 - o1), RT + h1, 8 + part + 8 * bed, 0, 0, m, m + 25, 0, 0, e * s < 0); g(.1125, .02, .2, .02, 4, -1); g(.1125, .02, .1125, -.12, 5, 1); g(.2, .02, .2, -.004, 5, -1); } } }
   // the bed of one track; ha, hb: room to the left and right of it (half the way to the next track), at A and at B
@@ -656,7 +664,7 @@ async function buildChunk(m) {
   const span = 2 ** (12 - z) * 256, X0 = x * span, Y0 = y * span; // z12 pixels
   await ensureDem(Math.floor(X0) - 1, Math.floor(Y0) - 1, Math.ceil(X0 + span) + 1, Math.ceil(Y0 + span) + 1);
   const photoP = photo(z, x, y, true), vtP = near ? vtile(x >> 1, y >> 1) : null;
-  if (near) { await stReady; await depReady; } await Promise.all([photoP, vtP]); await turn(m); // six fetch at a time, but only two are worked out, the most wanted first and the place itself alone
+  if (near) { await stReady; await depReady; await grReady; } await Promise.all([photoP, vtP]); await turn(m); // six fetch at a time, but only two are worked out, the most wanted first and the place itself alone
   // terrain grid (+ skirt): 33x33 at DEM pixels, finer where the line runs and finest round a tunnel mouth, so the ground can be
   // cut away in front of every open stretch and laid over every tunnel instead of hanging over the track or through the tube
   const TN = near ? trackNear(x, y) : null, MPP = 156543.034 * Math.cos(tileLL(x + .5, y + .5, z)[0] * R2) / 4096, wet = await wetIn(X0, Y0, span, near && !TN ? 256 : 512, MPP, near);
@@ -740,6 +748,7 @@ async function buildChunk(m) {
             if (!dressed(k, s[1])) res.signs.push([s[1], Q[0] + Q[3] * lat_, Q[1] + (mini ? 1 : 1.25), Q[2] + Q[4] * lat_, Q[5], sd, k]); } } }
       if (!osm) (res.inst.station = res.inst.station || []).push(hh > 6 && !mini ? [c[0], g + hh / 2, c[2], c[5], mini ? 30 : 90, hh, mini ? 14 : 30] : [c[0] + c[3] * (mini ? 16 : 30), g + 4.5, c[2] + c[4] * (mini ? 16 : 30), c[5], mini ? 30 : 90, 9, mini ? 14 : 30]); } }
   if (near) { const SF = STF.get(x + ',' + y); if (SF) for (const f of SF) { let W = f.r.map(p => TW(p[0], p[1])); const base = Math.max(0, hLL(f.c[0], f.c[1]));
+      if (GRD.length && grAt(f.c[0], f.c[1]) && (!f.a || f.x || inYard(f.c[0], f.c[1]) || f.k === 'b')) continue; // stands there already, or another line's platform
       if (f.k === 'p' && f.x) { rooms.add(f.s); if (f.x !== 2) W = clearPlat(W, f, TW); /* x:2: another line's platform that crosses under the Shinkansen deck or lies well clear of it, kept as drawn */ const up = f.y0 > base + 3; extrude(xpl, W, up ? f.y1 - 1.6 : Math.min(f.y0, base - .5), f.y1, [.62, .62, .6], [.74, .74, .72], 0, up ? 1 : 0);
         if (up) { const ax = axisOf(W), L = ax.l1 - ax.l0, n = Math.max(1, Math.floor(L / 12)); for (let q = 0; q <= n; q++) { const [px, pz] = ax.P(ax.l0 + L * q / n, (ax.w0 + ax.w1) / 2); (res.inst.rcol = res.inst.rcol || []).push([px, base - .5, pz, f.y1 - 1.6 - base + .5]); } } continue; }
       if (f.k === 'p') { rooms.add(f.s); const sp = snapPlat(W, f, TW); if (sp && !sp.W) continue; if (platGone(f, sp ? sp.W : W)) continue; if (sp) { W = sp.W; const top = sp.top; if (top - base > 3) { extrude(plat, W, top - 1.6, top, [.62, .62, .6], [.74, .74, .72], 0, 1); const ax = axisOf(W), L = ax.l1 - ax.l0, n = Math.max(1, Math.floor(L / 12)); for (let q = 0; q <= n; q++) { const [px, pz] = ax.P(ax.l0 + L * q / n, (ax.w0 + ax.w1) / 2); (res.inst.rcol = res.inst.rcol || []).push([px, base - .5, pz, top - 1.6 - base + .5]); } } else extrude(plat, W, Math.min(base - .5, top - 1.6), top, [.62, .62, .6], [.74, .74, .72], 0, 0); continue; } }
@@ -768,14 +777,14 @@ async function buildChunk(m) {
   const DTR = []; if (near) { let DS = DEPB.get(x + ',' + y); const PQ = DS && slabRoom(nearStations(m, o).flatMap(n => slabs(n)).map(f => ({ ...f, isl: f.isl.map(I => ({ w0: I.w0 - 2.2, w1: I.w1 + 2.2, top: I.top })) })));
     if (PQ && PQ.length) DS = DS.flatMap(s => { const [a, b] = s, A = TW(a[0], a[1]), B = TW(b[0], b[1]); if (!PQ.some(q => Math.max(A[0], B[0]) > q.x0 && Math.min(A[0], B[0]) < q.x1 && Math.max(A[1], B[1]) > q.z0 && Math.min(A[1], B[1]) < q.z1)) return [s]; // a yard track the map leads over a platform ends in front of it
       const n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / 6)), at = t => a.map((v, i) => v + (b[i] - v) * t), O = []; for (let i = 0; i < n; i++) { const c = at((i + .5) / n), p = TW(c[0], c[1]); if (!PQ.some(q => c[2] > q.top - 1.4 && c[2] < q.top + 5 && p[0] > q.x0 && p[0] < q.x1 && p[1] > q.z0 && p[1] < q.z1 && onSlab([[p[0] - .1, p[1] - .1], [p[0] + .1, p[1] - .1], [p[0] + .1, p[1] + .1], [p[0] - .1, p[1] + .1]], [q]))) O.push([at(i / n), at((i + 1) / n)]); } return O.length === n ? [s] : O; });
-    if (DS) for (const [a, b] of DS) { // ballast, sleepers (texture) and rails; an embankment where the yard track is raised
+    if (DS) for (const [a, b, gg = 1] of DS) { // ballast, sleepers (texture) and rails; an embankment where the yard track is raised
       const [ax, az] = TW(a[0], a[1]), [bx, bz] = TW(b[0], b[1]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < .05) continue; const nx = -dz / L, nz = dx / L, A = [ax, a[2], az, nx, nz], B = [bx, b[2], bz, nx, nz], off = (q, w_, y_) => [q[0] + q[3] * w_, q[1] + y_, q[2] + q[4] * w_];
-      if (trk) { const v = L / (200 / 43); for (const s of [1, -1]) { trk.strip(A, B, 0, .135, s * 1.5, .135, 0, .135, s * 1.5, .135, 0, .5, .5 + s * 1.5 / TW_, 0, v, 0, 0, s < 0); trk.strip(A, B, s * 1.5, .135, s * 2.2, -.3, s * 1.5, .135, s * 2.2, -.3, 0, .5 + s * 1.5 / TW_, .5 + s * 2.2 / TW_, 0, v, 0, 0, s < 0); } trk.rails(A, B, 0, 0, 0, 0, false); }
+      if (trk) { const v = L / (200 / 43); for (const s of [gg, -gg]) { trk.strip(A, B, 0, .135, s * 1.5, .135, 0, .135, s * 1.5, .135, 0, .5, .5 + Math.sign(s) * 1.5 / TW_, 0, v, 0, 0, s < 0); trk.strip(A, B, s * 1.5, .135, s * 2.2, -.3, s * 1.5, .135, s * 2.2, -.3, 0, .5 + Math.sign(s) * 1.5 / TW_, .5 + Math.sign(s) * 2.2 / TW_, 0, v, 0, 0, s < 0); } trk.rails(A, B, 0, 0, 0, 0, false, .75 * gg); }
       const vA = 0, vB = L; if (!trk) { bed.quadU(off(A, 1.5, .2), off(B, 1.5, .2), off(B, -1.5, .2), off(A, -1.5, .2), [1, 1, 1], [1, vA, 1, vB, 0, vB, 0, vA]);
       for (const sd of [1, -1]) bed.quadU(off(A, 2.05 * sd, 0), off(B, 2.05 * sd, 0), off(B, 1.5 * sd, .2), off(A, 1.5 * sd, .2), [.9, .88, .86], [.02, vA, .02, vB, .06, vB, .06, vA]);
       for (const c of [.7175, -.7175]) { rail.quad(off(A, c + .036, .34), off(B, c + .036, .34), off(B, c - .036, .34), off(A, c - .036, .34), [.78, .79, .8]); for (const sd of [1, -1]) rail.quad(off(A, c + .036 * sd, .2), off(B, c + .036 * sd, .2), off(B, c + .036 * sd, .34), off(A, c + .036 * sd, .34), [.32, .27, .23]); } }
       const ha = a[2] - a[3], hb = b[2] - b[3]; if (Math.max(ha, hb) > 1.2) for (const sd of [1, -1]) wall.quad(off(A, 2.05 * sd, 0), off(B, 2.05 * sd, 0), off(B, 2.6 * sd, -hb - .3), off(A, 2.6 * sd, -ha - .3), [.62, .6, .55]);
-      else DTR.push([ax, az, bx, bz, Math.min(a[2], b[2])]); } }
+      else if (gg === 1) DTR.push([ax, az, bx, bz, Math.min(a[2], b[2])]); } }
   if (SNG && L15) for (const [k, list] of L15) { const T = TRACK[k], S = SAMP[k], mini = RAIL[k].mini, clear = k === 'joetsu' || k === 'hokuriku', lo = Math.max(0, list[0] - 1), hi = Math.min(T.n - 1, list[list.length - 1] + 1);
     const P = i => { if (T.t[i] === 2 || stInfl(k, i)) return null; const [wx, wz] = TW(S.la[i], S.lo[i]), a = Math.max(0, i - 1), b = Math.min(T.n - 1, i + 1), [ax, az] = TW(S.la[a], S.lo[a]), [bx, bz] = TW(S.la[b], S.lo[b]), dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1; return [wx, T.z[i] / 10, wz, -dz / L, dx / L]; };
     const n = hi - lo, lump = (x, z, j) => .8 + .4 * HSH(j * 7 + 3, 5);
@@ -792,6 +801,7 @@ async function buildChunk(m) {
     if (best < pos[v * 3 + 1]) { pos[v * 3 + 1] = best; hs[v] = best; } }
   let TB = []; if (TN) { const cut = conform(pos, hs, G, TN, TW); if (cut) res.cut = cut; TB = conform.tubes; }
   else if (!near) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [k, L] of BUCKET13.get((x + a) + ',' + (y + b)) || []) { const T = TRACK[k], S = SAMP[k]; for (const i of L) if (T.t[i] === 2 || T.t[i + 1] === 2) { const [ax, az] = TW(S.la[i], S.lo[i]); TB.push({ ax, az, bx: ax, bz: az, ay: 1e4, by: 1e4, R: 30, crown: 0 }); } } // the far ground: no apron at all there, its cells are wide
+  if (near && GRD.length) for (let v = 0; v < G * G; v++) { const X = X0 + v % G * step, Y = Y0 + (v / G | 0) * step, q = grAt(...pxLL(X, Y)); if (q) { const d = .75 * Math.min(1, q[1] / 24); pos[v * 3 + 1] -= d; hs[v] -= d; } }
   const idx = thin(pos, hs, G, near ? .12 : .4);
   const skirtD = near ? 12 : 40; let sk = G * G; const edges = [[...Array(G).keys()].map(i => i), [...Array(G).keys()].map(i => (G - 1) * G + i), [...Array(G).keys()].map(j => j * G), [...Array(G).keys()].map(j => j * G + G - 1)];
   // the apron hanging from the edge of a chunk ends above any tunnel that passes under it; hanging on down it closed the bore like a wall
@@ -867,7 +877,7 @@ async function buildChunk(m) {
           for (const p of P0) { const [mx, my] = WP(p[0], p[1]); roof.p.push(p[0], ye + .05, p[1]); roof.c.push(1, 1, 1); roof.u.push((mx - X0) / span, (my - Y0) / span); }
           for (let i = 0; i < tri.length; i += 3) roof.i.push(s0 + tri[i], s0 + tri[i + 2], s0 + tri[i + 1]); }
         mark(cx0, cz0, 0); }
-      for (const r of V.Rd) { const P2 = r.pts.map(p => [...TW(p[0], p[1]), p]), BR = r.br && river ? spanOver(P2, wideAt, levAt, (q => meshH(q[0], q[1]) ?? hLL(q[2][0], q[2][1]))) : null; for (let i = 0; i < P2.length - 1; i++) { const [ax, az, pa] = P2[i], [bx, bz, pb] = P2[i + 1]; if (!inC((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2)) continue;
+      for (const r of V.Rd) { const P2 = r.pts.map(p => [...TW(p[0], p[1]), p]), BR = r.br && river ? spanOver(P2, wideAt, levAt, (q => meshH(q[0], q[1]) ?? hLL(q[2][0], q[2][1]))) : null; for (let i = 0; i < P2.length - 1; i++) { const [ax, az, pa] = P2[i], [bx, bz, pb] = P2[i + 1]; if (!inC((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2) || GRD.length && grAt((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2)) continue;
           const L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L * r.w / 2, nz = (bx - ax) / L * r.w / 2, n = Math.max(1, Math.ceil(L / 40)), c = .3 + .02 * (10 - r.w);
           const way = CLR.filter(q => dSeg((ax + bx) / 2, (az + bz) / 2, q[0], q[1], q[2], q[3]) < L / 2 + r.w + 12), n2 = BR ? Math.max(1, Math.ceil(L / 20)) : n;
           const piece = (u0, u1, fine) => { const x0 = ax + (bx - ax) * u0, z0 = az + (bz - az) * u0, x1 = ax + (bx - ax) * u1, z1 = az + (bz - az) * u1, la_0 = pa[0] + (pb[0] - pa[0]) * u0, lo_0 = pa[1] + (pb[1] - pa[1]) * u0, la_1 = pa[0] + (pb[0] - pa[0]) * u1, lo_1 = pa[1] + (pb[1] - pa[1]) * u1;
@@ -887,7 +897,10 @@ async function buildChunk(m) {
       if (HS.length) res.inst.houses = new Float32Array(HS); if (DS.length) res.inst.decor = new Float32Array(oneFront(PB, DS)); if (!KIT && bg.i.length) res.layers.push({ kind: 'bld', ...bg.out(1) }); for (const [k, L] of KIT ? [['fac', [...FG, ...RG, bg, bx]]] /* walls, roofs (16 to 18) and what is only painted (19, 20) in one draw */ : [['fac', FG], ['rf', RG]]) { const j = joined(L, 1); if (j) res.layers.push({ kind: k, ...j }); } if (roof.i.length) res.layers.push({ kind: 'roof', ...roof.out(1) }); res.lod = det || KIT ? 1 : 0; if (rg.i.length) res.layers.push({ kind: 'road', ...rg.out() }); }
   }
   const STQ = slabRoom(nearStations(m, o).flatMap(n => slabs(n)).map(f => ({ ...f, isl: [{ w0: f.x0 - 2, w1: f.x1 + 2, top: f.isl[0].top }] }))), onSt = (X, Z, r) => STQ.some(q => X > q.x0 - r && X < q.x1 + r && Z > q.z0 - r && Z < q.z1 + r && onSlab([[X - r, Z - r], [X + r, Z - r], [X + r, Z + r], [X - r, Z + r]], [q])); // no tree in a station
-  Object.assign(res.inst, woods({ near, onSt, ph, V: vtP ? await vtP : null, pos, G, NG, hs, meshH, occ, cell, TW, x, y, wetAt })); res.terrain.wv = res.inst.wv;
+  const WDS = woods({ near, onSt, ph, V: vtP ? await vtP : null, pos, G, NG, hs, meshH, occ, cell, TW, x, y, wetAt }); if (near) for (const g of GRD) { // trees where the photo shows them, standing by the kerb, in place of the scattered ones
+    const old = WDS.bb || [], N = [], [la0, lo0] = tileLL(x, y, 15), [la1, lo1] = tileLL(x + 1, y + 1, 15), ks = []; let n0 = WDS.n0, ns = WDS.ns; for (const [u, w, s] of g.trees) { const X = u * g.dir[0] - w * g.dir[1], Z = u * g.dir[1] + w * g.dir[0], la = g.lat - Z / ky, lo = g.lon + X / g.kx; if (la > la0 || la <= la1 || lo < lo0 || lo >= lo1) continue; const [a, b] = TW(la, lo), h = meshH(a, b); if (h == null) continue; N.push(a, h + .55, b, s, 1 + HSH(Math.round(u * 7 + w * 31), 2) * .98, 0, 0); ks.push(1); }
+    for (let q = 0; q < old.length; q += 7) { if (grAt(o.lat - old[q + 2] / ky, o.lon + old[q] / KX)) { if (q / 7 < WDS.n0) n0--; if (q / 7 < WDS.ns) ns--; continue; } for (let c = 0; c < 7; c++) N.push(old[q + c]); } if (N.length || old.length) { WDS.bb = N.length ? new Float32Array(N) : null; WDS.n0 = n0 + ks.length; WDS.ns = ns + ks.length; } if (ks.length || n0 < WDS.n0) WDS.canopy = null; }
+  Object.assign(res.inst, WDS); res.terrain.wv = res.inst.wv;
   if (SNG && SNG.i.length) res.layers.push({ kind: 'cap', ...SNG.out() });
   if (ph) res.photo = ph.bitmap; if (wet && wet.tex) res.wet = { tex: wet.tex, S: wet.S }; res.low = hs.some(h => h < -.5);
   return res;
@@ -895,7 +908,7 @@ async function buildChunk(m) {
 const queue = []; let busy = 0, ORD = {}, work = 0, top = 0; const waitQ = [];
 const turn = m => new Promise(r => { waitQ.push([m, r]); next(); }), next = () => { while (work < (top ? 1 : 2) && waitQ.length) { let k = 0; for (let i = 1; i < waitQ.length; i++) if ((ORD[waitQ[i][0].key] ?? 1e9) < (ORD[waitQ[k][0].key] ?? 1e9)) k = i; const [[m, r]] = waitQ.splice(k, 1); m.on = (ORD[m.key] ?? 9) < 1.6 ? 2 : 1; if (m.on > 1) top++; work++; r(); } };
 self.onmessage = async e => { const m = e.data;
-  if (m.type === 'init') { T3K = !!m.trk; KIT = m.kit || null; if (KIT) FLAT = m.flats; initRail(m); pump(); return; }
+  if (m.type === 'init') { initGround(m.ground); T3K = !!m.trk; KIT = m.kit || null; if (KIT) FLAT = m.flats; initRail(m); pump(); return; }
   if (m.type === 'chunk') { queue.push(m); pump(); }
   if (m.type === 'cancel') { const i = queue.findIndex(q => q.key === m.key); if (i >= 0) queue.splice(i, 1); }
   if (m.type === 'prio') { ORD = m.order; queue.sort((a, b) => (m.order[a.key] ?? 1e9) - (m.order[b.key] ?? 1e9)); } };
