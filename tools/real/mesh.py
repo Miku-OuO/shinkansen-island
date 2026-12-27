@@ -1,0 +1,49 @@
+# Shapes made of flat pieces that take their look from the pictures of tiles.py and pack.py. Used by stall.py. Metres; x along the platform, y up, z toward the viewer.
+import json, os, math, numpy as np
+class Kit:
+    def __init__(s, D): s.trim = json.load(open(os.path.join(D, 'trim.json'))); g = json.load(open(os.path.join(D, 'goods.json'))); s.at = g['at']; s.dr = g['drinks']; s.O = {}
+    def obj(s, n): s.o = s.O.setdefault(n, dict(p=[], n=[], u=[], e=[], i=[], s=[])); return s
+    # a grid of points: P[r][c], normals, uv, light of its own (0..1); set: 0 bands, 1 goods
+    def grid(s, P, N, U, st, em=0):
+        o = s.o; r, c = len(P), len(P[0]); b = len(o['p'])
+        for a, n, u in zip(P, N, U): o['p'] += [tuple(v) for v in a]; o['n'] += [tuple(v) for v in n]; o['u'] += [tuple(v) for v in u]; o['e'] += [em] * c; o['s'] += [st] * c
+        for y in range(r - 1):
+            for x in range(c - 1): k = b + y * c + x; o['i'] += [(k, k + 1, k + c + 1), (k, k + c + 1, k + c)]
+    def quad(s, a, ux, uy, w, h, uv, st, div=9, em=0): # from corner a, w along ux, h along uy; uv = (u0, v_at_a, u1, v_top)
+        a, ux, uy = map(lambda v: np.asarray(v, float), (a, ux, uy)); n = np.cross(ux, uy); n /= np.linalg.norm(n); cx = max(1, math.ceil(w / div - .01)); cy = max(1, math.ceil(h / div - .01)); X = np.linspace(0, 1, cx + 1); Y = np.linspace(0, 1, cy + 1)
+        s.grid([[a + ux * w * i + uy * h * j for i in X] for j in Y], [[n for i in X] for j in Y], [[(uv[0] + (uv[2] - uv[0]) * i, uv[1] + (uv[3] - uv[1]) * j) for i in X] for j in Y], st, em)
+    def band(s, a, ux, uy, w, h, name, div=.6, off=None, em=0): # covered with a band, as many rows of it as the height needs
+        v0, v1, m = s.trim[name]; a = np.asarray(a, float); uy_ = np.asarray(uy, float); u0 = (a[0] * .417 + a[2] * .31 + a[1] * .23) % 1 if off is None else off; y = 0
+        while y < h - 1e-4: q = min(m, h - y); s.quad(a + uy_ * y, ux, uy, w, q, (u0, v1, u0 + w / 2.4, v1 - (v1 - v0) * q / m), 0, div, em); y += q
+    def pic(s, a, ux, uy, w, h, name, div=9, em=0, part=(0, 0, 1, 1)): x0, y0, x1, y1 = s.at[name]; X = lambda t: x0 + (x1 - x0) * t; Y = lambda t: y0 + (y1 - y0) * t; s.quad(a, ux, uy, w, h, (X(part[0]), Y(part[3]), X(part[2]), Y(part[1])), 1, div, em)
+    def box(s, x0, x1, y0, y1, z0, z1, name, faces='ftlr', div=.6, em=0, c=0, **f): # c: cut edges on the front (upright ones), so they catch the light
+        g = lambda k: f.get(k, name); W, H, D = x1 - x0, y1 - y0, z1 - z0
+        if 'f' in faces: s.band((x0 + c, y0, z1), (1, 0, 0), (0, 1, 0), W - 2 * c, H, g('f'), div, em=em)
+        if 'b' in faces: s.band((x1, y0, z0), (-1, 0, 0), (0, 1, 0), W, H, g('b'), div, em=em)
+        if 'r' in faces: s.band((x1, y0, z1 - c), (0, 0, -1), (0, 1, 0), D - c, H, g('r'), div, em=em)
+        if 'l' in faces: s.band((x0, y0, z0), (0, 0, 1), (0, 1, 0), D - c, H, g('l'), div, em=em)
+        if 't' in faces: s.band((x0, y1, z1), (1, 0, 0), (0, 0, -1), W, D, g('t'), div, em=em)
+        if 'u' in faces: s.band((x0, y0, z0), (1, 0, 0), (0, 0, 1), W, D, g('u'), div, em=em)
+        if c and 'f' in faces: q = .7071; s.band((x1 - c, y0, z1), (q, 0, -q), (0, 1, 0), c / q, H, g('f'), div, em=em); s.band((x0, y0, z1 - c), (q, 0, q), (0, 1, 0), c / q, H, g('f'), div, em=em)
+    def slab(s, a, ux, uy, uz, w, h, d, name, skip='', div=.6): # a block standing any way: ux along, uy up, uz out
+        a, X, Y, Z = map(lambda v: np.asarray(v, float), (a, ux, uy, uz)); F = {'f': (a + Z * d, X, Y, w, h), 'b': (a + X * w, -X, Y, w, h), 'r': (a + X * w + Z * d, -Z, Y, d, h), 'l': (a, Z, Y, d, h), 't': (a + Y * h + Z * d, X, -Z, w, d), 'u': (a, X, Z, w, d)}
+        for k, (p, u, v, q, e) in F.items():
+            if k in skip: continue
+            if e > q * 1.4: # bands run along the longer side
+                s.band_up(p, u, v, q, e, name, div)
+            else: s.band(p, u, v, q, e, name, div)
+    def band_up(s, a, ux, uy, w, h, name, div=.6, em=0): # the band turned upright: its length runs along uy
+        v0, v1, m = s.trim[name]; a = np.asarray(a, float); X = np.asarray(ux, float); u0 = (a[0] * .37 + a[2] * .53) % 1; x = 0
+        while x < w - 1e-4:
+            q = min(m, w - x); b = a + X * x; n = np.cross(ux, uy); n = n / np.linalg.norm(n); cy = max(1, math.ceil(h / div - .01)); T = np.linspace(0, 1, cy + 1); s.grid([[b, b + X * q]] and [[b + np.asarray(uy, float) * h * t, b + np.asarray(uy, float) * h * t + X * q] for t in T], [[n, n] for t in T], [[(u0 + h * t / 2.4, v0), (u0 + h * t / 2.4, v0 + (v1 - v0) * q / m)] for t in T], 0, em); x += q
+    # a bottle or can seen from the front: turned about its axis, a little over half round, its picture taken straight from the front
+    def bottle(s, k, x, y, z, seg=7, rings=None, turn=0, wide=1.12):
+        L = s.dr['L'][k % len(s.dr['L'])]; x0, y0, x1, y1 = s.at['drinks']; n = len(s.dr['L']); cell = s.dr['cell']; H = s.dr['h']; Q = sorted(((zz, rr) for rr, zz in L['P'])); top = L['h']; prof = [(zz, rr) for zz, rr in Q]; Z = [p[0] for p in prof]; Rr = [p[1] for p in prof]; pick = sorted({0, *(rings or [.004, .5 * (L['z0'] + L['z1']) if 0 else L['z1'] * .5, L['z1'], (L['z1'] + top - .02) * .5, top - .022, top - .012, top])}); P, N, U = [], [], []
+        for zz in pick:
+            r = float(np.interp(zz, Z, Rr)); e = .003; sl = (np.interp(min(zz + e, Z[-1]), Z, Rr) - np.interp(max(zz - e, 0), Z, Rr)) / (2 * e); a_, b_, c_ = [], [], []
+            for j in range(seg + 1): t = (j / seg - .5) * math.pi * wide; a_.append((x + r * math.sin(t), y + zz, z + r * math.cos(t))); m = np.array([math.sin(t), -sl, math.cos(t)]); b_.append(m / np.linalg.norm(m)); c_.append((x0 + (x1 - x0) * ((k % n) + .5 + r * math.sin(max(-1.5, min(1.5, t))) / cell) / n, y1 - (y1 - y0) * (zz - s.dr['y0']) / H))
+            P.append(a_); N.append(b_); U.append(c_)
+        r = float(np.interp(top - .001, Z, Rr)); P.append([(x + r * .05 * math.sin((j / seg - .5) * math.pi * wide), y + top, z + r * .05 * math.cos((j / seg - .5) * math.pi * wide)) for j in range(seg + 1)]); N.append([(0, 1, 0)] * (seg + 1)); U.append([(u, y1 - (y1 - y0) * (top - .003 - s.dr['y0']) / H) for u, _ in U[-1]])
+        s.grid(P, N, U, 1)
+        return top
+    def arrays(s, n): o = s.O[n]; return {k: np.array(v, np.int32 if k in 'is' else np.float32) for k, v in o.items()}

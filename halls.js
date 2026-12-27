@@ -9,6 +9,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { plan as wcPlan, Wc } from './stwc.js?v=1';
 import { Life } from './stfolk.js?v=1';
+import { RU } from './real.js?v=1';
 
 const V = 4, url = f => new URL('./platform/' + f + '?v=' + V, import.meta.url).href, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), F = (w, px) => `${w} ${px}px "Noto Sans JP","Hiragino Sans","Yu Gothic","Noto Sans TC","Noto Sans CJK JP",sans-serif`;
 export const WH = 2.12; // half the width of a stairwell on a platform
@@ -31,7 +32,8 @@ export const HALLS = {
     // floor plan (see README); how large they are is estimated, names, signs and goods are invented
     wc: [[59, 77, 13, 21.6, 2], [-76, -58, 13, 21.6, 2]],
     // on the platforms: [island, part, u, sign], by the cars the shops' list names (car 4 lies at u = 112, car 16 at -188)
-    plat: [[1, 'pkN', 129, 'stall3'], [1, 'pkK', 112, 'stall2'], [1, 'pkB', 88, 'stall1'], [1, 'pkK', 40, 'stall2'], [1, 'pkB', -12, 'stall1'], [1, 'pkB', -64, 'stall1'], [1, 'pkK', -112, 'stall2'], [1, 'pkN', -137, 'stall3'],
+    real: [1, -12.5], // the piece of platform with its light worked out beforehand (real.js): island, middle; two bays long
+    plat: [[1, 'pkN', 129, 'stall3'], [1, 'pkK', 112, 'stall2'], [1, 'pkB', 88, 'stall1'], [1, 'pkK', 40, 'stall2'], [1, 'pkR', -12.5, ''], [1, 'pkB', -64, 'stall1'], [1, 'pkK', -112, 'stall2'], [1, 'pkN', -137, 'stall3'],
       [0, 'pkN', 129, 'stall3'], [0, 'pkK', 112, 'stall2'], [0, 'pkB', 88, 'stall1'], [0, 'pkK', 40, 'stall2'], [0, 'pkB', -12, 'stall1'], [0, 'pkK', -112, 'stall2'], [0, 'pkN', -137, 'stall3']],
     wait: [[74, 92, -14, 4, 3], [-118, -100, -14, 4, 1]],
     shops: [['gift', [78, 90, -21, -14], 0, 'gift1', 1], ['bento', [78, 90, 4, 11], 2, 'bento1', 1], ['gift', [-116, -103, -21, -14], 0, 'gift2', -1], ['deli', [-110, -101, 4, 11], 2, 'deli1', 1], ['cafe', [-118, -111, 4, 11], 2, 'cafe1', 1],
@@ -70,7 +72,7 @@ export function loadHall(gltf, K, bent) { return HK || (HK = Promise.all(['hall.
   const es = d => { const m = B({ map }); m.onBeforeCompile = s => { s.uniforms.uPh = M.ph; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPh; attribute vec3 way;').replace('#include <begin_vertex>', `vec3 transformed = position + way * ${d > 0 ? 'uPh' : '(1. - uPh)'};`); }; m.customProgramCacheKey = () => 'est' + d; return m; }; M.ph = { value: 0 }; M.down = es(1); M.up = es(-1);
   // the opening in the platform's floor: whatever is seen through it is put infinitely far away
 { const X = 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', S = { side: THREE.DoubleSide, stencilWrite: true, stencilRef: 2, vertexShader: X };
-    M.portal = new THREE.ShaderMaterial({ ...S, colorWrite: false, depthWrite: false, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, fragmentShader: 'void main() { gl_FragColor = vec4(0.); }' }); // first where it can be seen
+    M.portal = new THREE.ShaderMaterial({ ...S, colorWrite: false, depthWrite: false, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x, position.y + .02, position.z, 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.); }' }); // first where it can be seen
     M.hole = new THREE.ShaderMaterial({ ...S, depthFunc: THREE.AlwaysDepth, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.ZeroStencilOp, fragmentShader: 'void main() { gl_FragDepth = 1.; gl_FragColor = vec4(.02, .02, .022, 1.); }' }); } // then the hole
   return { g, gs, gw, M, K }; })); }
 
@@ -200,7 +202,7 @@ export class Hall {
        for (const r of [0, Math.PI]) ed.slice(0, 4).forEach((e, i) => { const x = (i % 2 - .5) * 2.25, y = (i < 2 ? .24 : -.24), c = [[-1.1, -.22], [1.1, -.22], [1.1, .22], [-1.1, .22]].map(([p, q]) => new THREE.Vector3(x + p, y + q, .083).applyMatrix4(new THREE.Matrix4().makeRotationY(r)).applyMatrix4(m).toArray()), u0 = e.i % 2 * .5, v0 = 1 - ((e.i >> 1) + 1) * .25; this.led.quad(c, [[u0 + .002, v0 + .004], [u0 + .498, v0 + .004], [u0 + .498, v0 + .246], [u0 + .002, v0 + .246]], [1]); }); }
 
     // the shops on the platforms
-    for (const [i, k, u, sign] of T.plat || []) { const c = this.D.pf.isl[i].c; for (const r of [0]) near.shopP.add(gs[k], this.M(u, c, 0, r)); for (const s of [0, 1]) face(near.signP, this.M(u, c, 2.69, s * Math.PI), k === 'pkN' ? 4.2 : 3.8, .4, sign, k === 'pkN' ? 1.257 : 1.34); }
+    for (let [i, k, u, sign] of T.plat || []) { if (k === 'pkR') { if (RU.ok) continue; k = 'pkB'; sign = 'stall1'; } const c = this.D.pf.isl[i].c; for (const r of [0]) near.shopP.add(gs[k], this.M(u, c, 0, r)); for (const s of [0, 1]) face(near.signP, this.M(u, c, 2.69, s * Math.PI), k === 'pkN' ? 4.2 : 3.8, .4, sign, k === 'pkN' ? 1.257 : 1.34); }
 
     // ---------- lifts ----------
     for (const l of this.li) for (const y of [0, -H]) { const m = this.M(l.u, l.w, y, l.d > 0 ? Q : -Q); (y ? far.kit : near.kitP).add(g.lift, m); face(y ? far.sign : near.signP, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 2.45, 1.215)), 1.7, .32, 'lift', 0); if (y) dark(l.u - 1.2, l.u + 1.2, l.w - 1.15, l.w + 1.15); }
@@ -224,7 +226,10 @@ export class Hall {
   // put(person, x, y, z, yaw, speed, metres walked, what they do, height of the seat): one person in the world. hr: the hour, which says how busy it is; who, staffer: see stfolk.js
   way(a, b) { const g = (this.life || (this.life = new Life(this))).path(a, b); let r; do r = g.next(); while (!r.done); return r.value; }
   crowd(hr, who, staffer) { const F = this.life || (this.life = new Life(this)); F.who = who; F.k = hr < 5 ? 0 : hr < 6 ? .3 : hr > 23 ? .2 : hr > 7 && hr < 9.5 || hr > 17 && hr < 20 ? 1 : hr > 21.5 || hr < 7 ? .5 : .7; F.staffer = staffer; return F; }
-  folk(dt, hr, put, who, staffer, me, eye) { if (!this.ready) return; const F = this.crowd(hr, who, staffer); if (!this.sh) return; F.work(F.ready ? .5 : 4); const g = this.D.g, S = g.scale.x, a = me && this.at(me.x, me.z), y0 = g.position.y + this.top, e = this.at(eye.x, eye.z), e1 = this.at(eye.x + eye.dx, eye.z + eye.dz), l = Math.hypot(e1.u - e.u, e1.w - e.w) || 1; F.run(Math.min(.1, dt), a ? { u: a.u, w: a.w, y: me.y - y0 } : null);
+  // who sells and who buys at the stall of real.js: [person, x, z, facing (quarters from the platform's line), what they do]. Chosen again only while you are far away
+  stall(hr, put, who, staffer, e) { const R = this.T.real; if (!R || this.below || RU.ok && !this.D.realOn) return; const I = this.D.pf.isl[R[0]], d = Math.hypot(e.u - R[1], e.w - I.c); if (d > 70) { this.buy = null; return; } if (!this.buy) { const n = Math.floor(hr * 6), k = hr > 23.4 || hr < 5.5 ? 0 : hr > 7 && hr < 9.5 || hr > 11 && hr < 13.5 || hr > 17 && hr < 20 ? 2 : 1, S = this.buy = []; for (const s of [1, -1]) { if (k) S.push([staffer({ i: 90 + s, k: 'eki' }), -1.04 * s, .40 * s, s, (n + (s > 0)) % 3 ? 'staff' : 'serve']); const C = [[-1.00, 1.74, 'give'], [.35, 1.92, 'look'], [2.1, 1.95, 'reach'], [-2.45, 1.9, 'read'], [1.0, 2.05, 'look']]; for (let j = 0; j < C.length; j++) if ((j === 0 ? !((n + (s > 0)) % 3) : (n * 7 + j * 3 + (s > 0)) % 5 < k)) { let p = null; for (let t = 0; t < 6 && !p; t++) p = who(400 + j * 2 + (s > 0 ? 1 : 0) + n * 11 % 97 + t * 101).find(q => q.age > 15 && !q.baby && !q.with); /* grown-ups with their hands free */ if (p && k) S.push([p, C[j][0] * s, C[j][1] * s, -s, C[j][2]]); } } }
+    const g = this.D.g, S = g.scale.x; for (const [p, x, z, f, act] of this.buy) { const u = R[1] + x, w = I.c + z, q = this.v(u, w, 0), [, , nx, nz] = this.D.at(u), a = f * Math.PI / 2, du = Math.cos(a), dw = Math.sin(a); put(p, q[0] * S + g.position.x, q[1] + g.position.y, q[2] + g.position.z, Math.atan2(nx * du - nz * dw, nz * du + nx * dw), 0, 0, act, 0); } }
+  folk(dt, hr, put, who, staffer, me, eye) { if (!this.ready) return; const F = this.crowd(hr, who, staffer); this.stall(hr, put, who, staffer, this.at(eye.x, eye.z)); if (!this.sh) return; F.work(F.ready ? .5 : 4); const g = this.D.g, S = g.scale.x, a = me && this.at(me.x, me.z), y0 = g.position.y + this.top, e = this.at(eye.x, eye.z), e1 = this.at(eye.x + eye.dx, eye.z + eye.dz), l = Math.hypot(e1.u - e.u, e1.w - e.w) || 1; F.run(Math.min(.1, dt), a ? { u: a.u, w: a.w, y: me.y - y0 } : null);
     F.draw((p, u, w, y, yaw, v, m, act, seat) => { if (this.below ? y > -.5 : y < -this.H + 1) return; const q = this.v(u, w, y), [, , nx, nz] = this.D.at(u), du = Math.cos(yaw), dw = Math.sin(yaw); put(p, q[0] * S + g.position.x, q[1] + g.position.y, q[2] + g.position.z, Math.atan2(nx * du - nz * dw, nz * du + nx * dw), v, m, act, seat); }, { u: e.u, w: e.w, du: (e1.u - e.u) / l, dw: (e1.w - e.w) / l, tan: eye.tan }); }
   dispose() { for (const q of this.wc) q.dispose(); for (const t of this.tex || []) t.dispose(); for (const m of this.mats || []) m && m.dispose(); this.ready = false; }
   // for the plan of the platform: is a thing l long at u in the way of a stairwell or a lift?

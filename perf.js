@@ -32,15 +32,15 @@ onmessage=e=>{const m=e.data;if(m.ok)busy=0;if('on' in m){on=m.on;busy=0}if('smp
   // s: sharpness of the outside world (share of the full number of pixels each way; the cab, the instruments and all text stay sharp),
   // sh: size of the sun's shadow picture, smp: edge smoothing, lod: how far away trees and train undersides keep all their detail
   // pr: on the lowest step the whole 3D picture, the inside of the car included, has fewer pixels too: in a full car the inside is the greater part of the work
-  const L = [{ s: .62, pr: .8, sh: 1024, smp: 2, lod: .5 }, { s: .62, sh: 1024, smp: 2, lod: .65 }, { s: .74, sh: 1536, smp: 4, lod: .8 }, { s: .87, sh: 2048, smp: 4, lod: 1 }, { s: 1, sh: 2048, smp: 4, lod: 1 }], TOP = L.length - 1, FIX = { high: TOP, mid: 2, low: 0 };
+  const L = [{ s: .62, pr: .8, sh: 1024, smp: 2, lod: .5 }, { s: .62, sh: 1024, smp: 2, lod: .65 }, { s: .72, sh: 1024, smp: 2, lod: .7 }, { s: .8, sh: 1536, smp: 2, lod: .8 }, { s: .87, sh: 2048, smp: 4, lod: 1 }, { s: 1, sh: 2048, smp: 4, lod: 1 }], TOP = L.length - 1, FIX = { high: TOP, mid: 3, low: 0 };
   const st = { lv: TOP, sum: [], t0: 0, bad: 0, good: 0, need: 20, upAt: -1e9, hold: 0, wait: 60000, ev: false, from: null, futile: 0, quick: false };
-  try { const v = localStorage.getItem('si_q'); if (v !== null && L[+v]) st.lv = +v; else if ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)) st.lv = 2; } catch (e) { }
+  try { const o = localStorage.getItem('si_q'), v = localStorage.getItem('si_q2') ?? (o === null ? null : o > 1 ? +o + 1 : o); /* one step more since 12-27: smaller steps, so the phone gets as far up as it really can */ if (v !== null && L[+v]) st.lv = +v; else if ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)) st.lv = 3; } catch (e) { }
   const pick = () => { const q = window.SISET && window.SISET.qual; return q in FIX ? FIX[q] : -1; };
   const level = () => { const f = pick(); return f >= 0 ? f : st.lv; };
-  const setLv = v => { v = Math.max(0, Math.min(TOP, v)); if (v === st.lv) return; st.lv = v; try { localStorage.setItem('si_q', v); } catch (e) { } };
+  const setLv = v => { v = Math.max(0, Math.min(TOP, v)); if (v === st.lv) return; st.lv = v; try { localStorage.setItem('si_q2', v); } catch (e) { } };
   // one second at a time: slow for two seconds running steps down; after a long smooth spell it tries one step up, and waits three times as long
   // before the next try if that was too much, so the picture never swings back and forth
-  function judge(mean, t) { const lim = st.quick ? 14.6 : 17.9; // on a fast screen keep a margin above 60
+  function judge(mean, t) { const lim = st.quick ? 15.3 : 17.9; // on a fast screen keep a margin above 60
     if (mean > lim) { st.good = 0; st.bad++; if (t < st.hold) return; if (st.bad >= 2 || mean > 30) { st.bad = 0;
         if (st.ev) { st.ev = false; if (mean > st.from.mean * .95) { if (++st.futile >= 2 && !st.lv) { /* only after the last step too: inside a car that one does the most */ setLv(st.from.lv); st.hold = t + st.wait; st.wait = Math.min(3600000, st.wait * 4); st.from = null; st.futile = 0; return; } } else { st.futile = 0; st.from.mean = mean; } } // a softer picture didn't help (say, battery saver holds the screen at 30): give the sharp one back
         const back = t - st.upAt < 15000; if (back) st.need = Math.min(1800, st.need * 3); if (st.lv > 0) { if (!st.from) st.from = { mean, lv: st.lv }; st.ev = true; setLv(st.lv - (mean > 30 && !back ? 2 : 1)); } } }
