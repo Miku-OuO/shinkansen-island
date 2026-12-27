@@ -233,7 +233,9 @@ export function loadReal(kind = 'bento') {
     // the goods: for every kind its places, and how it is drawn from near to far: [shape, material, up to how many metres (at zoom 1)]
     const things = [], put = (n, order, ...L) => things.push({ n: J.inst[n].n, a: new Float32Array(B, J.inst[n].a, J.inst[n].n * 12), l: new Uint8Array(B, J.inst[n].l, J.inst[n].n * 16), order, L });
     for (const k in K.bottle) { const m = K.bottle[k], q = K.lite[k]; if (J.inst['b_' + k]) put('b_' + k, -4, ['b_' + k, m, 1.25], ['l_' + k, m, 2.4], ['l_' + k, q, 60]); if (J.inst['r_' + k]) put('r_' + k, -4, ['l_' + k, m, .7], ['l_' + k, q, 12]); }
-    for (const n in J.inst) if (n[0] === 'f') { const k = n.slice(2), round = k.endsWith('kishi') || k.startsWith('kishi'); put(n, -4, ['f_' + k, K.dish, 1.25], ['g_' + k, K.dishL, 40]); put(n, -4, [round ? 'bowl' : 'tray', K.tray, 1.6], [round ? 'bowllo' : 'traylo', K.trayL, 40]); if (!round) put(n, 2, ['lid', K.lid, 4.5]); }
+    const D = { flat: [], round: [] }; for (const n in J.inst) if (n[0] === 'f') { const k = n.slice(2); put(n, -4, ['f_' + k, K.dish, 1.25], ['g_' + k, K.dishL, 40]); D[k.endsWith('kishi') || k.startsWith('kishi') ? 'round' : 'flat'].push(things[things.length - 1]); }
+    // trays and lids are the same for every kind: one lot of each
+    for (const k in D) if (D[k].length) { const n = D[k].reduce((q, t) => q + t.n, 0), a = new Float32Array(n * 12), l = new Uint8Array(n * 16); let i = 0; for (const t of D[k]) { a.set(t.a, i * 12); l.set(t.l, i * 16); i += t.n; } const all = (order, ...L) => things.push({ n, a, l, order, L }); if (k === 'round') all(-4, ['bowl', K.tray, 1.6], ['bowllo', K.trayL, 40]); else { all(-4, ['tray', K.tray, 1.6], ['traylo', K.trayL, 40]); all(2, ['lid', K.lid, 4.5]); } }
     return { K, J, G, env, fl, things, mat: press ? [...K.mats, press] : K.mats, cap: new THREE.Vector3(...J.cap), ec: new THREE.Vector3(...J.env), zone: new THREE.Vector2(...J.zone), steel: new THREE.Vector2(...J.steel), box: new THREE.Vector4(...J.box), floor: K.mk({ FLOOR: 1, PHOTO: 1 }, { map: { value: K.tile }, nmap: { value: K.tileN }, lmap: { value: fl } }) };
   }));
 }
