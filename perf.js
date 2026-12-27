@@ -7,7 +7,7 @@
   // finger is moving. A worker's own requestAnimationFrame is not slowed down, and a canvas handed over with transferControlToOffscreen reaches
   // the screen without waiting for the page. So when the worker is seen to tick clearly faster than the page, the 3D view runs on its ticks.
   let Q = [], id = 0, raf = 0, tickT = -1e9, lastT = 0, W = null, fast = false, tested = 0, hits = 0, touch = 0; const nd = [], rd = []; let wt = 0;
-  const run = t => { if (t <= lastT) t = lastT + .01; lastT = t; const q = Q; Q = []; for (const [, f] of q) try { f(t); } catch (e) { setTimeout(() => { throw e; }); } };
+  const run = t => { if (t <= lastT) t = lastT + .01; lastT = t; const q = Q, R = window.SKREC; Q = []; if (R) R.begin(t); for (const [, f] of q) try { f(t); } catch (e) { setTimeout(() => { throw e; }); } if (R) R.end(); };
   const useW = () => fast && C.off && !!window.__3don && !doc.hidden;
   function nat(t) { raf = 0; if (wt) { nd.push(t - wt); if (nd.length > 24) nd.shift(); } wt = t; if (!(useW() && now() - tickT < 120)) { const a = now(); run(t); rd.push(now() - a); if (rd.length > 24) rd.shift(); } post(); if (Q.length && !raf) raf = requestAnimationFrame(nat); }
   let sent = null; const post = () => { const on = useW(); if (W && on !== sent) { sent = on; W.postMessage({ on }); } };
@@ -48,7 +48,7 @@ onmessage=e=>{const m=e.data;if(m.ok)busy=0;if('on' in m){on=m.on;busy=0}if('smp
   let fT = 0, skip = 0; const F = []; let mq = 0; // mq: how clearly the light 2D map has shown that the screen refreshes faster than 60 times a second
   // called once for every picture drawn; d3 = it was the 3D view
   window.SKPERF = { q: () => L[level()], level, judge, st, levels: L, TOP,
-    fresh: () => { skip = now() + 2500; }, // just opened: loading, not a sign of a slow phone
+    fresh: () => { skip = now() + 2500; if (window.SKREC) SKREC.fresh(); }, // just opened: loading, not a sign of a slow phone
     drawn(t, d3) { const d = t - fT; fT = t; if (d <= 0 || d > 1000) { st.sum.length = 0; st.t0 = t; F.length = 0; return; } F.push([t, d]); while (F.length && t - F[0][0] > 1000) F.shift();
       if (!d3 && !st.quick && !doc.hidden) { mq = Math.max(0, mq + (d < 14 ? 1 : -2)); if (mq > 60) st.quick = true; }
       if (d3 && !doc.hidden && t > skip) { st.sum.push(d); if (t - st.t0 >= 1000) { const a = st.sum.sort((x, y) => x - y), n = Math.max(1, Math.floor(a.length * .95)); let s = 0; for (let i = 0; i < n; i++) s += a[i]; if (a.length > 8 && a[Math.floor(a.length * .1)] < 12) st.quick = true; if (pick() < 0 && a.length > 5) judge(s / n, t); st.sum = []; st.t0 = t; } } else { st.sum.length = 0; st.t0 = t; }

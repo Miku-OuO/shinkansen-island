@@ -29,7 +29,7 @@
 #sett .sw:checked{background:#1d5bc4}#sett .sw:checked::after{left:23px}
 #sett .sw:focus-visible,#sett input[type=range]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #sett .ft{display:flex;gap:8px;margin-top:12px}#sett .ft button{flex:1;height:42px;border-radius:12px;font-weight:800}
-#sett .rs{background:#e4dcc8;color:#444}#sett .ok{background:#1d5bc4;color:#fff}
+#sett .cp{background:#1d5bc4;color:#fff;height:38px;min-width:84px;padding:0 14px;border-radius:10px;font-weight:800}#sett .rs{background:#e4dcc8;color:#444}#sett .ok{background:#1d5bc4;color:#fff}
 #sett p{margin:10px 0 0;font-size:12px;color:var(--sub)}#sett p a{color:#1d5bc4;font-weight:700}`;
   document.head.appendChild(css);
 
@@ -41,6 +41,7 @@
 <h3>視角與走路</h3>${sl('sens', '視角靈敏度', 30, 250, 5, '手指拖動或滑鼠移動時畫面轉多快')}${sl('walk', '走路速度', 50, 200, 5, '在車廂內走動的速度')}${sl('cabZ', '駕駛室視野', 0, 100, 5, '數字越大越靠近車窗；在駕駛室也能用雙指或滑鼠滾輪縮放')}
 <h3>自己的樣子</h3><label class="r"><span>在車裡看得到自己<small>低頭和照鏡子時看得到，坐下、走路、駕駛都會跟著動</small></span><select data-k="me"><option value="m">男生</option><option value="f">女生</option><option value="off">不顯示</option></select></label>
 <h3>畫面</h3><label class="r"><span>3D 畫質<small>自動：畫面變慢時先降低遠景的清晰度，順了再調回來</small></span><select data-k="qual"><option value="auto">自動</option><option value="high">高</option><option value="mid">中</option><option value="low">低</option></select></label>${sw('fps', '顯示 fps', '在上方用一小行顯示每秒畫了幾格')}
+<div class="r" id="rec" hidden><span>掉格紀錄<small>開著 fps 顯示時，變慢的時刻會記在這支手機裡，不會傳出去</small></span><button class="cp">複製</button></div>
 <h3>聲音</h3>${sw('sfx', '3D 音效', '跟車時的行駛聲、車門鈴聲')}${sl('sfxVol', '音效音量', 0, 100, 5)}${sl('musVol', '鋼琴配樂音量', 0, 100, 5)}
 <h3>駕駛模式</h3>${sw('atc', 'ATC 自動煞車', '超速時自動幫你煞車；關掉就要自己小心，可能會過站或撞車擋')}${sw('drvL', '操作桿放左邊', '加速煞車的操作桿改放在畫面左邊')}
 <div class="ft"><button class="rs">恢復預設</button><button class="ok">完成</button></div>
@@ -53,6 +54,7 @@
 
   const fill = () => {
     el.querySelectorAll('[data-k]').forEach(i => { const k = i.dataset.k; if (i.type === 'checkbox') i.checked = k === 'sfx' ? sndOn() : !!S[k]; else i.value = S[k]; });
+    el.querySelector('#rec').hidden = !S.fps || !window.SKREC;
     el.querySelectorAll('[data-o]').forEach(o => { o.textContent = S[o.dataset.o] + '%'; });
   };
   el.addEventListener('input', e => { const i = e.target, k = i.dataset && i.dataset.k; if (!k) return;
@@ -62,6 +64,10 @@
   let back = null;
   const close = () => { el.classList.remove('on'); if (back && back.focus) back.focus(); };
   window.openSettings = () => { back = document.activeElement; fill(); el.classList.add('on'); const f = el.querySelector('.ok'); f && f.focus(); };
+  // the record of late frames (drops.js), copied as text
+  const cp = el.querySelector('.cp'), cpSay = t => { cp.textContent = t; clearTimeout(cp.t); cp.t = setTimeout(() => { cp.textContent = '複製'; }, 2500); };
+  const cpText = async s => { try { await navigator.clipboard.writeText(s); return true; } catch (e) { } const a = document.createElement('textarea'); a.value = s; a.style.cssText = 'position:fixed;left:0;top:0;opacity:0;user-select:text;-webkit-user-select:text'; el.appendChild(a); a.select(); a.setSelectionRange(0, s.length); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { } a.remove(); return ok; };
+  cp.onclick = async () => cpSay(await cpText(window.SKREC.text()) ? '已複製' : '複製失敗');
   el.querySelector('.x').onclick = close; el.querySelector('.ok').onclick = close;
   el.querySelector('.rs').onclick = () => { Object.assign(S, DEF); fill(); changed(); };
   el.addEventListener('pointerdown', e => { if (e.target === el) close(); });
