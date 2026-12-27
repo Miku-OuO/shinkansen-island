@@ -16,7 +16,7 @@ import * as RID from './riders.js?v=41';
 import { FolkCrowd, Folk, FOLK, startFolk } from './folk.js?v=4';
 import { Foot, yawOf, DOPEN } from './platform.js?v=8';
 import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo, patchCar, CARM, CU, carInfo, winOf, occRow, occFree, occWrite, occCars } from './shell.js?v=1';
-import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=11'; import { RU } from './real.js?v=2';
+import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=12'; import { RU } from './real.js?v=3';
 import { noseParts, NOSES } from './nose.js?v=3';
 import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=3';
 import { U as TKU, ready as trackReady, material as trackMat, Near as TrackNear } from './track.js?v=3';
@@ -2160,7 +2160,7 @@ function footCam() { if (FT.on) { FT.on = false; FT.S = FT.car = null; camState.
 // elsewhere the platform the next train leaves from. The view from the air stays one tap away (視角)
 let WALKIN = null;
 // the light of the places in real.js: how bright the sky, the platform's tubes and the shop's lamps are now, and the sunshine
-function realLight(day, nt, ovc, hor, sa) { RU.zoom = zmOf().c; const g = (hor.r + hor.g + hor.b) / 3, k = 3.1; RU.uSky.value.set(lerp(hor.r, g, .62), lerp(hor.g, g, .62), lerp(hor.b, g, .62)).multiplyScalar(k); RU.uLamp.value.set(1, .985, .94).multiplyScalar(1.35 + .25 * nt); RU.uShop.value.set(1, .885, .72).multiplyScalar(.95); RU.uSunW.value.copy(WXU.uSunD.value); RU.uSunC.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sa > 1 ? 2.6 * Math.min(1, (sa - 1) / 6) * (1 - ovc) : 0); }
+function realLight(day, nt, ovc, hor, sa) { RU.zoom = zmOf().c; camera.getWorldDirection(RU.look); { const q = Math.tan(camera.fov * Math.PI / 360); RU.cone = Math.atan(q * Math.hypot(1, camera.aspect)); } const g = (hor.r + hor.g + hor.b) / 3, k = 3.1; RU.uSky.value.set(lerp(hor.r, g, .62), lerp(hor.g, g, .62), lerp(hor.b, g, .62)).multiplyScalar(k); RU.uLamp.value.set(1, .985, .94).multiplyScalar(1.35 + .25 * nt); RU.uShop.value.set(1, .885, .72).multiplyScalar(.95); RU.uSunW.value.copy(WXU.uSunD.value); RU.uSunC.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sa > 1 ? 2.6 * Math.min(1, (sa - 1) / 6) * (1 - ovc) : 0); }
 const hallPeople = I => { const F = I.crowd(SK.simSec() / 3600 % 24, hallWho, hallStaff); F.work(30); return F.ready; }; // the people are at their places before you come in
 function walkIn() { const q = WALKIN; if (!q || anim) return; if (!followSt || FT.here || followSt.p.stop !== q.nm) { WALKIN = null; return; } const now = performance.now(); q.t = q.t || now; const L = [...DRESSES].filter(f => f.pf.s === q.nm && f.g.parent); let D = L.find(f => f.inn) || L[0]; const I = D && D.inn; if ((!D || !D.ready || D.g.children.some(m => m.userData.gq)) && now - q.t < (DRYON ? 1e9 : 20000) || I && renderer.capabilities.isWebGL2 && now - q.t < (DRYON ? 20000 : 12000) && !(I.ready && hallPeople(I)) || camState.px || camState.pz) { if (camState.px || camState.pz) WALKIN = null; return; } WALKIN = null; const st = followSt;
   FT.clear(); FT.on = FT.here = true; FT.name = q.nm; let ok = false; FT.nxT = -1e9;

@@ -15,7 +15,7 @@ def T(d, x, y, s, size, col, vert=0, bold=.04, a='mm', edge=None, ew=.09, maxw=N
 ITEMS = []
 def item(name, w, h, im, rough=.4): ITEMS.append((name, w, h, im, rough))
 def canvas(w, h, bg): i = Image.new('RGB', (w * K, h * K), bg); return i, ImageDraw.Draw(i), w * K, h * K
-def food(n, w=None): i = Image.open(os.path.join(DIR, 'food_' + n + '.png')); b = Image.new('RGB', i.size, (30, 26, 27)); b.paste(i, (0, 0), i); return b
+def food(n, w=None): i = Image.open(os.path.join(DIR, 'food_' + n + '.png')).convert('RGBA'); b = Image.new('RGB', i.size, (30, 26, 27)); b.paste(i, (0, 0), i); return b
 def fit(im, w, h): r = max(w / im.width, h / im.height); q = im.resize((round(im.width * r + .5), round(im.height * r + .5)), Image.LANCZOS); x, y = (q.width - w) // 2, (q.height - h) // 2; return q.crop((x, y, x + w, y + h))
 def rmask(w, h, r): m = Image.new('L', (w, h)); ImageDraw.Draw(m).rounded_rectangle([0, 0, w - 1, h - 1], r, fill=255); return m
 # --- patterns of old cloth and paper ---
@@ -90,9 +90,10 @@ im, d, W, H = canvas(170, 110, (20, 30, 46)); d.rectangle([W * .04, H * .06, W *
 im, d, W, H = canvas(120, 150, (250, 250, 248)); d.rounded_rectangle([W * .06, H * .05, W * .94, H * .95], 20, outline=(40, 110, 180), width=8); T(d, W * .5, H * .20, 'お支払い', H * .10, (30, 30, 34)); [(d.rounded_rectangle([W * .14, H * (.32 + .20 * i), W * .86, H * (.46 + .20 * i)], 12, fill=c), T(d, W * .5, H * (.39 + .20 * i), t, H * .08, (255, 255, 255))) for i, (t, c) in enumerate((('交通系IC', (40, 150, 90)), ('クレジット', (40, 90, 170)), ('現金', (214, 130, 40))))]; item('pay', 120, 150, im, .4)
 for i, (t, s, bg) in enumerate((('お茶とセットで50円引', 'TEA SET', (30, 120, 70)), ('できたて 入荷しました', 'JUST ARRIVED', (206, 48, 34)), ('つめたい お飲みもの', 'COLD DRINKS', (24, 70, 140)))): im, d, W, H = canvas(260, 60, bg); T(d, W * .5, H * .42, t, H * .40, (255, 250, 226), 0, .06, maxw=W * .92); T(d, W * .5, H * .80, s, H * .17, (255, 250, 226)); item('pop%d' % i, 260, 60, im, .45)
 for n, c in (('red', (206, 52, 26)), ('ivory', (252, 244, 226))): item(n, 24, 24, Image.new('RGB', (72, 72), c), .35)
+N0_ = len(ITEMS); exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'press.py'), encoding='utf8').read()); PRESS = {t[0] for t in ITEMS[N0_:]}
 # ---------- put together ----------
 import subprocess; ENC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ktx.mjs'); G = 6
-SIZE = lambda n, w, h: (560, 400) if n[:2] == 's_' else (640, 100) if n[:2] == 'e_' else (320, 144) if n[:2] == 'k_' else (208, 100) if n[0] == 't' else (round(w * 1.8), round(h * 1.8)) if n[0] in 'gnow' else (round(w * 1.3), round(h * 1.3)) if n[:4] in ('post', 'menu') else (round(w * 1.7), round(h * 1.7)) if n[:2] in ('p_', 'pg', 'po') else (w, h)
+SIZE = lambda n, w, h: (560, 400) if n[:2] == 's_' else (640, 100) if n[:2] == 'e_' else (320, 144) if n[:2] == 'k_' else (330, 660) if n == 'tkt' else (208, 100) if n[0] == 't' and n != 'teal' else (264, 370) if n[:2] == 'mg' else (300, 280) if n[:2] == 'np' else (156, 247) if n[:2] == 'hb' else (225, 90) if n[:2] == 'gm' else (572, 130) if n == 'nrn' else (416, 144) if n[:2] == 'cu' else (154, 154) if n[:2] == 'cl' else (round(w * 1.8), round(h * 1.8)) if n[0] in 'gnow' else (round(w * 1.3), round(h * 1.3)) if n[:4] in ('post', 'menu') else (round(w * 1.7), round(h * 1.7)) if n[:2] in ('p_', 'pg', 'po') else (w, h)
 def ktx(name, a, mode='uastc', srgb=1, q=2): f = '/tmp/%s.raw' % name; a = a.astype('uint8'); a = a if a.shape[2] == 4 else np.dstack([a, np.full(a.shape[:2], 255, 'uint8')]); open(f, 'wb').write(a.tobytes()); r = subprocess.run(['node', ENC, f, str(a.shape[1]), str(a.shape[0]), os.path.join(DIR, name + '.ktx2'), mode, str(srgb), str(q)], capture_output=True, text=True); assert r.returncode == 0, r.stderr[-500:]; print(name, a.shape, os.path.getsize(os.path.join(DIR, name + '.ktx2')) // 1024, 'kB', flush=True)
 POS = {}
 def sheet(out, S, T_, items): # the pieces laid close together; colour in rgb, roughness in a
@@ -101,6 +102,6 @@ def sheet(out, S, T_, items): # the pieces laid close together; colour in rgb, r
         w, h = SIZE(name, w, h); ww = w + G * 2; c = [(int(SKY[a:a + ww].max()), a) for a in range(0, S - ww + 1, 2)]; y, x = min(c); assert y + h + G * 2 <= T_, (name, y, h); SKY[x:x + ww] = y + h + G * 2; x += G; y += G
         q = np.asarray(im.resize((w, h), Image.LANCZOS), float); q = np.pad(q, ((G, G), (G, G), (0, 0)), 'edge'); atlas[y - G:y + h + G, x - G:x + w + G, :3] = q; atlas[y - G:y + h + G, x - G:x + w + G, 3] = rough * 255; POS[name] = [round(v, 6) for v in (x / S, y / T_, (x + w) / S, (y + h) / T_)]
     print(out, 'used', SKY.max(), 'of', T_); a = np.clip(atlas, 0, 255); Image.fromarray(a[..., :3].astype('uint8')).save(os.path.join(DIR, out + '_look.png')); os.environ.get('NOENC') or ktx(out, a)
-isP = lambda t: t[0][:2] in ('s_', 'e_', 'k_'); sheet('goods', 2048, 2560, [t for t in ITEMS if not isP(t)]); sheet('paper', 2048, 1920, [t for t in ITEMS if isP(t)])
+isP = lambda t: t[0][:2] in ('s_', 'e_', 'k_'); sheet('goods', 2048, 2560, [t for t in ITEMS if not isP(t) and t[0] not in PRESS]); sheet('press', 2048, 3072, [t for t in ITEMS if t[0] in PRESS]); sheet('paper', 2048, 1920, [t for t in ITEMS if isP(t)])
 LB = Image.new('RGB', (2048, 2048)); [LB.paste(l[2].resize((512, 340), Image.LANCZOS), (i % 4 * 512, i // 4 * 340)) for i, l in enumerate(DR.L)]; LB.save(os.path.join(DIR, 'labels_look.png')); os.environ.get('NOENC') or ktx('labels', np.asarray(LB))
-json.dump(dict(at=POS, bento=[b[0] for b in BENTO]), open(os.path.join(DIR, 'goods.json'), 'w'))
+json.dump(dict(at=POS, press=sorted(PRESS), bento=[b[0] for b in BENTO]), open(os.path.join(DIR, 'goods.json'), 'w'))

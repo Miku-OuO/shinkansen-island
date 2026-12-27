@@ -6,7 +6,7 @@
 // The platform doors stand where the train's own doors come to a stop. They open a little before those and shut a little after, so nobody who
 // may walk through a train's door ever meets a closed one.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { Hall, hallOf, loadHall } from './halls.js?v=7'; import { Real, loadReal, RU } from './real.js?v=2';
+import { Hall, hallOf, loadHall } from './halls.js?v=8'; import { Real, loadReal, RU } from './real.js?v=3';
 export { hallOf, loadHall };
 
 const V = 1, CARL = 25, LEAF = 2.3, BAY = 12.5, OV = 1.8, HW0 = 5.45, COLW = 2.45, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), url = f => new URL('./platform/' + f + '?v=' + V, import.meta.url).href;
@@ -144,8 +144,8 @@ export class Dress {
   hallBuild() { const K = this.K; return loadHall({ loadAsync: this.D.load }, K, bent).then(Q => { if (!Q.matP) { Q.matP = lit(new THREE.MeshLambertMaterial({ map: Q.M.map })); Q.matS = lit(new THREE.MeshLambertMaterial({ map: Q.M.shop.map })); } return Q; }); }
   shift(f, M, a, d) { const v = new THREE.Vector3(Math.sin(a) * d, 0, Math.cos(a) * d).transformDirection(M).multiplyScalar(d); for (let k = f.p.length - 12; k < f.p.length; k += 3) { f.p[k] += v.x; f.p[k + 1] += v.y; f.p[k + 2] += v.z; } } // out to the front of a stall
   // the pieces with their light worked out beforehand (real.js) are fetched once you are near; till then their roof is the plain one. T.real: [island, middle] of each
-  realFrame(eye) { const T = this.T.real, p = this.g.position; this.real = this.real || T.map(() => null); RU.on = 0; T.forEach(([q, u], i) => { const r = this.real[i]; if (r && r.g) { r.frame(eye); if (!r.on && !r.g.children.some(m => m.userData.gq)) { r.on = true; if (this.bx[i]) this.bx[i].material = this.K.none || (this.K.none = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); } return; }
-      if (r) return; const I = this.pf.isl[q], [x, z] = this.at(u); if (Math.hypot(x * this.g.scale.x + p.x - eye.x, z + p.z - eye.z) > 190) return; this.real[i] = {}; loadReal().then(R => { if (this.gone) return; const r = this.real[i] = new Real(R, this.M(u, I.c, I.top, 1), this.g); r.frame(eye); RU.gate(r.g); }, e => console.warn('real', e)); }); RU.feet.length = 0; }
+  realFrame(eye) { const T = this.T.real, p = this.g.position; this.real = this.real || T.map(() => null); RU.on = 0; T.forEach(([q, u, kind], i) => { const r = this.real[i]; if (r && r.g) { r.frame(eye); if (!r.on && !r.g.children.some(m => m.userData.gq)) { r.on = true; if (this.bx[i]) this.bx[i].material = this.K.none || (this.K.none = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); } return; }
+      if (r) return; const I = this.pf.isl[q], [x, z] = this.at(u); if (Math.hypot(x * this.g.scale.x + p.x - eye.x, z + p.z - eye.z) > 190) return; this.real[i] = {}; loadReal(kind).then(R => { if (this.gone) return; const r = this.real[i] = new Real(R, this.M(u, I.c, I.top, 1), this.g); r.frame(eye); RU.gate(r.g); }, e => console.warn('real', e)); }); RU.feet.length = 0; }
   realOn(i) { const r = this.real && this.real[i]; return !!(r && r.on); }
   dispose() { this.gone = true; for (const r of this.real || []) if (r && r.dispose) r.dispose(); if (this.inn) this.inn.dispose(); for (const t of this.tex || []) t.dispose(); for (const m of this.mats || []) m.dispose(); this.ready = false; }
 

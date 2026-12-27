@@ -139,6 +139,31 @@ def sukeroku():
         x, y = .036 + .044 * (i % 2), .048 - .048 * (i // 2); disc(x, y, .0, .0205, .022, mat('nori', (22, 30, 24), .5, (38, 48, 38), 200, .6)); disc(x, y, .021, .0188, .0016, m); g = bpy.data.meshes.get('grain') or blob('grain', 2, lambda d: Vector((d.x * .0031, d.y * .00135, d.z * .00125)), None); [add(g, m, (x + r * math.cos(a), y + r * math.sin(a), .0232), (R.uniform(-.4, .4), 0, a)) for a, r in ((R.uniform(0, 6.3), R.uniform(.010, .0175)) for _ in range(150))]
         for (dx, dy, c, s) in ((-.004, .003, 'egg', .0048), (.004, .004, 'cuc', .004), (.0, -.004, 'kan', .0042), (.0062, -.003, 'crab', .0036)): add(rbox(c + 'c', s, s, .0016, mat(c + 'm', {'egg': (250, 208, 84), 'cuc': (96, 150, 70), 'kan': (104, 62, 32), 'crab': (226, 74, 60)}[c], .35), .4, .0004), None, (x + dx, y + dy, .0236), (0, 0, R.uniform(0, 1)))
     shreds(-.012, .008, -.07, -.05, .006, 60, mat('gari', (244, 190, 190), .35, sss=.2), .008)
+# bowls of the noodle stand: the height 0 is the broth, the rim lies 16 mm above it (dishes.py cuts the round piece out)
+def bowl(broth=(96, 48, 18)):
+    n = 72; V, F = [], []; P = ((.0715, .016), (.0700, .0165), (.0686, .015), (.0660, .004), (.0640, -.004)); [V.append((r * math.cos(i / n * 6.2832), r * math.sin(i / n * 6.2832), z)) for r, z in P for i in range(n)]; F = [(k * n + i, k * n + (i + 1) % n, k * n + n + (i + 1) % n, k * n + n + i) for k in range(len(P) - 1) for i in range(n)]; me = bpy.data.meshes.new('bw'); me.from_pydata(V, [], F); me.shade_smooth(); add(me, mat('bwl', (236, 232, 220), .12, coat=.8)); disc(0, 0, -.004, .068, .004, mat('broth', broth, .06, tuple(int(v * .72) for v in broth), 26, coat=.9))
+    for _ in range(26): r = R.uniform(.0, .06); a = R.uniform(0, 6.3); add(ico('oil', 2), mat('oil', tuple(min(255, int(v * 1.5 + 20)) for v in broth), .05, coat=1), (r * math.cos(a), r * math.sin(a), .0001), (0, 0, 0), (k := R.uniform(.0008, .003), k, .0002))
+def noodles(n=9, w=.0046, col=(246, 238, 214)): # broad flat noodles in bundles, dipping in and out of the broth
+    m = mat('kisi', col, .2, (236, 224, 192), 30, sss=.3, coat=.5)
+    for b in range(n):
+        a = R.uniform(0, 6.3); off = R.uniform(-.034, .034); bend = R.uniform(-9, 9); ph = R.uniform(0, 6.3); lift = .0006 + b * .0007
+        for q in range(5):
+            o_ = off + (q - 2) * w * 2.02; L_ = math.sqrt(max(0, .0615 ** 2 - o_ * o_)); V, F = [], []; N_ = 34
+            for i in range(N_ + 1):
+                t = i / N_ * 2 - 1; x = t * L_; y = o_ + bend * .5 * (x * x - .0012) + .0016 * math.sin(x * 130 + ph + q * .35); r = math.hypot(x, y); k = min(1, .0620 / max(r, 1e-6)); x *= k; y *= k; z = lift + .0030 * math.sin(x * 95 + ph + q * .22) - .020 * max(0, (r - .040) / .022) ** 2 + .0006 * q; roll = .32 * math.sin(x * 60 + q + ph)
+                for s_ in (-1, -.35, .35, 1): V.append((x, y + s_ * w, z + s_ * w * roll * .45 - (.0009 if abs(s_) == 1 else 0)))
+            F = [(i * 4 + j, (i + 1) * 4 + j, (i + 1) * 4 + j + 1, i * 4 + j + 1) for i in range(N_) for j in range(3)]; me = bpy.data.meshes.new('nd'); me.from_pydata(V, [], F); me.shade_smooth(); add(me, m, (0, 0, 0), (0, 0, a))
+def leeks(x, y, r, z, n): [disc(x + q * math.cos(a), y + q * math.sin(a), z + R.uniform(0, .002), R.uniform(.0026, .0042), .0024, mat('neg%d' % (i % 2), [(206, 226, 160), (96, 156, 60)][i % 2], .35, sss=.2), (R.uniform(-.6, .6), R.uniform(-.6, .6), 0)) for i, (a, q) in enumerate((R.uniform(0, 6.3), r * math.sqrt(R.random())) for _ in range(n))]
+def flakes(x, y, z, r, n): # shaved bonito, curled
+    for i in range(n):
+        l = R.uniform(.006, .013); w = R.uniform(.003, .006); c = R.uniform(-60, 60); V = [(s * l, t * w, (s * l) ** 2 * c + .0012 * math.sin(t * 3 + i)) for s in (-1, -.5, 0, .5, 1) for t in (-1, 0, 1)]; me = bpy.data.meshes.new('fl'); me.from_pydata(V, [], [(a_ * 3 + b_, a_ * 3 + 3 + b_, a_ * 3 + 4 + b_, a_ * 3 + 1 + b_) for a_ in range(4) for b_ in range(2)]); me.shade_smooth(); a = R.uniform(0, 6.3); q = r * math.sqrt(R.random()); add(me, mat('bon%d' % (i % 3), [(214, 160, 128), (186, 120, 92), (232, 190, 160)][i % 3], .45, spec=.4), (x + q * math.cos(a), y + q * math.sin(a), z + (r - q) * .45 + R.uniform(0, .004)), (R.uniform(-.8, .8), R.uniform(-.8, .8), a))
+def spinach(x, y, z, a): [add(rbox('sp%d' % i, .013, .0036, .0024, mat('spi%d' % (i % 2), [(44, 96, 34), (70, 128, 48)][i % 2], .3, (30, 70, 26), 120, .8, coat=.3), .5, .0012, 40, 5, .2, i), None, (x + R.uniform(-.004, .004) - math.sin(a) * i * .0032, y + math.cos(a) * i * .0032, z + R.uniform(0, .003)), (R.uniform(-.2, .2), 0, a + R.uniform(-.25, .25))) for i in range(6)]
+@dish
+def kishimen():
+    bowl(); noodles(); spinach(-.034, -.010, .009, .3); add(rbox('kama1', .0165, .0105, .0032, mat('kamw', (248, 246, 240), .3, sss=.3), .5), None, (.030, -.028, .0115), (.15, .1, .6)); add(rbox('kama2', .0168, .0030, .0034, mat('kamp', (238, 120, 150), .32), .5), None, (.0245, -.0205, .0118), (.15, .1, .6)); add(rbox('age', .0205, .0165, .0042, mat('age', (212, 158, 78), .5, (176, 114, 48), 120, .7, coat=.2), .2, .0014, 26), None, (.030, .022, .011), (.1, .05, .35)); leeks(-.018, .036, .014, .010, 40); flakes(-.004, .004, .011, .022, 95)
+@dish
+def tenkishi():
+    bowl((84, 40, 14)); noodles(9); [shrimp(-.006 + .012 * i, .012 - .026 * i, .0165 + .001 * i, .55 - .1 * i, .038) for i in range(2)]; spinach(-.038, -.012, .009, 1.0); leeks(.030, .032, .013, .010, 44); add(rbox('kama1', .0150, .0100, .0032, mat('kamw', (248, 246, 240), .3, sss=.3), .5), None, (-.022, -.040, .0105), (.1, .1, -.3)); add(rbox('kama2', .0153, .0028, .0034, mat('kamp', (238, 120, 150), .32), .5), None, (-.0245, -.0330, .0108), (.1, .1, -.3))
 # ---- each dish is taken off as a shape that stands up: how high every spot is, its colour with the shade between the pieces, which way it faces and how shiny it is
 def shape(z, W=.21, H=.15): # a sheet of points pulled up to those heights, thinned out where it is flat; returns the fine one and the one for a distance
     from PIL import Image as I_; import numpy as np; res = []

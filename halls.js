@@ -9,7 +9,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { plan as wcPlan, Wc } from './stwc.js?v=1';
 import { Life } from './stfolk.js?v=1';
-import { RU } from './real.js?v=2';
+import { RU } from './real.js?v=3';
 
 const V = 4, url = f => new URL('./platform/' + f + '?v=' + V, import.meta.url).href, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), F = (w, px) => `${w} ${px}px "Noto Sans JP","Hiragino Sans","Yu Gothic","Noto Sans TC","Noto Sans CJK JP",sans-serif`;
 export const WH = 2.12; // half the width of a stairwell on a platform
@@ -32,7 +32,7 @@ export const HALLS = {
     // floor plan (see README); how large they are is estimated, names, signs and goods are invented
     wc: [[59, 77, 13, 21.6, 2], [-76, -58, 13, 21.6, 2]],
     // on the platforms: [island, part, u, sign], by the cars the shops' list names (car 4 lies at u = 112, car 16 at -188)
-    real: [[1, -12.5], [1, -62.5], [1, 87.5], [0, -12.5], [0, 87.5]], // the pieces of platform with their light worked out beforehand (real.js): island, middle; two bays long each
+    real: [[1, -12.5, 'bento'], [1, -62.5, 'bento'], [1, 87.5, 'bento'], [0, -12.5, 'bento'], [0, 87.5, 'bento']], // the pieces of platform with their light worked out beforehand (real.js): island, middle, kind of shop; two bays long each
     plat: [[1, 'pkN', 129, 'stall3'], [1, 'pkK', 112, 'stall2'], [1, 'pkR', 87.5, ''], [1, 'pkK', 40, 'stall2'], [1, 'pkR', -12.5, ''], [1, 'pkR', -62.5, ''], [1, 'pkK', -112, 'stall2'], [1, 'pkN', -137, 'stall3'],
       [0, 'pkN', 129, 'stall3'], [0, 'pkK', 112, 'stall2'], [0, 'pkR', 87.5, ''], [0, 'pkK', 40, 'stall2'], [0, 'pkR', -12.5, ''], [0, 'pkK', -112, 'stall2'], [0, 'pkN', -137, 'stall3']],
     wait: [[74, 92, -14, 4, 3], [-118, -100, -14, 4, 1]],

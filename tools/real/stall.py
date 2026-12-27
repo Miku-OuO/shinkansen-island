@@ -11,20 +11,24 @@ LIGHTS = [] # (which: 1 tubes, 2 shop; corner, along, up, w, h, strength): what 
 def lamp(o, a, ux, uy, w, h, k=1., shown=True, em=1.): LIGHTS.append((2, a, ux, uy, w, h, k)); shown and K.obj(o).band(a, ux, uy, w, h, 'white', 9, em=em)
 
 # ================= the stall: this half and the same again turned round =================
-SHOP = os.environ.get('SHOP', 'bento'); L, W = 3.05, 1.25; BT = json.load(open(os.path.join(DIR, 'goods.json')))['bento']
+SHOP = os.environ.get('SHOP', 'bento'); ONCE = SHOP == 'kishi' # one whole house, not two halves back to back
+L, W = 3.05, 1.25; BT = json.load(open(os.path.join(DIR, 'goods.json')))['bento']
 S = K.obj('stall')
+POST = dict(bento=('post0', 'post1'), kiosk=('post2', 'post3')).get(SHOP, ('post0', 'post1'))
 # body: steel plinth, wooden slats, white band, posts; louvres round the top as on the real stalls
 def slats(x0, x1, y0, y1, z): K.band((x0, y0, z), X, Y, x1 - x0, y1 - y0, 'wood', .5)
 FZ = W + .10 # front of the louvre band
-K.box(-L - .10, L + .10, 2.36, 2.98, -.02, FZ, 'louvre', 'flr', .45, c=.07); K.box(-L - .10, L + .10, 2.98, 3.0, -.02, FZ, 'white', 't', .8); K.box(-L - .11, L + .11, 2.32, 2.36, -.02, FZ + .01, 'steel', 'flr', .6, c=.07); K.box(-L - .10, L + .10, 2.98, 3.02, -.02, FZ + .005, 'steel', 'flrt', .8, c=.07)
-K.band((-L, 2.32, 0), X, Z, 2 * L, FZ, 'white', .3) # ceiling
-for x0, x1 in ((-L, -L + .09), (L - .09, L)): K.box(x0, x1, .10, 2.32, W - .34, W, 'white', 'flr', .3, c=.012)
-K.box(-L + .02, L - .02, 0, .10, 0, W - .03, 'steel', 'flr', .5)
-for s in (-1, 1): # the short sides: slats below, a poster in a steel frame above
-    x = s * L; a = Z if s < 0 else NZ; q = lambda z: (x, 0, z if s < 0 else W - z)
-    o = lambda y, z, dx=0: (x + s * dx, y, z) # half the side, from the middle to the front
-    z0 = 0 if s < 0 else W - .34; K.band(o(.10, z0), a, Y, W - .34, .70, 'wood', .4); K.band(o(.80, z0), a, Y, W - .34, .10, 'white', .4); K.band(o(.90, z0), a, Y, W - .34, 1.42, 'white', .3)
-    pz = .06; K.slab(o(.985, pz if s < 0 else pz + .72, .0), a, Y, (s, 0, 0), .72, 1.02, .022, 'steel', 'b', .4); K.pic(o(1.005, (pz + .02) if s < 0 else pz + .70, .0235), a, Y, .68, .98, 'post0' if s < 0 else 'post1', .25)
+def body():
+    K.box(-L - .10, L + .10, 2.36, 2.98, -.02, FZ, 'louvre', 'flr', .45, c=.07); K.box(-L - .10, L + .10, 2.98, 3.0, -.02, FZ, 'white', 't', .8); K.box(-L - .11, L + .11, 2.32, 2.36, -.02, FZ + .01, 'steel', 'flr', .6, c=.07); K.box(-L - .10, L + .10, 2.98, 3.02, -.02, FZ + .005, 'steel', 'flrt', .8, c=.07)
+    K.band((-L, 2.32, 0), X, Z, 2 * L, FZ, 'white', .3) # ceiling
+    for x0, x1 in ((-L, -L + .09), (L - .09, L)): K.box(x0, x1, .10, 2.32, W - .34, W, 'white', 'flr', .3, c=.012)
+    K.box(-L + .02, L - .02, 0, .10, 0, W - .03, 'steel', 'flr', .5)
+    for s in (-1, 1): # the short sides: slats below, a poster in a steel frame above
+        x = s * L; a = Z if s < 0 else NZ; q = lambda z: (x, 0, z if s < 0 else W - z)
+        o = lambda y, z, dx=0: (x + s * dx, y, z) # half the side, from the middle to the front
+        z0 = 0 if s < 0 else W - .34; K.band(o(.10, z0), a, Y, W - .34, .70, 'wood', .4); K.band(o(.80, z0), a, Y, W - .34, .10, 'white', .4); K.band(o(.90, z0), a, Y, W - .34, 1.42, 'white', .3)
+        pz = .06; K.slab(o(.985, pz if s < 0 else pz + .72, .0), a, Y, (s, 0, 0), .72, 1.02, .022, 'steel', 'b', .4); K.pic(o(1.005, (pz + .02) if s < 0 else pz + .70, .0235), a, Y, .68, .98, POST[s > 0], .25)
+if SHOP in ('bento', 'kiosk'): body()
 # ---- the case of cooled lunch boxes ----
 DECK = [(.50, .60, .68, .20), (1.00, .60, .40, .06), (1.36, .60, .36, .06), (1.70, .60, .32, .05)] # height, back, depth, how much the front hangs
 WALL = dict(misokatsu=(120, 24, 22), makunouchi=(120, 24, 22), tenmusu=(190, 156, 104), sakeikura=(196, 154, 74), tebasaki=(120, 24, 22), ebifurai=(120, 24, 22)) # the outside of the tray, else black
@@ -111,9 +115,9 @@ def fridge(F0, F1, order, pop='pop2'):
     K.obj('glass'); [K.quad((a, .275, W - .024), X, Y, b - a, 1.745, (0, 0, 1, 1), 0, 9) for a, b in ((G0, fm - .035), (fm + .035, G1))]
 if SHOP == 'bento': fridge(1.34, L - .09, order)
 # ---- till: counter, screen, card reader, sweets; behind it a wall with the menu ----
-def till(T0, T1):
+def till(T0, T1, board='menu', bags=1):
     K.obj('stall'); slats(T0, T1, .10, .86, W - .03); K.box(T0 - .01, T1, .86, .90, W - .62, W + .02, 'pwood', 'fbtu', .25); K.box(T0, T1, .10, .86, W - .56, W - .54, 'white', 'b', .5); K.band((T0 - .01, .10, W - .03), NZ, Y, .55, .76, 'white', .4)
-    K.band((T0 - .02, .0, .02), X, Y, T1 - T0 + .04, 2.32, 'white', .2); K.band((T0 - .004, .0, .56), NZ, Y, .56, 2.32, 'white', .25); K.band((T1, .10, .02), Z, Y, .499, 2.22, 'white', .3); K.pic((T0 + .10, 1.62, .045), X, Y, 1.22, .39, 'menu', .3, em=.62); K.slab((T0 + .085, 1.605, .02), X, Y, Z, 1.25, .42, .024, 'steel', 'fb', .5)
+    K.band((T0 - .02, .0, .02), X, Y, T1 - T0 + .04, 2.32, 'white', .2); K.band((T0 - .004, .0, .56), NZ, Y, .56, 2.32, 'white', .25); K.band((T1, .10, .02), Z, Y, .499, 2.22, 'white', .3); K.pic((T0 + .10, 1.62, .045), X, Y, 1.22, .39, board, .3, em=.62); K.slab((T0 + .085, 1.605, .02), X, Y, Z, 1.25, .42, .024, 'steel', 'fb', .5)
     for y in (1.02, 1.32): K.box(T0 + .05, T1 - .05, y - .02, y, .02, .22, 'pwood', 'ftu', .3)
     for i in range(9): K.pic((T0 + .10 + i * .135, 1.02, .16), X, Y, .12, .10, 'g%d' % (i % 8), .2); K.quad((T0 + .10 + i * .135, 1.12, .16), X, NZ, .12, .08, (K.at['g%d' % (i % 8)][0] + .004, K.at['g%d' % (i % 8)][1] + .012, K.at['g%d' % (i % 8)][2] - .004, K.at['g%d' % (i % 8)][1] + .004), 1)
     for i in range(16): K.bottle((15, 16, 21, 12)[i // 4], T0 + .10 + i * .072, 1.32, .15, 5, 3)
@@ -124,6 +128,13 @@ def till(T0, T1):
     K.slab((T0 + .045, .90, W - .16), X, Y, Z, .61, .05, .13, 'steel', 'b', .3); K.pic((T0 + .16, .96, W - .20), X, (0, .97, -.24), .34, .078, 'pop0', .2); K.slab((T0 + .15, .905, W - .215), X, Y, Z, .36, .06, .01, 'white', 'b', .4)
 if SHOP == 'bento': till(-1.96, -.56)
 # ---- sweets and snacks ----
+def bag(g, x, y, zz, h, k=0, w=.142):
+    u0, v0, u1, v1 = K.at[g]; P, N, U = [], [], []; AX = (0, .04, .12, .3, .5, .7, .88, .96, 1)
+    for b in range(13): # a filled bag: flat sealed ends, round between them, puckered beside the seals
+        t = b / 12; g_ = max(0., math.sin(math.pi * min(1, max(0, (t - .05) / .9)))) ** .6; row, nr = [], []
+        for a in AX: q = g_ * max(0., math.sin(math.pi * a)) ** .55; pk = .0022 * math.sin(a * 40 + k) * (1 - g_) * (t > .02) * (t < .98); row.append((x + (a - .5) * (w - .008 * g_), y + h * t, zz - .07 * t + .034 * q + pk)); nr.append(((a - .5) * 1.9 * g_ + pk * 60, (t - .5) * 1.5 * (.3 + g_ * .7) + .36, 1))
+        P.append(row); N.append(nr); U.append([(u0 + (u1 - u0) * a, v1 + (v0 - v1) * t) for a in AX])
+    K.grid(P, N, U, 1)
 def shelves(A0, A1):
     K.obj('stall'); slats(A0, A1, .10, .42, W - .03); K.box(A0, A1, .42, .45, .55, W - .02, 'pwood', 'ft', .2); K.band((A0, .45, .60), X, Y, A1 - A0, 1.87, 'pwood', .15); K.band((A1, .45, .60), Z if 0 else NZ, Y, .001, .1, 'white'); K.box(A1, A1 + .025, .10, 2.32, .45, W - .02, 'pwood', 'flr', .25)
     for j, (y, d) in enumerate(((.45, .58), (.86, .50), (1.24, .44), (1.60, .38), (1.94, .34))):
@@ -140,30 +151,28 @@ def shelves(A0, A1):
         else: # bags leaning on each other
             n = 6; st = (A1 - A0) / n
             for c in range(n):
-                g = 'n%d' % ((c // 1 + j * 3) % 8); x = A0 + st * (c + .5); u0, v0, u1, v1 = K.at[g]
-                for r in range(2):
-                    zz = zf - .06 - r * .09; h = .195 if j == 3 else .19; P, N, U = [], [], []
-                    AX = (0, .04, .12, .3, .5, .7, .88, .96, 1)
-                    for b in range(13): # a filled bag: flat sealed ends, round between them, puckered beside the seals
-                        t = b / 12; g_ = max(0., math.sin(math.pi * min(1, max(0, (t - .05) / .9)))) ** .6; row, nr = [], []
-                        for a in AX: q = g_ * max(0., math.sin(math.pi * a)) ** .55; pk = .0022 * math.sin(a * 40 + r * 2 + c) * (1 - g_) * (t > .02) * (t < .98); row.append((x + (a - .5) * (.142 - .008 * g_), y + h * t, zz - .07 * t + .034 * q + pk)); nr.append(((a - .5) * 1.9 * g_ + pk * 60, (t - .5) * 1.5 * (.3 + g_ * .7) + .36, 1))
-                        P.append(row); N.append(nr); U.append([(u0 + (u1 - u0) * a, v1 + (v0 - v1) * t) for a in AX])
-                    K.grid(P, N, U, 1)
+                g = 'n%d' % ((c // 1 + j * 3) % 8); x = A0 + st * (c + .5)
+                for r in range(2): bag(g, x, y, zf - .06 - r * .09, .195 if j == 3 else .19, r * 2 + c)
             K.band((A0, y - .034, zf + .003), X, Y, A1 - A0, .034, 'white', .3); [K.pic((A0 + st * (c + .5) - .033, y - .0325, zf + .005), X, Y, .066, .0317, 'tn%d' % ((c + j * 3) % 8), 9) for c in range(n)]
 if SHOP == 'bento': shelves(-L + .09, -1.98)
+if SHOP != 'bento': exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), SHOP + '.py'), encoding='utf8').read())
 # ---- lights in the ceiling, down on the counter and out over the front ----
-for x in (-2.45, -1.6, -.9, .0, .8, 1.7, 2.5): lamp('stall', (x - .05, 2.316, W - .16), X, Z, .10, .10, 95)
-lamp('stall', (T0 + .1, 2.316, .30), X, Z, 1.2, .10, 26)
+for x in (-2.45, -1.6, -.9, .0, .8, 1.7, 2.5): lamp('stall', (x - .05, 2.316, W - .16), X, Z, .10, .10, 95) if not ONCE else None
+lamp('stall', (TK0 + .1 if SHOP == 'kiosk' else -1.86, 2.316, .30), X, Z, 1.2, .10, 26) if not ONCE else None
 # ---- the name in standing letters, lit from behind ----
-def letters(o, text, size, x, y, z, deep, bold=.0035):
+def letters(o, text, size, x, y, z, deep, bold=.0035, turn=1, col=None): # turn -1: on the other long side
     c = bpy.data.curves.new('t', 'FONT'); c.body = text; c.font = bpy.data.fonts.load(os.path.join(bpy.utils.resource_path('LOCAL'), 'datafiles/fonts/Noto Sans CJK Regular.woff2')); c.size = size; c.extrude = deep / 2; c.offset = bold; c.resolution_u = 2; c.space_character = 1.12; c.align_x = 'CENTER'; q = bpy.data.objects.new('t', c); bpy.context.scene.collection.objects.link(q); bpy.context.view_layer.update(); me = bpy.data.meshes.new_from_object(q.evaluated_get(bpy.context.evaluated_depsgraph_get())); me.calc_loop_triangles(); ob = K.obj(o).o; mid = lambda n: ((K.at[n][0] + K.at[n][2]) / 2, (K.at[n][1] + K.at[n][3]) / 2)
     for t in me.loop_triangles:
         n = t.normal; b = len(ob['p']); front = n.z > .5
         if n.z < -.5: continue
-        for i in t.vertices: v = me.vertices[i].co; ob['p'].append((v.x + x, v.y + y, v.z + z + deep / 2)); ob['n'].append(tuple(n)); ob['u'].append(mid('red' if front else 'ivory')); ob['e'].append(.8 if front else .25); ob['s'].append(1)
-        ob['i'].append((b, b + 1, b + 2))
+        for i in t.vertices: v = me.vertices[i].co; ob['p'].append(((v.x + x) * turn, v.y + y, (v.z + z + deep / 2) * turn)); ob['n'].append((n.x * turn, n.y, n.z * turn)); ob['u'].append(mid(dict(kiosk='blue', kishi='navy').get(SHOP, 'red') if front else 'ivory')); ob['e'].append(.8 if front else .25); ob['s'].append(K.PS if front and SHOP != 'bento' else 1)
+        ob['i'].append((b, b + 1, b + 2)); ob['f'].append((b, b + 1, b + 2))
     bpy.data.objects.remove(q)
-bpy.ops.wm.read_factory_settings(use_empty=True); letters('stall', '駅弁', .74, -2.12, 2.515, FZ + .012, .045, .009); letters('stall', 'はこべ亭', .86, -.30, 2.485, FZ + .012, .045, .012); letters('stall', 'EKIBEN  HAKOBETEI', .17, 2.02, 2.62, FZ + .004, .016, .003)
+bpy.ops.wm.read_factory_settings(use_empty=True); 
+if SHOP == 'bento': letters('stall', '駅弁', .74, -2.12, 2.515, FZ + .012, .045, .009); letters('stall', 'はこべ亭', .86, -.30, 2.485, FZ + .012, .045, .012); letters('stall', 'EKIBEN  HAKOBETEI', .17, 2.02, 2.62, FZ + .004, .016, .003)
+if SHOP == 'kiosk': letters('stall', '売店', .74, -2.12, 2.515, FZ + .012, .045, .009); letters('stall', 'えきまど', .86, -.10, 2.485, FZ + .012, .045, .012); letters('stall', 'STATION STORE  EKIMADO', .15, 2.02, 2.62, FZ + .004, .016, .003)
+
+if SHOP == 'kishi': [(letters('stall', 'きしめん', .60, -1.25, 2.56, FZ + .012, .045, .010, t), letters('stall', 'ひらひら', .60, 1.35, 2.56, FZ + .012, .045, .010, t), letters('stall', 'KISHIMEN', .13, 2.76, 2.60, FZ + .004, .016, .003, t)) for t in (1, -1)]
 
 # ================= one bay of the platform's roof, 12.5 m, as on the photos =================
 B, HW = 6.25, 5.475; E = HW + .3; YE, YR, CZ = 4.45, 5.3, 2.45; roof = lambda z: YR + (YE - YR) * abs(z) / E; K.obj('bay'); sl = math.atan2(YR - YE, E); cs, sn = math.cos(sl), math.sin(sl); ln = E / cs
@@ -208,7 +217,7 @@ def surf(name, img=None, col=(.5, .5, .5), uvn='uv', rep=True):
     m = bpy.data.materials.new(name); m.use_nodes = True; T = m.node_tree; T.nodes.clear(); o = T.nodes.new('ShaderNodeOutputMaterial'); b = T.nodes.new('ShaderNodeBsdfDiffuse'); b.inputs[0].default_value = (*col, 1); T.links.new(b.outputs[0], o.inputs[0])
     if img: t = T.nodes.new('ShaderNodeTexImage'); t.image = img; T.links.new(t.outputs[0], b.inputs[0])
     return m
-MATS = [surf('trim', image('trim.webp')), surf('goods', image('goods_look.png')), surf('paper', image('paper_look.png'))] + [surf('ph_' + n, image('ph_%s.png' % n)) for n in K.phn]
+MATS = [surf('trim', image('trim.webp')), surf('goods', image('goods_look.png')), surf('paper', image('paper_look.png'))] + [surf('ph_' + n, image('ph_%s.png' % n)) for n in K.phn] + [surf('press', image('press_look.png'))]
 def mesh(name, A, mats, attr=True):
     me = bpy.data.meshes.new(name); me.from_pydata([B3(p) for p in A['p']], [], [tuple(int(v) for v in t) for t in A['i']]); [me.materials.append(m) for m in mats]
     st = A['s'][A['i'][:, 0]]; me.polygons.foreach_set('material_index', st if len(mats) > 1 else np.zeros(len(st), int)); me.polygons.foreach_set('use_smooth', np.ones(len(st), bool)); q = me.uv_layers.new(name='uv'); u = A['u'][A['i'].ravel()]; q.data.foreach_set('uv', np.stack([u[:, 0], 1 - u[:, 1]], 1).ravel()); me.normals_split_custom_set_from_vertices([B3(n / np.linalg.norm(n)) for n in A['n']]); me.color_attributes.new('light', 'FLOAT_COLOR', 'POINT'); me.color_attributes.active_color_index = 0; me.color_attributes.render_color_index = 0
@@ -217,7 +226,7 @@ def copy(o, x=0, rot=False): q = bpy.data.objects.new(o.name + 'c', o.data); q.l
 AR = {n: K.arrays(n) for n in K.O}; OB = {}
 if os.environ.get('CHECK'): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'check.py'), encoding='utf8').read())
 for n in ('stall', 'prox', 'bay', 'edge'): OB[n] = mesh(n, AR[n], MATS)
-copy(OB['stall'], 0, True); copy(OB['prox'], 0, True); OB['bay'].location.x = 6.25; BAYC = [copy(OB['bay'], x) for x in (-31.25, -18.75, -6.25, 18.75, 31.25)]
+[copy(OB[n], 0, True) for n in ('stall', 'prox') if not ONCE]; OB['bay'].location.x = 6.25; BAYC = [copy(OB['bay'], x) for x in (-31.25, -18.75, -6.25, 18.75, 31.25)]
 def plane(n, x0, x1, z0, z1, y, m, nx=1, nz=1, flip=False):
     X_ = np.linspace(x0, x1, nx + 1); Z_ = np.linspace(z0, z1, nz + 1); V = [B3((x, y, z)) for z in Z_ for x in X_]; F = [(j * (nx + 1) + i, (j + 1) * (nx + 1) + i, (j + 1) * (nx + 1) + i + 1, j * (nx + 1) + i + 1) for j in range(nz) for i in range(nx)]; me = bpy.data.meshes.new(n); me.from_pydata(V, [], [f[::-1] for f in F] if flip else F); me.materials.append(m); q = me.uv_layers.new(name='uv'); [setattr(q.data[l.index], 'uv', ((V[l.vertex_index][0] - x0) / (x1 - x0), (-V[l.vertex_index][1] - z0) / (z1 - z0))) for l in me.loops]; o = bpy.data.objects.new(n, me); SC.collection.objects.link(o); return o
 CREAM = surf('cream', None, (.56, .49, .37)); GRV = surf('gravel', None, (.16, .15, .13)); WAL = surf('wall', None, (.32, .32, .33)); RF = surf('roofs', None, (.16, .155, .14)); STL = surf('car', None, (.75, .77, .8))
@@ -234,13 +243,13 @@ def lampo(k, a, ux, uy, wd, hg, pw, dx=0, rot=False):
     bz = -Vector(B3(n)).normalized(); by = Vector(B3(uy)).normalized(); bx = by.cross(bz); M = Matrix((bx, by, bz)).transposed().to_4x4(); c2 = c + n * .002; M.translation = Vector(B3(c2)) + Vector((dx, 0, 0)); o.matrix_world = M; SC.collection.objects.link(o); o.visible_camera = False; LO[k].append(o)
 for k, a, ux, uy, wd, hg, pw in LIGHTS:
     if pw <= 0: continue
-    if k == 2: lampo(2, a, ux, uy, wd, hg, pw); lampo(2, a, ux, uy, wd, hg, pw, rot=True)
+    if k == 2: lampo(2, a, ux, uy, wd, hg, pw); None if ONCE else lampo(2, a, ux, uy, wd, hg, pw, rot=True)
     else: [lampo(1, a, ux, uy, wd, hg, pw, dx) for dx in (-31.25, -18.75, -6.25, 6.25, 18.75, 31.25)]
 def only(k): BG.inputs[1].default_value = 1. if k == 0 else 0; [setattr(o, 'hide_render', kk != k) for kk, L_ in LO.items() for o in L_]
 def select(o): bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
 print('tris', {n: len(a['i']) for n, a in AR.items()}, 'verts', {n: len(a['p']) for n, a in AR.items()}, 'lights', len(LO[1]), len(LO[2]), flush=True)
 if os.environ.get('LOOK'): # a plain look at it, lit by everything
-    [setattr(o, 'hide_render', False) for L_ in LO.values() for o in L_]; BG.inputs[1].default_value = 1.2; SC.cycles.samples = 40; SC.cycles.use_denoising = True; SC.view_settings.view_transform = 'AgX'; SC.render.resolution_x, SC.render.resolution_y = 900, 640
+    [setattr(o, 'hide_render', False) for L_ in LO.values() for o in L_]; BG.inputs[1].default_value = 1.2; SC.cycles.samples = int(os.environ.get('SMP', 40)); SC.cycles.use_denoising = True; SC.cycles.max_bounces = 3; SC.view_settings.view_transform = 'AgX'; SC.render.resolution_x, SC.render.resolution_y = 900, 640
     for i, (p, t, fv) in enumerate([[tuple(map(float, q.split(','))) for q in v.split('|')] for v in os.environ['LOOK'].split(';')]): c = bpy.data.cameras.new('c'); c.angle = math.radians(fv[0]); o = bpy.data.objects.new('c', c); o.location = B3(p); o.rotation_euler = (Vector(B3(t)) - Vector(B3(p))).to_track_quat('-Z', 'Y').to_euler(); SC.collection.objects.link(o); SC.camera = o; SC.render.filepath = '/tmp/look%d.png' % i; bpy.ops.render.render(write_still=True)
     sys.exit()
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'write.py' if os.environ.get('ONLYWRITE') else 'bake.py'), encoding='utf8').read())
