@@ -186,7 +186,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div class="card" id="board"><div class="in">
     <h2><span id="bName"></span><button class="x" data-x aria-label="關閉">×</button></h2>
     <p id="bSub"></p>
-    <button class="go3d" id="st3d" style="width:100%;margin:6px 0 4px">3D 看車站</button>
+    <button class="go3d" id="st3d" style="width:100%;margin:6px 0 4px">走進車站</button>
     <ul class="dep" id="bList"></ul>
   </div></div>
   <div class="legend" id="legend"></div>
@@ -642,14 +642,16 @@ function renderBoard(){const n=board,out=[],now=sim/60;
   const el=$('bList');if(el.dataset.h!==html){el.dataset.h=html;el.innerHTML=html}}
 $('bList').addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;select(TRAINS[+li.dataset.k]);setFollow(true);if(view.z<FZ*4)view.z=FZ*6});
 // ===== input: pan, pinch-zoom, two-finger rotate
-const ptrs=new Map();let downAt=null,moved=0,g0=null;
+// a tap on the map opens a card right under the finger: the click that follows must not press what has just come up there (a train in the station's list)
+let downMap=false;addEventListener('pointerdown',e=>{downMap=e.target===cv},true);addEventListener('click',e=>{if(downMap&&e.detail&&e.target!==cv){e.stopPropagation();e.preventDefault()}},true);
+let holdT=0;const ptrs=new Map();let downAt=null,moved=0,g0=null;
 const pair=()=>{const [a,b]=[...ptrs.values()];return {d:Math.hypot(a[0]-b[0],a[1]-b[1]),ang:Math.atan2(b[1]-a[1],b[0]-a[0]),mx:(a[0]+b[0])/2,my:(a[1]+b[1])/2}};
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);downAt=[e.clientX,e.clientY];moved=0;if(ptrs.size===2){g0=pair();g0.z=view.z;g0.rot=view.rot}});
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);downAt=[e.clientX,e.clientY];moved=0;clearTimeout(holdT);if(ptrs.size===1&&!e.button)holdT=setTimeout(()=>{if(!downAt||moved>=8||ptrs.size!==1)return;const q=stAt(...downAt);if(q){downAt=null;openBoard(q[0])}},480);if(ptrs.size===2){g0=pair();g0.z=view.z;g0.rot=view.rot}});
 cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const pr=ptrs.get(e.pointerId),dx=e.clientX-pr[0],dy=e.clientY-pr[1];ptrs.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
   if(ptrs.size===1){if(e.shiftKey||e.buttons===2){rotateAt(OX,OY,dx*.006);return}if(moved>8&&follow){setFollow(false);setZen(false)}const [ux,uy]=toU(dx,dy);view.lon-=ux/(K*view.z);view.lat+=uy/view.z}
   else if(ptrs.size===2&&g0){const q=pair();let da=q.ang-g0.ang;if(Math.abs(da)<.06&&Math.abs(view.rot-g0.rot)<.001)da=0;rotateAt(q.mx,q.my,g0.rot+da-view.rot);zoomAt(q.mx,q.my,g0.z*q.d/g0.d/view.z)}});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
-const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)g0=null;if(ptrs.size===0&&moved<8&&downAt)tap(downAt[0],downAt[1]);downAt=null};
+const up=e=>{clearTimeout(holdT);ptrs.delete(e.pointerId);if(ptrs.size<2)g0=null;if(ptrs.size===0&&moved<8&&downAt)tap(downAt[0],downAt[1]);downAt=null};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);g0=null;downAt=null});
 cv.addEventListener('wheel',e=>{e.preventDefault();if(e.shiftKey)rotateAt(e.clientX,e.clientY,e.deltaY*.002);else zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0015))},{passive:false});
 addEventListener('keydown',e=>{if(e.key==='q')rotateAt(OX,OY,-.08);if(e.key==='e')rotateAt(OX,OY,.08)});
@@ -658,12 +660,13 @@ function place(x,y,ll){const [ux,uy]=toU(x-OX,y-OY);view.lon=ll[0]-ux/(K*view.z)
 function zoomAt(x,y,f){const nz=Math.max(FZ*.7,Math.min(FZ*3000,view.z*f));if(follow){view.z=nz;return}const ll=anchor(x,y);view.z=nz;place(x,y,ll)}
 function rotateAt(x,y,da){if(!da)return;if(follow){setRot(view.rot+da);return}const ll=anchor(x,y);setRot(view.rot+da);place(x,y,ll)}
 const LBL=[];
-function tap(x,y){if(window.SKTAP&&window.SKTAP(x,y))return;let lb=null,lbd=1e9;for(const L of LBL){if(x>=L[1]&&x<=L[3]&&y>=L[2]&&y<=L[4]){const d=Math.abs(y-L[6])*3+Math.abs(x-(L[1]+L[3])/2);if(d<lbd){lbd=d;lb=L[0]}}}if(lb){openBoard(lb);return}
-  let st=null,sd2=20;for(const n in S){const [sx,sy]=P(...S[n].ll);const d=Math.hypot(sx-x,sy-y);if(d<sd2){sd2=d;st=n}}
-  let best=null,bd=22;for(const r of running){if(hidden.has(r.tr.kana)||r.x==null||r.tr.rogue)continue;const d=Math.hypot(r.x-x,r.y-y);if(d<bd){bd=d;best=r}}
-  if(st&&(!best||sd2<=bd+6)){openBoard(st);return}
-  if(best){select(best.tr);return}let bs=null,sd=16;for(const n in S){const [sx,sy]=P(...S[n].ll);const d=Math.hypot(sx-x,sy-y);if(d<sd){sd=d;bs=n}}
-  if(bs){openBoard(bs);return}if(!follow&&(sel||board))closeAll()}
+// the station under a finger: its name, or a circle round it that grows with the platforms. Trains that stand there do not get in the way
+function stAt(x,y){let lb=null,lbd=1e9;for(const L of LBL){if(x>=L[1]&&x<=L[3]&&y>=L[2]&&y<=L[4]){const d=Math.abs(y-L[6])*3+Math.abs(x-(L[1]+L[3])/2);if(d<lbd){lbd=d;lb=L[0]}}}if(lb)return [lb,0];
+  let st=null,sd=Math.max(26,Math.min(72,220/111000*view.z));for(const n in S){const [sx,sy]=P(...S[n].ll);const d=Math.hypot(sx-x,sy-y);if(d<sd){sd=d;st=n}}return st?[st,sd]:null}
+function tap(x,y){if(window.SKTAP&&window.SKTAP(x,y))return;const st=stAt(x,y);const go=n=>window.SKDSP&&window.SKDSP.on?openBoard(n):enter3D(n);if(st&&!st[1]){go(st[0]);return}
+  let best=null,bd=22;for(const r of running){if(hidden.has(r.tr.kana)||r.x==null||r.tr.rogue||st&&r.p.stop===st[0])continue;const d=Math.hypot(r.x-x,r.y-y);if(d<bd){bd=d;best=r}}
+  if(st&&(!best||bd>9||st[1]<=bd+6)){go(st[0]);return}
+  if(best){select(best.tr);return}if(!follow&&(sel||board))closeAll()}
 // ===== scene classification
 const COASTPTS=[];for(const r of COAST)for(const p of r)COASTPTS.push(p);
 function classify(tr,p){const [la,lo]=p.ll;let dc=1e9;for(const q of COASTPTS){const d=(q[0]-lo)**2*K*K+(q[1]-la)**2;if(d<dc)dc=d}dc=Math.sqrt(dc)*111;
@@ -776,12 +779,14 @@ $('go3d').onclick=async()=>{if(!sel||zoomAnim)return;const tr=sel;$('go3d').disa
   try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarm3D(tr,true)}catch(e){fail3D(e);$('go3d').disabled=false;zoomAnim=null;setFollow(false);$('info').style.visibility='';return}
   await Promise.all([window.ready3D(tr).then(()=>tR=performance.now()-t0),new Promise(r=>setTimeout(r,1600))]);
   window.open3D(tr,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('go3d').disabled=false;loadTime(tR)};
-$('st3d').onclick=async()=>{if(!board||zoomAnim)return;const n=board;$('st3d').disabled=true;$('board').classList.remove('on');
+$('st3d').onclick=()=>{if(board)enter3D(board)};
+// straight into a station: a tap on it on the map, or the button on its timetable (which a long press opens)
+async function enter3D(n){if(zoomAnim||window.__3don)return;closeAll();$('st3d').disabled=true;toast(n+' 站','正在走進車站');
   setFollow(false);view.lon=S[n].ll[1];view.lat=S[n].ll[0];const z0=view.z,z1=111000/3;zoomAnim={t0:performance.now(),dur:1600,z0,z1};back2D={z:z0};
   const t0=performance.now();let tR=0;
   try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarmStation(n,true)}catch(e){fail3D(e);$('st3d').disabled=false;zoomAnim=null;return}
   await Promise.all([window.readyStation(n).then(()=>tR=performance.now()-t0),new Promise(r=>setTimeout(r,1600))]);
-  window.open3DStation(n,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('st3d').disabled=false;loadTime(tR)};
+  window.open3DStation(n,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('st3d').disabled=false;loadTime(tR)}
 function fail3D(e){console.error('[3D]',e);const gl=String(e&&e.message||e).includes('WebGL');toast(gl?'這個瀏覽器無法顯示 3D':'3D 載入失敗',gl?'請開啟瀏覽器的硬體加速，或改用最新版 Chrome／Safari':'請檢查網路後再試一次')}
 function loadTime(ms){const s=(ms/1000).toFixed(2);console.log(`[3D] 資料載入 ${s} 秒（點下按鈕到附近地形、建築準備好）`);toast(`3D 載入 ${s} 秒`,ms<=1000?'在 1 秒內':ms>=3900?'超過 4 秒，先顯示已載入的部分':'超過 1 秒')}
 window.on3DClose=()=>{$('info').style.visibility='';view.z=Math.max(FZ*6,Math.min(back2D?back2D.z:FZ*6,FZ*12));setFollow(true)};

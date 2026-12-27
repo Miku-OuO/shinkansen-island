@@ -53,7 +53,7 @@
     '回到列車': ['列車に戻る', 'Back to train'],
     '3D 跟車': ['3Dで追う', 'Follow in 3D'],
     '選擇車站': ['駅を選ぶ', 'Choose a station'],
-    '3D 看車站': ['駅を3Dで見る', 'View station in 3D'],
+    '走進車站': ['駅に入る', 'Walk into the station'], '正在走進車站': ['駅に入っています', 'Walking into the station'],
     '指定時間': ['時刻指定', 'Set time'],
     '日期和時間': ['日付と時刻', 'Date and time'], '日期': ['日付', 'Date'], '時間': ['時刻', 'Time'],
     '看雪景': ['雪景色を見る', 'Snow view'], '坐到雪國的窗邊，一年四季都看得到': ['雪国の窓側の席へ。どの季節でも見られます', 'A window seat in snow country, any time of year'],

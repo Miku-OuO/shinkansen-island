@@ -345,5 +345,5 @@
   // 選中的列車換了就重畫面板
   let lastSel = null; setInterval(() => { const s = SK.sel(); if (s !== lastSel) { lastSel = s; resetScroll = true; if (on && s && !cur) { const r = SK.running().find(r => r.tr === s); const cs = r ? centerOf(s, r.p) : []; if (cs[0]) cur = cs[0]; } render(true); } }, 250);
 
-  window.SKDSP = { CENTERS, takeOver, release, has: tr => CTL.has(tr), controlled: () => [...CTL.keys()], centerOf, setOn, lineAt, warnings: () => warnPairs };
+  window.SKDSP = { get on() { return on; }, CENTERS, takeOver, release, has: tr => CTL.has(tr), controlled: () => [...CTL.keys()], centerOf, setOn, lineAt, warnings: () => warnPairs };
 })();
