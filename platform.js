@@ -46,7 +46,7 @@ export class Foot {
     return L.sort((a, b) => a.d - b.d); }
   at(q, x, z, out = new THREE.Vector3()) { return out.set(x, q.H.elements[13] + 1.35, z).applyMatrix4(q.inv); } // a place in the world, in the car's frame
   // in the corridor of an open door: how far out from the car's middle, or null
-  gate(x, z, q) { if (q.o < DOPEN || q.no) return null; const l = this.at(q, x, z, this.v), e = l.z * q.s; return Math.abs(l.x - q.x) <= q.w / 2 - RD && e > q.a - .2 && e < q.near + .15 ? e : null; }
+  gate(x, z, q) { if (q.o < DOPEN || q.no) return null; const l = this.at(q, x, z, this.v), e = l.z * q.s; return Math.abs(l.x - q.x) <= q.w / 2 - RD && e > q.a - .4 && e < q.near + .15 ? e : null; }
   gateAt(x, z) { for (const q of this.doors) { if (q.d > 6) break; const e = this.gate(x, z, q); if (e != null) return { q, e }; } return null; }
   // may you stand here?
   free(x, z, solo) { if (this.gateAt(x, z)) return true; if (!this.onPlat(x, z)) return false; const o = this.around(), low = this.low(); if (!low) for (const f of o.fit) if (f.inBox(x, this.y, z)) return false;
@@ -82,8 +82,10 @@ export class Foot {
   rise() { const p = this.pose; this.pose = null; if (!p) return; const o = p.out || this.back, s = this.spot(o[0], o[1], this.y, 1.6); if (s) this.place(s[0], s[1], this.y); }
   settle(dt) { const q = this.doors[0]; if (q && q.d < 3.2) { const l = this.at(q, this.x, this.z), e = l.z * q.s; if (Math.abs(l.x - q.x) < q.w && e < q.near + .5) { const k = this.D.fast() ? 3 : 1.5 * dt, w = this.v.set(l.x, 1.35, (e + Math.min(k, q.near + .5 - e)) * q.s).applyMatrix4(q.H); this.x = w.x; this.z = w.z; return; } }
     const s = this.spot(this.x, this.z, this.y); if (!s) return; const d = Math.hypot(s[0] - this.x, s[1] - this.z), k = d > 2 ? 1 : Math.min(1, 2.2 * dt / (d || 1)); this.x += (s[0] - this.x) * k; this.z += (s[1] - this.z) * k; }
-  // the doorway you have just stepped through into a car
-  boarded() { const g = this.gateAt(this.x, this.z); return g && g.e < g.q.a + .03 ? g.q : null; }
+  // how far out the side of the car is at the height of your eyes: it leans in towards the roof
+  skin(q) { return Math.min(q.a, this.D.skin(q.cs, this.eyeY - q.H.elements[13])); }
+  // the doorway you have just stepped through into a car: your eyes are inside its side, from here on nothing of the outside is seen
+  boarded() { const g = this.gateAt(this.x, this.z); return g && g.e < this.skin(g.q) - .02 ? g.q : null; }
   board(q) { this.auto = { cs: q.cs, ci: q.ci, di: q.di, t: 0 }; }
   others() { return this.polys().length > 1; }
   nearDoor(m) { const q = this.doors.find(d => d.o >= DOPEN && !d.no); return q && q.d < m ? q : null; }
@@ -96,13 +98,14 @@ export class Foot {
   // ---------- what is drawn close by ----------
   // the car whose inside you can see: the nearest one at this platform, kept until another is clearly nearer
   pick() { const v = this.D.gl2() ? this.doors.filter(q => q.dc < 9) : []; let b = null; for (const q of v) if (!b || q.dc < b.dc) b = q; const c = this.car; if (c && b && (c.cs !== b.cs || c.ci !== b.ci)) { const o = v.find(q => q.cs === c.cs && q.ci === c.ci); if (o && o.dc < b.dc + .8) b = o; } return b; }
-  masks() { if (this.mk) return this.mk; const V = 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', S = { stencilWrite: true, stencilRef: 1, side: THREE.DoubleSide, colorWrite: false };
+  // (z is worked out for each pixel and never cut by the near plane: in a doorway the opening is closer to your eyes than that)
+  masks() { if (this.mk) return this.mk; const V = 'varying float e; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); e = p.z; gl_Position = projectionMatrix * p; gl_Position.z = 0.; }', Z = 'varying float e; uniform mat4 projectionMatrix; float zAt() { return e > -1e-4 ? 0. : clamp((projectionMatrix[2][2] * e + projectionMatrix[3][2]) / -e * .5 + .5, 0., 1.); }', S = { stencilWrite: true, stencilRef: 1, side: THREE.DoubleSide, colorWrite: false };
     const cp = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ colorWrite: false, depthFunc: THREE.AlwaysDepth, uniforms: { t: { value: null } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform highp sampler2D t; varying vec2 u; void main() { gl_FragDepth = texture2D(t, u).x; gl_FragColor = vec4(0.); }' })); cp.frustumCulled = false;
-    const A = new THREE.ShaderMaterial({ ...S, depthWrite: false, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, vertexShader: V, fragmentShader: 'void main() { gl_FragColor = vec4(0.); }' }), B = new THREE.ShaderMaterial({ ...S, depthFunc: THREE.AlwaysDepth, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp, vertexShader: V, fragmentShader: 'void main() { gl_FragDepth = 1.; gl_FragColor = vec4(0.); }' });
+    const A = new THREE.ShaderMaterial({ ...S, depthWrite: false, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, vertexShader: V, fragmentShader: Z + 'void main() { gl_FragDepth = zAt(); gl_FragColor = vec4(0.); }' }), B = new THREE.ShaderMaterial({ ...S, depthFunc: THREE.AlwaysDepth, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp, vertexShader: V, fragmentShader: 'void main() { gl_FragDepth = 1.; gl_FragColor = vec4(0.); }' });
     const s0 = new THREE.Scene(), s1 = new THREE.Scene(); s0.add(cp); return this.mk = { cp, A, B, s0, s1, L: [], cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) }; }
   // before the inside is drawn: the world's depth goes onto the screen, then the open doorways are cut out of it (only where nobody stands in front of them)
   cutOut(renderer, rt, cam) { const c = this.car; if (!rt && !c) return; const K = this.masks(); renderer.clearStencil(); if (rt) { K.cp.material.uniforms.t.value = rt.depthTexture; renderer.render(K.s0, K.cam); }
     let n = 0; const put = (g, m1, turn) => { for (const mt of [K.A, K.B]) { const m = K.L[n] || (K.L[n] = new THREE.Mesh(g, mt)); if (!m.parent) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = n; K.s1.add(m); } m.geometry = g; m.matrix.copy(m1); if (turn) m.matrix.premultiply(TURN2); m.matrix.premultiply(this.M); m.matrixWorldNeedsUpdate = true; m.visible = true; n++; } };
-    if (c) for (const q of this.doors) { if (q.cs !== c.cs || q.ci !== c.ci || !(q.o > 0)) continue; const e = q.dd.e; if (!(e > .01)) continue; put(q.dd.d.wg, this.tm.makeTranslation(q.dd.d.xc - q.dd.d.sl * q.w / 2, 0, 0).scale(this.v.set(e, 1, 1)).multiply(this.t2.makeTranslation(-q.dd.d.xc + q.dd.d.sl * q.w / 2, 0, 0)), this.tail); /* as far as the leaf has gone aside */ } if (c && this.wins) put(this.wins.cut, this.tm.identity(), false);
+    if (c) for (const q of this.doors) { if (q.cs !== c.cs || q.ci !== c.ci || !(q.o > 0)) continue; const e = q.dd.e; if (!(e > .01)) continue; const l = this.at(q, this.x, this.z, this.v), by = Math.abs(l.x - q.x) < q.w / 2 + .1 ? Math.min(0, l.z * q.s - this.skin(q) - .03) * q.dd.d.side : 0; /* you stand in it: the opening stays in front of your eyes until you are in the car */ put(q.dd.d.wg, this.tm.makeTranslation(q.dd.d.xc - q.dd.d.sl * q.w / 2, 0, by).scale(this.v.set(e, 1, 1)).multiply(this.t2.makeTranslation(-q.dd.d.xc + q.dd.d.sl * q.w / 2, 0, 0)), this.tail); /* as far as the leaf has gone aside */ } if (c && this.wins) put(this.wins.cut, this.tm.identity(), false);
     for (let i = n; i < K.L.length; i++) K.L[i].visible = false; if (n) renderer.render(K.s1, cam); }
 }
