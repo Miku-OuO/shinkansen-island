@@ -4,7 +4,7 @@
 // How it stays cheap: untouched rows are drawn together as before. A row somebody has touched leaves that group and becomes one mesh of its own, drawn from the
 // same geometry: every corner knows its part, and the shader turns and shifts each part (one vec4 a part), so a moving row is still a single draw.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { bagMat, PS } from './interior.js?v=9';
+import { bagMat, PS } from './interior.js?v=11';
 const PI = Math.PI, cl = v => Math.max(0, Math.min(1, v)), sst = v => { v = cl(v); return v * v * (3 - 2 * v); }, NP = 32, NS = 3;
 // arm: the middle armrests fold up; sink / slide: what the cushion does when you lean back; rec: how far the back leans (radians); pil: pillow goes up and down;
 // near: the back table can be pulled closer; side: table in the armrest
@@ -17,7 +17,7 @@ export const specOf = L => SPEC[L.k2 || L.k] || { rec: .17 };
 // a part: [cos, sin, tx, ty] about the axis across the car; twice as long a cos/sin means "lit"
 const about = (x, y, a) => { const c = Math.cos(a), s = Math.sin(a); return [c, s, x - c * x + s * y, y - s * x - c * y]; }, shift = (x, y) => [1, 0, x, y], ONE = [1, 0, 0, 0];
 const mul = (A, B) => [A[0] * B[0] - A[1] * B[1], A[1] * B[0] + A[0] * B[1], A[0] * B[2] - A[1] * B[3] + A[2], A[1] * B[2] + A[0] * B[3] + A[3]];
-export function partMat(kind) { const base = bagMat(kind), m = new T.MeshLambertMaterial({ vertexColors: true, map: base.map }), u = Array.from({ length: NP }, () => new T.Vector4(1, 0, 0, 0)); const l = Array.from({ length: NS }, () => new T.Vector4()), rb = { value: new T.Vector2(1, 0) }; m.userData.u = u; m.userData.l = l; m.userData.rb = rb;
+export function partMat(kind) { const base = bagMat(kind), m = new T.MeshLambertMaterial({ vertexColors: true, map: base.map }), u = Array.from({ length: NP }, () => new T.Vector4(1, 0, 0, 0)); const l = Array.from({ length: NS }, () => new T.Vector4()), rb = { value: new T.Vector2(1, 0) }; m.userData.u = u; m.userData.tl = base.userData.tl; m.userData.l = l; m.userData.rb = rb;
   m.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); s.uniforms.uM = { value: u }; s.uniforms.uL = { value: l }; s.uniforms.uN = rb; /* uL: where the lever of each seat's table turns (x, y, z) and how far; uN: the lean of the backs, whose normal is its axis */
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float pt; uniform vec4 uM[${NP}], uL[${NS}]; uniform vec2 uN; varying float vLit;\nvec3 aboutN(vec3 v, float a) { vec3 n = vec3(-uN, 0.); float c = cos(a); return v * c + cross(n, v) * sin(a) + n * dot(n, v) * (1. - c); }`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\nvec4 mq = uM[int(pt + .5)]; float ml = length(mq.xy); mq.xy /= ml; vLit = ml - 1.; float ls = floor((pt - .5) / ${PS}.); vec4 lv = vec4(0.); if (pt > .5 && pt - 1. - ls * ${PS}. > 7.5) lv = uL[int(ls + .5)]; if (lv.w != 0.) objectNormal = aboutN(objectNormal, lv.w); objectNormal.xy = vec2(mq.x * objectNormal.x - mq.y * objectNormal.y, mq.y * objectNormal.x + mq.x * objectNormal.y);`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (lv.w != 0.) transformed = aboutN(transformed - lv.xyz, lv.w) + lv.xyz; transformed.xy = vec2(mq.x * transformed.x - mq.y * transformed.y, mq.y * transformed.x + mq.x * transformed.y) + mq.zw;');
@@ -84,7 +84,7 @@ export class WallTabs { constructor(tabs, st, parent) { this.at = tabs.at; this.
 
 // ---------- blinds: one for every window, drawn together ----------
 const _m = new T.Matrix4(), ropes = {};
-function blindMat(wood) { if (ropes[wood]) return ropes[wood]; const m = new T.MeshLambertMaterial({ color: wood ? 0xc59a5e : 0xe3dccd, side: T.DoubleSide });
+function blindMat(wood) { if (ropes[wood]) return ropes[wood]; const m = new T.MeshLambertMaterial({ color: wood ? 0xc59a5e : 0xe3dccd, side: T.DoubleSide }); m.userData.blind = 1;
   m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vDrop, vAl;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDrop = (0.5 - position.y) * instanceMatrix[1][1]; vAl = position.x * instanceMatrix[0][0];');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDrop, vAl;').replace('#include <color_fragment>', wood ? '#include <color_fragment>\nfloat sl = fract(vDrop / .012); if (vDrop > .33 && vDrop < .43 && sl > .45) discard; diffuseColor.rgb *= mix(.55, 1.08, smoothstep(.0, .3, sl) * (1. - smoothstep(.75, 1., sl))); if (abs(abs(vAl) - .2) < .004) diffuseColor.rgb *= .5;' : '#include <color_fragment>\ndiffuseColor.rgb *= .965 + .035 * sin(vDrop * 900.) + .02 * sin(vAl * 700.);'); };
   m.customProgramCacheKey = () => 'blind' + (wood ? 1 : 0); return (ropes[wood] = m); }

@@ -44,4 +44,4 @@ up += mix( hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor, 0.
 up += directionalLights[ 0 ].color * 0.8;
 #endif
 reflectedLight.indirectDiffuse = up * BRDF_Lambert( diffuseColor.rgb ) * sl; reflectedLight.directDiffuse *= 0.22; }`); };
-  m.customProgramCacheKey = () => 'seatkit' + K.gain + B + M; return (mats[K.k] = m); }
+  m.userData.tl = K.mt[0]; m.customProgramCacheKey = () => 'seatkit' + K.gain + B + M; return (mats[K.k] = m); }

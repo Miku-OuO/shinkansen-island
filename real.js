@@ -150,7 +150,7 @@ void main() { float k = floor(vI.x + .5); int ki = int(k); vec4 lq = uLiq[ki], p
 #ifdef LITE
   vec3 rf = vec3(0.);
 #else
-  vec3 rf = rd.z > .05 ? out1(p, rd, rough) * smoothstep(.05, .45, rd.z) : vec3(0.);
+  vec3 rf = rd.z > .05 ? (rough < .27 ? out1(p, rd, rough) : vLm * .35) * smoothstep(.05, .45, rd.z) : vec3(0.);
 #endif
   rf += vLm * .42 * smoothstep(.45, -.1, rd.z); rf += uShop * (rough < .1 ? 9. : 1.7 / (rough * 4.)) * lamps(p, rd, .008 + rough * .11); c += F * rf;
   gl_FragColor = vec4(c, 1.);` + TAIL;
