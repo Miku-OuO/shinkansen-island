@@ -26,7 +26,11 @@ def put(M, k, a):
 for n in [n for n in ('stall', 'glass', 'bay', 'edge', 'door', 'doorglass') if n in AR]:
     A = AR[n]; sc = 8. if n == 'bay' else 16. if n == 'edge' else 4.; o = np.argsort(A['s'][A['i'][:, 0]], kind='stable'); I = A['i'][o]; S_ = A['s'][I[:, 0]]; N = A['n'] / np.linalg.norm(A['n'], axis=1, keepdims=True); M = dict(scale=sc, count=len(A['p']), groups=[[int(np.argmax(S_ == g)) * 3, int((S_ == g).sum()) * 3, int(g)] for g in np.unique(S_)], index=len(I) * 3)
     P = np.zeros((len(A['p']), 4), np.int16); P[:, :3] = np.clip(np.round(A['p'] / sc * 32767), -32767, 32767); put(M, 'pos', P); q8 = np.zeros((len(N), 4), np.int8); q8[:, :3] = np.round(N * 127); put(M, 'nor', q8); put(M, 'uv', A['u'].astype(np.float32)); L8 = np.zeros((len(N), 4), np.uint8); L8[:, :3] = np.round(enc(LI[n]) * 255); L8[:, 3] = np.round(np.clip(A['e'], 0, 1) * 255); put(M, 'lit', L8); put(M, 'idx', I.astype(np.uint16 if len(N) < 65536 else np.uint32))
-    if len(A['f']): F = A['f'][np.argsort(A['s'][A['f'][:, 0]], kind='stable')]; S_ = A['s'][F[:, 0]]; put(M, 'far', F.astype(np.uint16 if len(N) < 65536 else np.uint32)); M['farn'] = len(F) * 3; M['farg'] = [[int(np.argmax(S_ == g)) * 3, int((S_ == g).sum()) * 3, int(g)] for g in np.unique(S_)]; print(n, 'triangles', len(I), 'from afar', len(F))
+    if len(A['f']): # from afar every plain surface takes its colour from one spot of the goods' picture, so that a whole shop is drawn in two or three goes
+        far_s = A['s'].copy(); uF = A['u'].copy(); mid_ = lambda q: ((K.at[q][0] + K.at[q][2]) / 2, (K.at[q][1] + K.at[q][3]) / 2)
+        for k_, q in enumerate(K.phn): w_ = A['s'] == 3 + k_; uF[w_] = mid_('av_' + q); far_s[w_] = 1
+        for q, (v0, v1, _) in K.trim.items(): w_ = (A['s'] == 0) & (A['u'][:, 1] >= v0 - 1e-6) & (A['u'][:, 1] <= v1 + 1e-6); uF[w_] = mid_('av_' + q); far_s[w_] = 1
+        put(M, 'uvf', np.round(np.clip(uF, 0, 1) * 65535).astype(np.uint16)); F = A['f'][np.argsort(far_s[A['f'][:, 0]], kind='stable')]; S_ = far_s[F[:, 0]]; put(M, 'far', F.astype(np.uint16 if len(N) < 65536 else np.uint32)); M['farn'] = len(F) * 3; M['farg'] = [[int(np.argmax(S_ == g)) * 3, int((S_ == g).sum()) * 3, int(g)] for g in np.unique(S_)]; print(n, 'triangles', len(I), 'from afar', len(F))
     M['wide'] = len(N) >= 65536; META['mesh'][n] = M
 # ---- the shapes laid many times over, and where each one lies with the light at its four corners (left / right; below / above, or front / back for what lies flat)
 SHARE = dict(photos=K.phn, model={}); own_ = blob; blob = bytearray()
