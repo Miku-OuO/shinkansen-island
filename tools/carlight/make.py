@@ -15,16 +15,14 @@ with open(job, 'w') as f:
     print('env', mid, mid + pitch, F + 1.45, 0, file=f)   # the saloon, evened out over one seat pitch; the entrance
     print('env', (xb + 12.32) / 2 - .035, (xb + 12.32) / 2 - .035, F + 1.45, 0, file=f)
     print('rack', YR + .03, WI - .05, xa, xb, file=f); print('grid', G['y0'], G['dy'], G['ny'], G['z0'], G['dz'], G['nz'], file=f)
-raw = os.environ.get('RAW', '/tmp/car.raw')
-subprocess.run(['/tmp/trace', src, job, raw, '0' if os.environ.get('PACK') else rays], check=True)
-nx = sum(s[2] for s in S); ny, nz = G['ny'], G['nz']; A = np.fromfile(raw, 'f4').reshape(nx, ny, nz, 25); E = A[..., :24].reshape(nx, ny, nz, 6, 4).copy(); bk = A[..., 24].copy(); hi = int(round((F + 1.75 - G['y0']) / G['dy'])); o = 0
-for s in S: q = bk[o:o + s[2], hi:]; q[:] = q.mean(0, keepdims=True) if s[2] < 48 else q; o += s[2]   # racks and ceiling run on unchanged along the saloon: one answer for the whole length
-bad = bk > .22
-print('inside things: %.3f' % bad.mean())
-# places inside walls and seats take the light of what is next to them, so nothing dark shines through a thin surface
-k0 = 0
-for s in S:
-    e = E[k0:k0 + s[2]]; ok = ~bad[k0:k0 + s[2]]; e[~ok] = 0
+raw = os.environ.get('RAW', '/tmp/car.raw'); TRACE = os.environ.get('TRACE', '/tmp/trace')
+if not os.environ.get('PACK'): subprocess.run([TRACE, src, job, raw, rays], check=True)
+if not os.path.exists(raw + '.env'): subprocess.run([TRACE, src, job, raw, '0'], check=True)
+ny, nz = G['ny'], G['nz']
+def read(raw, nx): A = np.fromfile(raw, 'f4').reshape(nx, ny, nz, 25); return A[..., :24].reshape(nx, ny, nz, 6, 4).copy(), A[..., 24].copy()
+def smooth(e, ok, per=False):
+    # places inside walls and seats take the light of what is next to them, so nothing dark shines through a thin surface
+    e[~ok] = 0
     for _ in range(60):
         if ok.all(): break
         W = np.zeros(ok.shape, 'f4'); Q = np.zeros_like(e)
@@ -36,25 +34,37 @@ for s in S:
     tau = .28 * e.mean((0, 1, 2), keepdims=True) + 1e-9
     for it in range(4):
         p = np.pad(e, [(1, 1)] * 3 + [(0, 0)] * 2, 'edge')
-        if s[2] == 21:
+        if per:
             for a, b in ((0, e[-2]), (-1, e[1])): p[a] = np.pad(b, [(1, 1)] * 2 + [(0, 0)] * 2, 'edge')
         num, den = e.copy(), np.ones_like(e)
         for q in (p[:-2, 1:-1, 1:-1], p[2:, 1:-1, 1:-1], p[1:-1, :-2, 1:-1], p[1:-1, 2:, 1:-1], p[1:-1, 1:-1, :-2], p[1:-1, 1:-1, 2:]):
             w = np.exp(-((q - e) / (tau + .24 * np.maximum(q, e))) ** 2); num += w * q; den += w
         e[:] = num / den
-    if s[2] == 21: MEANS = e[:-1].mean(0)
-    k0 += s[2]
+nx = sum(s[2] for s in S); E, bk = read(raw, nx); hi = int(round((F + 1.75 - G['y0']) / G['dy'])); hj = int(round((F + 1.9 - G['y0']) / G['dy'])); O = np.cumsum([0] + [s[2] for s in S])
+for i in (1, 2, 3): q = bk[O[i]:O[i + 1], hi:]; q[:] = q.mean(0, keepdims=True)   # racks and ceiling run on unchanged along the saloon: one answer for the whole length
+print('inside things: %.3f' % (bk > .22).mean())
+for i in range(5): smooth(E[O[i]:O[i + 1]], bk[O[i]:O[i + 1]] <= .22, i == 2)
+MEANS = E[O[2]:O[3] - 1].mean(0)
 # above the racks nothing changes along the car, and the lamps shine evenly: the mean of the middle stands for all of it, fading out toward the end walls
-o = 0; hi = int(round((F + 1.9 - G['y0']) / G['dy']))
-for i, s in enumerate(S):
-    if s[2] < 48:
-        x = s[0] + np.arange(s[2]) * s[1]; w = np.clip((np.minimum(x - xa, xb - x) - .25) / .8, 0, 1); w = (w * w * (3 - 2 * w))[:, None, None, None].astype('f4')
-        for c in (0, 3): q = E[o:o + s[2], hi:, :, :, c]; q[:] = q * (1 - w) + MEANS[None, hi:, :, :, c] * w
-    o += s[2]
+for i in (1, 2, 3):
+    x = S[i][0] + np.arange(S[i][2]) * S[i][1]; w = np.clip((np.minimum(x - xa, xb - x) - .25) / .8, 0, 1); w = (w * w * (3 - 2 * w))[:, None, None, None].astype('f4')
+    for c in (0, 3): q = E[O[i]:O[i + 1], hj:, :, :, c]; q[:] = q * (1 - w) + MEANS[None, hj:, :, :, c] * w
+# decks with washrooms and rooms, from other cars (DECKS="car7.f32 car11.f32"): each is one more piece of the same picture, its end toward -x
+for k, f in enumerate(os.environ.get('DECKS', '').split()):
+    J = json.load(open(f + '.json')); n = int(round((12.32 + J['xa']) / .074)) + 1; s = [-12.32, (12.32 + J['xa']) / (n - 1), n]; r2 = raw + '.d%d' % k
+    if not os.path.exists(r2):
+        t = np.fromfile(f, 'f4').reshape(-1, 11); L = t[:, 10] == 1; ar = np.linalg.norm(np.cross(t[:, 3:6] - t[:, :3], t[:, 6:9] - t[:, :3]), axis=1) / 2; t[L, 9] = np.minimum(1, .004 / np.maximum(ar[L], 1e-6)); t.tofile('/tmp/deck.f32')   # big lamps shine less per area, as they do
+        with open('/tmp/deck.job', 'w') as j:
+            for d in J['doors']:
+                for e in (-1, 1): print('win', d['x'] - d['w'] / 2 + .12, d['x'] + d['w'] / 2 - .12, F + 1.0, F + 1.7, WI + .1, e, file=j)
+            print('slab', *s, file=j); print('grid', G['y0'], G['dy'], G['ny'], G['z0'], G['dz'], G['nz'], file=j)
+        subprocess.run([TRACE, '/tmp/deck.f32', '/tmp/deck.job', r2, rays], check=True)
+    e, b = read(r2, n); smooth(e, b <= .22); S.append([s[0] - 20 * (k + 1), s[1], n]); E = np.concatenate([E, e]); nx += n
 cap = [float(np.percentile(E[..., c], 99.9)) for c in range(4)]; print('cap', cap, 'mean', E.mean((0, 1, 2, 3)))
 B = np.sqrt(np.clip(E / np.array(cap, 'f4'), 0, 1)); B = np.round(B * 255).astype('u1')            # nx ny nz 6 4
 T = B.transpose(3, 2, 1, 0, 4).reshape(6 * nz, ny, nx, 4)   # depth: direction, then across the car; rows: height; columns: along
-d = T.astype('i2'); d[:, :, 1:] -= T[:, :, :-1].astype('i2'); D = (d & 255).astype('u1'); D = D.transpose(3, 0, 1, 2)   # differences along the car, kind by kind: small numbers pack well
+T[..., 1:] = (T[..., 1:].astype('u2') * 127 + 127) // 255   # sky and rack lamps in 7 bits
+d = np.diff(T.astype('i2'), axis=2, prepend=0); d = np.diff(d, axis=1, prepend=0); D = (d & 255).astype('u1').transpose(3, 0, 1, 2)   # differences along the car and from row to row, kind by kind: small numbers pack well
 os.makedirs(out, exist_ok=True); gz = gzip.compress(D.tobytes(), 9, mtime=0); open(out + '/N700S.bin', 'wb').write(gz)
 V = np.fromfile(raw + '.env', 'f4').reshape(-1, 4); ecap = [.12, 1, 1, float(V[:, 3].max()) + 1e-6]; V = np.round(np.sqrt(np.clip(V / np.array(ecap, 'f4'), 0, 1)) * 255).astype('u1')
 open(out + '/N700S.env', 'wb').write(gzip.compress(V.tobytes(), 9, mtime=0))
