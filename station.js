@@ -6,7 +6,7 @@
 // The platform doors stand where the train's own doors come to a stop. They open a little before those and shut a little after, so nobody who
 // may walk through a train's door ever meets a closed one.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { Hall, hallOf, loadHall } from './halls.js?v=6'; import { Real, loadReal, RU } from './real.js?v=1';
+import { Hall, hallOf, loadHall } from './halls.js?v=7'; import { Real, loadReal, RU } from './real.js?v=2';
 export { hallOf, loadHall };
 
 const V = 1, CARL = 25, LEAF = 2.3, BAY = 12.5, OV = 1.8, HW0 = 5.45, COLW = 2.45, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), url = f => new URL('./platform/' + f + '?v=' + V, import.meta.url).href;
