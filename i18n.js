@@ -114,6 +114,7 @@
     '請檢查網路後再試一次': ['接続を確認して、もう一度お試しください', 'Check your connection and try again'],
     '在 1 秒內': ['1秒以内', 'Under 1 second'],
     '超過 4 秒，先顯示已載入的部分': ['4秒を超えたので、読み込めた部分から表示します', 'Over 4 s, showing what has loaded so far'],
+    '超過 8 秒，先顯示已載入的部分': ['8秒を超えたので、読み込めた部分から表示します', 'Over 8 s, showing what has loaded so far'],
     '超過 1 秒': ['1秒超', 'Over 1 second'],
     'WebGL 無法使用': ['WebGLを使用できません', 'WebGL is not available'],
     // 路線
