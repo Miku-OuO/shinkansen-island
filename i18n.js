@@ -310,7 +310,7 @@
     '自己的樣子': ['自分の姿', 'Your body'], '在車裡看得到自己': ['車内で自分が見える', 'See yourself in the train'], '低頭和照鏡子時看得到，坐下、走路、駕駛都會跟著動': ['下を向いたときや鏡に映ります。座る、歩く、運転する動きにも合わせます', 'Seen when you look down and in mirrors; it sits, walks and drives with you'], '男生': ['男性', 'Man'], '女生': ['女性', 'Woman'], '不顯示': ['表示しない', 'Hidden'],
     '站到小便斗前': ['小便器の前に立つ', 'Stand at the urinal'], '離開小便斗': ['小便器から離れる', 'Step away'],
     '畫面': ['画面', 'Picture'], '3D 畫質': ['3D画質', '3D quality'], '自動：畫面變慢時先降低遠景的清晰度，順了再調回來': ['自動：動きが重くなると遠景の鮮明さを下げ、軽くなると戻します', 'Auto: lowers the sharpness of the scenery when the picture slows down, and brings it back when it runs smoothly'],
-    '自動': ['自動', 'Auto'], '高': ['高', 'High'], '中': ['中', 'Medium'], '低': ['低', 'Low'], '顯示 fps': ['fpsを表示', 'Show fps'], '在上方用一小行顯示每秒畫了幾格': ['1秒間に描いたコマ数を上のほうに1行で表示します', 'Shows how many frames are drawn each second, in one small line at the top'],
+    '自動': ['自動', 'Auto'], '高': ['高', 'High'], '中': ['中', 'Medium'], '低': ['低', 'Low'], '顯示 fps': ['fpsを表示', 'Show fps'], '掉格紀錄': ['カクつきの記録', 'Slow-frame record'], '開著 fps 顯示時，變慢的時刻會記在這支手機裡，不會傳出去': ['fps表示中、動きが重くなった時刻をこの端末だけに記録します。外部には送信しません', 'While fps is shown, slow moments are noted on this device only and never sent anywhere'], '複製': ['コピー', 'Copy'], '已複製': ['コピーしました', 'Copied'], '複製失敗': ['コピーできませんでした', 'Could not copy'], '在上方用一小行顯示每秒畫了幾格': ['1秒間に描いたコマ数を上のほうに1行で表示します', 'Shows how many frames are drawn each second, in one small line at the top'],
     '最慢一格': ['最も遅いコマ', 'Slowest frame'], '畫質': ['画質', 'Quality'],
     '聲音': ['サウンド', 'Sound'], '3D 音效': ['3D効果音', '3D sound'], '跟車時的行駛聲、車門鈴聲': ['追跡中の走行音やドアチャイム', 'Running noise and door chimes while following'],
     '音效音量': ['効果音の音量', 'Effects volume'], '鋼琴配樂音量': ['ピアノBGMの音量', 'Piano music volume'],
