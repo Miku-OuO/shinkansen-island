@@ -15,7 +15,16 @@ with open(job, 'w') as f:
     print('env', mid, mid + pitch, F + 1.45, 0, file=f)   # the saloon, evened out over one seat pitch; the entrance
     print('env', (xb + 12.32) / 2 - .035, (xb + 12.32) / 2 - .035, F + 1.45, 0, file=f)
     print('rack', YR + .03, WI - .05, xa, xb, file=f); print('grid', G['y0'], G['dy'], G['ny'], G['z0'], G['dz'], G['nz'], file=f)
+def spots(f, j):   # the small round lamps, found among the lamp triangles
+    t = np.fromfile(f, 'f4').reshape(-1, 11); t = t[t[:, 10] == 1]; e1, e2 = t[:, 3:6] - t[:, :3], t[:, 6:9] - t[:, :3]; n = np.cross(e1, e2); ar = np.linalg.norm(n, axis=1) / 2; k = (ar < 9e-4) & (ar > 1e-6) & (n[:, 1] < -1.8 * ar); c = (t[:, :3] + t[:, 3:6] + t[:, 6:9])[k] / 3; ar = ar[k]; em = np.where(t[k, 9] < .5, t[k, 9], 1); L = []
+    while len(c):
+        q = np.linalg.norm(c - c[0], axis=1) < .14
+        if q.sum() > 8: L.append((*c[q].mean(0), float(np.sqrt(ar[q].sum() / np.pi)), float(em[q].mean())))
+        c, ar, em = c[~q], ar[~q], em[~q]
+    for s in L: print('spot', *s, file=j)
+    print(len(L), 'round lamps', [round(float(v), 3) for v in L[0]] if L else '')
 raw = os.environ.get('RAW', '/tmp/car.raw'); TRACE = os.environ.get('TRACE', '/tmp/trace')
+with open(job, 'a') as f: spots(src, f)
 if not os.environ.get('PACK'): subprocess.run([TRACE, src, job, raw, rays], check=True)
 if not os.path.exists(raw + '.env'): subprocess.run([TRACE, src, job, raw, '0'], check=True)
 ny, nz = G['ny'], G['nz']
@@ -57,7 +66,7 @@ for k, f in enumerate(os.environ.get('DECKS', '').split()):
         with open('/tmp/deck.job', 'w') as j:
             for d in J['doors']:
                 for e in (-1, 1): print('win', d['x'] - d['w'] / 2 + .12, d['x'] + d['w'] / 2 - .12, F + 1.0, F + 1.7, WI + .1, e, file=j)
-            print('slab', *s, file=j); print('grid', G['y0'], G['dy'], G['ny'], G['z0'], G['dz'], G['nz'], file=j)
+            print('slab', *s, file=j); spots(f, j); print('grid', G['y0'], G['dy'], G['ny'], G['z0'], G['dz'], G['nz'], file=j)
         subprocess.run([TRACE, '/tmp/deck.f32', '/tmp/deck.job', r2, rays], check=True)
     e, b = read(r2, n); smooth(e, b <= .22); S.append([s[0] - 20 * (k + 1), s[1], n]); E = np.concatenate([E, e]); nx += n
 cap = [float(np.percentile(E[..., c], 99.9)) for c in range(4)]; print('cap', cap, 'mean', E.mean((0, 1, 2, 3)))
