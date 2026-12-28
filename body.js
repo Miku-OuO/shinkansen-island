@@ -4,15 +4,15 @@
 // the same shirt and necktie for women and men, a peaked cap, trousers and no skirt. It carries no logo. Faces, builds and everyday clothes are invented.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { headLists, FS_FACE, FS_CEL } from './people.js?v=37';
-import { FOLK, Solo, dress, dressMat } from './folk.js?v=4';
-import { handSteps, skel, HP, mixPose, turns, grip, FN } from './hand.js?v=1';
+import { FOLK, Solo, dressG, dressMat } from './folk.js?v=5';
+import { handSteps, skel, HP, mixPose, turns, grip, gripG, FN } from './hand.js?v=2';
 const PI = Math.PI, lerp = (a, b, k) => a + (b - a) * k, cl = v => Math.max(0, Math.min(1, v)), sm = (a, b, v) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v); }, ga = (v, s) => Math.exp(-v * v / s / s), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 export const EYEP = [0, 1.6, -.088], HEADL = 5; // the point between the eyes in the rest pose (feet on 0, facing -z); your own head lives on this layer, which only mirrors look at
 
 // ---------- looks ----------
 const LOOKS = {
   m: { sh: .166, wide: 1.0, waist: .96, skin: '#f0c8a2', type: 'm', hair: '#33304a', cut: 'side', age: 27, smile: .55, make: 0, seed: .613, top: '#46586b', trou: 0x4b5466, shoe: 0xe9e8e4, sole: 0xffffff, kind: 'knit', folk: { head: 'hm1', hair: 'h_m2', out: 'o_knit', sh: .142 } },
-  f: { sh: .143, wide: .88, waist: .80, skin: '#f8d2b2', type: 'f', hair: '#7a4a34', cut: 'bob', age: 25, smile: .5, make: .45, seed: .241, top: '#c9b89b', trou: 0x46506a, shoe: 0x6b4a36, sole: 0x2a211b, kind: 'cardigan', folk: { head: 'hf1', hair: 'h_bob', out: 'o_knit', sh: .112 } },
+  f: { sh: .143, wide: .88, waist: .80, skin: '#f8d2b2', type: 'f', hair: '#7a4a34', cut: 'bob', age: 25, smile: .5, make: .45, seed: .241, top: '#8ba3b4', trou: 0x46506a, shoe: 0x6b4a36, sole: 0x2a211b, kind: 'cardigan', folk: { head: 'hf1', hair: 'h_bob', out: 'o_knit', sh: .112 } },
   s: { sh: .143, wide: .88, waist: .79, skin: '#ffdcc6', type: 'f', hair: '#5a3730', cut: 'staff', eye: 4, age: 25, smile: .9, make: 1, seed: .377, top: '#27334f', trou: 0x222d47, shoe: 0x15161a, sole: 0x0d0e10, kind: 'uniform', cap: 1 } };
 
 // ---------- pictures: one 1024 sheet per person: the torso all round, the face, cloth and hair ----------
@@ -109,20 +109,25 @@ function cap(M, W, L) { const n = 40, navy = col(L.top), rows = [], tilt = .16, 
 // ---------- a person ----------
 const SETS = {}, look = k => typeof k === 'string' ? LOOKS[k] : k, STEPS = [q => { if (FOLK.M && q.L.folk) return true; q.body = bodyGeo(q.L); return true; }, q => { if (FOLK.M && q.L.folk) return true; q.head = headGeo(q.L); if (q.L.cap) { const M = new Net(); cap(M, [B.head, 1], q.L); q.cap = M.done(); q.cap.setAttribute('aG', new T.Float32BufferAttribute(new Float32Array(q.cap.attributes.position.count).fill(4), 1)); } return true; },
   q => { if (!q.g && !q.all && HD.wait && !HSK[fem(q.L) ? 1 : 0]) return false; q.g = q.g || handsGeo(q.L); const t = performance.now(); let r; do r = q.g.next(); while (!r.done && (q.all || performance.now() - t < 5)); if (r.done) q.hands = r.value; return r.done; }, q => { q.mat = clothMat(q.L); q.skin = skinMat(q.L); q.u = q.skin.userData.u; return true; },
-  q => { if (q.L.cap) return true; q.w = q.w || 0; const k = q.w < 6 ? .84 : 1, i = q.w % 6; holdLever(fem(q.L) ? 'f' : 'm', i ? 'b' : 'p', { x: 0, y: 0, z: 0 }, k, (-34 + 24 * (i - 1)) * PI / 180); return ++q.w >= 12; }]; // the grips on the driver's handles, worked out ahead of time
+  q => folkStep(q),
+  q => { if (q.L.cap) return true; q.w = q.w || 0; const k = q.w < 6 ? .84 : 1, i = q.w % 6; if (!q.gg) q.gg = gripAt(fem(q.L), i ? 'b' : 'p', k, i - 1); const t = performance.now(); let r; do r = q.gg.next(); while (!r.done && performance.now() - t < 2); if (!r.done) return false; q.gg = null; return ++q.w >= 12; }]; // the grips on the driver's handles, worked out ahead of time
 const part = k => { const L = look(k), id = L.id || k; return SETS[id] || (SETS[id] = { L, n: 0 }); }, set = k => { const q = part(k); q.all = true; while (q.n < 4) if (STEPS[q.n](q)) q.n++; return q; };
 // make a look ready ahead of time, one piece per call from the frame loop, so nobody appearing ever holds up a picture; true when all is there
 // the grips on the handles come last and nobody waits for them
-export const prep = k => { const q = part(k); if (q.n < 5 && STEPS[q.n](q)) q.n++; return q.n >= 4; }, prepped = k => part(k).n >= 5;
+export const prep = k => { const q = part(k); if (q.n > 4 && !folkStep(q)) return false; if (q.n < 6 && STEPS[q.n](q)) q.n++; return q.n >= 5; }, prepped = k => part(k).n >= 6;
 export { LOOKS, bodyGeo, headGeo, sheet };
 // kind: 'm', 'f', 's' (staff) or a look of your own, like those in LOOKS with an id (clothes: knit, cardigan, uniform; hair: a name from people.js). own: this is you, so the head is only drawn in mirrors
 const shiftHands = (g, d) => { const q = g.clone(), p = q.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sign(p.getX(i)) * d); return q; }, hexOf = c => typeof c === 'string' ? parseInt(c.slice(1), 16) : c;
 // the clothes, head and hair made in Blender (folk.js) on this skeleton
-function folkGeo(S, at) { if (S.fk) return S.fk; const J = {}; for (const n in at) J[n] = [at[n].x, at[n].y, at[n].z]; const hs = fem(S.L) ? .95 : .96, geo = (r, i, ia) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(r.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(r.n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(r.u, 2)); g.setAttribute('aT', new T.Float32BufferAttribute(r.t, 1)); g.setAttribute('aL', new T.Float32BufferAttribute(r.bl, 3)); g.setAttribute('skinIndex', new T.Uint16BufferAttribute(r.j.map(n => B[n]), 4)); g.setAttribute('skinWeight', new T.Float32BufferAttribute(r.w, 4)); g.setIndex([...i, ...ia]); if (ia.length) { g.addGroup(0, i.length, 0); g.addGroup(i.length, ia.length, 1); } return g; };
-  const [b, h] = dress(S.L, J, hs), c = [S.L.skin, S.L.hair, S.L.top, S.L.trou].map(hexOf); return S.fk = { body: geo(b, b.i, b.ia), head: geo(h, h.i, h.ia), mat: dressMat(c), mat2: dressMat(c, true) }; }
-export function person(kind, own) { const S = set(kind), FK = FOLK.M && S.L.folk, G = new T.Group(), b = BN.map(n => { const o = new T.Bone(); o.name = n; return o; }), at = {}, sx = (FK ? S.L.folk.sh : S.L.sh) + .012, K = skel(fem(S.L)), par = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck' };
-  for (const [s, x] of [['R', 1], ['L', -1]]) { Object.assign(par, { ['arm' + s]: 'chest', ['fore' + s]: 'arm' + s, ['hand' + s]: 'fore' + s, ['thigh' + s]: 'hips', ['shin' + s]: 'thigh' + s, ['foot' + s]: 'shin' + s }); FN.forEach((f, i) => { for (let j = 1; j < 4; j++) { par[f + j + s] = j > 1 ? f + (j - 1) + s : 'hand' + s; const p = K.F[i].P[j - 1]; at[f + j + s] = V(x * (sx + p[0]), JY.hand - p[1], -p[2]); } }); }
-  BN.forEach(n => { if (at[n]) return; const s = /R$/.test(n) ? 1 : /L$/.test(n) ? -1 : 0, q = n.replace(/[RL]$/, ''); at[n] = V(s * (/thigh|shin|foot/.test(q) ? HX : s ? sx : 0), JY[q], 0); });
+function folkGeo(S, at) { if (S.fk) return S.fk; const g = S.fg || folkG(S, at); while (!g.next().done); S.fg = null; return S.fk; }
+function folkStep(q) { if (!FOLK.M || !q.L.folk || q.fk) return true; q.fg = q.fg || folkG(q, restAt(q.L)); const t = performance.now(); let r; do r = q.fg.next(); while (!r.done && performance.now() - t < 3); if (r.done) q.fg = null; return r.done; }
+function* folkG(S, at) { const J = {}; for (const n in at) J[n] = [at[n].x, at[n].y, at[n].z]; const hs = fem(S.L) ? .95 : .96, geo = (r, i, ia) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(r.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(r.n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(r.u, 2)); g.setAttribute('aT', new T.Float32BufferAttribute(r.t, 1)); g.setAttribute('aL', new T.Float32BufferAttribute(r.bl, 3)); g.setAttribute('skinIndex', new T.Uint16BufferAttribute(r.j.map(n => B[n]), 4)); g.setAttribute('skinWeight', new T.Float32BufferAttribute(r.w, 4)); g.setIndex([...i, ...ia]); if (ia.length) { g.addGroup(0, i.length, 0); g.addGroup(i.length, ia.length, 1); } return g; };
+  const [b, h] = yield* dressG(S.L, J, hs); yield; const c = [S.L.skin, S.L.hair, S.L.top, S.L.trou].map(hexOf); const g1 = geo(b, b.i, b.ia); yield; return S.fk = { body: g1, head: geo(h, h.i, h.ia), mat: dressMat(c), mat2: dressMat(c, true) }; }
+// where every joint is when the body hangs at rest
+function restAt(L) { const at = {}, sx = (FOLK.M && L.folk ? L.folk.sh : L.sh) + .012, K = skel(fem(L)); for (const [s, x] of [['R', 1], ['L', -1]]) FN.forEach((f, i) => { for (let j = 1; j < 4; j++) { const p = K.F[i].P[j - 1]; at[f + j + s] = V(x * (sx + p[0]), JY.hand - p[1], -p[2]); } });
+  BN.forEach(n => { if (at[n]) return; const s = /R$/.test(n) ? 1 : /L$/.test(n) ? -1 : 0, q = n.replace(/[RL]$/, ''); at[n] = V(s * (/thigh|shin|foot/.test(q) ? HX : s ? sx : 0), JY[q], 0); }); return at; }
+export function person(kind, own) { const S = set(kind), FK = FOLK.M && S.L.folk, G = new T.Group(), b = BN.map(n => { const o = new T.Bone(); o.name = n; return o; }), sx = (FK ? S.L.folk.sh : S.L.sh) + .012, at = restAt(S.L), K = skel(fem(S.L)), par = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck' };
+  for (const [s, x] of [['R', 1], ['L', -1]]) { Object.assign(par, { ['arm' + s]: 'chest', ['fore' + s]: 'arm' + s, ['hand' + s]: 'fore' + s, ['thigh' + s]: 'hips', ['shin' + s]: 'thigh' + s, ['foot' + s]: 'shin' + s }); FN.forEach((f, i) => { for (let j = 1; j < 4; j++) { par[f + j + s] = j > 1 ? f + (j - 1) + s : 'hand' + s; } }); }
   BN.forEach((n, i) => { const p = par[n]; b[i].position.copy(at[n]); if (p) { b[i].position.sub(at[p]); b[B[p]].add(b[i]); } }); G.add(b[0]); G.updateMatrixWorld(true);
   const sk = new T.Skeleton(b), M = (g, m) => { const o = new T.SkinnedMesh(g, m); o.frustumCulled = false; o.bind(sk, new T.Matrix4()); G.add(o); return o; }, fk = FK && folkGeo(S, at), m = fk ? M(fk.body, fk.mat) : M(S.body, S.mat), hd = M(fk ? S.hf || (S.hf = shiftHands(S.hands, S.L.folk.sh - S.L.sh)) : S.hands, S.skin), h = fk ? M(fk.head, [fk.mat, fk.mat2]) : M(S.head, S.skin), c = S.cap ? M(S.cap, S.mat) : null; if (own) for (const o of [h, c]) if (o) o.layers.set(HEADL); if (!fk) { b[B.head].position.y -= .014; b[B.head].scale.setScalar(1.05); }
   const P = { G, kind, b: n => b[B[n]], sh: sx, rest: at, mesh: m, headM: h, handM: hd, K, u: S.u, fk, q: {} }; return P; }
@@ -159,6 +164,9 @@ export const STAND = { hip: [0, .9, 0], feet: { R: [.1, 0, .02, 0, -.12], L: [-.
 // the hand's own axes out of where its fingers (f) and palm (p) point, as pose() turns them
 function handAxes(x, f, p) { const y = V(...f).normalize().negate(), px = V(...p).multiplyScalar(-x), z = V().crossVectors(px, y).normalize(); px.crossVectors(y, z); return [px.multiplyScalar(x), y.negate(), z.negate()]; }
 const HOLD = {}, held = (key, make) => HOLD[key] || (HOLD[key] = make());
+const barP = (K, k) => { const r = .0185 * k, c = [-(r + .0138 * K.R), .080 * K.L, -.0052 * K.W]; return [r, c, [c[0] - r * .7, c[1] - r - .009, .034 * K.W]]; }, barB = (K, k) => { const r = .0118 * k, c = [-(r + .0138 * K.R), .083 * K.L, .002 * K.W]; return [r, c, [c[0] - r * .7, c[1] - r - .009, .034 * K.W]]; };
+// the same grips holdLever works out, a piece at a time
+function* gripAt(F, which, k, j) { const K = skel(F), p = which === 'p', key = F + which + k + (p ? '' : j); if (HOLD[key]) return; const [r, c, tp] = (p ? barP : barB)(K, k), t = p ? 0 : (-34 + 96 * j / 4) * PI / 180 * .60; const h = yield* (p ? gripG(F, r, c, [0, 0, 1], tp, [0, -.05, -.12, .10, .13], [1.15, 1.25, .75]) : gripG(F, r, c, [0, Math.sin(t), Math.cos(t)], tp)); HOLD[key] = HOLD[key] || h; }
 /* which: 'p' the right hand over the crossbar of the master controller, 'b' the left hand round the brake handle. C: the middle of the bar (scene), k: how large the handles are drawn, th: the angle of the brake handle. Gives where the wrist goes, how the hand is turned and every finger */
 export function holdLever(kind, which, C, k, th = 0) { const F = kind !== 'm', K = skel(F), x = which === 'p' ? 1 : -1, r = (which === 'p' ? .0185 : .0118) * k, c = [-(r + .0138 * K.R), (which === 'p' ? .080 : .083) * K.L, (which === 'p' ? -.0052 : .002) * K.W], tp = [c[0] - r * .7, c[1] - r - .009, .034 * K.W]; let f, p = [0, -1, .12], hp;
   if (which === 'p') { f = [-.10, -.20, -1]; hp = held(F + 'p' + k, () => grip(F, r, c, [0, 0, 1], tp, [0, -.05, -.12, .10, .13], [1.15, 1.25, .75])); }
@@ -188,7 +196,7 @@ export class FolkWalker extends Walker { constructor(size = 1) { super(null, siz
 // ---------- you ----------
 // on a seat of the train: the hip joints above the cushion (its top is at .50), the wrists on the thighs
 export const SITH = .575, RESTY = .662, RESTZ = -.165;
-const LAP = mixPose(HP.flat, HP.relax, .55), DESK = mixPose(HP.flat, HP.relax, .42), SOAP = mixPose(HP.flat, HP.relax, .75), PINCH = mixPose(HP.relax, HP.fist, .42), HOOK = mixPose(HP.flat, HP.fist, .09), ln3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
+export const FLATH = mixPose(HP.flat, HP.relax, .25); const LAP = mixPose(HP.flat, HP.relax, .55), DESK = mixPose(HP.flat, HP.relax, .42), SOAP = mixPose(HP.flat, HP.relax, .75), PINCH = mixPose(HP.relax, HP.fist, .42), HOOK = mixPose(HP.flat, HP.fist, .09), ln3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
 // from the lap to a handle: up over the edge of the desk with an open hand, which closes as it arrives. k 0 .. 1
 function reachTo(a, b, k) { const u = sm(0, .82, k), g = sm(.62, 1, k), up = 4 * u * (1 - u), at = ln3(a.at, b.at, u); at[1] += .055 * up; at[2] += .035 * up; const op = mixPose(HP.open, HP.relax, .35); return { at, f: ln3(a.f, b.f, sm(0, .7, k)), p: ln3(a.p, b.p, u), pole: b.el ? ln3(a.pole, b.el, u) : a.pole, hp: g > 0 ? mixPose(op, b.hp, g) : mixPose(a.hp, op, sm(0, .5, k)) }; }
 // A hand on the table of the seat in front (or on the wall, or out of the armrest). what: 'lev' its fingers round the lever, 'edge' over the upper edge of the table, 'side' over the free edge
@@ -204,7 +212,7 @@ const REAR = [.10, .10, .20, -.85, 0]; function crouch(P, S, k, w, ey) { const q
   S.lean = lerp(S.lean || 0, .42, k); S.knee = lerp(.12, .42, k); S.hip[2] += .05 * k; S.sw = (S.sw || 0) * (1 - k); P.G.position.set(0, 0, 0); for (let i = 0; i < 2; i++) { pose(P, S); S.hip[1] = Math.max(.24, Math.min(.9, S.hip[1] + ey - eyeOf(P).y)); }
   pose(P, S); P.G.updateMatrixWorld(true); const inv = _m.copy(P.G.matrixWorld).invert().clone(); for (const [n, x] of [['R', 1], ['L', -1]]) { const j = V().setFromMatrixPosition(P.b('shin' + n).matrixWorld).applyMatrix4(inv); S.hands[n] = reachTo({ at: [x * .24, S.hip[1] - .1, -.05], f: [-x * .05, -1, -.12], p: [-x, 0, 0], pole: [x * .45, -.75, .5], hp: HP.relax }, { at: [j.x + x * .01, j.y + .085, j.z + .10], f: [-x * .15, -.35, -1], p: [0, -1, .3], pole: [x * .8, -.5, .4], hp: LAP }, k); } }
 /* Hangs the body under your eyes. o: { eye (in the scene the body is drawn in), yaw (as the camera: 0 = -z, + = left), pitch, floor, act: 'stand' | 'sit' | 'loo' | 'urinal' | 'wash' | 'drive',
-   seatYaw, move: [x, z] m/s in the scene, down: 0 .. 1 crouching, ph: metres walked, hands: { R, L } points in the scene to hold, lean } */
+   seatYaw, move: [x, z] m/s in the scene, ph: metres walked, hands: { R, L } points in the scene to hold, lean } */
 export class Me { constructor(kind) { this.P = person(kind, true); this.kind = kind; this.y = null; this.w = 0; this.k = {}; this.t = 0; this.md = [0, -1]; }
   update(o, dt) { const P = this.P, G = P.G, a = o.act, seat = a === 'sit' || a === 'loo' || a === 'drive', mv = Math.hypot(...(o.move || [0, 0])), k = ez(dt, 9); this.t += dt;
     if (this.y == null || Math.abs(wrap(o.yaw - this.y)) > 2.6 && a !== this.act) this.y = seat ? o.seatYaw : o.yaw; this.act = a; face(P, blink(this.t), 0, -.0004, 0);
@@ -219,7 +227,8 @@ export class Me { constructor(kind) { this.P = person(kind, true); this.kind = k
     const deskRest = x => { const q = _v.copy(o.rest[x > 0 ? 'R' : 'L']).sub(G.position), l = loc(q.x, q.z); return { at: [l[0], q.y, l[1]], pole: [x * .7, -.6, .35], f: [-x * .16, -.10, -1], p: [x * .10, -1, .05], hp: DESK }; };
     if (seat) { S.hip = [0, a === 'drive' ? .5 : a === 'loo' ? .515 : SITH, 0]; S.lean = a === 'loo' ? .2 : a === 'drive' ? o.lean || .02 : -.2 + (o.fwd || 0); S.hands = o.rest ? { R: deskRest(1), L: deskRest(-1) } : { R: rest(1), L: rest(-1) }; S.knee = a === 'loo' ? .3 : .12; if (a === 'drive') { S.reach = 1.46; S.give = 1.06; } }
     else S.lean = a === 'wash' ? .3 : .03 * w;
-    if (o.down > 0 && a === 'stand') crouch(P, S, o.down, w, o.eye.y - o.floor);
+    // eyes lower than somebody standing has them: the body goes down on its heels as far as they are, whoever moved them (crouching, getting up from a seat, the next step of a stair), or its chest would stand before them
+    { const h = o.eye.y - o.floor, k = a === 'stand' ? cl((1.55 - h) / .61) : 0; if (k > 0) crouch(P, S, k, w, h); }
     // place the body so its eyes are yours; looking down, it also draws back a little, as a neck does
     G.rotation.y = this.y; G.position.set(0, 0, 0); pose(P, S); const e = eyeOf(P), back = a === 'drive' ? -.06 : .045 * sm(.2, 1, -o.pitch), ex = e.x, ezz = e.z - back; G.position.set(o.eye.x - (c * ex + s * ezz), o.floor, o.eye.z - (-s * ex + c * ezz));
     if (o.reach) S.reach = o.reach; let any = false; if (o.wash) { // hands under the tap: one on the other, rubbing slowly; the arms bring them up from your sides and let them sink again. o.wash: { at: where the water runs between them, k: 0..1 }
