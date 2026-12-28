@@ -487,7 +487,7 @@ function facPatch(m, kind = 0) { m.extensions = { derivatives: true }; /* fwidth
       float far = smoothstep( .3, .9, max( fwidth( vEmissiveMapUv.x ), fwidth( vEmissiveMapUv.y ) ) ); totalEmissiveRadiance *= mix( e * step( home ? .66 : .68, h1 ) * ( .5 + .4 * h3 ), lum * vec3( 1., .82, .6 ) * .2, uFacK > 1.5 ? 0. : far );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=35', import.meta.url), { type: 'module' });
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=36', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini, sw: r.sw ? r.km[r.sw[0]] : null, st: Object.fromEntries(r.st.map(s => [s[0], r.km[s[2]]])) }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   for (const k in TRACK) setBed(k, TRACK[k].t, nm => { const s = TJ.stations.find(s => s[0] === k && s[1] === nm); return s && s[2]; }, SK.RAIL[k].mini);
