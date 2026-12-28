@@ -22,8 +22,8 @@ def add(pp, uvt, sty, nn):
         ix.append(loc[ky])
     O['i'] += ix
 yard = unary_union([P['yard'], P['cor']]); prepare(yard); drop = 0; hsh = lambda *k: (math.sin(sum(v * c for v, c in zip(k, (12.9898, 78.233, 37.719)))) * 43758.5453) % 1; info = []
-mu = np.array([0.] * (lab.max() + 1)); np.add.at(mu, lab, T[:, :, 0].mean(1)); mu /= np.bincount(lab); COL = [[] for _ in range(10)]; order = np.argsort(lab, kind='stable'); mw = np.array([0.] * (lab.max() + 1)); np.add.at(mw, lab, np.abs(T[:, :, 2].mean(1))); mw /= np.bincount(lab); cuts = np.searchsorted(lab[order], np.arange(lab.max() + 2))
-for b in np.argsort(mw): # the nearest to the line first: what they hide need not be worked out
+mu = np.array([0.] * (lab.max() + 1)); np.add.at(mu, lab, T[:, :, 0].mean(1)); mu /= np.bincount(lab); COL = [[] for _ in range(20)]; order = np.argsort(lab, kind='stable'); mw = np.array([0.] * (lab.max() + 1)); np.add.at(mw, lab, T[:, :, 2].mean(1)); mw /= np.bincount(lab); cuts = np.searchsorted(lab[order], np.arange(lab.max() + 2))
+for b in np.argsort(np.abs(mw)): # the nearest to the line first: what they hide need not be worked out
     k = order[cuts[b]:cuts[b + 1]]; tr = T[k]; pts = tr.reshape(-1, 3); y0, y1 = pts[:, 1].min(), pts[:, 1].max(); hull = MultiPoint(pts[:, [0, 2]]).convex_hull; ce = hull.centroid
     if hull.geom_type != 'Polygon' or y1 - y0 < 1.5: continue
     cx, cz = tr[:, :, 0].mean(1), tr[:, :, 2].mean(1); fl = np.abs(n[k][:, 1]) > .5; ins = contains_xy(yard, cx[fl], cz[fl]) if fl.any() else np.array([yard.contains(ce)])
@@ -51,7 +51,7 @@ for b in np.argsort(mw): # the nearest to the line first: what they hide need no
     for q in np.nonzero(~W)[0]:
         if n[k][q][1] < -.5 and tr[q][:, 1].max() < y0 + .3: continue # the floor
         no = n[k][q] * (1 if n[k][q][1] > 0 or n[k][q][1] < -.5 else 1); add(tr[q], np.zeros((3, 3)), 6, np.repeat(no[None], 3, 0))
-    COL[int(np.clip((mu[b] - P['box'].bounds[0]) // 124, 0, 9))] += O['i']; O['i'] = []; info.append((hull, float(H), float(y0), s, tint.tolist()))
+    COL[int(np.clip((mu[b] - P['box'].bounds[0]) // 124, 0, 9)) * 2 + (mw[b] > 0)] += O['i']; O['i'] = []; info.append((hull, float(H), float(y0), s, tint.tolist()))
 # the station's own low building in front of the viaduct, over the hall that lies inside (its outline from halls.js); its look is estimated
 from shapely.geometry import box as Box; from shapely.geometry.polygon import orient; import mapbox_earcut
 if not P['hall'].is_empty:
@@ -63,9 +63,9 @@ if not P['hall'].is_empty:
         c = np.array(r_); t = mapbox_earcut.triangulate_float64(c, np.array([len(c)], np.uint32)).reshape(-1, 3)
         for z in t:
             k = [(c[q][0], y0 + h - .1, c[q][1]) for q in z]; e = np.cross(np.subtract(k[1], k[0]), np.subtract(k[2], k[0])); k = k if e[1] > 0 else k[::-1]; add(k, [(0, 0, 0)] * 3, 7, [np.array([0, 1., 0])] * 3)
-    COL[4] += O['i']; O['i'] = []
+    COL[8] += O['i']; O['i'] = []
 p = np.array(O['p'], np.int64); y = p[:, 1].min(); p[:, 1] -= 38 * 64; assert np.abs(p).max() < 32768, np.abs(p).max(0)
-cols = np.cumsum([0] + [len(c) for c in COL]); I = np.array([i for c in COL for i in c], np.uint32); a = np.clip(np.array(O['a']), -32768, 32767); raw = np.array([1, len(p), len(I), *cols], np.uint32).tobytes() + p.astype(np.int16).tobytes() + a.astype(np.int16).tobytes() + np.array(O['t'], np.uint8).tobytes() + np.array(O['n'], np.int8).tobytes() + I.tobytes()
+cols = np.cumsum([0] + [len(c) for c in COL]); I = np.array([i for c in COL for i in c], np.uint32); ext = [int(v) for s, e in zip(cols, cols[1:]) for q in [p[I[s:e]] if e > s else p[:1]] for v in (*q[:, :3].min(0), *q[:, :3].max(0))]; a = np.clip(np.array(O['a']), -32768, 32767); raw = np.array([3, len(p), len(I), *cols, *ext], np.int32).tobytes() + p.astype(np.int16).tobytes() + a.astype(np.int16).tobytes() + np.array(O['t'], np.uint8).tobytes() + np.array(O['n'], np.int8).tobytes() + I.tobytes()
 open(sys.argv[3] + '/ng_b.bin', 'wb').write(gzip.compress(raw, 9)); print('dropped', drop, 'kept', len(info), 'corners', len(p), 'triangles', len(I) // 3, len(raw) >> 10, 'KB ->', os.path.getsize(sys.argv[3] + '/ng_b.bin') >> 10)
 smp = [[*(lambda x, z: (x * D[0] + z * D[1], x * N[0] + z * N[1]))(q[0] + ox, q[1] + oz), q[2]] for q in ex['samples']] if isinstance(ex['samples'], list) else []
 j = json.load(open(sys.argv[3] + '/ng.json')); off = sorted(street(q[0], q[1]) - q[2] for q in smp if abs(q[0]) < 620 and -330 < q[1] < 360); j['off'] = round(off[len(off) // 2] + 38, 2); json.dump(j, open(sys.argv[3] + '/ng.json', 'w'), separators=(',', ':')); print('offset', j['off'], len(off)); pickle.dump((info, j['off'] - 38), open('/tmp/ng/bld.pkl', 'wb'))

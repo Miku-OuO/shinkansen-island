@@ -268,11 +268,12 @@ def out(m):
         if k not in Q: Q[k] = len(vs); vs.append(k)
         idx.append(Q[k])
     a = np.array(vs, dtype=np.int64); I = np.array([idx[k] for k in m.i], dtype=np.uint32).reshape(-1, 3); I = I[(I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2])]
-    ce = a[I].mean(1); col = np.clip(((ce[:, 0] / 50 - B[0]) // 124).astype(int), 0, 9); od = np.lexsort((np.floor(ce[:, 2] / 5000), col)); I = I[od]; cols = np.searchsorted(col[od], np.arange(11)) * 3; order = np.full(len(vs), -1); u, f = np.unique(I.ravel(), return_index=True); order[u[np.argsort(f)]] = np.arange(len(u)); a = a[u[np.argsort(f)]]; I = order[I]
-    return a[:, :4].astype(np.int16), np.stack([a[:, 4], a[:, 5], a[:, 6] & 255, a[:, 7] & 255], 1).astype(np.uint8), I.astype(np.uint32), cols
+    ce = a[I].mean(1); col = np.clip(((ce[:, 0] / 50 - B[0]) // 124).astype(int), 0, 9); col = col * 2 + (ce[:, 2] > 0); od = np.lexsort((np.floor(ce[:, 2] / 5000), col)); I = I[od]; cols = np.searchsorted(col[od], np.arange(21)) * 3; order = np.full(len(vs), -1); u, f = np.unique(I.ravel(), return_index=True); order[u[np.argsort(f)]] = np.arange(len(u)); a = a[u[np.argsort(f)]]; I = order[I] # ten stretches along the line, each side of it apart: what lies behind one's back is left out whole
+    ext = [[*(a[I[s // 3:e // 3].ravel()][:, k].min() if e > s else 0 for k in (0, 1, 2)), *(a[I[s // 3:e // 3].ravel()][:, k].max() if e > s else 0 for k in (0, 1, 2))] for s, e in zip(cols, cols[1:])]
+    return a[:, :4].astype(np.int16), np.stack([a[:, 4], a[:, 5], a[:, 6] & 255, a[:, 7] & 255], 1).astype(np.uint8), I.astype(np.uint32), [*cols.tolist(), *(int(v) for e in ext for v in e)]
 def blob(m):
-    p, k, I, cl = out(m); print('mesh', len(p), 'corners', len(I), 'triangles'); return [len(p), len(I) * 3, *cl.tolist()], p.tobytes() + k.tobytes() + I.tobytes()
-h0, b0 = blob(GR); h1, b1 = blob(M); h2, b2 = blob(S_); raw = np.array([2, *h0, *h1, *h2], np.uint32).tobytes() + b0 + b1 + b2; open(OUT + '/ng.bin', 'wb').write(gzip.compress(raw, 9)); print('ng.bin', len(raw) >> 10, 'KB ->', os.path.getsize(OUT + '/ng.bin') >> 10)
+    p, k, I, cl = out(m); print('mesh', len(p), 'corners', len(I), 'triangles'); return [len(p), len(I) * 3, *cl], p.tobytes() + k.tobytes() + I.tobytes()
+h0, b0 = blob(GR); h1, b1 = blob(M); h2, b2 = blob(S_); raw = np.array([3, *h0, *h1, *h2], np.int32).tobytes() + b0 + b1 + b2; open(OUT + '/ng.bin', 'wb').write(gzip.compress(raw, 9)); print('ng.bin', len(raw) >> 10, 'KB ->', os.path.getsize(OUT + '/ng.bin') >> 10)
 trk = [];  # the other lines' tracks as the page's yard tracks: lat, lon, rail foot height, height over the street, size against the Shinkansen's
 for l in P.TR:
     l = l.simplify(.04); c = [q for a, b in zip(l.coords, l.coords[1:]) for q in [z[0] for z in cut(a, b, 24)]] + [l.coords[-1]]; trk.append([[*[round(v, 7) for v in P.ll(*q)], round(yr(q[0]), 2)] for q in c])
