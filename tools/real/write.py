@@ -31,10 +31,19 @@ blob = bytearray(); META = dict(cap=[float(c) for c in CAP], envcap=EC, once=ONC
 def put(M, k, a):
     while len(blob) % 4: blob.append(0)
     M[k] = len(blob); blob.extend(a.tobytes())
-for n in [n for n in ('stall', 'glass', 'bay', 'edge', 'doorl', 'doorr', 'doorlg', 'doorrg') if n in AR]:
+for n in [n for n in ('stall', 'glass', 'bay', 'edge', 'doorl', 'doorr', 'doorlg', 'doorrg', 'prox') if n in AR]: # prox: the plain stand-ins of the goods, for the shop seen from afar
     A = AR[n]; sc = 8. if n == 'bay' else 16. if n == 'edge' else 4.; o = np.argsort(A['s'][A['i'][:, 0]], kind='stable'); I = A['i'][o]; S_ = A['s'][I[:, 0]]; N = A['n'] / np.linalg.norm(A['n'], axis=1, keepdims=True); M = dict(scale=sc, count=len(A['p']), groups=[[int(np.argmax(S_ == g)) * 3, int((S_ == g).sum()) * 3, int(g)] for g in np.unique(S_)], index=len(I) * 3)
     P = np.zeros((len(A['p']), 4), np.int16); P[:, :3] = np.clip(np.round(A['p'] / sc * 32767), -32767, 32767); put(M, 'pos', P); q8 = np.zeros((len(N), 4), np.int8); q8[:, :3] = np.round(N * 127); put(M, 'nor', q8); put(M, 'uv', A['u'].astype(np.float32)); L8 = np.zeros((len(N), 4), np.uint8); L8[:, :3] = np.round(enc(LI[n]) * 255); L8[:, 3] = np.round(np.clip(A['e'], 0, 1) * 255); put(M, 'lit', L8); put(M, 'idx', I.astype(np.uint16 if len(N) < 65536 else np.uint32))
-    if len(A['f']): # from afar every plain surface takes its colour from one spot of the goods' picture, so that a whole shop is drawn in two or three goes
+    if n == 'prox': put(M, 'uvf', np.round(np.clip(A['u'], 0, 1) * 65535).astype(np.uint16)); 
+    if n == 'prox': # a bottle is a folded card then, a dish its top; the back rows are not seen
+        F = []
+        for q in K.inst:
+            b, r_, c_ = q['v']
+            if q.get('row', 0) not in (0, 3): continue
+            cs = [0, c_ // 2, c_ - 1] if q['t'][0] == 'b' else [0, c_ - 1]
+            for a, c in zip(cs, cs[1:]): lo, hi = b, b + (r_ - 1) * c_; F += [(lo + a, lo + c, hi + c), (lo + a, hi + c, hi + a)]
+        F = np.array(F); g0 = np.cross(A['p'][F[:, 1]] - A['p'][F[:, 0]], A['p'][F[:, 2]] - A['p'][F[:, 0]]); fl = (g0 * A['n'][F[:, 0]]).sum(1) < 0; F[fl] = F[fl][:, ::-1]; put(M, 'far', F.astype(np.uint16 if len(N) < 65536 else np.uint32)); M['farn'] = len(F) * 3; M['farg'] = [[0, len(F) * 3, 1]]; print('goods from afar', len(F))
+    elif len(A['f']): # from afar every plain surface takes its colour from one spot of the goods' picture, so that a whole shop is drawn in two or three goes
         far_s = A['s'].copy(); uF = A['u'].copy(); mid_ = lambda q: ((K.at[q][0] + K.at[q][2]) / 2, (K.at[q][1] + K.at[q][3]) / 2)
         for k_, q in enumerate(K.phn): w_ = A['s'] == 3 + k_; uF[w_] = mid_('av_' + q); far_s[w_] = 1
         for q, (v0, v1, _) in K.trim.items(): w_ = (A['s'] == 0) & (A['u'][:, 1] >= v0 - 1e-6) & (A['u'][:, 1] <= v1 + 1e-6); uF[w_] = mid_('av_' + q); far_s[w_] = 1
