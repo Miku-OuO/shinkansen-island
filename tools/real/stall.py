@@ -11,7 +11,7 @@ LIGHTS = [] # (which: 1 tubes, 2 shop; corner, along, up, w, h, strength): what 
 def lamp(o, a, ux, uy, w, h, k=1., shown=True, em=1.): LIGHTS.append((2, a, ux, uy, w, h, k)); shown and K.obj(o).band(a, ux, uy, w, h, 'white', 9, em=em)
 
 # ================= the stall: this half and the same again turned round =================
-SHOP = os.environ.get('SHOP', 'bento'); ONCE = SHOP == 'kishi' # one whole house, not two halves back to back
+SHOP = os.environ.get('SHOP', 'bento'); ONCE = SHOP in ('kishi', 'plain') # one whole house, not two halves back to back
 L, W = 3.05, 1.25; BT = json.load(open(os.path.join(DIR, 'goods.json')))['bento']
 S = K.obj('stall')
 POST = dict(bento=('post0', 'post1'), kiosk=('post2', 'post3')).get(SHOP, ('post0', 'post1'))
