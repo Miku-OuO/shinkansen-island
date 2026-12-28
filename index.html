@@ -731,7 +731,7 @@ function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;SKREC.at('時刻�
     drawSceneCard(dt,sp)}
   else if(sel){put('iStat',stopOf(sel)==='all'?'今天停駛（JR東海公告）':svcNote(sel));put('iSpd','—');drawSceneCard(dt,null)}
   if(board&&t-lastBoard>1000){lastBoard=t;renderBoard()}
-  if(running!==cntOf||cntH!==hidden.size){cntOf=running;cntH=hidden.size;put('cnt',running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&!r.p.svc).length)}
+  if(!SCAN.full&&(running!==cntOf||cntH!==hidden.size)){cntOf=running;cntH=hidden.size;put('cnt',running.filter(r=>!hidden.has(r.tr.kana)&&!r.p.wait&&!r.p.svc).length)}
   SKRAF(frame)}
 const WXC={0:'晴',1:'大致晴朗',2:'局部多雲',3:'陰',45:'霧',48:'霧',51:'毛毛雨',53:'毛毛雨',55:'毛毛雨',56:'凍雨',57:'凍雨',61:'小雨',63:'雨',65:'大雨',66:'凍雨',67:'凍雨',71:'小雪',73:'下雪',75:'大雪',77:'雪粒',80:'陣雨',81:'陣雨',82:'強陣雨',85:'陣雪',86:'強陣雪',95:'雷雨',96:'雷雨',99:'雷雨'};
 const wxText=W=>`${WXC[W.weather_code]??''} ${Math.round(W.temperature_2m)}°C${W.precipitation>0?'・降水 '+W.precipitation+' mm':''}`;
@@ -778,7 +778,7 @@ Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,
   step:d=>{live=false;sim+=d;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}},ttReady:()=>ttKind===kindOf(curDS()),load3D,fail3D,closeAll,setFollow:v=>setFollow(v)});
 // the ring round the button in use is for the keyboard: with a finger or the mouse it only stayed lit where nobody had asked for it
 addEventListener('pointerdown',()=>document.documentElement.classList.add('ptr'),true);addEventListener('keydown',e=>{if(e.key==='Tab')document.documentElement.classList.remove('ptr')},true);
-let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=96')})().catch(e=>{threeP=null;throw e});return threeP}
+let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=97')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 // the map lies still: no finger on it, no flight, nothing moved for a moment
 let restT=0;for(const t of ['pointerdown','pointermove','pointerup','wheel'])addEventListener(t,()=>{restT=performance.now()},{capture:true,passive:true});SK.rest=(ms=500)=>!ptrs.size&&!zoomAnim&&performance.now()-restT>ms;
