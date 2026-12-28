@@ -5,9 +5,9 @@
 // out from the shape of the roof, reflections come from one picture of the surroundings kept in the same three parts. No shadow map is read.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-const V = 1, url = f => new URL('./real/' + f + '?v=' + V, import.meta.url).href;
-export const RU = { uSky: { value: new THREE.Vector3(1, 1, 1) }, uLamp: { value: new THREE.Vector3(.5, .5, .46) }, uShop: { value: new THREE.Vector3(1, .9, .74) }, uSunC: { value: new THREE.Vector3() }, uSunW: { value: new THREE.Vector3(0, 1, 0) } };
-Object.defineProperty(RU, 'feet', { value: [] }); Object.defineProperty(RU, 'on', { value: 0, writable: true }); for (const k of ['ok', 'gate']) Object.defineProperty(RU, k, { value: null, writable: true }); // where people stand near the eye, for the shade at their feet; on: such a place is in sight
+const V = 3, url = f => new URL('./real/' + f + '?v=' + V, import.meta.url).href;
+export const RU = { uSky: { value: new THREE.Vector3(1, 1, 1) }, uLamp: { value: new THREE.Vector3(.5, .5, .46) }, uShop: { value: new THREE.Vector3(1, .9, .74) }, uSunC: { value: new THREE.Vector3() }, uSunW: { value: new THREE.Vector3(0, 1, 0) } }; RU.look = new THREE.Vector3(0, 0, -1); RU.cone = 1; RU.zoom = 1; // which way the eye looks, how wide (half, to the corner of the picture)
+Object.defineProperty(RU, 'feet', { value: [] }); Object.defineProperty(RU, 'on', { value: 0, writable: true }); Object.defineProperty(RU, 'zoom', { value: 1, writable: true }); for (const k of ['ok', 'gate']) Object.defineProperty(RU, k, { value: null, writable: true }); // where people stand near the eye, for the shade at their feet; on: such a place is in sight
 
 const VS = `#include <common>
 #include <fog_pars_vertex>
@@ -34,20 +34,41 @@ float sunny(vec3 p) { if (uSun.y < .02) return 0.; float z = abs(uSun.z) + 1e-4,
 void main() {
   vec3 n0 = normalize(vN), v = vE - vP, base, lt; float far1 = length(v); v /= far1; float rough, em = 0., cav = 1.;
 #ifdef FLOOR
-  vec2 uv = vP.xz / 1.2; vec4 t = texture2D(map, uv), l = texture2D(lmap, vec2(vP.x / uZone.x * .5 + .5, vP.z / uZone.y * .5 + .5)); vec3 nt = texture2D(nmap, uv).rgb; float row = floor(vP.z / .1), id = floor((vP.x + mod(row, 2.) * .1) / .2); float h = fract(sin(dot(vec2(id, row), vec2(12.9898, 78.233))) * 43758.5453);
-  base = t.rgb * (.90 + .15 * h) * mix(vec3(.84, .82, .79), vec3(1.03), l.a); base = mix(base, base * vec3(1.06, 1.05, 1.02), step(.965, h)); rough = clamp(t.a + .10 * (.5 - l.a) + .08 * (h - .5), .2, 1.); vec2 g = (nt.rg * 2. - 1.) * 1.05; vec3 n = normalize(vec3(g.x + (h - .5) * .010, 1., -g.y + (fract(h * 7.3) - .5) * .010)); cav = nt.b; lt = mixL(l.rgb * l.rgb * uCap); float f0 = .045; vec3 sp = vec3(f0);
+  vec2 uv = vP.xz / 1.2; vec4 t = vec4(texture2D(map, uv).rgb, 0.), l = texture2D(lmap, vec2(vP.x / uZone.x * .5 + .5, vP.z / uZone.y * .5 + .5)); vec3 nt = texture2D(nmap, uv).rgb; t.a = nt.b; float row = floor(vP.z / .1), id = floor((vP.x + mod(row, 2.) * .1) / .2); float h = fract(sin(dot(vec2(id, row), vec2(12.9898, 78.233))) * 43758.5453);
+  base = t.rgb * (.90 + .15 * h) * mix(vec3(.84, .82, .79), vec3(1.03), l.a); base = mix(base, base * vec3(1.06, 1.05, 1.02), step(.965, h)); rough = clamp(t.a + .10 * (.5 - l.a) + .08 * (h - .5), .2, 1.); vec2 g = (nt.rg * 2. - 1.) * 1.05; vec3 n = normalize(vec3(g.x + (h - .5) * .010, 1., -g.y + (fract(h * 7.3) - .5) * .010)); lt = mixL(l.rgb * l.rgb * uCap); float f0 = .045; vec3 sp = vec3(f0);
 #else
-  vec4 t = texture2D(map, vU); base = t.rgb; rough = t.a; em = vL.a; vec3 n = n0; vec3 sp = vec3(.04);
+  vec4 t = texture2D(map, vU); base = t.rgb; rough = t.a; em = vL.a;
+#ifdef PHOTO
+  rough = texture2D(nmap, vU).b;
+#endif
+ vec3 n = n0; vec3 sp = vec3(.04);
 #ifdef BANDS
-  { vec3 a = dFdx(vP), b = dFdy(vP); vec2 c = dFdx(vU), d = dFdy(vU); if (far1 < 9.) { float fd = smoothstep(9., 6., far1); vec3 nt = textureGrad(nmap, vU, c, d).rgb; cav = mix(1., nt.b, fd); float D = c.x * d.y - c.y * d.x; vec3 T = (a * d.y - b * c.y) * sign(D), B = (b * c.x - a * d.x) * sign(D); float lT = length(T), lB = length(B); if (lT > 1e-9 && lB > 1e-9) { vec2 g = (nt.rg * 2. - 1.) * fd; n = normalize(n0 + T / lT * g.x - B / lB * g.y); } } }
+  { vec3 a = dFdx(vP), b = dFdy(vP); vec2 c = dFdx(vU), d = dFdy(vU); if (far1 < 9.) { float fd = smoothstep(9., 6., far1); vec3 nt = textureGrad(nmap, vU, c, d).rgb; 
+#ifndef PHOTO
+  cav = mix(1., nt.b, fd);
+#endif
+  float D = c.x * d.y - c.y * d.x; vec3 T = (a * d.y - b * c.y) * sign(D), B = (b * c.x - a * d.x) * sign(D); float lT = length(T), lB = length(B); if (lT > 1e-9 && lB > 1e-9) { vec2 g = (nt.rg * 2. - 1.) * fd; n = normalize(n0 + T / lT * g.x - B / lB * g.y); } } }
+#ifndef PHOTO
   if (vU.y > uSteel.x && vU.y < uSteel.y) { sp = min(vec3(1.), base * 1.1 + .06); base *= .5; }
+#endif
 #endif
   lt = mixL(vL.rgb * vL.rgb * uCap);
 #endif
-  lt *= cav; vec3 dl = n0 * .5 + vec3(0., .75, 0.); lt *= clamp(1. + .8 * dot(n - n0, dl), .3, 1.6);
+  lt *= cav; vec3 dl = n0 * .5 + vec3(0., .75, 0.); 
+#ifdef PHOTO
+  lt *= clamp(1. + .5 * dot(n - n0, dl), .66, 1.4); /* the photo already holds some of the shade in its grain */
+#else
+  lt *= clamp(1. + .8 * dot(n - n0, dl), .3, 1.6);
+#endif
+
   if (uSunC.r > .001) { float nl = dot(n, uSun) * step(0., dot(n0, uSun)); if (nl > 0.) lt += uSunC * nl * sunny(vP); }
   float nv = clamp(dot(n, v), 0., 1.), k = pow(1. - nv, 5.) * (1. - .75 * rough); vec3 F = sp + (max(vec3(1. - rough), sp) - sp) * k; float oc = smoothstep(0., .55, dot(vec3(.5), sqrt(max(lt, 0.)))) * cav;
-  vec3 c = base * lt; if (rough < .6 || k > .12) c += F * around(vP, reflect(-v, n), rough) * oc; /* what is dull shows no picture of the surroundings worth looking up */ c = mix(c, t.rgb * 1.5, em);
+  vec3 c = base * lt; 
+#ifndef FLOOR
+  if (far1 > 7. && sp.r < .2) c += F * lt * .45; else
+#endif
+  if (rough < .6 || k > .12) c += F * around(vP, reflect(-v, n), rough) * oc; /* what is dull, or far off and no metal, shows no picture of the surroundings worth looking up */
+ c = mix(c, t.rgb * 1.5, em);
   gl_FragColor = vec4(c, 1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -59,30 +80,182 @@ const GS = FS.replace(/void main\(\) \{[\s\S]*/, `void main() { vec3 n = normali
 #include <fog_fragment>
 }`);
 
-let KIT = null;
+// ---- the goods: every bottle, can and lunch box is a shape of its own, laid many times over. Places are given for the front half of the stall (uHalf = -1: the same turned round)
+const HEAD = FS.slice(0, FS.indexOf('void main() {')), TAIL = `
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+#include <fog_fragment>
+}`;
+const L4 = `attribute vec4 iA, iB, iC, l0, l1, l2, l3; uniform float uHalf; uniform vec3 uEye, uCap, uSky, uLamp, uShop; vec3 lx(vec4 a, vec4 b, float s) { return mix(a.rgb * a.rgb, b.rgb * b.rgb, s); } vec3 mixV(vec3 e) { e *= uCap; return e.r * uSky + e.g * uLamp + e.b * uShop; }`;
+// bottles and cans: the shell is turned toward the eye, so half of it is enough; what the turn hides (the label's front, the square's corners) follows the bottle's own angle
+const BVS = `#include <common>
+#include <fog_pars_vertex>
+${L4} uniform float uTop; varying vec3 vB, vN, vH, vLt, vLm; varying vec4 vI; varying vec2 vS; varying vec3 vC;
+void main() { vec3 c = iA.xyz, e = uEye * vec3(uHalf, 1., uHalf); float a = position.x + atan(e.x - c.x, e.z - c.z), y = position.y, r = position.z, b = a - iA.w; vec2 nn = normal.xy; float dr = 0.;
+#ifdef SQUARE
+  { float k = smoothstep(.150, .138, y), q = b * 2.; float w = k * .085, f = 1. - w * cos(q * 2.); dr = w * 4. * sin(q * 2.) / f; r *= f * (1. - .02 * k); }
+#endif
+#ifdef PET
+  { float k = smoothstep(.011, .002, y); r *= 1. - k * .10 * (.5 + .5 * cos(b * 5.)); }
+#endif
+  vec3 o = vec3(sin(a), 0., cos(a)); vB = vec3(o.x * r, y, o.z * r); vN = normalize(o * nn.x + vec3(0., nn.y, 0.) - vec3(cos(a), 0., -sin(a)) * dr * nn.x); vH = c + vB; vC = c; vI = vec4(iB.y, iB.z, iB.w, iC.y); vS = vec2(b, iC.x);
+  float s = clamp(vB.x / .062 + .5, 0., 1.); vLt = mixV(mix(lx(l0, l1, s), lx(l2, l3, s), clamp(y / uTop, 0., 1.))); vLm = mixV(mix(lx(l0, l1, .5), lx(l2, l3, .5), .6));
+  vec4 mvPosition = viewMatrix * modelMatrix * vec4(vH * vec3(uHalf, 1., uHalf), 1.); gl_Position = projectionMatrix * mvPosition;
+#include <fog_vertex>
+}`;
+const BFS = HEAD.replace('varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL;', 'varying vec3 vB, vN, vH, vLt, vLm, vC; varying vec4 vI; varying vec2 vS; uniform vec3 uEye; uniform float uHalf, uTop; uniform sampler2D lab; uniform vec4 uLiq[22], uPl[22], uBox; uniform vec3 uCapC[22];') + `
+// one of the case's upright lamps, seen along d from p: a bright line w wide
+float strip(vec3 p, vec3 d, float x, float w) { vec2 o = vec2(x, uBox.w) - p.xz; float l = dot(d.xz, d.xz) + 1e-6, t = dot(o, d.xz) / l; if (t < 0.) return 0.; float y = p.y + d.y * t, q = abs(o.x * d.z - o.y * d.x) / sqrt(l); return smoothstep(w, w * .35, q) * smoothstep(.24, .34, y) * smoothstep(2.06, 1.96, y); }
+float lamps(vec3 p, vec3 d, float w) { return vI.y == vI.z ? 0. : strip(p, d, vI.y, w) + strip(p, d, vI.z, w); }
+vec3 out1(vec3 p, vec3 d, float rough) { vec3 f = vec3(uHalf, 1., uHalf); return around(p * f, d * f, rough); }
+vec2 cell(float k, vec2 u) { return (vec2(mod(k, 4.), floor(k / 4.)) + vec2(clamp(u.x, .004, .996), clamp(u.y, .006, .994))) * vec2(.25, .166015625); }
+// what a ray meets inside the lit case: the shelf below and above, the next bottles in the row, the back, or the platform through the door
+vec3 inside(vec3 p, vec3 d, float k) { vec3 r = 1. / (d + step(abs(d), vec3(1e-4)) * 1e-4); float tf = d.y < 0. ? (vC.y - p.y) * r.y : (vC.y + .278 - p.y) * r.y, tz = d.z < 0. ? ((vI.w > 1.5 || vI.w > 2.5 ? uBox.z : vC.z - .050) - p.z) * r.z : 9.; vec3 led = uShop * 7. * lamps(p, d, .014); if (d.z >= 0. && tf > (uBox.w - p.z) * r.z) return out1(p, d, .05) * .8 + led;
+  if (tf < tz) { vec3 h = p + d * tf; return vLm * (d.y < 0. ? vec3(.80, .81, .80) : vec3(.50)) * clamp(1.15 - 2.2 * (vC.z + .06 - h.z), .35, 1.1) + led; }
+  vec3 h = p + d * tz; vec3 bk = vLm * vec3(.52, .53, .54); if (vI.w > 1.5) return bk; float u = (h.x - vC.x) / vS.y, f = (u - floor(u + .5)) * vS.y / .0315, y = h.y - vC.y; vec4 q = uLiq[int(k)], pl = uPl[int(k)]; if (abs(f) > 1. || y > uTop) return bk; float e = sqrt(1. - f * f);
+  if (y > pl.x && y < pl.y) return textureLod(lab, cell(k, vec2(.5 + asin(f) / 6.2832, (pl.y - y) / (pl.y - pl.x))), 1.5).rgb * vLm * (.35 + .55 * e); if (y > pl.w) return uCapC[int(k)] * vLm * .6; return q.a > .5 ? exp(-q.rgb * 5. * e) * vLm * (.30 + .42 * e) : q.rgb * vLm * (.3 + .5 * e); }
+void main() { float k = floor(vI.x + .5); int ki = int(k); vec4 lq = uLiq[ki], pl = uPl[ki]; float y = vB.y, r = length(vB.xz) + 1e-5; vec3 v = normalize(uEye * vec3(uHalf, 1., uHalf) - vH), n = normalize(vN), c, sp = vec3(.045); float rough = .28, nv = clamp(dot(n, v), 0., 1.), lit = 1., sheen = 1.; vec3 o = vec3(vB.x, 0., vB.z) / r, base; float u = vS.x * .159155 + .5; vec2 px = vec2(dFdx(u), dFdy(u)); vec2 py = vec2(dFdx(y), dFdy(y)); float fy = abs(py.x) + abs(py.y), w1;
+  bool film = y > pl.x && y < pl.y, capped = y > pl.w; float ed = min(y - pl.x, pl.y - y);
+  if (film) { float h = pl.y - pl.x; base = textureGrad(lab, cell(k, vec2(fract(u), (pl.y - y) / h)), vec2(px.x * .25, -py.x / h * .166), vec2(px.y * .25, -py.y / h * .166)).rgb;
+#ifdef METAL
+    sp = mix(vec3(.05), base * .5 + .1, .45); rough = .24;
+#else
+    rough = .30; base *= smoothstep(-.0002, .0006, ed) * .25 + .75; { float a = vS.x; n = normalize(n + vec3(0., .012 * sin(y * 900. + 3. * sin(a * 3.)), 0.)); }
+#endif
+  }
+#ifdef METAL
+  else { base = vec3(.36); sp = vec3(.72, .73, .74); rough = .22; float t = uTop - y;
+#ifdef SCREWED
+    if (capped) { base = uCapC[ki]; sp = base * .6 + .12; rough = .3; if (n.y < .7) { float a = vS.x * 34., g = smoothstep(9., 4., fwidth(a) * 6.2832); n = normalize(n + vec3(o.z, 0., -o.x) * sin(a) * .35 * g); base *= 1. - .18 * g * (.5 - .5 * cos(a)); base *= 1. - .6 * smoothstep(.0009, .0004, abs(y - pl.w - .0045)); } }
+#else
+    if (n.y > .75 && y > uTop - .004) { vec2 q = mat2(cos(vS.x - atan(vB.x, vB.z)), sin(vS.x - atan(vB.x, vB.z)), -sin(vS.x - atan(vB.x, vB.z)), cos(vS.x - atan(vB.x, vB.z))) * vB.xz; vec2 a = abs(q - vec2(0., .003)) - vec2(.0045, .0075); float d = length(max(a, 0.)) + min(max(a.x, a.y), 0.) - .003, hole = length((q - vec2(0., .0075)) * vec2(1., 1.25)) - .0042, ring = abs(r - uTop * .0 - .0205); float s1 = smoothstep(.0012, 0., abs(d)), s2 = smoothstep(.0008, 0., abs(hole)); base *= 1. - .55 * max(s1, s2) - .35 * smoothstep(.0014, 0., ring); n = normalize(n + vec3(q.x, 0., q.y) * (s1 - s2) * 60.); rough = .2 + .1 * step(d, 0.); }
+#endif
+  }
+#else
+  else if (capped) { base = uCapC[ki]; rough = .34; if (n.y < .7) { float a = vS.x * 60., g = smoothstep(1.9, .8, fwidth(a)); float up = smoothstep(pl.w + .0038, pl.w + .0045, y); n = normalize(n + vec3(o.z, 0., -o.x) * sin(a) * .55 * g * up); base *= 1. - .22 * up * mix(.5, .5 - .5 * cos(a), g); float seam = smoothstep(.0007, .0002, abs(y - pl.w - .0036)); base *= 1. - .55 * seam; base *= 1. - .3 * smoothstep(-.4, 1., cos(vS.x * 12.)) * smoothstep(.0009, .0003, abs(y - pl.w - .0036)); } else base *= 1. - .10 * smoothstep(.0008, .0002, abs(r - .0112)); }
+  else { // clear plastic, and what is in it
+    rough = .035; vec3 d = -v; vec3 wall = vLt * .55;
+#ifdef LITE
+    { vec3 T = y > pl.z ? vec3(1.) : lq.a > .5 ? exp(-lq.rgb * 200. * r * nv) : vec3(0.); vec3 bk = vLm * (vI.w > 1.5 ? .50 : .42); c = y <= pl.z && lq.a < .5 ? lq.rgb * (vLt * .8 + vLm * .3) : bk * T + vLm * (1. - T) * T * .26; if (y > pl.z || lq.a > .5) c = mix(c, wall * mix(vec3(1.), T, .6), .08 + .22 * pow(1. - nv, 2.)); }
+#else
+    if (y > pl.z) { vec3 far0 = vB - 2. * dot(vB.xz, d.xz) / max(dot(d.xz, d.xz), 1e-4) * d; c = inside(vC + far0, d, k) * .86; c = mix(c, wall, .10 + .55 * pow(1. - nv, 2.5)); float a = dot(normalize(vec3(-far0.x, 0., -far0.z)), v); c += uShop * lamps(vC + far0, reflect(d, -normalize(vec3(far0.x, 0., far0.z) + 1e-5)), .012) * .5; c = mix(c, lq.a > .5 ? exp(-lq.rgb * 3.) * vLm * .7 : lq.rgb * vLm * .7, smoothstep(.0012, .0002, y - pl.z) * .7); }
+    else if (lq.a > .5) { vec3 q = refract(d, n, .752); float h2 = max(dot(q.xz, q.xz), 1e-4), t = -2. * dot(vB.xz, q.xz) / h2; t = max(t, .001); float ty = q.y < 0. ? (.0015 - y) / q.y : q.y > 0. ? (pl.z - y) / q.y : 9.; bool cut = ty < t; t = min(t, ty); vec3 e = vB + q * t; vec3 ne = cut ? vec3(0., -sign(q.y), 0.) : -normalize(vec3(e.x, 0., e.z) + 1e-5); vec3 z = refract(q, ne, 1.33); float back = 0.; if (dot(z, z) < .01) { z = reflect(q, ne); back = 1.; } vec3 T = exp(-lq.rgb * t * 100.);
+      c = inside(vC + e, z, k); if (back > .5) c = mix(c, vLm * .5, .35); /* the back of the label shows through what is clear */ if (e.y > pl.x && e.y < pl.y && !cut) c = vLm * vec3(.62, .64, .66) * .62; c = c * T + vLm * (1. - T) * T * .22; c = mix(c, wall * mix(vec3(1.), T, .6), .05 + .16 * pow(1. - nv, 2.)); }
+    else { base = lq.rgb; c = base * (vLt * .8 + vLm * .3); }
+#endif
+    lit = 0.; }
+#endif
+  if (lit > .5) { float wrap = .62 + .38 * clamp(n.y * .4 + dot(n, vec3(0., .25, .97)) * .7 + .25, 0., 1.2); c = base * vLt * wrap; }
+  vec3 rd = reflect(-v, n), F = sp + (max(vec3(1. - rough), sp) - sp) * pow(1. - nv, 5.) * (1. - .6 * rough), p = vH + n * .002; 
+#ifdef LITE
+  vec3 rf = vec3(0.);
+#else
+  vec3 rf = rd.z > .05 ? (rough < .27 ? out1(p, rd, rough) : vLm * .35) * smoothstep(.05, .45, rd.z) : vec3(0.);
+#endif
+  rf += vLm * .42 * smoothstep(.45, -.1, rd.z); rf += uShop * (rough < .1 ? 9. : 1.7 / (rough * 4.)) * lamps(p, rd, .008 + rough * .11); c += F * rf;
+  gl_FragColor = vec4(c, 1.);` + TAIL;
+// a lunch box: tray, dish and lid. The dish is a sheet of points standing as high as the food does; its picture says how each spot is tilted and how it shines
+const DVS = `#include <common>
+#include <fog_pars_vertex>
+${L4} varying vec2 vU; varying vec3 vN, vH, vLt, vT; varying vec3 vX; varying vec4 vI;
+void main() { float c = cos(iA.w), s = sin(iA.w), ct = cos(iB.x), st = sin(iB.x); vec3 X = vec3(c, 0., -s), Z = vec3(s * ct, -st, c * ct), Y = cross(Z, X); mat3 M = mat3(X, Y, Z); vH = iA.xyz + M * position; vN = M * normal; vX = X; vI = vec4(iB.y, iB.z, iB.w, iA.w); vT = iC.rgb;
+#ifdef FOOD
+  vU = uv;
+#else
+  vU = position.xz;
+#endif
+  vec2 q = clamp(position.xz / vec2(.205, .147) + .5, 0., 1.); vLt = mixV(mix(lx(l2, l3, q.x), lx(l0, l1, q.x), q.y)); vec4 mvPosition = viewMatrix * modelMatrix * vec4(vH * vec3(uHalf, 1., uHalf), 1.); gl_Position = projectionMatrix * mvPosition;
+#include <fog_vertex>
+}`;
+const DFS = HEAD.replace('varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL;', 'varying vec2 vU; varying vec3 vN, vH, vLt, vT, vX; varying vec4 vI; uniform vec3 uEye; uniform float uHalf;') + `
+vec3 out1(vec3 p, vec3 d, float rough) { vec3 f = vec3(uHalf, 1., uHalf); return around(p * f, d * f, rough); }
+// the lamp under the shelf above, a line along the case
+float tube(vec3 p, vec3 d, float w) { vec2 o = vec2(vI.y, vI.z) - p.yz; float l = dot(d.yz, d.yz) + 1e-6, t = dot(o, d.yz) / l; if (t < 0.) return 0.; float x = p.x + d.x * t, q = abs(o.x * d.z - o.y * d.y) / sqrt(l); return smoothstep(w, w * .3, q) * smoothstep(-.56, -.46, x) * smoothstep(1.32, 1.22, x); }
+void main() { vec3 v = normalize(uEye * vec3(uHalf, 1., uHalf) - vH), n0 = normalize(vN), n = n0, c; float rough = .3, a = 1.;
+#ifdef FOOD
+  vec3 t = texture2D(map, vU).rgb, q = texture2D(nmap, vU).rgb; vec2 g = q.rg * 2. - 1.; vec3 X = normalize(vX), Z = normalize(cross(X, vec3(0., 1., 0.))); vec3 Y = vec3(0., 1., 0.); n = normalize(X * g.x + Y * sqrt(max(.02, 1. - dot(g, g))) - Z * g.y); rough = q.b; vec3 L = normalize(vec3(0., vI.y - vH.y, vI.z - vH.z)); float w = clamp(.52 + .62 * dot(n, L), .16, 1.25); c = t * vLt * w * 1.12; vec3 sp = vec3(.04);
+#elif defined(TRAY)
+  c = vT * vLt * (.55 + .45 * clamp(n.y + n.z, 0., 1.)); vec3 sp = vec3(.045); rough = .26;
+#else
+  vec3 sp = vec3(.045); rough = .04; { vec2 e = abs(vU); float bow = .010; n = normalize(n0 + vec3(vU.x * bow * 9., 0., vU.y * bow * 9.) + .006 * vec3(sin(vU.x * 61. + vU.y * 23.), 0., sin(vU.y * 53. - vU.x * 31.))); } c = vec3(0.);
+#endif
+  float nv = clamp(dot(n, v), 0., 1.); vec3 F = sp + (max(vec3(1. - rough), sp) - sp) * pow(1. - nv, 5.) * (1. - .7 * rough), rd = reflect(-v, n), p = vH + n * .003; float up = smoothstep(-.2, .5, rd.z);
+#ifdef LITE
+  vec3 rf = vLt * mix(.16, .30, up);
+#else
+  vec3 rf = (rd.z > -.2 ? out1(p, rd, rough) * up : vec3(0.)) + vLt * .16 * (1. - up);
+#endif
+#ifdef FOOD
+  rf *= .8; rf += uShop * 5.5 / (1. + rough * 12.) * (tube(p, rd, .02 + rough * .42) + .35 * tube(p, normalize(rd + vec3(.25, .1, .2)), .03 + rough * .4)); c += F * rf * smoothstep(0., .3, dot(vLt, vec3(.5)));
+#elif defined(TRAY)
+  rf += uShop * 1.6 * tube(p, rd, .05); c += F * rf;
+#else
+  rf += uShop * (9. * tube(p, rd, .010) + 1.3 * tube(p, rd, .055)); float side = 1. - abs(n0.y); c = F * rf + vLt * (.030 * side + .008); a = clamp(max(F.r, F.g) * .8 + .10 * side + .02, 0., 1.);
+#endif
+  gl_FragColor = vec4(c, a);` + TAIL;
+
+// ---- pictures packed for the graphics chip (tools/real/ktx.mjs): a quarter to an eighth of the room, and nothing to unpack while you walk. The unpacking runs beside the page
+const BASIS = 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/basis/'; let KTX = null;
+function ktxOpen() { if (KTX) return KTX; const q = document.createElement('canvas').getContext('webgl2'), has = n => !!(q && q.getExtension(n)), F = [], T = THREE; // [the unpacker's number, three's] for fine pictures and for plain ones
+  const s3 = has('WEBGL_compressed_texture_s3tc') && has('WEBGL_compressed_texture_s3tc_srgb'), et = has('WEBGL_compressed_texture_etc'), bc = has('EXT_texture_compression_bptc'), as = has('WEBGL_compressed_texture_astc'); F[1] = as ? [10, T.RGBA_ASTC_4x4_Format] : bc ? [6, T.RGBA_BPTC_Format] : et ? [1, T.RGBA_ETC2_EAC_Format] : [13, T.RGBAFormat]; F[0] = et ? [0, T.RGB_ETC2_Format] : bc ? [6, T.RGBA_BPTC_Format] : s3 ? [2, T.RGB_S3TC_DXT1_Format] : [13, T.RGBAFormat]; q && q.getExtension('WEBGL_lose_context') && q.getExtension('WEBGL_lose_context').loseContext();
+  const src = `let ok, B; const up = new Promise(r => ok = r); onmessage = async e => { const m = e.data; if (m.wasm) { importScripts(m.js); BASIS({ wasmBinary: m.wasm }).then(b => { b.initializeBasis(); B = b; ok(); }); return; } await up; try { const k = new B.KTX2File(new Uint8Array(m.b)), u = k.isUASTC() ? 1 : 0, f = m.F[u], L = []; if (!k.isValid() || !k.startTranscoding()) throw 'bad'; for (let i = 0; i < k.getLevels(); i++) { const l = k.getImageLevelInfo(i, 0, 0), d = new Uint8Array(k.getImageTranscodedSizeInBytes(i, 0, 0, f[0])); if (!k.transcodeImage(d, i, 0, 0, f[0], 0, -1, -1)) throw 'bad'; L.push({ data: d, width: l.origWidth, height: l.origHeight }); } k.close(); k.delete(); postMessage({ id: m.id, L, f: f[1], raw: f[0] === 13 }, L.map(l => l.data.buffer)); } catch (x) { postMessage({ id: m.id, err: String(x) }); } };`;
+  const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))), wait = new Map(); let id = 0; w.onmessage = e => { const [ok, no] = wait.get(e.data.id); wait.delete(e.data.id); e.data.err ? no(e.data.err) : ok(e.data); if (!wait.size && KTX && KTX.end) { w.terminate(); KTX = null; } };
+  const ready = Promise.all([fetch(BASIS + 'basis_transcoder.js').then(r => r.text()), fetch(BASIS + 'basis_transcoder.wasm').then(r => r.arrayBuffer())]).then(([js, wasm]) => w.postMessage({ js: URL.createObjectURL(new Blob([js], { type: 'text/javascript' })), wasm }, [wasm]));
+  return KTX = { get: b => ready.then(() => new Promise((ok, no) => { wait.set(++id, [ok, no]); w.postMessage({ id, b, F }, [b]); })) }; }
+export function ktx(u, srgb, o = {}) { return fetch(u).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => ktxOpen().get(b)).then(d => { const l = d.L[0], t = d.raw ? new THREE.DataTexture(l.data, l.width, l.height, THREE.RGBAFormat) : new THREE.CompressedTexture(d.L, l.width, l.height, d.f); if (d.raw) t.mipmaps = d.L; t.generateMipmaps = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (o.rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = o.an ?? 4; t.flipY = false; t.needsUpdate = true; return t; }); }
+
+let KIT = null; const SHOPS = {}, tex = (f, srgb, rep, o = {}) => new Promise((ok, no) => Object.assign(new THREE.TextureLoader(), { flip: !!o.flip }).load(url(f), t => { t.flipY = !!o.flip; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; if (o.wrapX) t.wrapS = THREE.RepeatWrapping; t.anisotropy = o.an ?? 4; t.premultiplyAlpha = false; ok(t); }, undefined, no)), K2 = (f, srgb, rep, an) => ktx(url(f + '.ktx2'), srgb, { rep, an }), json = f => fetch(url(f + '.json')).then(r => r.json()), bin = f => fetch(url(f + '.bin')).then(r => r.arrayBuffer());
 // the round picture of the surroundings becomes the six sides of a cube: looking something up in it then takes no angles
 async function cube(im) { const W = im.width, H = im.height, N = W / 4, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const P = g.getImageData(0, 0, W, H).data, F = [(a, b) => [1, b, -a], (a, b) => [-1, b, a], (a, b) => [a, 1, -b], (a, b) => [a, -1, b], (a, b) => [a, b, 1], (a, b) => [-a, b, -1]];
   const T = []; for (const f of F) { await new Promise(q => setTimeout(q, 4)); /* one side at a time, or the picture stops */ const o = new Uint8Array(N * N * 4); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const [x, y, z] = f((i + .5) / N * 2 - 1, 1 - (j + .5) / N * 2), u = (.5 + Math.atan2(x, -z) / (2 * Math.PI)) * W - .5, v = (.5 - Math.asin(y / Math.hypot(x, y, z)) / Math.PI) * H - .5, x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0, q = (j * N + i) * 4, X = [(x0 + W) % W, (x0 + 1 + W) % W], Y = [Math.max(0, y0), Math.min(H - 1, y0 + 1)]; for (let k = 0; k < 3; k++) o[q + k] = (P[(Y[0] * W + X[0]) * 4 + k] * (1 - fx) + P[(Y[0] * W + X[1]) * 4 + k] * fx) * (1 - fy) + (P[(Y[1] * W + X[0]) * 4 + k] * (1 - fx) + P[(Y[1] * W + X[1]) * 4 + k] * fx) * fy; o[q + 3] = 255; } T.push(new THREE.DataTexture(o, N, N)); }
   const t = new THREE.CubeTexture(T); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.flipY = false; t.needsUpdate = true; return t; }
-export function loadReal() {
-  if (KIT) return KIT; const tex = (f, srgb, rep, o = {}) => new Promise((ok, no) => Object.assign(new THREE.TextureLoader(), { flip: !!o.flip }).load(url(f), t => { t.flipY = !!o.flip; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; if (o.wrapX) t.wrapS = THREE.RepeatWrapping; t.anisotropy = o.an ?? 4; t.premultiplyAlpha = false; ok(t); }, undefined, no));
-  return KIT = Promise.all([fetch(url('real.json')).then(r => r.json()), fetch(url('real.bin')).then(r => r.arrayBuffer()), tex('tile.webp', 1, 1), tex('tileN.webp', 0, 1, { an: 2 }), tex('trim.webp', 1, 1), tex('trimN.webp', 0, 1, { an: 1 }), tex('goods.webp', 1, 0, { an: 2 }), tex('floorL.webp', 0, 0, { flip: 1, an: 1 }), fetch(url('envL.webp')).then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then(cube)]).then(([J, B, tile, tileN, trim, trimN, goods, fl, env]) => {
-    const G = {}; for (const [n, m] of Object.entries(J.mesh)) { const g = new THREE.BufferGeometry(), s = m.scale; const p = new THREE.BufferAttribute(new Int16Array(B, m.pos, m.count * 4), 4, true); g.setAttribute('position', p); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(B, m.nor, m.count * 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(B, m.uv, m.count * 2), 2)); g.setAttribute('lit', new THREE.BufferAttribute(new Uint8Array(B, m.lit, m.count * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(new (m.wide ? Uint32Array : Uint16Array)(B, m.idx, m.index), 1)); if (m.split) g.addGroup(0, m.split, 0); if (m.index > m.split) g.addGroup(m.split, m.index - m.split, 1); g.userData.s = s; G[n] = g; }
-    const own = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uEye: { value: new THREE.Vector3() }, uCap: { value: new THREE.Vector3(...J.cap) }, uEcap: { value: J.envcap }, uEc: { value: new THREE.Vector3(...J.env) }, uZone: { value: new THREE.Vector2(...J.zone) }, uSteel: { value: new THREE.Vector2(...J.steel) }, uNb: { value: new THREE.Vector4(34, 12, 13.4, 4.8) }, emap: { value: env }, ...RU };
-    const mk = (def, u, o = {}) => { const m = new THREE.ShaderMaterial({ uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...own, ...u }, vertexShader: VS, fragmentShader: o.fs || FS, defines: def, fog: true, ...o.p }); return m; };
-    const bands = mk({ BANDS: 1 }, { map: { value: trim }, nmap: { value: trimN } }), things = mk({}, { map: { value: goods } });
+// what all the shops share: the pictures, the shapes of bottles and dishes, the materials
+function loadKit() {
+  const K = K2; return KIT || (KIT = json('real').then(J => Promise.all([J, bin('real'), K('ph_tile', 1, 1, 6), K('ph_tilen', 0, 1, 3), tex('trim.webp', 1, 1), tex('trimN.webp', 0, 1, { an: 1 }), K('goods', 1, 0, 3), K('paper', 1, 0, 3), K('labels', 1, 0, 3), K('food', 1, 0, 3), K('foodn', 0, 0, 2), Promise.all(J.photos.map(n => K('ph_' + n, 1, 1, 4))), Promise.all(J.photos.map(n => K('ph_' + n + 'n', 0, 1, 2)))])).then(([J, B, tile, tileN, trim, trimN, goods, paper, labels, food, foodn, PC, PN]) => {
+    // these are set again for each place just before it is drawn (Real.set)
+    const own = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uEye: { value: new THREE.Vector3() }, uHalf: { value: 1 }, uCap: { value: new THREE.Vector3(1, 1, 1) }, uEcap: { value: 6 }, uEc: { value: new THREE.Vector3(0, 1.6, 3.35) }, uZone: { value: new THREE.Vector2(12.5, 5.475) }, uSteel: { value: new THREE.Vector2(0, 1) }, uNb: { value: new THREE.Vector4(34, 12, 13.4, 4.8) }, uBox: { value: new THREE.Vector4(0, 1, 0, 1) }, emap: { value: null }, ...RU };
+    const mk = (def, u, o = {}) => new THREE.ShaderMaterial({ uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...own, ...u }, vertexShader: o.vs || VS, fragmentShader: o.fs || FS, defines: def, fog: true, ...o.p });
+    const flat = t => mk({}, { map: { value: t } }), mats = [mk({ BANDS: 1 }, { map: { value: trim }, nmap: { value: trimN } }), flat(goods), flat(paper), ...PC.map((t, i) => mk({ BANDS: 1, PHOTO: 1 }, { map: { value: t }, nmap: { value: PN[i] } }))], clear = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+    const D = J.drinks, v4 = l => l.map(q => new THREE.Vector4(...q)), top = { pet: .2054, sq: .2044, mini: .1429, can: .1052, tall: .1234, alu: .1614 }, lite = {}, dr = { lab: { value: labels }, uLiq: { value: v4(D.liq) }, uPl: { value: v4(D.pl) }, uCapC: { value: D.cap.map(q => new THREE.Vector3(...q)) } }, bottle = {};
+    for (const k in top) for (const [L, q] of [[bottle, {}], [lite, { LITE: 1 }]]) L[k] = mk({ ...q, ...(k === 'pet' || k === 'sq' ? { PET: 1 } : 0), ...(k === 'sq' ? { SQUARE: 1 } : 0), ...(k === 'alu' ? { METAL: 1, SCREWED: 1 } : k === 'can' || k === 'tall' ? { METAL: 1 } : 0) }, { ...dr, uTop: { value: top[k] } }, { vs: BVS, fs: BFS });
     const shade = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 q; void main() { q = position.xz * 2.; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; void main() { float d = dot(q, q); if (d > 1.) discard; float a = .34 * pow(1. - d, 2.) + .42 * smoothstep(.10, .0, d); gl_FragColor = vec4(vec3(1. - a), 1.); }', blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2, toneMapped: false });
-    return { J, G, own, shade, tex: [tile, tileN, trim, trimN, goods, fl, env], mat: [bands, things], floor: mk({ FLOOR: 1 }, { map: { value: tile }, nmap: { value: tileN }, lmap: { value: fl } }, {}), edge: [mk({ BANDS: 1 }, { map: { value: trim }, nmap: { value: trimN } })], glass: mk({}, {}, { fs: GS, p: { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } }) };
-  });
+    const geo = {}; // a shape's own points: one copy, whatever shop shows it
+    const shape = n => { if (geo[n]) return geo[n]; const m = J.model[n], g = geo[n] = {}; g.position = new THREE.BufferAttribute(new Float32Array(B, m.pos, m.count * 3), 3); g.normal = new THREE.BufferAttribute(new Int8Array(B, m.nor, m.count * 4), 4, true); if (m.uv != null) g.uv = new THREE.BufferAttribute(new Float32Array(B, m.uv, m.count * 2), 2); g.idx = new THREE.BufferAttribute(new Uint16Array(B, m.idx, m.index), 1); return g; };
+    return { J, own, mk, flat, shade, shape, mats, bottle, lite, tile, tileN, dish: mk({ FOOD: 1 }, { map: { value: food }, nmap: { value: foodn } }, { vs: DVS, fs: DFS }), dishL: mk({ FOOD: 1, LITE: 1 }, { map: { value: food }, nmap: { value: foodn } }, { vs: DVS, fs: DFS }), tray: mk({ TRAY: 1 }, {}, { vs: DVS, fs: DFS }), trayL: mk({ TRAY: 1, LITE: 1 }, {}, { vs: DVS, fs: DFS }), lid: mk({ LID: 1 }, {}, { vs: DVS, fs: DFS, p: clear }), glass: mk({}, {}, { fs: GS, p: clear }), tex: [tile, tileN, trim, trimN, goods, paper, labels, food, foodn, ...PC, ...PN] };
+  }));
+}
+let PRESS = null; // the sheet of papers and small things, only where a shop has them
+// one kind of shop: what stands where, and the light on it
+export function loadReal(kind = 'bento') {
+  return SHOPS[kind] || (SHOPS[kind] = Promise.all([loadKit(), json(kind), bin(kind), tex(kind + 'L.webp', 0, 0, { flip: 1, an: 1 }), fetch(url(kind + 'E.webp')).then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then(cube)]).then(async ([K, J, B, fl, env]) => {
+    const press = J.press ? await (PRESS || (PRESS = K2('press', 1, 0, 3).then(t => { K.tex.push(t); return K.flat(t); }))) : null;
+    const G = {}; for (const [n, m] of Object.entries(J.mesh)) { const g = new THREE.BufferGeometry(), s = m.scale; const p = new THREE.BufferAttribute(new Int16Array(B, m.pos, m.count * 4), 4, true); g.setAttribute('position', p); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(B, m.nor, m.count * 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(B, m.uv, m.count * 2), 2)); g.setAttribute('lit', new THREE.BufferAttribute(new Uint8Array(B, m.lit, m.count * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(new (m.wide ? Uint32Array : Uint16Array)(B, m.idx, m.index), 1)); for (const [a, c, k] of m.groups) g.addGroup(a, c, k); g.userData.s = s; G[n] = g; if (m.farn) { const q = G[n + 'F'] = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'lit']) q.setAttribute(k, g.getAttribute(k)); q.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(B, m.uvf, m.count * 2), 2, true)); q.setIndex(new THREE.BufferAttribute(new (m.wide ? Uint32Array : Uint16Array)(B, m.far, m.farn), 1)); for (const [a, c, k] of m.farg) q.addGroup(a, c, k); } }
+    // the goods: for every kind its places, and how it is drawn from near to far: [shape, material, up to how many metres (at zoom 1)]
+    const things = [], put = (n, order, ...L) => things.push({ n: J.inst[n].n, a: new Float32Array(B, J.inst[n].a, J.inst[n].n * 12), l: new Uint8Array(B, J.inst[n].l, J.inst[n].n * 16), order, L });
+    for (const k in K.bottle) { const m = K.bottle[k], q = K.lite[k]; if (J.inst['b_' + k]) put('b_' + k, -4, ['b_' + k, m, 1.25], ['l_' + k, m, 2.4], ['l_' + k, q, 60]); if (J.inst['r_' + k]) put('r_' + k, -4, ['l_' + k, m, .7], ['l_' + k, q, 12]); }
+    const D = { flat: [], round: [] }; for (const n in J.inst) if (n[0] === 'f') { const k = n.slice(2); put(n, -4, ['f_' + k, K.dish, 1.25], ['g_' + k, K.dishL, 40]); D[k.endsWith('kishi') || k.startsWith('kishi') ? 'round' : 'flat'].push(things[things.length - 1]); }
+    // trays and lids are the same for every kind: one lot of each
+    for (const k in D) if (D[k].length) { const n = D[k].reduce((q, t) => q + t.n, 0), a = new Float32Array(n * 12), l = new Uint8Array(n * 16); let i = 0; for (const t of D[k]) { a.set(t.a, i * 12); l.set(t.l, i * 16); i += t.n; } const all = (order, ...L) => things.push({ n, a, l, order, L }); if (k === 'round') all(-4, ['bowl', K.tray, 1.6], ['bowllo', K.trayL, 40]); else { all(-4, ['tray', K.tray, 1.6], ['traylo', K.trayL, 40]); all(2, ['lid', K.lid, 4.5]); } }
+    return { K, J, G, env, fl, things, mat: press ? [...K.mats, press] : K.mats, cap: new THREE.Vector3(...J.cap), ec: new THREE.Vector3(...J.env), zone: new THREE.Vector2(...J.zone), steel: new THREE.Vector2(...J.steel), box: new THREE.Vector4(...J.box), floor: K.mk({ FLOOR: 1, PHOTO: 1 }, { map: { value: K.tile }, nmap: { value: K.tileN }, lmap: { value: fl } }) };
+  }));
 }
 // one such place: M puts it into the station's group
 export class Real {
-  constructor(K, M, g) { this.K = K; this.g = new THREE.Group(); const G = this.g; G.matrixAutoUpdate = false; G.matrix.copy(M); G.userData.real = 1; const { J } = K, T = (x, r, s) => new THREE.Matrix4().makeTranslation(x, 0, 0).multiply(new THREE.Matrix4().makeRotationY(r)).multiply(new THREE.Matrix4().makeScale(s, s, s));
-    const add = (n, mat, L, o = 0) => { const m = new THREE.InstancedMesh(K.G[n], mat, L.length); L.forEach((q, i) => m.setMatrixAt(i, q)); m.matrixAutoUpdate = false; m.renderOrder = o; m.frustumCulled = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2.2, 0), n === 'bay' || n === 'edge' ? 14.5 : 3.8); G.add(m); return m; }, two = s => [T(0, 0, s), T(0, Math.PI, s)]; this.sides = two(4);
-    add('stall', K.mat, two(4), -4); this.near = add('near', K.mat, two(4), -4); this.far = add('far', K.mat, two(4), -4); add('glass', K.glass, two(4), 3); add('bay', K.mat, [T(-6.25, 0, 8), T(6.25, 0, 8)], -4); add('edge', K.edge[0], [T(0, 0, 16).setPosition(0, .012, 0)], -3);
-    const f = new THREE.PlaneGeometry(J.zone[0] * 2, J.zone[1] * 2).rotateX(-Math.PI / 2); f.setAttribute('lit', new THREE.BufferAttribute(new Uint8Array(16), 4, true)); const q = new THREE.Mesh(f, K.floor); q.renderOrder = -3; q.position.y = .008; /* thin layers lie millimetres above one another; a slope offset would let them show through walls when seen from the side */ q.matrixAutoUpdate = false; q.updateMatrix(); G.add(q); g.add(G); this.inv = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.m = new THREE.Matrix4();
-    const s = this.feet = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), K.shade, 48); s.frustumCulled = false; s.count = 0; s.renderOrder = 1; G.add(s); G.updateMatrixWorld(true); }
-  frame(eye) { const o = this.K.own, G = this.g; this.inv.copy(G.matrixWorld).invert(); o.uEye.value.copy(eye).applyMatrix4(this.inv); o.uSun.value.copy(RU.uSunW.value).transformDirection(this.inv); const d = Math.hypot(Math.max(0, Math.abs(o.uEye.value.x) - 3), o.uEye.value.z, o.uEye.value.y - 1.5); G.visible = d < 260; this.near.visible = d < 11; if (d < 11) { const z = o.uEye.value.z, one = Math.abs(z) > 1.35 && Math.abs(o.uEye.value.x) < 40; if (one !== this.one || one && z > 0 !== this.front) { this.one = one; this.front = z > 0; const M = this.sides; this.near.setMatrixAt(0, M[one && z < 0 ? 1 : 0]); this.near.setMatrixAt(1, M[one && z < 0 ? 0 : 1]); this.near.count = one ? 1 : 2; this.near.instanceMatrix.needsUpdate = true; } } /* the goods on the far side are behind the wall */ this.far.visible = d >= 11; RU.on = d < 45;
-    const F = RU.feet, q = this.v, S = this.feet; let n = 0; for (let i = 0; i < F.length && n < 48; i += 3) { q.set(F[i], F[i + 1], F[i + 2]).applyMatrix4(this.inv); if (Math.abs(q.y) > .3 || Math.abs(q.x) > 12.6 || Math.abs(q.z) > 5.5) continue; S.setMatrixAt(n++, this.m.makeScale(1.05, 1, 1.05).setPosition(q.x, .026, q.z)); } F.length = 0; S.count = n; S.visible = n > 0; if (n) S.instanceMatrix.needsUpdate = true; }
-  dispose() { RU.on = 0; RU.feet.length = 0; const K = this.K; for (const t of K.tex) t.dispose(); for (const k in K.G) K.G[k].dispose(); for (const m of this.g.children) m.dispose && m.dispose(); } // the pictures go up to the graphics chip again when you come back
+  constructor(R, M, g) { const K = R.K; this.R = R; this.g = new THREE.Group(); const G = this.g; G.matrixAutoUpdate = false; G.matrix.copy(M); G.userData.real = 1; const { J } = R, T = (x, r, s) => new THREE.Matrix4().makeTranslation(x, 0, 0).multiply(new THREE.Matrix4().makeRotationY(r)).multiply(new THREE.Matrix4().makeScale(s, s, s));
+    const add = (n, mat, L, o = 0) => { const m = new THREE.InstancedMesh(R.G[n], mat, L.length); L.forEach((q, i) => m.setMatrixAt(i, q)); m.matrixAutoUpdate = false; m.renderOrder = o; m.frustumCulled = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2.2, 0), n[0] === 'b' || n[0] === 'e' ? 14.5 : 3.8); G.add(m); return m; }, two = s => [T(0, 0, s), T(0, Math.PI, s)]; this.sides = two(4);
+    const pair = J.once ? [T(0, 0, 4)] : two(4); this.near = [add('stall', R.mat, pair, -4)]; this.away = [add('stallF', R.mat, pair, -4)]; this.goods = R.things.map(t => ({ t, now: new Int8Array(t.n).fill(-1), was: new Int8Array(t.n).fill(-1), M: t.L.map(([shape, mat]) => { const s = K.shape(shape), g = new THREE.InstancedBufferGeometry(); for (const k in s) k === 'idx' ? g.setIndex(s.idx) : g.setAttribute(k, s[k]); const a = new THREE.InstancedInterleavedBuffer(new Float32Array(t.n * 12), 12).setUsage(THREE.DynamicDrawUsage), l = new THREE.InstancedInterleavedBuffer(new Uint8Array(t.n * 16), 16).setUsage(THREE.DynamicDrawUsage); ['iA', 'iB', 'iC'].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(a, 4, i * 4))); ['l0', 'l1', 'l2', 'l3'].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(l, 4, i * 4, true))); g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.renderOrder = t.order; m.frustumCulled = false; m.userData.a = a; m.userData.l = l; m.visible = false; G.add(m); return m; }) }));
+    this.look = new THREE.Vector3(9, 0, 0); this.at = new THREE.Vector3(1e9, 0, 0); if (R.G.glass) add('glass', K.glass, pair, 3); { const L = [T(-6.25, 0, 8), T(6.25, 0, 8)]; this.near.push(add('bay', R.mat, L, -4)); this.away.push(add('bayF', R.mat, L, -4)); } { const L = [T(0, 0, 16).setPosition(0, .012, 0)]; this.near.push(add('edge', R.mat, L, -3)); this.away.push(add('edgeF', R.mat, L, -3)); }
+    const f = new THREE.PlaneGeometry(J.zone[0] * 2, J.zone[1] * 2).rotateX(-Math.PI / 2); f.setAttribute('lit', new THREE.BufferAttribute(new Uint8Array(16), 4, true)); const q = new THREE.Mesh(f, R.floor); q.renderOrder = -3; q.position.y = .008; /* thin layers lie millimetres above one another; a slope offset would let them show through walls when seen from the side */ q.matrixAutoUpdate = false; q.updateMatrix(); G.add(q); g.add(G); this.inv = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.m = new THREE.Matrix4();
+    const s = this.feet = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), K.shade, 48); s.frustumCulled = false; s.count = 0; s.renderOrder = 1; G.add(s); G.updateMatrixWorld(true);
+    // several such places share their materials: each sets where the eye and the sun are, seen from itself, just before it is drawn
+    this.eye = new THREE.Vector3(); this.sun = new THREE.Vector3(0, 1, 0); this.half = 1; const me = this, O = K.own, set = function (r, s, c, g, m) { O.uEye.value.copy(me.eye); O.uSun.value.copy(me.sun); O.uHalf.value = me.half; O.uCap.value.copy(R.cap); O.uEcap.value = J.envcap; O.uEc.value.copy(R.ec); O.uZone.value.copy(R.zone); O.uSteel.value.copy(R.steel); O.uBox.value.copy(R.box); O.emap.value = R.env; if (m.userData.at !== me) { m.userData.at = me; m.uniformsNeedUpdate = true; } }; for (const m of G.children) if (m !== s) m.onBeforeRender = set; }
+  frame(eye) { const G = this.g, e = this.eye; this.inv.copy(G.matrixWorld).invert(); e.copy(eye).applyMatrix4(this.inv); this.sun.copy(RU.uSunW.value).transformDirection(this.inv); const d = Math.hypot(Math.max(0, Math.abs(e.x) - 3), e.z, e.y - 1.5); G.visible = d < 260; this.half = e.z < 0 ? -1 : 1; this.sort(e, d); const afar = d / Math.max(1, RU.zoom) > (this.afar ? 20 : 22); if (afar !== this.afar) { this.afar = afar; for (const m of this.near) m.visible = !afar; for (const m of this.away) m.visible = afar; } if (d < 45) RU.on = 1;
+    const F = RU.feet, q = this.v, S = this.feet; let n = 0; for (let i = 0; i < F.length && n < 48; i += 3) { q.set(F[i], F[i + 1], F[i + 2]).applyMatrix4(this.inv); if (Math.abs(q.y) > .3 || Math.abs(q.x) > 12.6 || Math.abs(q.z) > 5.5) continue; S.setMatrixAt(n++, this.m.makeScale(1.05, 1, 1.05).setPosition(q.x, .026, q.z)); } S.count = n; S.visible = n > 0; if (n) S.instanceMatrix.needsUpdate = true; }
+  // which goods are drawn how: fine ones close to the eye, plain ones further off, none outside the view. Looked at again when the eye has moved or turned a little
+  sort(e, d) { const h = this.R.J.once ? 1 : this.half, V = this.v.copy(RU.look).transformDirection(this.inv), z = Math.max(1, RU.zoom), off = !this.R.J.once && Math.abs(e.z) < 1.12 || d > 60; /* the goods of the side you stand on; the other side's are behind the wall */
+    if (off) { if (!this.off) { this.off = true; for (const q of this.goods) for (const m of q.M) m.visible = false; } return; } if (!this.off && Math.abs(z / this.z - 1) < .08 && this.h === h && V.angleTo(this.look) * z < .10 && e.distanceTo(this.at) < .06 / z + d * .02) return; this.off = false; this.z = z; this.h = h; this.look.copy(V); this.at.copy(e);
+    const x = e.x * h, y = e.y, w = e.z * h, vx = V.x * h, vy = V.y, vz = V.z * h, half = RU.cone + .14 / z + .02;
+    for (const { t, now, was, M } of this.goods) { const A = t.a, L = t.L; let ch = false; for (let i = 0; i < t.n; i++) { const X = A[i * 12] - x, Y = A[i * 12 + 1] + .05 - y, Z = A[i * 12 + 2] - w, D = Math.sqrt(X * X + Y * Y + Z * Z); let k = -1; if (D < .35 || Math.acos(Math.min(1, (X * vx + Y * vy + Z * vz) / D)) < half + .13 / D) { const q = D / z; k = L.findIndex((l, j) => q < l[2] * (was[i] === j ? 1.12 : 1)); } now[i] = k; if (k !== was[i]) ch = true; }
+      if (!ch) continue; was.set(now); M.forEach((m, k) => { const a = m.userData.a, l = m.userData.l; let n = 0; for (let i = 0; i < t.n; i++) if (now[i] === k) { a.array.set(A.subarray(i * 12, i * 12 + 12), n * 12); l.array.set(t.l.subarray(i * 16, i * 16 + 16), n * 16); n++; } m.geometry.instanceCount = n; m.visible = n > 0; if (n) { a.needsUpdate = l.needsUpdate = true; } }); } }
+  dispose() { RU.on = 0; const { K, G, fl, env } = this.R; for (const t of [...K.tex, fl, env]) t.dispose(); for (const k in G) G[k].dispose(); for (const q of this.goods) for (const m of q.M) m.geometry.dispose(); for (const m of this.g.children) m.dispose && m.dispose(); } // the pictures go up to the graphics chip again when you come back
 }
