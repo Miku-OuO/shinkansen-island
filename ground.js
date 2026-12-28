@@ -15,7 +15,7 @@ export const groundHas = (name, r) => (OK || groundCan(r)) && PLACES.some(p => p
 const bin = f => fetch(url(f)).then(r => { if (!r.ok) throw Error(f + r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); });
 const pic = f => fetch(url(f)).then(r => { if (!r.ok) throw Error(f + r.status); return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
 // the materials: one photo after the other goes to the graphics chip, so no frame waits for all
-let TH = null; const things = () => TH || (TH = bin('things.bin'));
+let TH = null; const things = () => TH || (TH = bin('things.bin').catch(e => { TH = null; throw e; }));
 async function mats() { const im = await pic('mat.webp'), gl = R.getContext(), A = gl.TEXTURE_2D_ARRAY, X = gl.createTexture(), e = gl.getExtension('EXT_texture_filter_anisotropic');
   const bind = () => { R.state.activeTexture(gl.TEXTURE0); R.state.bindTexture(A, X); for (const [p, v] of [[gl.UNPACK_FLIP_Y_WEBGL, false], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false], [gl.UNPACK_ALIGNMENT, 4], [gl.UNPACK_ROW_LENGTH, 0], [gl.UNPACK_SKIP_ROWS, 0], [gl.UNPACK_SKIP_PIXELS, 0]]) gl.pixelStorei(p, v); };
   bind(); gl.texStorage3D(A, 10, gl.SRGB8_ALPHA8, S, S, LAY); for (const [p, v] of [[gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR]]) gl.texParameteri(A, p, v); if (e) gl.texParameterf(A, e.TEXTURE_MAX_ANISOTROPY_EXT, 2);
@@ -47,6 +47,7 @@ const GFS = { head: 'flat in ivec2 vC; in vec2 vO; float gV, gSpc, gPud; vec3 gL
       float n1 = texture(gDet, uw / 23.).r, n2 = texture(gDet, vec2(uw.y, -uw.x) / 61. + .3).r; // no two spots alike: a photo repeats, streets do not
       t = texture(gMat, vec3(uv, float(ly))).rgb;
       if (d < 70. && (c == 0 || c > 2 && c < 6)) { float n3 = texture(gDet, uw / 5.7 + .6).r; vec3 t2 = texture(gMat, vec3(mat2(.8, .6, -.6, .8) * uv * .41 + .3, float(ly))).rgb; t = mix(t, t2, smoothstep(.35, .65, n3) * .7); }
+      if (d > 50.) t = mix(t, textureLod(gMat, vec3(.5, .5, float(ly)), 12.).rgb, .85 * smoothstep(50., 170., d)); // further off the same stones would show as a pattern
       t *= .72 + .34 * n1 + .22 * n2;
       if (c == 0) { gSpc = .8; gPud = .35 + .65 * smoothstep(.45, .62, n1 * .6 + n2 * .4); } else if (c < 4) { gSpc = .35; gPud = .5; if (c == 3) t *= mix(.82, 1.25, smoothstep(.4, .6, n2)); }
       else if (c == 4) t *= vec3(1.5, 1.33, 1.2) * (.82 + .36 * smoothstep(.3, .7, n2)); // rust from the rails and brakes
@@ -90,8 +91,8 @@ const BFS = { head: `in vec3 vUv; flat in vec4 vT; flat in float vSd; in vec3 vT
     ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += gEm + gRf;'], ['#include <lights_fragment_end>', LIT]] };
 // ---------- one place ----------
 const SRGB = im => { const t = new T.Texture(im); t.flipY = false; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; return t; };
-class Place { constructor(p) { this.p = p; this.dead = false; this.g = null; this.busy = this.load().catch(e => { console.warn('ground', e); this.dead = true; }); }
-  async load() { const k = this.p.k; if (!MAT) MAT = mats(); const [j, a, b, lm, air] = await Promise.all([fetch(url(k + '.json')).then(r => r.json()), bin(k + '.bin'), bin(k + '_b.bin'), pic(k + '_l.webp'), pic(k + '_a.webp'), MAT, things().then(b => { this.tb = b; })]); if (this.gone) return; this.j = j;
+class Place { constructor(p) { this.p = p; this.dead = false; this.g = null; const go = n => this.load().catch(async e => { if (n) { await new Promise(r => setTimeout(r, 4000)); if (!this.gone) return go(n - 1); } console.warn('ground', e); this.dead = true; }); this.busy = go(2); } // a lost connection is tried again twice
+  async load() { const k = this.p.k; if (!MAT) MAT = mats().catch(e => { MAT = null; throw e; }); const [j, a, b, lm, air] = await Promise.all([fetch(url(k + '.json')).then(r => r.json()), bin(k + '.bin'), bin(k + '_b.bin'), pic(k + '_l.webp'), pic(k + '_a.webp'), MAT, things().then(b => { this.tb = b; })]); if (this.gone) return; this.j = j;
     const B = j.box, D = j.dir, U = { gBox: { value: new T.Vector4(B[0], B[1], B[2] - B[0], B[3] - B[1]) }, gRot: { value: new T.Matrix3() }, gLm: { value: null }, gAir: { value: SRGB(air) }, gFoot: { value: 7.05 - j.off } }; const lt = U.gLm.value = new T.Texture(lm); lt.flipY = false; lt.generateMipmaps = false; lt.minFilter = T.LinearFilter; lt.needsUpdate = true; U.gRotF = U.gRot; this.U = U;
     await nap(); R.initTexture(lt); await nap(); R.initTexture(U.gAir.value); await nap(); const g = this.g = new T.Group(); g.matrixAutoUpdate = false; this.parts = [];
     const sub = (geo, cols, mat, set) => { for (let q = 0; q < 10; q++) { const s = cols[q], n = cols[q + 1] - s; if (n <= 0) continue; const x = new T.BufferGeometry(); for (const at in geo.attributes) x.setAttribute(at, geo.attributes[at]); x.setIndex(geo.index); x.setDrawRange(s, n); const u0 = B[0] + q * 124, bx = set.box(u0, u0 + 124); x.boundingBox = bx; x.boundingSphere = bx.getBoundingSphere(new T.Sphere()); const m = new T.Mesh(x, mat); m.matrixAutoUpdate = false; m.receiveShadow = true; set.mesh(m); g.add(m); } };

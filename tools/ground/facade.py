@@ -28,7 +28,10 @@ for b in np.argsort(mw): # the nearest to the line first: what they hide need no
     if hull.geom_type != 'Polygon' or y1 - y0 < 1.5: continue
     cx, cz = tr[:, :, 0].mean(1), tr[:, :, 2].mean(1); fl = np.abs(n[k][:, 1]) > .5; ins = contains_xy(yard, cx[fl], cz[fl]) if fl.any() else np.array([yard.contains(ce)])
     ar = L[k][fl] if fl.any() else np.array([1.]);
-    if (ins * ar).sum() > .4 * ar.sum() or P['cor'].intersection(hull).area > .5 * hull.area: drop += 1; continue
+    # platform roofs and the station itself go, towers that stand in the yard stay
+    if ((ins * ar).sum() > .4 * ar.sum() and y1 - y0 < 18) or P['cor'].intersection(hull).area > .5 * hull.area:
+        if hull.area > 300: print('dropped at', round(ce.x), round(ce.y), 'area', round(hull.area), 'heights', round(y0, 1), round(y1, 1), 'over the line', round(P['cor'].intersection(hull).area / hull.area, 2))
+        drop += 1; continue
     H = y1 - y0; A = hull.area; r = hsh(round(ce.x), round(ce.y)); W = np.abs(n[k][:, 1]) < .35
     cc = C[k][W & HASC[k]] if (W & HASC[k]).any() else np.array([[165., 163, 158]]); lum = cc.mean(1); top = cc[lum >= np.percentile(lum, 55)].mean(0); m = top.mean(); top = m + (top - m) * 1.5; want = 118 + 95 * ((m - 40) / 140 if m > 40 else 0) ** .7 + (hsh(b, 3) - .5) * 26; tint = np.clip(top / max(1, top.mean()) * min(222, want), 40, 235)
     if tint[1] > max(tint[0], tint[2]): tint[1] = max(tint[0], tint[2]) # no greenish walls from the photo's cast
