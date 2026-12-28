@@ -58,10 +58,16 @@ def stackb(x, y, z, n): # empty bowls one in another
     for q in range(n): h = y + q * .021; ring([(.030, h), (.036, h + .008), (.060, h + .036), (.0722, h + .074)] if q in (0,) else [(.0645, h + .046), (.0722, h + .074)], x, z, 'porc'); ring([(.0722, h + .074), (.0700, h + .0755), (.066, h + .062)], x, z, 'porc')
     ring([(.066, h + .062), (.050, h + .030), (.0005, h + .012)], x, z, 'porc')
 [stackb(CX - .26, 1.245, z, k) for z, k in ((-1.05, 6), (-.88, 5), (.92, 4))]
-BW_ = [('tenkishi', CX - .26, 1.245, -.33, .4), ('kishimen', CX - .26, 1.245, -.03, 2.1), ('kishimen', CX + .0, 1.0, .42, .9), ('tenkishi', 1.35, 1.02, W - T - .17, -.2), ('kishimen', 2.42, 1.02, W - T - .17, .3), ('kishimen', 1.62, 1.02, -(W - T - .17), 3.0), ('tenkishi', .598, 1.02, -(W - T - .17), 3.3)]
+BW_ = [('tenkishi', CX - .26, 1.245, -.33, .4), ('kishimen', CX - .26, 1.245, -.03, 2.1), ('kishimen', CX - .09, 1.0, .42, .9), ('tenkishi', 1.35, 1.02, W - T - .17, -.2), ('kishimen', 2.42, 1.02, W - T - .17, .3), ('kishimen', 1.62, 1.02, -(W - T - .17), 3.0), ('tenkishi', .598, 1.02, -(W - T - .17), 3.3)]
 for k, x, y, z, a in BW_:
-    K.bowl(k, x, y + .012, z, a); K.box(x - .19, x + .19, y, y + .006, z - .13, z + .13, 'black' if 0 else 'grey', 'flrbt', .12) if abs(z) > 0 else None; [K.box(*sorted((x - .19 + e, x - .19 + e + .008)) if e in (0, .372) else (x - .19, x + .19), y + .006, y + .014, *((z - .122, z + .122) if e in (0, .372) else (z - .13 + (e - .5), z - .122 + (e - .5))), 'grey', 'flrbt', 9) for e in (0, .372, .5, .752)]
-    [K.slab((x - .10, y + .0145, z + (.103 + .010 * q) * (1 if z > -.5 else -1)), X, Y, Z, .21, .005, .005, 'pwood', '', 9) for q in range(2)]
+    up = y > 1.2; K.bowl(k, x, y + (0 if up else .012), z, a)
+    if up: continue # on the shelf it waits without a tray
+    turn = x < .3; hx, hz = (.13, .19) if turn else (.19, .13); K.box(x - hx, x + hx, y, y + .006, z - hz, z + hz, 'grey', 'flrb', 9); K.band((x - hx + .010, y + .006, z + hz - .010), X, NZ, 2 * hx - .020, 2 * hz - .020, 'grey', .08)
+    for q in (0, 1): e = 2 * hx - .010; g = 2 * hz - .010; K.box(x - hx + q * e, x - hx + q * e + .010, y + .006, y + .015, z - hz, z + hz, 'grey', 'flrbt', 9); K.box(x - hx + .010, x + hx - .010, y + .006, y + .015, z - hz + q * g, z - hz + q * g + .010, 'grey', 'fbt', 9)
+    for q in range(2):
+        d = .100 + .010 * q; s_ = 1 if z > -.5 else -1
+        if turn: K.slab((x + d, y + .0145, z - .10), Z, Y, X, .21, .005, .005, 'pwood', '', 9)
+        else: K.slab((x - .10, y + .0145, z + d * s_), X, Y, Z, .21, .005, .005, 'pwood', '', 9)
 # ---- the kitchen: a boiler with four baskets, a broth pot, a worktop, a hood ----
 KB = -L + T + .02
 for s in (1, -1):
@@ -79,5 +85,8 @@ for x in (.55, 1.35, 2.15, 2.75):
     for s in (1, -1): lamp('stall', (x - .04, 2.3075, s * .92 - .04), X, Z, .08, .08, 70)
 lamp('stall', (-2.6, 2.3075, -.1), X, Z, 1.6, .14, 30)
 for s in (1, -1): [plain((-L - .105 if s > 0 else L + .105, 2.365, s * (FZ + .006)), X if s > 0 else NX, Y, 2 * L + .21, .06, 'navy'), plain((s * (L + .106), 2.365, s * (FZ + .006)), NZ if s > 0 else Z, Y, 2 * FZ + .012, .06, 'navy')]
-# ---- the door's leaf, drawn apart so that it can slide ----
-K.obj('door'); [K.box(L - .045, L - .010, *y, *z, 'steel', 'frbltu', .4) for y, z in (((.015, .10), (-DW, DW)), ((2.03, 2.10), (-DW, DW)), ((.10, 2.03), (-DW, -DW + .05)), ((.10, 2.03), (DW - .05, DW)))]; K.obj('doorglass'); K.quad((L - .028, .10, DW - .05), NZ, Y, 2 * DW - .10, 1.93, (0, 0, 1, 1), 0, 9); K.obj('stall')
+# ---- the door's two leaves, drawn apart so that they can slide into the wall ----
+for n, a, b in (('doorl', -DW, -.002), ('doorr', .002, DW)):
+    K.obj(n); [K.box(L - .045, L - .010, *y, *z, 'steel', 'frbltu', .4) for y, z in (((.015, .10), (a, b)), ((2.03, 2.10), (a, b)), ((.10, 2.03), (a, a + .045)), ((.10, 2.03), (b - .045, b)))]
+    K.obj(n + 'g'); K.quad((L - .028, .10, b - .045), NZ, Y, b - a - .09, 1.93, (0, 0, 1, 1), 0, 9)
+K.obj('stall')

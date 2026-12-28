@@ -5,6 +5,8 @@ CAP = [max(np.percentile(np.concatenate([v[:, k] for v in LI.values()]), 99.7), 
 enc = lambda v: np.sqrt(np.clip(v / np.array(CAP, np.float32), 0, 1))
 def soft(a, r): # a little smoother, without the grain of few samples
     p = np.pad(a, ((9, 9), (9, 9), (0, 0)), 'edge'); f = np.exp(-.5 * (np.arange(-9, 10) / r) ** 2); f /= f.sum(); p = np.apply_along_axis(lambda v: np.convolve(v, f, 'same'), 0, p); return np.apply_along_axis(lambda v: np.convolve(v, f, 'same'), 1, p)[9:-9, 9:-9]
+from scipy import ndimage as ND
+g_ = FLO @ np.array([1, 1, .6]); dark = (g_ < .35 * ND.maximum_filter(g_, 21)) | (g_ < .004); FLO = FLO[tuple(ND.distance_transform_edt(dark, return_indices=True, return_distances=False))] # what a wall or a post stands on is black, and would bleed out as dark specks beside it: it takes the light of the nearest open floor
 FLO = soft(FLO, 1.2); q = np.random.RandomState(8); im = lambda w, h: np.asarray(Image.fromarray((q.rand(h, w) * 255).astype('uint8')).resize((1000, 440), Image.BICUBIC), float) / 255
 wear = .42 * im(26, 12) + .30 * im(70, 31) + .18 * im(210, 92) + .10 * im(700, 300); zz = np.abs(np.linspace(-HW, HW, 440))[:, None]; wear = np.clip((wear - .5) * 2.4 + .5, 0, 1) * .75 + .25 * np.exp(-((zz - 3.4) / .9) ** 2) # walked darker and duller along the way
 FE = np.dstack([enc(FLO)[::-1] if 0 else enc(FLO), wear]); FE = FE[::-1]; Image.fromarray((FE * 255).round().astype('uint8'), 'RGBA').save(os.path.join(DIR, SHOP + 'L.webp'), quality=94, method=6, alpha_quality=80)
@@ -16,17 +18,32 @@ def unhide(n): # a point that sits inside another part got no light at all and w
         w = tot[E_[:, 1]]; mx = np.zeros(len(L)); np.maximum.at(mx, E_[:, 0], w); bad = (tot < .16 * mx) & OUT[n]; ok = ~bad[E_[:, 1]] & bad[E_[:, 0]] & (w > .5 * mx[E_[:, 0]]); s_ = np.zeros_like(L); k_ = np.zeros(len(L)); np.add.at(s_, E_[ok, 0], L[E_[ok, 1]]); np.add.at(k_, E_[ok, 0], 1); d = k_ > 0; L[d] = s_[d] / k_[d][:, None] * .62; tot = L @ np.array([1, 3.5, .4]); c += int(d.sum())
     print(n, 'hidden points', c); LI[n] = L
 [unhide(n) for n in ('stall', 'bay', 'edge')]
+def front(n): # behind the raised letters of the sign the band got little light, seen as a smear round them: along each of its rows the light changes slowly, so take the brighter middle of what lies within a metre
+    A = AR[n]; P = np.asarray(A['p']); m = np.nonzero((abs(abs(np.asarray(A['n'])[:, 2]) - 1) < .02) & (abs(abs(P[:, 2]) - FZ) < .004) & (P[:, 1] > 2.34) & (P[:, 1] < 3.0))[0]; L = LI[n]; O = L.copy()
+    for i in m: j = m[(abs(P[m, 1] - P[i, 1]) < .16) & (abs(P[m, 0] - P[i, 0]) < .8) & (P[m, 2] * P[i, 2] > 0)]; O[i] = np.percentile(L[j], 72, axis=0)
+    LI[n] = O; print('sign band', len(m))
+front('stall')
 P_ = np.asarray(AR['bay']['p']); near_ = abs(abs(P_[:, 2]) - CZ) < .12; arm = near_ & (abs(P_[:, 0]) > .15) & (abs(P_[:, 0]) < 1.05) & (P_[:, 1] > 3.3) & (P_[:, 1] < roof(CZ) - .30); top_ = near_ & (abs(P_[:, 0]) < .17) & (P_[:, 1] > 3.) & (P_[:, 1] < 4.); m_ = LI['bay'][top_ | arm].max(0) * .55; LI['bay'][arm] = np.maximum(LI['bay'][arm], m_) # the slanting arms: one side was worked out from within
-LI.update({n: np.zeros((len(AR[n]['p']), 3), np.float32) for n in ('glass', 'doorglass', 'door') if n in AR})
-if 'door' in AR: LI['door'][:] = LI['stall'][(np.asarray(AR['stall']['p'])[:, 0] > L - .15) & (np.asarray(AR['stall']['p'])[:, 1] < 2.2)].mean(0)
+LI.update({n: np.zeros((len(AR[n]['p']), 3), np.float32) for n in ('glass', 'doorl', 'doorr', 'doorlg', 'doorrg') if n in AR})
+for n in ('doorl', 'doorr'):
+    if n in AR: LI[n][:] = LI['stall'][(np.asarray(AR['stall']['p'])[:, 0] > L - .15) & (np.asarray(AR['stall']['p'])[:, 1] < 2.2)].mean(0)
 blob = bytearray(); META = dict(cap=[float(c) for c in CAP], envcap=EC, once=ONCE, zone=[ZX, HW], env=[0, 1.6, 3.35], steel=K.trim['steel'][:2], mesh={}, inst={}, press=int((AR['stall']['s'] == K.PS).any()))
 def put(M, k, a):
     while len(blob) % 4: blob.append(0)
     M[k] = len(blob); blob.extend(a.tobytes())
-for n in [n for n in ('stall', 'glass', 'bay', 'edge', 'door', 'doorglass') if n in AR]:
+for n in [n for n in ('stall', 'glass', 'bay', 'edge', 'doorl', 'doorr', 'doorlg', 'doorrg', 'prox') if n in AR]: # prox: the plain stand-ins of the goods, for the shop seen from afar
     A = AR[n]; sc = 8. if n == 'bay' else 16. if n == 'edge' else 4.; o = np.argsort(A['s'][A['i'][:, 0]], kind='stable'); I = A['i'][o]; S_ = A['s'][I[:, 0]]; N = A['n'] / np.linalg.norm(A['n'], axis=1, keepdims=True); M = dict(scale=sc, count=len(A['p']), groups=[[int(np.argmax(S_ == g)) * 3, int((S_ == g).sum()) * 3, int(g)] for g in np.unique(S_)], index=len(I) * 3)
     P = np.zeros((len(A['p']), 4), np.int16); P[:, :3] = np.clip(np.round(A['p'] / sc * 32767), -32767, 32767); put(M, 'pos', P); q8 = np.zeros((len(N), 4), np.int8); q8[:, :3] = np.round(N * 127); put(M, 'nor', q8); put(M, 'uv', A['u'].astype(np.float32)); L8 = np.zeros((len(N), 4), np.uint8); L8[:, :3] = np.round(enc(LI[n]) * 255); L8[:, 3] = np.round(np.clip(A['e'], 0, 1) * 255); put(M, 'lit', L8); put(M, 'idx', I.astype(np.uint16 if len(N) < 65536 else np.uint32))
-    if len(A['f']): # from afar every plain surface takes its colour from one spot of the goods' picture, so that a whole shop is drawn in two or three goes
+    if n == 'prox': put(M, 'uvf', np.round(np.clip(A['u'], 0, 1) * 65535).astype(np.uint16)); 
+    if n == 'prox': # a bottle is a folded card then, a dish its top; the back rows are not seen
+        F = []
+        for q in K.inst:
+            b, r_, c_ = q['v']
+            if q.get('row', 0) not in (0, 3): continue
+            cs = [0, c_ // 2, c_ - 1] if q['t'][0] == 'b' else [0, c_ - 1]
+            for a, c in zip(cs, cs[1:]): lo, hi = b, b + (r_ - 1) * c_; F += [(lo + a, lo + c, hi + c), (lo + a, hi + c, hi + a)]
+        F = np.array(F); g0 = np.cross(A['p'][F[:, 1]] - A['p'][F[:, 0]], A['p'][F[:, 2]] - A['p'][F[:, 0]]); fl = (g0 * A['n'][F[:, 0]]).sum(1) < 0; F[fl] = F[fl][:, ::-1]; put(M, 'far', F.astype(np.uint16 if len(N) < 65536 else np.uint32)); M['farn'] = len(F) * 3; M['farg'] = [[0, len(F) * 3, 1]]; print('goods from afar', len(F))
+    elif len(A['f']): # from afar every plain surface takes its colour from one spot of the goods' picture, so that a whole shop is drawn in two or three goes
         far_s = A['s'].copy(); uF = A['u'].copy(); mid_ = lambda q: ((K.at[q][0] + K.at[q][2]) / 2, (K.at[q][1] + K.at[q][3]) / 2)
         for k_, q in enumerate(K.phn): w_ = A['s'] == 3 + k_; uF[w_] = mid_('av_' + q); far_s[w_] = 1
         for q, (v0, v1, _) in K.trim.items(): w_ = (A['s'] == 0) & (A['u'][:, 1] >= v0 - 1e-6) & (A['u'][:, 1] <= v1 + 1e-6); uF[w_] = mid_('av_' + q); far_s[w_] = 1
