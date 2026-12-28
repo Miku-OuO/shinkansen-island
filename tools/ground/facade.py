@@ -22,8 +22,8 @@ def add(pp, uvt, sty, nn):
         ix.append(loc[ky])
     O['i'] += ix
 yard = unary_union([P['yard'], P['cor']]); prepare(yard); drop = 0; hsh = lambda *k: (math.sin(sum(v * c for v, c in zip(k, (12.9898, 78.233, 37.719)))) * 43758.5453) % 1; info = []
-mu = np.array([0.] * (lab.max() + 1)); np.add.at(mu, lab, T[:, :, 0].mean(1)); mu /= np.bincount(lab); COL = [[] for _ in range(10)]; order = np.argsort(lab, kind='stable'); cuts = np.searchsorted(lab[order], np.arange(lab.max() + 2))
-for b in range(lab.max() + 1):
+mu = np.array([0.] * (lab.max() + 1)); np.add.at(mu, lab, T[:, :, 0].mean(1)); mu /= np.bincount(lab); COL = [[] for _ in range(10)]; order = np.argsort(lab, kind='stable'); mw = np.array([0.] * (lab.max() + 1)); np.add.at(mw, lab, np.abs(T[:, :, 2].mean(1))); mw /= np.bincount(lab); cuts = np.searchsorted(lab[order], np.arange(lab.max() + 2))
+for b in np.argsort(mw): # the nearest to the line first: what they hide need not be worked out
     k = order[cuts[b]:cuts[b + 1]]; tr = T[k]; pts = tr.reshape(-1, 3); y0, y1 = pts[:, 1].min(), pts[:, 1].max(); hull = MultiPoint(pts[:, [0, 2]]).convex_hull; ce = hull.centroid
     if hull.geom_type != 'Polygon' or y1 - y0 < 1.5: continue
     cx, cz = tr[:, :, 0].mean(1), tr[:, :, 2].mean(1); fl = np.abs(n[k][:, 1]) > .5; ins = contains_xy(yard, cx[fl], cz[fl]) if fl.any() else np.array([yard.contains(ce)])

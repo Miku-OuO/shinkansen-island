@@ -54,8 +54,12 @@ def give(o): # corners with their own normal where faces meet at an edge; shade 
                 loc[k] = len(P); P.append((v.x, v.z, v.y)); N.append((n.x, n.z, n.y)); K.append(p.material_index); q = v + n * .03; w = [(max(0, d.dot(n)), d) for d in dirs]; s = sum(a for a, _ in w); hit = sum(a for a, d in w if a > 0 and (bv.ray_cast(q, d, 3.)[0] is not None)); dn = max(0., -n.z); A.append(max(.15, (1 - hit / s if s > .3 else .45) * (1 - .45 * dn) * min(1., .45 + v.z * .9)))
             I.append(loc[k])
     I = np.array(I).reshape(-1, 3)[:, ::-1]; return np.array(P), np.array(N), np.array(K), np.array(A), I.ravel()
-SET = []
-def done(P, name): o = join(P, name); SET.append((name, *give(o))); bpy.data.objects.remove(o); print(name, len(SET[-1][1]), 'corners', len(SET[-1][5]) // 3, 'triangles')
+SET = []; LOW = []
+def done(P, name):
+    o = join(P, name); SET.append((name, *give(o)))
+    if name in ('hatch', 'sedan', 'mini', 'kei', 'taxi'): # the same with few faces, for those that always stand far from the line
+        md = o.modifiers.new('d', 'DECIMATE'); md.ratio = .2; bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier='d'); LOW.append((name + ' low', *give(o))); print(len(LOW[-1][5]) // 3, 'low', end=' ')
+    bpy.data.objects.remove(o); print(name, len(SET[-1][1]), 'corners', len(SET[-1][5]) // 3, 'triangles')
 done(car('hatch', 3.95, 1.69, 1.5, .95, .82, 2.95, 2.25, .55, .22, .30)[0], 'hatch')
 done(car('sedan', 4.55, 1.76, 1.45, .93, .80, 3.25, 2.5, 1.25, .75, .315, deck=.98)[0], 'sedan')
 done(car('mini', 4.7, 1.72, 1.85, 1.08, .98, 4.0, 3.15, .4, .16, .32, boxy=1)[0], 'mini')
@@ -70,7 +74,7 @@ def tube(pts, r, m=3, N=6):
 def bx(x0, x1, z0, z1, y0, y1, m): v = [(x, z, y) for x in (x0, x1) for z in (z0, z1) for y in (y0, y1)]; return newmesh('b', v, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], [m] * 6, False)
 done([tube([(0, 0, 0), (0, 0, 1.2), (0, 0, 8.2), (.25, 0, 8.85), (.9, 0, 9.1), (1.9, 0, 9.18)], [.1, .085, .055, .05, .045, .04]), bx(-.14, .14, -.14, .14, 0, .5, 3), bx(1.7, 2.6, -.15, .15, 9.12, 9.24, 3), bx(1.85, 2.5, -.11, .11, 9.09, 9.125, 7)], 'lamp')
 done([tube([(0, 0, 0), (0, 0, 8.6)], [.15, .11], 3, 8), bx(-.04, 1.1, -.03, .03, 6.0, 6.06, 3), bx(.75, 1.35, -.09, .09, 5.93, 6.02, 3), bx(.8, 1.3, -.07, .07, 5.9, 5.935, 7), bx(-.06, .06, -.75, .75, 8.1, 8.2, 3), bx(-.06, .06, -.75, .75, 7.4, 7.48, 3), bx(-.22, .22, .16, .6, 6.7, 7.3, 3)], 'pole')
-H = []; b = b''
+SET += LOW; H = []; b = b''
 for name, P, N, K, A, I in SET: n = len(P); H += [n, len(I)]; b += (P * 500).round().astype(np.int16).tobytes() + (b'\0\0' if (n * 3) % 2 else b'') + np.stack([*(np.clip(N, -1, 1) * 127).round().astype(np.int8).T.view(np.uint8), (K * 16 + np.clip(A * 15, 0, 15)).round().astype(np.uint8)], 1).tobytes() + I.astype(np.uint16).tobytes() + (b'\0\0' if len(I) % 2 else b'')
 open(OUT + '/things.bin', 'wb').write(gzip.compress(np.array([len(SET), *H], np.uint32).tobytes() + b, 9)); print(os.path.getsize(OUT + '/things.bin') >> 10, 'KB')
 if os.environ.get('SHOT'): import pickle; pickle.dump(SET, open('/tmp/ng/things.pkl', 'wb'))

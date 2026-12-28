@@ -26,7 +26,7 @@ class Mesh:
     def __init__(s): s.v = []; s.i = []; s.n = 0
     def tri(s, pts, idx): s.v += pts; s.i += [k + s.n for k in idx]; s.n += len(pts)
     def quad(s, a, b, c, d): s.tri([a, b, c, d], [0, 1, 2, 0, 2, 3])
-G, M = Mesh(), Mesh() # the ground; what is painted on it
+G, M, S_ = Mesh(), Mesh(), Mesh() # the ground; what is painted on it; what stands on it and throws a shadow
 # classes: 0 carriageway 1 pavement 2 square 3 yard or lot 4 ballast 5 green 6 concrete 7 platform 8 roof of a platform 9 steel, painted | painted: 0 white 1 yellow 2 patch dark 3 patch light 4 manhole 5 green strip 6 tactile
 V = lambda u, y, w, c, ao=255, nx=0, nz=0, e=0: (u, y, w, e, c, ao, int(round(nx * 127)), int(round(nz * 127)))
 def clip(p, *b):
@@ -63,7 +63,7 @@ def edge(g, y0, y1, c, keep=None, **k): # faces all round a shape
 m_ = G; up = lambda u, w: hs(u, w) + YUP
 inside = lambda q: P.box.buffer(-.5).contains(Point(q)); under = P.cwall.buffer(1).intersection(P.yard.union(P.cor)).intersection(P.box)
 flat(G, unary_union([P.cw, P.cwall.intersection(P.box).difference(P.yard)]), 0, hs); flat(G, P.cwall.intersection(P.yard).intersection(P.box), 0, hs, ao=70); print('road', G.n)
-kerb = P.pave.difference(P.pave.buffer(-.18)).intersection(P.cw.buffer(.25)); flat(G, P.pave.difference(kerb), 1, up); flat(G, kerb, 6, up); cwb = prep(P.cw.buffer(.06)); on = lambda q: cwb.contains(Point(q)) and inside(q)
+kerb = P.pave.difference(P.pave.buffer(-.18)).intersection(P.cw.buffer(.25)); flat(G, P.pave.difference(kerb), 1, up); flat(G, kerb, 6, up); cwb = prep(P.cw.buffer(.06)); on = lambda q: abs(q[1]) < 230 and cwb.contains(Point(q)) and inside(q)
 edge(P.pave, hs, up, 6, on, ao0=170); print('pavement', G.n)
 svc = P.plaza.intersection(Box(-900, 0, 900, 175)); sq = P.plaza.difference(svc) # beside the yard run service roads and ramps; the rest is paved squares
 flat(G, sq, 2, up); edge(sq, hs, up, 6, on, ao0=170); flat(G, svc, 3, hs); flat(G, P.lot.difference(P.bld.buffer(-1.5)), 3, lambda u, w: hs(u, w) + .03, tol=.12); flat(G, P.cor.intersection(P.box).difference(P.cwall).difference(Box(-215, -40, 215, 40)), 3, lambda u, w: hs(u, w) - .02, tol=.12, ao=110); print('lots', G.n)
@@ -78,7 +78,7 @@ for r in rings(Y, .08):
             t = lambda u, w: ytop(u, w) + .35; wall(G, p, q, (lambda u, w: max(hs(u, w), ytop(u, w) - 1.25)) if ub.contains(Point(c)) else (lambda u, w: hs(u, w) - .3), t, 6, ao0=120)
 flat(G, under.intersection(Y), 6, lambda u, w: max(hs(u, w), ytop(u, w) - 1.25), ao=60); print('yard', G.n)
 # ---- the platforms of the other lines, with roof, posts and the yellow line
-posts = []; tubes = []
+GR, G = G, S_; m_ = S_; posts = []; tubes = []
 for p in P.plat:
     p = p.buffer(-.5).simplify(.6); r = p.minimum_rotated_rectangle; c = list(r.exterior.coords); k = 0 if math.dist(c[0], c[1]) > math.dist(c[1], c[2]) else 1; a, b = c[k], c[k + 1]; L = math.dist(a, b); du = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); dw = (-du[1], du[0]); mid = r.centroid
     y1 = lambda u, w: yr(u) + .34 + .92; yt = lambda u, w: y1(u, w) + 3.9; e1 = p.buffer(-.12); flat(G, e1, 7, y1); flat(G, p.difference(e1), 6, y1); edge(p, lambda u, w: y1(u, w) - .35, y1, 6, ao0=200); edge(p.buffer(-.3), lambda u, w: yr(u) + YB, lambda u, w: y1(u, w) - .35, 6, ao0=60, ao1=90)
@@ -179,7 +179,7 @@ for l, n0, n1 in ROADS:
                 put(seg(l, min(s, s - d * 3), max(s, s - d * 3), o), .16, 0); p = seg(l, s, s + .01, o)[0]; h = seg(l, s + d * 2 * .9, s + d * 2 * .9 + .01, o)[0]; x = ((h[0] - p[0]) / 1.8, (h[1] - p[1]) / 1.8); t = [(p[0] - x[1] * .38, p[1] + x[0] * .38), h, (p[0] + x[1] * .38, p[1] - x[0] * .38)]
                 if cwp.contains(Point(h)): M.tri([V(u, hs(u, w_) + .012, w_, 0, e=.5) for u, w_ in t], [0, 1, 2] if (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) < 0 else [0, 2, 1])
     lanes.append((l, a, b, r, q, n, W, medn))
-    for s in np.arange(a, b, 1): # mended strips and patches, manholes: every old street has them
+    for s in np.arange(a, b, 1) if abs(l.centroid.y) < 170 else (): # mended strips and patches, manholes: every old street has them
         if rnd.random() < .028: L_ = rnd.uniform(3, 26 if W > 6 else 12); o = rnd.uniform(-q + .9, r - .9); put(seg(l, s, min(b, s + L_), o), rnd.choice((.5, .6, .9, 1.4)), rnd.choice((2, 2, 3)))
         if rnd.random() < .035: o = rnd.uniform(-q + .8, r - .8); p = seg(l, s, s + .01, o)[0]; t = [(p[0] + math.cos(k * math.pi / 4) * .32, p[1] + math.sin(k * math.pi / 4) * .32) for k in range(8)]; M.tri([V(u, hs(u, w) + .014, w, 4, e=.6) for u, w in t], [z for k in range(1, 7) for z in (0, k + 1, k)]) if cwp.contains(Point(p)) else None
 # car parks and cars; portals and wires over the other lines
@@ -246,7 +246,7 @@ for pg in polys(P.hall):
 print(np_, 'portals')
 # the yellow blocks for the blind along the middle of the wide pavements
 for p in polys(P.pave.buffer(-1.25)):
-    if p.area > 3: 
+    if p.area > 3 and abs(p.centroid.y) < 200: 
         for r in rings(p, .1): 
             for a, b in zip(r, r[1:]):
                 if P.cw.distance(Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) < 1.6: ribbon(M, [q for z in cut(a, b, 16) for q in z], .3, 6, lambda u, w: up(u, w) + .008)
@@ -272,7 +272,7 @@ def out(m):
     return a[:, :4].astype(np.int16), np.stack([a[:, 4], a[:, 5], a[:, 6] & 255, a[:, 7] & 255], 1).astype(np.uint8), I.astype(np.uint32), cols
 def blob(m):
     p, k, I, cl = out(m); print('mesh', len(p), 'corners', len(I), 'triangles'); return [len(p), len(I) * 3, *cl.tolist()], p.tobytes() + k.tobytes() + I.tobytes()
-h0, b0 = blob(G); h1, b1 = blob(M); raw = np.array([1, *h0, *h1], np.uint32).tobytes() + b0 + b1; open(OUT + '/ng.bin', 'wb').write(gzip.compress(raw, 9)); print('ng.bin', len(raw) >> 10, 'KB ->', os.path.getsize(OUT + '/ng.bin') >> 10)
+h0, b0 = blob(GR); h1, b1 = blob(M); h2, b2 = blob(S_); raw = np.array([2, *h0, *h1, *h2], np.uint32).tobytes() + b0 + b1 + b2; open(OUT + '/ng.bin', 'wb').write(gzip.compress(raw, 9)); print('ng.bin', len(raw) >> 10, 'KB ->', os.path.getsize(OUT + '/ng.bin') >> 10)
 trk = [];  # the other lines' tracks as the page's yard tracks: lat, lon, rail foot height, height over the street, size against the Shinkansen's
 for l in P.TR:
     l = l.simplify(.04); c = [q for a, b in zip(l.coords, l.coords[1:]) for q in [z[0] for z in cut(a, b, 24)]] + [l.coords[-1]]; trk.append([[*[round(v, 7) for v in P.ll(*q)], round(yr(q[0]), 2)] for q in c])
