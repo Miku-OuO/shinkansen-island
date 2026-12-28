@@ -1,7 +1,7 @@
 # Shapes made of flat pieces that take their look from the pictures of tiles.py and pack.py. Used by stall.py. Metres; x along the platform, y up, z toward the viewer.
 import json, os, math, numpy as np
 class Kit:
-    def __init__(s, D): s.trim = json.load(open(os.path.join(D, 'trim.json'))); s.at = json.load(open(os.path.join(D, 'goods.json')))['at']; s.ph = {k: v['size'] for k, v in json.load(open(os.path.join(D, 'photo.json'))).items()}; s.phn = [k for k in s.ph if k != 'tile']; s.O = {}; s.inst = []; s.pr = set(json.load(open(os.path.join(D, 'goods.json'))).get('press', [])); s.PS = 3 + len(s.phn) # the set of papers and small things (press.py)
+    def __init__(s, D): s.trim = json.load(open(os.path.join(D, 'trim.json'))); s.at = json.load(open(os.path.join(D, 'goods.json')))['at']; s.ph = {k: v['size'] for k, v in json.load(open(os.path.join(D, 'photo.json'))).items()}; s.phn = [k for k in s.ph if k != 'tile']; s.O = {}; s.inst = []; s.pr = set(json.load(open(os.path.join(D, 'goods.json'))).get('press', [])); s.gi = set(); s.PS = 3 + len(s.phn) # the set of papers and small things (press.py); the one after it: gift.py, for rooms.py only
     def obj(s, n): s.o = s.O.setdefault(n, dict(p=[], n=[], u=[], e=[], i=[], s=[], f=[])); return s
     # a grid of points: P[r][c], normals, uv, light of its own (0..1); set: 0 bands, 1 goods, 2 paper, 3 and on the photos in the order of phn
     def grid(s, P, N, U, st, em=0):
@@ -22,7 +22,7 @@ class Kit:
         v0, v1, m = s.trim[name]; a = np.asarray(a, float); uy_ = np.asarray(uy, float); u0 = (a[0] * .417 + a[2] * .31 + a[1] * .23) % 1 if off is None else off; y = 0
         if name in s.ph: S = s.ph[name]; st = 3 + s.phn.index(name); X_ = np.asarray(ux, float); u0 = a @ X_ / S + (a[2] * .7 if abs(X_[2]) < .5 else a[0] * .7); b0 = a @ uy_ / S; s.quad(a, ux, uy, w, h, (u0, -b0, u0 + w / S, -b0 - h / S), st, div, em); return # a photo at its true size, running on over neighbouring pieces
         while y < h - 1e-4: q = min(m, h - y); s.quad(a + uy_ * y, ux, uy, w, q, (u0, v1, u0 + w / 2.4, v1 - (v1 - v0) * q / m), 0, div, em); y += q
-    def pic(s, a, ux, uy, w, h, name, div=9, em=0, part=(0, 0, 1, 1)): x0, y0, x1, y1 = s.at[name]; st = 2 if name[:2] in ('s_', 'e_', 'k_') else s.PS if name in s.pr else 1; X = lambda t: x0 + (x1 - x0) * t; Y = lambda t: y0 + (y1 - y0) * t; s.quad(a, ux, uy, w, h, (X(part[0]), Y(part[3]), X(part[2]), Y(part[1])), st, div, em)
+    def pic(s, a, ux, uy, w, h, name, div=9, em=0, part=(0, 0, 1, 1)): x0, y0, x1, y1 = s.at[name]; st = 2 if name[:2] in ('s_', 'e_', 'k_') else s.PS if name in s.pr else s.PS + 1 if name in s.gi else 1; X = lambda t: x0 + (x1 - x0) * t; Y = lambda t: y0 + (y1 - y0) * t; s.quad(a, ux, uy, w, h, (X(part[0]), Y(part[3]), X(part[2]), Y(part[1])), st, div, em)
     def box(s, x0, x1, y0, y1, z0, z1, name, faces='ftlr', div=.6, em=0, c=0, **f): # c: cut edges on the front (upright ones), so they catch the light
         g = lambda k: f.get(k, name); W, H, D = x1 - x0, y1 - y0, z1 - z0
         if 'f' in faces: s.band((x0 + c, y0, z1), (1, 0, 0), (0, 1, 0), W - 2 * c, H, g('f'), div, em=em)

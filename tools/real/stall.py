@@ -70,7 +70,7 @@ def case(CX0, CX1, pop='pop1'):
     for j, (y, z0, dp, hang) in enumerate(DECK):
         t = math.asin(hang / dp); ys = lambda z: y + .0 + (z0 + dp - z) * math.tan(t); v = np.array([0, -math.sin(t), math.cos(t)]); a0 = np.array([C0, y + math.tan(t) * dp, z0]); K.obj('stall'); K.band(a0 + v * dp / math.cos(t) * .999, X, -v, C1 - C0, dp / math.cos(t), 'black' if j else 'steel', .16)
         if j: K.band((C0, y - .012, z0 + dp), X, Y, C1 - C0, .012, 'steel', .3); K.band((C0, y - .013, z0), X, Z, C1 - C0, dp, 'grey', .2); lamp('stall', (C0 + .03, y - .0165, z0 + dp - .05), X, Z, C1 - C0 - .06, .018, 26)
-        n = 8; step = (C1 - C0) / n
+        n = round((C1 - C0) / .2287); step = (C1 - C0) / n; n2 = int((C1 - C0 - .04) / .137)
         if j < 3:
             rows = [(.60 + .10 + .165 * i) for i in range(4)] if j == 0 else [.60 + .10, .60 + .27]
             for c in range(n):
@@ -82,13 +82,13 @@ def case(CX0, CX1, pop='pop1'):
                 ID = 'p_' + k; e = z0 + dp + .004; K.obj('stall')
                 if j == 0 or c % 1 == 0: K.quad((C0 + step * (c + .5) - .066, y - (.052 if j else -.012), e + (.0 if j else -.02)), X, (0, 1, 0) if j else (0, .97, -.24), .132, .062, (K.at[ID][0], K.at[ID][3], K.at[ID][2], K.at[ID][1]), 1, .2)
         else: # rice balls and sandwiches
-            for c in range(13):
-                x = C0 + .075 + c * .137; kind = c < 8
+            for c in range(n2):
+                x = C0 + .075 + c * .137; kind = c < round(n2 * 8 / 13)
                 for r in range(2):
                     z = z0 + dp - .055 - r * .11; y1 = ys(z); K.obj('stall')
                     if kind: onigiri(x, y1, z, 'o%d' % OK_[c])
                     else: sandwich(x, y1, z, 'w%d' % ((c - 8) % 4))
-            K.band((C0, y - .040, z0 + dp + .004), X, Y, C1 - C0, .038, 'white', .3); [K.pic((C0 + .075 + c * .137 - .033, y - .037, z0 + dp + .006), X, Y, .066, .0317, 'to%d' % OK_[c] if c < 8 else 'tw%d' % ((c - 8) % 4), 9) for c in range(13)]
+            K.band((C0, y - .040, z0 + dp + .004), X, Y, C1 - C0, .038, 'white', .3); [K.pic((C0 + .075 + c * .137 - .033, y - .037, z0 + dp + .006), X, Y, .066, .0317, 'to%d' % OK_[c] if c < round(n2 * 8 / 13) else 'tw%d' % ((c - 8) % 4), 9) for c in range(n2)]
 if SHOP == 'bento': case(-.56, 1.34)
 # ---- the upright fridge: two glass doors, five shelves, round bottles ----
 order = [[19, 20, 17, 18, 21, 17], [5, 6, 7, 11, 5, 6], [0, 1, 2, 3, 4, 0], [8, 9, 10, 7, 9, 8], [12, 13, 14, 12, 13, 14], [15, 16, 15, 16, 15, 16]]

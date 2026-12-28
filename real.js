@@ -15,6 +15,8 @@ attribute vec4 lit; varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL; u
 #ifdef WIDE
 // many pieces of platform in one go, each with a frame of its own: the light is looked up in that frame, so the eye is brought into it
 void main() { vec4 p = vec4(position * WIDE, 1.); vP = p.xyz; vN = normal; vU = uv; vL = lit; vec4 mvPosition = viewMatrix * modelMatrix * instanceMatrix * p; gl_Position = projectionMatrix * mvPosition; vE = transpose(mat3(instanceMatrix)) * (uEye - instanceMatrix[3].xyz);
+#elif defined(ROOM)
+void main() { vec4 p = vec4(position * 16., 1.); vP = p.xyz; vN = normal; vU = uv; vL = lit; vE = uEye; vec4 mvPosition = viewMatrix * modelMatrix * p; gl_Position = projectionMatrix * mvPosition;
 #else
 void main() { vec4 p = vec4(position, 1.); vec3 n = normal;
 #ifdef USE_INSTANCING
@@ -28,11 +30,16 @@ vP = p.xyz; vN = n; vU = uv; vL = lit; vec4 mvPosition = viewMatrix * modelMatri
 const FS = `#include <common>
 #include <fog_pars_fragment>
 precision highp float; varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL;
-uniform sampler2D map, nmap, lmap; uniform samplerCube emap; uniform vec3 uSky, uLamp, uShop, uSunC, uCap, uSun, uEc; uniform float uEcap; uniform vec2 uZone, uSteel; uniform vec4 uNb;
+uniform sampler2D map, nmap, lmap; uniform samplerCube emap; uniform vec3 uSky, uLamp, uShop, uSunC, uCap, uSun, uEc; uniform float uEcap; uniform vec2 uZone, uSteel; uniform vec4 uNb; uniform vec3 uTs, uTc;
 vec3 mixL(vec3 e) { return e.r * uSky + e.g * uLamp + e.b * uShop; }
 // the surroundings seen from p along r, blurred after how rough the surface is; the picture was taken before the shop, the other side of the platform is the same turned round
 vec3 round1(vec3 p, vec3 r, float lod) { vec3 a = (vec3(16., 4.75, 5.9) - p) / r, b = (vec3(-16., -.02, -5.9) - p) / r, m = max(a, b); vec3 d = normalize(p + r * min(min(m.x, m.y), m.z) - uEc); vec3 c = textureLod(emap, d, lod).rgb; return mixL(c * c * uEcap); }
+#ifdef ROOM
+// a shop inside the station: one picture taken in the shop the light was worked out in, stretched to this one's size (uRB: half its length, its height, half its depth)
+uniform vec3 uRB; vec3 around(vec3 p, vec3 r, float rough) { r += step(abs(r), vec3(1e-4)) * 1e-4; vec3 m = max((uRB - p) / r, (vec3(-uRB.x, -.02, -uRB.z) - p) / r), h = p + r * max(0., min(min(m.x, m.y), m.z)); h.xz *= vec2(6., 3.6) / uRB.xz; vec3 c = textureLod(emap, normalize(h - vec3(-.2, 1.6, .15)), log2(1. + 300. * rough * rough)).rgb; return mixL(c * c * uEcap); }
+#else
 vec3 around(vec3 p, vec3 r, float rough) { float lod = log2(1. + 300. * rough * rough); r += step(abs(r), vec3(1e-4)) * 1e-4; vec3 f = vec3(-1., 1., -1.); float k = smoothstep(-.7, .7, p.z); vec3 c = vec3(0.); if (k > .002) c += k * round1(p, r, lod); if (k < .998) c += (1. - k) * round1(p * f, r * f, lod); return c; }
+#endif
 // does the sun reach p: out under our roof's edge, over the roof across the track, past the shop and the pillars
 float sunny(vec3 p) { if (uSun.y < .02) return 0.; float z = abs(uSun.z) + 1e-4, sd = sign(uSun.z), d = 5.78 - p.z * sd, y0 = p.y + uSun.y * d / z; vec2 nb = sd > 0. ? uNb.xy : uNb.zw; float y1 = p.y + uSun.y * (nb.x - p.z * sd) / z, w = .02 + .012 * d / z; float v = (1. - smoothstep(4.28 - w, 4.28 + w, y0)) * smoothstep(nb.y - .12, nb.y + .12, y1); if (v < .004) return 0.;
 #ifndef WIDE
@@ -41,7 +48,10 @@ float sunny(vec3 p) { if (uSun.y < .02) return 0.; float z = abs(uSun.z) + 1e-4,
   vec2 u = normalize(uSun.xz); for (int k = 0; k < 4; k++) { vec2 c = vec2(k < 2 ? -6.25 : 6.25, (k == 0 || k == 2) ? -2.45 : 2.45) - p.xz; float t = dot(c, u); if (t > .3) v *= smoothstep(.15, .19 + .01 * t, abs(c.x * u.y - c.y * u.x)); } return v; }
 void main() {
   vec3 n0 = normalize(vN), v = vE - vP, base, lt; float far1 = length(v); v /= far1; float rough, em = 0., cav = 1.;
-#ifdef FLOOR
+#ifdef RFLOOR
+  // the floor of a shop: a photo of stone in polished squares, or boards
+  vec2 uv = vP.xz / uTs.x; vec4 t = vec4(texture2D(map, uv).rgb, 1.); vec3 nt = texture2D(nmap, uv).rgb, l = texture2D(lmap, vP.xz / uRB.xz * .5 + .5).rgb; base = t.rgb; rough = clamp(nt.b * uTs.z, .12, 1.); if (uTs.y > 0.) { vec2 c = vP.xz / uTs.y, q = abs(fract(c) - .5), w = fwidth(c); vec2 g = smoothstep(.5 - .003 / uTs.y - w, vec2(.5 - .001 / uTs.y), q) * min(vec2(1.), .004 / uTs.y / w); base *= (1. - .45 * max(g.x, g.y)) * (.95 + .09 * fract(sin(dot(floor(c), vec2(12.99, 78.23))) * 43758.5)); } base *= uTc; vec2 g = (nt.rg * 2. - 1.) * .35; vec3 n = normalize(vec3(g.x, 1., -g.y)); lt = mixL(l * l * uCap); vec3 sp = vec3(.045);
+#elif defined(FLOOR)
   vec2 uv = vP.xz / 1.2; vec4 t = vec4(texture2D(map, uv).rgb, 0.), l = texture2D(lmap, vec2(vP.x / uZone.x * .5 + .5, vP.z / uZone.y * .5 + .5)); vec3 nt = texture2D(nmap, uv).rgb; t.a = nt.b; float row = floor(vP.z / .1), id = floor((vP.x + mod(row, 2.) * .1) / .2); float h = fract(sin(dot(vec2(id, row), vec2(12.9898, 78.233))) * 43758.5453);
   base = t.rgb * (.90 + .15 * h) * mix(vec3(.84, .82, .79), vec3(1.03), l.a); base = mix(base, base * vec3(1.06, 1.05, 1.02), step(.965, h)); rough = clamp(t.a + .10 * (.5 - l.a) + .08 * (h - .5), .2, 1.); vec2 g = (nt.rg * 2. - 1.) * 1.05; vec3 n = normalize(vec3(g.x + (h - .5) * .010, 1., -g.y + (fract(h * 7.3) - .5) * .010)); lt = mixL(l.rgb * l.rgb * uCap); float f0 = .045; vec3 sp = vec3(f0);
 #else
@@ -72,7 +82,7 @@ void main() {
   if (uSunC.r > .001) { float nl = dot(n, uSun) * step(0., dot(n0, uSun)); if (nl > 0.) lt += uSunC * nl * sunny(vP); }
   float nv = clamp(dot(n, v), 0., 1.), k = pow(1. - nv, 5.) * (1. - .75 * rough); vec3 F = sp + (max(vec3(1. - rough), sp) - sp) * k; float oc = smoothstep(0., .55, dot(vec3(.5), sqrt(max(lt, 0.)))) * cav;
   vec3 c = base * lt; 
-#ifndef FLOOR
+#if !defined(FLOOR) && !defined(RFLOOR)
   if (far1 > 7. && sp.r < .2) c += F * lt * .45; else
 #endif
   if (rough < .6 || k > .12) c += F * around(vP, reflect(-v, n), rough) * oc; /* what is dull, or far off and no metal, shows no picture of the surroundings worth looking up */
@@ -94,12 +104,33 @@ const HEAD = FS.slice(0, FS.indexOf('void main() {')), TAIL = `
 #include <colorspace_fragment>
 #include <fog_fragment>
 }`;
-const L4 = `attribute vec4 iA, iB, iC, l0, l1, l2, l3; uniform float uHalf; uniform vec3 uEye, uCap, uSky, uLamp, uShop; vec3 lx(vec4 a, vec4 b, float s) { return mix(a.rgb * a.rgb, b.rgb * b.rgb, s); } vec3 mixV(vec3 e) { e *= uCap; return e.r * uSky + e.g * uLamp + e.b * uShop; }`;
+const L4 = `attribute vec4 iA, iB, iC, l0, l1, l2, l3; uniform float uHalf; uniform vec3 uEye, uCap, uSky, uLamp, uShop; vec3 lx(vec4 a, vec4 b, float s) { return mix(a.rgb * a.rgb, b.rgb * b.rgb, s); } vec3 mixV(vec3 e) { e *= uCap; return e.r * uSky + e.g * uLamp + e.b * uShop; }
+#ifdef ROOM
+// furniture standing anywhere in a shop, turned by quarters: iM = where (x, z) and which way (cos, sin). Everything is worked out in the piece's own frame
+attribute vec4 iM; varying vec3 vEy; varying vec4 vM; vec3 eyeL() { vec3 d = uEye - vec3(iM.x, 0., iM.y); return vec3(iM.z * d.x - iM.w * d.z, d.y, iM.w * d.x + iM.z * d.z); } vec3 putL(vec3 v) { return vec3(iM.z * v.x + iM.w * v.z + iM.x, v.y, iM.z * v.z - iM.w * v.x + iM.y); }
+#else
+vec3 eyeL() { return uEye * vec3(uHalf, 1., uHalf); } vec3 putL(vec3 v) { return v * vec3(uHalf, 1., uHalf); }
+#endif
+`;
+const OUT1 = `
+#ifdef ROOM
+varying vec3 vEy; varying vec4 vM;
+#define EYE vEy
+vec3 out1(vec3 p, vec3 d, float rough) { return around(vec3(vM.z * p.x + vM.w * p.z + vM.x, p.y, vM.z * p.z - vM.w * p.x + vM.y), vec3(vM.z * d.x + vM.w * d.z, d.y, vM.z * d.z - vM.w * d.x), rough); }
+#else
+#define EYE (uEye * vec3(uHalf, 1., uHalf))
+vec3 out1(vec3 p, vec3 d, float rough) { vec3 f = vec3(uHalf, 1., uHalf); return around(p * f, d * f, rough); }
+#endif
+`;
 // bottles and cans: the shell is turned toward the eye, so half of it is enough; what the turn hides (the label's front, the square's corners) follows the bottle's own angle
 const BVS = `#include <common>
 #include <fog_pars_vertex>
 ${L4} uniform float uTop; varying vec3 vB, vLt, vLm; centroid varying vec3 vN, vH; varying vec4 vI; varying vec2 vS; varying vec3 vC;
-void main() { vec3 c = iA.xyz, e = uEye * vec3(uHalf, 1., uHalf); float a = position.x + atan(e.x - c.x, e.z - c.z), y = position.y, r = position.z, b = a - iA.w; vec2 nn = normal.xy; float dr = 0.;
+void main() { vec3 c = iA.xyz, e = eyeL();
+#ifdef ROOM
+ vEy = e; vM = iM;
+#endif
+  float a = position.x + atan(e.x - c.x, e.z - c.z), y = position.y, r = position.z, b = a - iA.w; vec2 nn = normal.xy; float dr = 0.;
 #ifdef SQUARE
   { float k = smoothstep(.150, .138, y), q = b * 2.; float w = k * .085, f = 1. - w * cos(q * 2.); dr = w * 4. * sin(q * 2.) / f; r *= f * (1. - .02 * k); }
 #endif
@@ -108,15 +139,14 @@ void main() { vec3 c = iA.xyz, e = uEye * vec3(uHalf, 1., uHalf); float a = posi
 #endif
   vec3 o = vec3(sin(a), 0., cos(a)); vB = vec3(o.x * r, y, o.z * r); vN = normalize(o * nn.x + vec3(0., nn.y, 0.) - vec3(cos(a), 0., -sin(a)) * dr * nn.x); vH = c + vB; vC = c; vI = vec4(iB.y, iB.z, iB.w, iC.y); vS = vec2(b, iC.x);
   float s = clamp(vB.x / .062 + .5, 0., 1.); vLt = mixV(mix(lx(l0, l1, s), lx(l2, l3, s), clamp(y / uTop, 0., 1.))); vLm = mixV(mix(lx(l0, l1, .5), lx(l2, l3, .5), .6));
-  vec4 mvPosition = viewMatrix * modelMatrix * vec4(vH * vec3(uHalf, 1., uHalf), 1.); gl_Position = projectionMatrix * mvPosition;
+  vec4 mvPosition = viewMatrix * modelMatrix * vec4(putL(vH), 1.); gl_Position = projectionMatrix * mvPosition;
 #include <fog_vertex>
 }`;
-const BFS = HEAD.replace('varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL;', 'varying vec3 vB, vLt, vLm, vC; centroid varying vec3 vN, vH; varying vec4 vI; varying vec2 vS; uniform vec3 uEye; uniform float uHalf, uTop; uniform sampler2D lab; uniform vec4 uLiq[22], uPl[22], uBox; uniform vec3 uCapC[22];') + `
+const BFS = HEAD.replace('varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL;', 'varying vec3 vB, vLt, vLm, vC; centroid varying vec3 vN, vH; varying vec4 vI; varying vec2 vS; uniform vec3 uEye; uniform float uHalf, uTop; uniform sampler2D lab; uniform vec4 uLiq[22], uPl[22], uBox; uniform vec3 uCapC[22];') + OUT1 + `
 float gDot = 0.; // how much of the lamp's plane one dot of the screen covers, seen by way of the round bottle: a line thinner than that is drawn as wide and that much weaker, else it breaks up into white specks
 // one of the case's upright lamps, seen along d from p: a bright line w wide
 float strip(vec3 p, vec3 d, float x, float w0) { float w = max(w0, gDot); vec2 o = vec2(x, uBox.w) - p.xz; float l = dot(d.xz, d.xz) + 1e-6, t = dot(o, d.xz) / l; if (t < 0.) return 0.; float y = p.y + d.y * t, q = abs(o.x * d.z - o.y * d.x) / sqrt(l); return w0 / w * smoothstep(w, w * .35, q) * smoothstep(.24, .34, y) * smoothstep(2.06, 1.96, y); }
 float lamps(vec3 p, vec3 d, float w) { return vI.y == vI.z ? 0. : strip(p, d, vI.y, w) + strip(p, d, vI.z, w); }
-vec3 out1(vec3 p, vec3 d, float rough) { vec3 f = vec3(uHalf, 1., uHalf); return around(p * f, d * f, rough); }
 vec2 cell(float k, vec2 u) { return (vec2(mod(k, 4.), floor(k / 4.)) + vec2(clamp(u.x, .004, .996), clamp(u.y, .006, .994))) * vec2(.25, .166015625); }
 float gRim = 1.; // toward the rim a lamp shrinks to less than a dot of the screen and would show as a row of white specks: it fades there
 // what a ray meets inside the lit case: the shelf below and above, the next bottles in the row, the back, or the platform through the door
@@ -124,7 +154,7 @@ vec3 inside(vec3 p, vec3 d, float k) { vec3 r = 1. / (d + step(abs(d), vec3(1e-4
   if (tf < tz) { vec3 h = p + d * tf; return vLm * (d.y < 0. ? vec3(.80, .81, .80) : vec3(.50)) * clamp(1.15 - 2.2 * (vC.z + .06 - h.z), .35, 1.1) + led; }
   vec3 h = p + d * tz; vec3 bk = vLm * vec3(.52, .53, .54); if (vI.w > 1.5) return bk; float u = (h.x - vC.x) / vS.y, f = (u - floor(u + .5)) * vS.y / .0315, y = h.y - vC.y; vec4 q = uLiq[int(k)], pl = uPl[int(k)]; if (abs(f) > 1. || y > uTop) return bk; float e = sqrt(1. - f * f);
   if (y > pl.x && y < pl.y) return textureLod(lab, cell(k, vec2(.5 + asin(f) / 6.2832, (pl.y - y) / (pl.y - pl.x))), 1.5).rgb * vLm * (.35 + .55 * e); if (y > pl.w) return uCapC[int(k)] * vLm * .6; return q.a > .5 ? exp(-q.rgb * 5. * e) * vLm * (.30 + .42 * e) : q.rgb * vLm * (.3 + .5 * e); }
-void main() { float k = floor(vI.x + .5); int ki = int(k); vec4 lq = uLiq[ki], pl = uPl[ki]; float y = vB.y, r = length(vB.xz) + 1e-5; vec3 v = normalize(uEye * vec3(uHalf, 1., uHalf) - vH), n = normalize(vN), c, sp = vec3(.045); float rough = .28, nv = clamp(dot(n, v), .06, 1.) /* the last sliver before the rim is thinner than a dot of the screen: at full gloss it would be a dotted white line */, lit = 1.; gRim = smoothstep(.10, .48, nv); gDot = length(fwidth(vB)) * .7 * 9. / max(nv, .3); vec3 o = vec3(vB.x, 0., vB.z) / r, base; float u = vS.x * .159155 + .5; vec2 px = vec2(dFdx(u), dFdy(u)); vec2 py = vec2(dFdx(y), dFdy(y)); float fy = abs(py.x) + abs(py.y), w1;
+void main() { float k = floor(vI.x + .5); int ki = int(k); vec4 lq = uLiq[ki], pl = uPl[ki]; float y = vB.y, r = length(vB.xz) + 1e-5; vec3 v = normalize(EYE - vH), n = normalize(vN), c, sp = vec3(.045); float rough = .28, nv = clamp(dot(n, v), .06, 1.) /* the last sliver before the rim is thinner than a dot of the screen: at full gloss it would be a dotted white line */, lit = 1.; gRim = smoothstep(.10, .48, nv); gDot = length(fwidth(vB)) * .7 * 9. / max(nv, .3); vec3 o = vec3(vB.x, 0., vB.z) / r, base; float u = vS.x * .159155 + .5; vec2 px = vec2(dFdx(u), dFdy(u)); vec2 py = vec2(dFdx(y), dFdy(y)); float fy = abs(py.x) + abs(py.y), w1;
   bool film = y > pl.x && y < pl.y, capped = y > pl.w; float ed = min(y - pl.x, pl.y - y);
   if (film) { float h = pl.y - pl.x; base = textureGrad(lab, cell(k, vec2(fract(u), (pl.y - y) / h)), vec2(px.x * .25, -py.x / h * .166), vec2(px.y * .25, -py.y / h * .166)).rgb;
 #ifdef METAL
@@ -168,21 +198,24 @@ void main() { float k = floor(vI.x + .5); int ki = int(k); vec4 lq = uLiq[ki], p
 const DVS = `#include <common>
 #include <fog_pars_vertex>
 ${L4} varying vec2 vU; varying vec3 vLt, vT; centroid varying vec3 vN, vH; varying vec3 vX; varying vec4 vI;
-void main() { float c = cos(iA.w), s = sin(iA.w), ct = cos(iB.x), st = sin(iB.x); vec3 X = vec3(c, 0., -s), Z = vec3(s * ct, -st, c * ct), Y = cross(Z, X); mat3 M = mat3(X, Y, Z); vH = iA.xyz + M * position; vN = M * normal; vX = X; vI = vec4(iB.y, iB.z, iB.w, iA.w); vT = iC.rgb;
+void main() {
+#ifdef ROOM
+ vEy = eyeL(); vM = iM;
+#endif
+ float c = cos(iA.w), s = sin(iA.w), ct = cos(iB.x), st = sin(iB.x); vec3 X = vec3(c, 0., -s), Z = vec3(s * ct, -st, c * ct), Y = cross(Z, X); mat3 M = mat3(X, Y, Z); vH = iA.xyz + M * position; vN = M * normal; vX = X; vI = vec4(iB.y, iB.z, iB.w, iA.w); vT = iC.rgb;
 #ifdef FOOD
   vU = uv;
 #else
   vU = position.xz;
 #endif
-  vec2 q = clamp(position.xz / vec2(.205, .147) + .5, 0., 1.); vLt = mixV(mix(lx(l2, l3, q.x), lx(l0, l1, q.x), q.y)); vec4 mvPosition = viewMatrix * modelMatrix * vec4(vH * vec3(uHalf, 1., uHalf), 1.); gl_Position = projectionMatrix * mvPosition;
+  vec2 q = clamp(position.xz / vec2(.205, .147) + .5, 0., 1.); vLt = mixV(mix(lx(l2, l3, q.x), lx(l0, l1, q.x), q.y)); vec4 mvPosition = viewMatrix * modelMatrix * vec4(putL(vH), 1.); gl_Position = projectionMatrix * mvPosition;
 #include <fog_vertex>
 }`;
-const DFS = HEAD.replace('varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL;', 'varying vec2 vU; varying vec3 vLt, vT, vX; centroid varying vec3 vN, vH; varying vec4 vI; uniform vec3 uEye; uniform float uHalf;') + `
-vec3 out1(vec3 p, vec3 d, float rough) { vec3 f = vec3(uHalf, 1., uHalf); return around(p * f, d * f, rough); }
+const DFS = HEAD.replace('varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL;', 'varying vec2 vU; varying vec3 vLt, vT, vX; centroid varying vec3 vN, vH; varying vec4 vI; uniform vec3 uEye; uniform float uHalf;') + OUT1 + `
 // the lamp under the shelf above, a line along the case
 float gDot = 0.;
 float tube(vec3 p, vec3 d, float w0) { float w = max(w0, gDot); vec2 o = vec2(vI.y, vI.z) - p.yz; float l = dot(d.yz, d.yz) + 1e-6, t = dot(o, d.yz) / l; if (t < 0.) return 0.; float x = p.x + d.x * t, q = abs(o.x * d.z - o.y * d.y) / sqrt(l); return w0 / w * smoothstep(w, w * .3, q) * smoothstep(-.56, -.46, x) * smoothstep(1.32, 1.22, x); }
-void main() { vec3 v = normalize(uEye * vec3(uHalf, 1., uHalf) - vH), n0 = normalize(vN), n = n0, c; float rough = .3, a = 1.; gDot = length(fwidth(vU)) * 5.;
+void main() { vec3 v = normalize(EYE - vH), n0 = normalize(vN), n = n0, c; float rough = .3, a = 1.; gDot = length(fwidth(vU)) * 5.;
 #ifdef FOOD
   vec3 t = texture2D(map, vU).rgb, q = texture2D(nmap, vU).rgb; vec2 g = q.rg * 2. - 1.; vec3 X = normalize(vX), Z = normalize(cross(X, vec3(0., 1., 0.))); vec3 Y = vec3(0., 1., 0.); n = normalize(X * g.x + Y * sqrt(max(.02, 1. - dot(g, g))) - Z * g.y); rough = q.b; vec3 L = normalize(vec3(0., vI.y - vH.y, vI.z - vH.z)); float w = clamp(.52 + .62 * dot(n, L), .16, 1.25); c = t * vLt * w * 1.12; vec3 sp = vec3(.04);
 #elif defined(TRAY)
