@@ -90,7 +90,7 @@ const L4 = `attribute vec4 iA, iB, iC, l0, l1, l2, l3; uniform float uHalf; unif
 // bottles and cans: the shell is turned toward the eye, so half of it is enough; what the turn hides (the label's front, the square's corners) follows the bottle's own angle
 const BVS = `#include <common>
 #include <fog_pars_vertex>
-${L4} uniform float uTop; varying vec3 vB, vN, vH, vLt, vLm; varying vec4 vI; varying vec2 vS; varying vec3 vC;
+${L4} uniform float uTop; varying vec3 vB, vLt, vLm; centroid varying vec3 vN, vH; varying vec4 vI; varying vec2 vS; varying vec3 vC;
 void main() { vec3 c = iA.xyz, e = uEye * vec3(uHalf, 1., uHalf); float a = position.x + atan(e.x - c.x, e.z - c.z), y = position.y, r = position.z, b = a - iA.w; vec2 nn = normal.xy; float dr = 0.;
 #ifdef SQUARE
   { float k = smoothstep(.150, .138, y), q = b * 2.; float w = k * .085, f = 1. - w * cos(q * 2.); dr = w * 4. * sin(q * 2.) / f; r *= f * (1. - .02 * k); }
@@ -103,7 +103,7 @@ void main() { vec3 c = iA.xyz, e = uEye * vec3(uHalf, 1., uHalf); float a = posi
   vec4 mvPosition = viewMatrix * modelMatrix * vec4(vH * vec3(uHalf, 1., uHalf), 1.); gl_Position = projectionMatrix * mvPosition;
 #include <fog_vertex>
 }`;
-const BFS = HEAD.replace('varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL;', 'varying vec3 vB, vN, vH, vLt, vLm, vC; varying vec4 vI; varying vec2 vS; uniform vec3 uEye; uniform float uHalf, uTop; uniform sampler2D lab; uniform vec4 uLiq[22], uPl[22], uBox; uniform vec3 uCapC[22];') + `
+const BFS = HEAD.replace('varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL;', 'varying vec3 vB, vLt, vLm, vC; centroid varying vec3 vN, vH; varying vec4 vI; varying vec2 vS; uniform vec3 uEye; uniform float uHalf, uTop; uniform sampler2D lab; uniform vec4 uLiq[22], uPl[22], uBox; uniform vec3 uCapC[22];') + `
 // one of the case's upright lamps, seen along d from p: a bright line w wide
 float strip(vec3 p, vec3 d, float x, float w) { vec2 o = vec2(x, uBox.w) - p.xz; float l = dot(d.xz, d.xz) + 1e-6, t = dot(o, d.xz) / l; if (t < 0.) return 0.; float y = p.y + d.y * t, q = abs(o.x * d.z - o.y * d.x) / sqrt(l); return smoothstep(w, w * .35, q) * smoothstep(.24, .34, y) * smoothstep(2.06, 1.96, y); }
 float lamps(vec3 p, vec3 d, float w) { return vI.y == vI.z ? 0. : strip(p, d, vI.y, w) + strip(p, d, vI.z, w); }
@@ -114,7 +114,7 @@ vec3 inside(vec3 p, vec3 d, float k) { vec3 r = 1. / (d + step(abs(d), vec3(1e-4
   if (tf < tz) { vec3 h = p + d * tf; return vLm * (d.y < 0. ? vec3(.80, .81, .80) : vec3(.50)) * clamp(1.15 - 2.2 * (vC.z + .06 - h.z), .35, 1.1) + led; }
   vec3 h = p + d * tz; vec3 bk = vLm * vec3(.52, .53, .54); if (vI.w > 1.5) return bk; float u = (h.x - vC.x) / vS.y, f = (u - floor(u + .5)) * vS.y / .0315, y = h.y - vC.y; vec4 q = uLiq[int(k)], pl = uPl[int(k)]; if (abs(f) > 1. || y > uTop) return bk; float e = sqrt(1. - f * f);
   if (y > pl.x && y < pl.y) return textureLod(lab, cell(k, vec2(.5 + asin(f) / 6.2832, (pl.y - y) / (pl.y - pl.x))), 1.5).rgb * vLm * (.35 + .55 * e); if (y > pl.w) return uCapC[int(k)] * vLm * .6; return q.a > .5 ? exp(-q.rgb * 5. * e) * vLm * (.30 + .42 * e) : q.rgb * vLm * (.3 + .5 * e); }
-void main() { float k = floor(vI.x + .5); int ki = int(k); vec4 lq = uLiq[ki], pl = uPl[ki]; float y = vB.y, r = length(vB.xz) + 1e-5; vec3 v = normalize(uEye * vec3(uHalf, 1., uHalf) - vH), n = normalize(vN), c, sp = vec3(.045); float rough = .28, nv = clamp(dot(n, v), 0., 1.), lit = 1., sheen = 1.; vec3 o = vec3(vB.x, 0., vB.z) / r, base; float u = vS.x * .159155 + .5; vec2 px = vec2(dFdx(u), dFdy(u)); vec2 py = vec2(dFdx(y), dFdy(y)); float fy = abs(py.x) + abs(py.y), w1;
+void main() { float k = floor(vI.x + .5); int ki = int(k); vec4 lq = uLiq[ki], pl = uPl[ki]; float y = vB.y, r = length(vB.xz) + 1e-5; vec3 v = normalize(uEye * vec3(uHalf, 1., uHalf) - vH), n = normalize(vN), c, sp = vec3(.045); float rough = .28, nv = clamp(dot(n, v), .06, 1.), lit = 1., sheen = 1.; vec3 o = vec3(vB.x, 0., vB.z) / r, base; float u = vS.x * .159155 + .5; vec2 px = vec2(dFdx(u), dFdy(u)); vec2 py = vec2(dFdx(y), dFdy(y)); float fy = abs(py.x) + abs(py.y), w1;
   bool film = y > pl.x && y < pl.y, capped = y > pl.w; float ed = min(y - pl.x, pl.y - y);
   if (film) { float h = pl.y - pl.x; base = textureGrad(lab, cell(k, vec2(fract(u), (pl.y - y) / h)), vec2(px.x * .25, -py.x / h * .166), vec2(px.y * .25, -py.y / h * .166)).rgb;
 #ifdef METAL
@@ -152,12 +152,12 @@ void main() { float k = floor(vI.x + .5); int ki = int(k); vec4 lq = uLiq[ki], p
 #else
   vec3 rf = rd.z > .05 ? (rough < .27 ? out1(p, rd, rough) : vLm * .35) * smoothstep(.05, .45, rd.z) : vec3(0.);
 #endif
-  rf += vLm * .42 * smoothstep(.45, -.1, rd.z); rf += uShop * (rough < .1 ? 9. : 1.7 / (rough * 4.)) * lamps(p, rd, .008 + rough * .11); c += F * rf;
+  rf += vLm * .42 * smoothstep(.45, -.1, rd.z); rf += uShop * (rough < .1 ? 9. : 1.7 / (rough * 4.)) * lamps(p, rd, .008 + rough * .11) * smoothstep(.04, .34, nv); /* a lamp caught at the very rim would be a row of white dots */ c += F * rf;
   gl_FragColor = vec4(c, 1.);` + TAIL;
 // a lunch box: tray, dish and lid. The dish is a sheet of points standing as high as the food does; its picture says how each spot is tilted and how it shines
 const DVS = `#include <common>
 #include <fog_pars_vertex>
-${L4} varying vec2 vU; varying vec3 vN, vH, vLt, vT; varying vec3 vX; varying vec4 vI;
+${L4} varying vec2 vU; varying vec3 vLt, vT; centroid varying vec3 vN, vH; varying vec3 vX; varying vec4 vI;
 void main() { float c = cos(iA.w), s = sin(iA.w), ct = cos(iB.x), st = sin(iB.x); vec3 X = vec3(c, 0., -s), Z = vec3(s * ct, -st, c * ct), Y = cross(Z, X); mat3 M = mat3(X, Y, Z); vH = iA.xyz + M * position; vN = M * normal; vX = X; vI = vec4(iB.y, iB.z, iB.w, iA.w); vT = iC.rgb;
 #ifdef FOOD
   vU = uv;
@@ -167,7 +167,7 @@ void main() { float c = cos(iA.w), s = sin(iA.w), ct = cos(iB.x), st = sin(iB.x)
   vec2 q = clamp(position.xz / vec2(.205, .147) + .5, 0., 1.); vLt = mixV(mix(lx(l2, l3, q.x), lx(l0, l1, q.x), q.y)); vec4 mvPosition = viewMatrix * modelMatrix * vec4(vH * vec3(uHalf, 1., uHalf), 1.); gl_Position = projectionMatrix * mvPosition;
 #include <fog_vertex>
 }`;
-const DFS = HEAD.replace('varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL;', 'varying vec2 vU; varying vec3 vN, vH, vLt, vT, vX; varying vec4 vI; uniform vec3 uEye; uniform float uHalf;') + `
+const DFS = HEAD.replace('varying vec2 vU; varying vec3 vP, vN, vE; varying vec4 vL;', 'varying vec2 vU; varying vec3 vLt, vT, vX; centroid varying vec3 vN, vH; varying vec4 vI; uniform vec3 uEye; uniform float uHalf;') + `
 vec3 out1(vec3 p, vec3 d, float rough) { vec3 f = vec3(uHalf, 1., uHalf); return around(p * f, d * f, rough); }
 // the lamp under the shelf above, a line along the case
 float tube(vec3 p, vec3 d, float w) { vec2 o = vec2(vI.y, vI.z) - p.yz; float l = dot(d.yz, d.yz) + 1e-6, t = dot(o, d.yz) / l; if (t < 0.) return 0.; float x = p.x + d.x * t, q = abs(o.x * d.z - o.y * d.y) / sqrt(l); return smoothstep(w, w * .3, q) * smoothstep(-.56, -.46, x) * smoothstep(1.32, 1.22, x); }
@@ -179,7 +179,7 @@ void main() { vec3 v = normalize(uEye * vec3(uHalf, 1., uHalf) - vH), n0 = norma
 #else
   vec3 sp = vec3(.045); rough = .04; { vec2 e = abs(vU); float bow = .010; n = normalize(n0 + vec3(vU.x * bow * 9., 0., vU.y * bow * 9.) + .006 * vec3(sin(vU.x * 61. + vU.y * 23.), 0., sin(vU.y * 53. - vU.x * 31.))); } c = vec3(0.);
 #endif
-  float nv = clamp(dot(n, v), 0., 1.); vec3 F = sp + (max(vec3(1. - rough), sp) - sp) * pow(1. - nv, 5.) * (1. - .7 * rough), rd = reflect(-v, n), p = vH + n * .003; float up = smoothstep(-.2, .5, rd.z);
+  float nv = clamp(dot(n, v), .06, 1.), rim = smoothstep(.04, .34, nv); vec3 F = sp + (max(vec3(1. - rough), sp) - sp) * pow(1. - nv, 5.) * (1. - .7 * rough), rd = reflect(-v, n), p = vH + n * .003; float up = smoothstep(-.2, .5, rd.z);
 #ifdef LITE
   vec3 rf = vLt * mix(.16, .30, up);
 #else
@@ -188,9 +188,9 @@ void main() { vec3 v = normalize(uEye * vec3(uHalf, 1., uHalf) - vH), n0 = norma
 #ifdef FOOD
   rf *= .8; rf += uShop * 5.5 / (1. + rough * 12.) * (tube(p, rd, .02 + rough * .42) + .35 * tube(p, normalize(rd + vec3(.25, .1, .2)), .03 + rough * .4)); c += F * rf * smoothstep(0., .3, dot(vLt, vec3(.5)));
 #elif defined(TRAY)
-  rf += uShop * 1.6 * tube(p, rd, .05); c += F * rf;
+  rf += uShop * 1.6 * tube(p, rd, .05) * rim; c += F * rf;
 #else
-  rf += uShop * (9. * tube(p, rd, .010) + 1.3 * tube(p, rd, .055)); float side = 1. - abs(n0.y); c = F * rf + vLt * (.030 * side + .008); a = clamp(max(F.r, F.g) * .8 + .10 * side + .02, 0., 1.);
+  rf += uShop * (9. * tube(p, rd, .010) + 1.3 * tube(p, rd, .055)) * rim; float side = 1. - abs(n0.y); c = F * rf + vLt * (.030 * side + .008); a = clamp(max(F.r, F.g) * .8 + .10 * side + .02, 0., 1.);
 #endif
   gl_FragColor = vec4(c, a);` + TAIL;
 
@@ -241,15 +241,17 @@ export function loadReal(kind = 'bento') {
 }
 // one such place: M puts it into the station's group
 export class Real {
-  constructor(R, M, g) { const K = R.K; this.R = R; this.g = new THREE.Group(); const G = this.g; G.matrixAutoUpdate = false; G.matrix.copy(M); G.userData.real = 1; const { J } = R, T = (x, r, s) => new THREE.Matrix4().makeTranslation(x, 0, 0).multiply(new THREE.Matrix4().makeRotationY(r)).multiply(new THREE.Matrix4().makeScale(s, s, s));
+  constructor(R, M, g, x0, door) { const K = R.K; this.R = R; this.g = new THREE.Group(); const G = this.g; G.matrixAutoUpdate = false; G.matrix.copy(M); G.userData.real = 1; const { J } = R, T = (x, r, s) => new THREE.Matrix4().makeTranslation(x, 0, 0).multiply(new THREE.Matrix4().makeRotationY(r)).multiply(new THREE.Matrix4().makeScale(s, s, s));
     const add = (n, mat, L, o = 0) => { const m = new THREE.InstancedMesh(R.G[n], mat, L.length); L.forEach((q, i) => m.setMatrixAt(i, q)); m.matrixAutoUpdate = false; m.renderOrder = o; m.frustumCulled = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2.2, 0), n[0] === 'b' || n[0] === 'e' ? 14.5 : 3.8); G.add(m); return m; }, two = s => [T(0, 0, s), T(0, Math.PI, s)]; this.sides = two(4);
     const pair = J.once ? [T(0, 0, 4)] : two(4); this.near = [add('stall', R.mat, pair, -4)]; this.away = [add('stallF', R.mat, pair, -4)]; this.goods = R.things.map(t => ({ t, now: new Int8Array(t.n).fill(-1), was: new Int8Array(t.n).fill(-1), M: t.L.map(([shape, mat]) => { const s = K.shape(shape), g = new THREE.InstancedBufferGeometry(); for (const k in s) k === 'idx' ? g.setIndex(s.idx) : g.setAttribute(k, s[k]); const a = new THREE.InstancedInterleavedBuffer(new Float32Array(t.n * 12), 12).setUsage(THREE.DynamicDrawUsage), l = new THREE.InstancedInterleavedBuffer(new Uint8Array(t.n * 16), 16).setUsage(THREE.DynamicDrawUsage); ['iA', 'iB', 'iC'].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(a, 4, i * 4))); ['l0', 'l1', 'l2', 'l3'].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(l, 4, i * 4, true))); g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.renderOrder = t.order; m.frustumCulled = false; m.userData.a = a; m.userData.l = l; m.visible = false; G.add(m); return m; }) }));
-    this.look = new THREE.Vector3(9, 0, 0); this.at = new THREE.Vector3(1e9, 0, 0); if (R.G.glass) add('glass', K.glass, pair, 3); { const L = [T(-6.25, 0, 8), T(6.25, 0, 8)]; this.near.push(add('bay', R.mat, L, -4)); this.away.push(add('bayF', R.mat, L, -4)); } { const L = [T(0, 0, 16).setPosition(0, .012, 0)]; this.near.push(add('edge', R.mat, L, -3)); this.away.push(add('edgeF', R.mat, L, -3)); }
-    const f = new THREE.PlaneGeometry(J.zone[0] * 2, J.zone[1] * 2).rotateX(-Math.PI / 2); f.setAttribute('lit', new THREE.BufferAttribute(new Uint8Array(16), 4, true)); const q = new THREE.Mesh(f, R.floor); q.renderOrder = -3; q.position.y = .008; /* thin layers lie millimetres above one another; a slope offset would let them show through walls when seen from the side */ q.matrixAutoUpdate = false; q.updateMatrix(); G.add(q); g.add(G); this.inv = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.m = new THREE.Matrix4();
+    this.look = new THREE.Vector3(9, 0, 0); this.at = new THREE.Vector3(1e9, 0, 0); if (R.G.glass) add('glass', K.glass, pair, 3); this.door = R.G.doorl && (door || { o: 0 }); this.leaf = this.door ? [['doorl', -1], ['doorr', 1]].map(([n, s]) => [s, add(n, R.mat, pair, -4), add(n + 'g', K.glass, pair, 3)]) : []; { const L = [T(-6.25, 0, 8), T(6.25, 0, 8)]; this.near.push(add('bay', R.mat, L, -4)); this.away.push(add('bayF', R.mat, L, -4)); } { const L = [T(0, 0, 16).setPosition(0, .012, 0)]; this.near.push(add('edge', R.mat, L, -3)); this.away.push(add('edgeF', R.mat, L, -3)); }
+    const f = new THREE.PlaneGeometry(J.zone[0] * 2, J.zone[1] * 2).rotateX(-Math.PI / 2); if (x0 != null) for (const i of [0, 2]) f.attributes.position.setX(i, x0); /* a stairwell reaches into this piece */ f.setAttribute('lit', new THREE.BufferAttribute(new Uint8Array(16), 4, true)); const q = new THREE.Mesh(f, R.floor); q.renderOrder = -3; q.position.y = .008; /* thin layers lie millimetres above one another; a slope offset would let them show through walls when seen from the side */ q.matrixAutoUpdate = false; q.updateMatrix(); G.add(q); g.add(G); this.inv = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.m = new THREE.Matrix4();
     const s = this.feet = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), K.shade, 48); s.frustumCulled = false; s.count = 0; s.renderOrder = 1; G.add(s); G.updateMatrixWorld(true);
     // several such places share their materials: each sets where the eye and the sun are, seen from itself, just before it is drawn
     this.eye = new THREE.Vector3(); this.sun = new THREE.Vector3(0, 1, 0); this.half = 1; const me = this, O = K.own, set = function (r, s, c, g, m) { O.uEye.value.copy(me.eye); O.uSun.value.copy(me.sun); O.uHalf.value = me.half; O.uCap.value.copy(R.cap); O.uEcap.value = J.envcap; O.uEc.value.copy(R.ec); O.uZone.value.copy(R.zone); O.uSteel.value.copy(R.steel); O.uBox.value.copy(R.box); O.emap.value = R.env; if (m.userData.at !== me) { m.userData.at = me; m.uniformsNeedUpdate = true; } }; for (const m of G.children) if (m !== s) m.onBeforeRender = set; }
   frame(eye) { const G = this.g, e = this.eye; this.inv.copy(G.matrixWorld).invert(); e.copy(eye).applyMatrix4(this.inv); this.sun.copy(RU.uSunW.value).transformDirection(this.inv); const d = Math.hypot(Math.max(0, Math.abs(e.x) - 3), e.z, e.y - 1.5); G.visible = d < 260; this.half = e.z < 0 ? -1 : 1; this.sort(e, d); const afar = d / Math.max(1, RU.zoom) > (this.afar ? 20 : 22); if (afar !== this.afar) { this.afar = afar; for (const m of this.near) m.visible = !afar; for (const m of this.away) m.visible = afar; } if (d < 45) RU.on = 1;
+    if (this.door) { const t = performance.now(), dt = Math.min(.1, (t - (this.t || t)) / 1000), D = this.door, by = p => p.x > 1.9 && p.x < 4.7 && Math.abs(p.z) < 1.0; this.t = t; let want = e.y > -.5 && e.y < 2.6 && by(e) ? 1 : 0; for (let i = 0; i < RU.feet.length && !want; i += 3) { const p = this.v.set(RU.feet[i], RU.feet[i + 1], RU.feet[i + 2]).applyMatrix4(this.inv); if (Math.abs(p.y) < .3 && p.x > 2.55 && p.x < 3.75 && Math.abs(p.z) < .6) want = 1; }
+      if (D.o !== want) { D.o += Math.max(-dt / .9, Math.min(dt / .6, want - D.o)); const k = D.o * D.o * (3 - 2 * D.o) * .475; for (const [s, a, b] of this.leaf) for (const m of [a, b]) { m.setMatrixAt(0, this.m.makeScale(4, 4, 4).setPosition(0, 0, s * k)); m.instanceMatrix.needsUpdate = true; } } }
     const F = RU.feet, q = this.v, S = this.feet; let n = 0; for (let i = 0; i < F.length && n < 48; i += 3) { q.set(F[i], F[i + 1], F[i + 2]).applyMatrix4(this.inv); if (Math.abs(q.y) > .3 || Math.abs(q.x) > 12.6 || Math.abs(q.z) > 5.5) continue; S.setMatrixAt(n++, this.m.makeScale(1.05, 1, 1.05).setPosition(q.x, .026, q.z)); } S.count = n; S.visible = n > 0; if (n) S.instanceMatrix.needsUpdate = true; }
   // which goods are drawn how: fine ones close to the eye, plain ones further off, none outside the view. Looked at again when the eye has moved or turned a little
   sort(e, d) { const h = this.R.J.once ? 1 : this.half, V = this.v.copy(RU.look).transformDirection(this.inv), z = Math.max(1, RU.zoom), off = !this.R.J.once && Math.abs(e.z) < 1.12 || d > 60; /* the goods of the side you stand on; the other side's are behind the wall */

@@ -17,13 +17,14 @@ def unhide(n): # a point that sits inside another part got no light at all and w
     print(n, 'hidden points', c); LI[n] = L
 [unhide(n) for n in ('stall', 'bay', 'edge')]
 P_ = np.asarray(AR['bay']['p']); near_ = abs(abs(P_[:, 2]) - CZ) < .12; arm = near_ & (abs(P_[:, 0]) > .15) & (abs(P_[:, 0]) < 1.05) & (P_[:, 1] > 3.3) & (P_[:, 1] < roof(CZ) - .30); top_ = near_ & (abs(P_[:, 0]) < .17) & (P_[:, 1] > 3.) & (P_[:, 1] < 4.); m_ = LI['bay'][top_ | arm].max(0) * .55; LI['bay'][arm] = np.maximum(LI['bay'][arm], m_) # the slanting arms: one side was worked out from within
-LI.update({n: np.zeros((len(AR[n]['p']), 3), np.float32) for n in ('glass', 'doorglass', 'door') if n in AR})
-if 'door' in AR: LI['door'][:] = LI['stall'][(np.asarray(AR['stall']['p'])[:, 0] > L - .15) & (np.asarray(AR['stall']['p'])[:, 1] < 2.2)].mean(0)
+LI.update({n: np.zeros((len(AR[n]['p']), 3), np.float32) for n in ('glass', 'doorl', 'doorr', 'doorlg', 'doorrg') if n in AR})
+for n in ('doorl', 'doorr'):
+    if n in AR: LI[n][:] = LI['stall'][(np.asarray(AR['stall']['p'])[:, 0] > L - .15) & (np.asarray(AR['stall']['p'])[:, 1] < 2.2)].mean(0)
 blob = bytearray(); META = dict(cap=[float(c) for c in CAP], envcap=EC, once=ONCE, zone=[ZX, HW], env=[0, 1.6, 3.35], steel=K.trim['steel'][:2], mesh={}, inst={}, press=int((AR['stall']['s'] == K.PS).any()))
 def put(M, k, a):
     while len(blob) % 4: blob.append(0)
     M[k] = len(blob); blob.extend(a.tobytes())
-for n in [n for n in ('stall', 'glass', 'bay', 'edge', 'door', 'doorglass') if n in AR]:
+for n in [n for n in ('stall', 'glass', 'bay', 'edge', 'doorl', 'doorr', 'doorlg', 'doorrg') if n in AR]:
     A = AR[n]; sc = 8. if n == 'bay' else 16. if n == 'edge' else 4.; o = np.argsort(A['s'][A['i'][:, 0]], kind='stable'); I = A['i'][o]; S_ = A['s'][I[:, 0]]; N = A['n'] / np.linalg.norm(A['n'], axis=1, keepdims=True); M = dict(scale=sc, count=len(A['p']), groups=[[int(np.argmax(S_ == g)) * 3, int((S_ == g).sum()) * 3, int(g)] for g in np.unique(S_)], index=len(I) * 3)
     P = np.zeros((len(A['p']), 4), np.int16); P[:, :3] = np.clip(np.round(A['p'] / sc * 32767), -32767, 32767); put(M, 'pos', P); q8 = np.zeros((len(N), 4), np.int8); q8[:, :3] = np.round(N * 127); put(M, 'nor', q8); put(M, 'uv', A['u'].astype(np.float32)); L8 = np.zeros((len(N), 4), np.uint8); L8[:, :3] = np.round(enc(LI[n]) * 255); L8[:, 3] = np.round(np.clip(A['e'], 0, 1) * 255); put(M, 'lit', L8); put(M, 'idx', I.astype(np.uint16 if len(N) < 65536 else np.uint32))
     if len(A['f']): # from afar every plain surface takes its colour from one spot of the goods' picture, so that a whole shop is drawn in two or three goes

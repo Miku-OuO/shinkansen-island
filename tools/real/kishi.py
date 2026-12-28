@@ -79,5 +79,8 @@ for x in (.55, 1.35, 2.15, 2.75):
     for s in (1, -1): lamp('stall', (x - .04, 2.3075, s * .92 - .04), X, Z, .08, .08, 70)
 lamp('stall', (-2.6, 2.3075, -.1), X, Z, 1.6, .14, 30)
 for s in (1, -1): [plain((-L - .105 if s > 0 else L + .105, 2.365, s * (FZ + .006)), X if s > 0 else NX, Y, 2 * L + .21, .06, 'navy'), plain((s * (L + .106), 2.365, s * (FZ + .006)), NZ if s > 0 else Z, Y, 2 * FZ + .012, .06, 'navy')]
-# ---- the door's leaf, drawn apart so that it can slide ----
-K.obj('door'); [K.box(L - .045, L - .010, *y, *z, 'steel', 'frbltu', .4) for y, z in (((.015, .10), (-DW, DW)), ((2.03, 2.10), (-DW, DW)), ((.10, 2.03), (-DW, -DW + .05)), ((.10, 2.03), (DW - .05, DW)))]; K.obj('doorglass'); K.quad((L - .028, .10, DW - .05), NZ, Y, 2 * DW - .10, 1.93, (0, 0, 1, 1), 0, 9); K.obj('stall')
+# ---- the door's two leaves, drawn apart so that they can slide into the wall ----
+for n, a, b in (('doorl', -DW, -.002), ('doorr', .002, DW)):
+    K.obj(n); [K.box(L - .045, L - .010, *y, *z, 'steel', 'frbltu', .4) for y, z in (((.015, .10), (a, b)), ((2.03, 2.10), (a, b)), ((.10, 2.03), (a, a + .045)), ((.10, 2.03), (b - .045, b)))]
+    K.obj(n + 'g'); K.quad((L - .028, .10, b - .045), NZ, Y, b - a - .09, 1.93, (0, 0, 1, 1), 0, 9)
+K.obj('stall')
