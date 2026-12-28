@@ -18,7 +18,7 @@ import * as RID from './riders.js?v=42';
 import { FolkCrowd, Folk, FOLK, startFolk } from './folk.js?v=5';
 import { Foot, yawOf, DOPEN } from './platform.js?v=8';
 import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo, patchCar, CARM, CU, carInfo, winOf, occRow, occFree, occWrite, occCars } from './shell.js?v=1';
-import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=13'; import { RU } from './real.js?v=4';
+import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=14'; import { RU } from './real.js?v=4';
 import { noseParts, NOSES } from './nose.js?v=4';
 import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=3';
 import { U as TKU, ready as trackReady, material as trackMat, Near as TrackNear } from './track.js?v=3';
