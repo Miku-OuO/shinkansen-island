@@ -2,9 +2,10 @@
 Generic shapes after the usual sizes of each kind (no maker's design). Result: things.bin = corners (x forward, y up, z right; mm), way they look, part, shade."""
 import bpy, bmesh, sys, math, json, gzip, os, numpy as np
 OUT = sys.argv[-1]; bpy.ops.wm.read_factory_settings(use_empty=True); SC = bpy.context.scene; RES = []
+# people: 8 skin 9 hair 10 coat 11 left leg 12 right leg 13 left arm 14 right arm 15 shoes and bag (the page swings legs and arms)
 # parts: 0 paint 1 glass 2 black (tyres, seams, grille) 3 grey metal 4 head lamp 5 tail lamp 6 taxi sign 7 lamp head 8 number plate / white
 def newmesh(name, V, F, M, smooth=True, sub=0, crease=()):
-    me = bpy.data.meshes.new(name); me.from_pydata(V, [], F); [me.materials.append(bpy.data.materials.get(f'm{k}') or bpy.data.materials.new(f'm{k}')) for k in range(9)]; me.validate()
+    me = bpy.data.meshes.new(name); me.from_pydata(V, [], F); [me.materials.append(bpy.data.materials.get(f'm{k}') or bpy.data.materials.new(f'm{k}')) for k in range(16)]; me.validate()
     for p, m in zip(me.polygons, M): p.material_index = m; p.use_smooth = smooth
     o = bpy.data.objects.new(name, me); SC.collection.objects.link(o); return o
 def car(name, L, W, H, belt, hood, cowl, roof0, roof1, tail, wr, sill=.2, boxy=0., nose=.72, deck=None, fr=.17, rr=.17):
@@ -74,6 +75,20 @@ def tube(pts, r, m=3, N=6):
 def bx(x0, x1, z0, z1, y0, y1, m): v = [(x, z, y) for x in (x0, x1) for z in (z0, z1) for y in (y0, y1)]; return newmesh('b', v, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], [m] * 6, False)
 done([tube([(0, 0, 0), (0, 0, 1.2), (0, 0, 8.2), (.25, 0, 8.85), (.9, 0, 9.1), (1.9, 0, 9.18)], [.1, .085, .055, .05, .045, .04]), bx(-.14, .14, -.14, .14, 0, .5, 3), bx(1.7, 2.6, -.15, .15, 9.12, 9.24, 3), bx(1.85, 2.5, -.11, .11, 9.09, 9.125, 7)], 'lamp')
 done([tube([(0, 0, 0), (0, 0, 8.6)], [.15, .11], 3, 8), bx(-.04, 1.1, -.03, .03, 6.0, 6.06, 3), bx(.75, 1.35, -.09, .09, 5.93, 6.02, 3), bx(.8, 1.3, -.07, .07, 5.9, 5.935, 7), bx(-.06, .06, -.75, .75, 8.1, 8.2, 3), bx(-.06, .06, -.75, .75, 7.4, 7.48, 3), bx(-.22, .22, .16, .6, 6.7, 7.3, 3)], 'pole')
+def loft(rings, m, N=8): # rings = (x, z, y, half depth, half width)
+    v = [(x + math.cos(2 * math.pi * k / N) * a, z + math.sin(2 * math.pi * k / N) * b, y) for x, z, y, a, b in rings for k in range(N)]; f = [(i * N + k, i * N + (k + 1) % N, (i + 1) * N + (k + 1) % N, (i + 1) * N + k) for i in range(len(rings) - 1) for k in range(N)]; f += [tuple(range(N))[::-1], tuple((len(rings) - 1) * N + k for k in range(N))]; return newmesh('l', v, f, [m] * len(f))
+def person(woman): # small far figures, 1.7 and 1.6 m tall
+    h = 1.6 if woman else 1.71; k = h / 1.71; Q = []; hem = .52 if woman else .80; sw = .185 if woman else .22
+    Q.append(loft([(0, 0, hem * k, .15 if woman else .135, .2 if woman else .185), (0, 0, .98 * k, .125, .165), (0, 0, 1.12 * k, .115, .15 if woman else .17), (.01, 0, 1.30 * k, .125, sw - .01), (0, 0, 1.41 * k, .095, sw), (0, 0, 1.455 * k, .06, .09), (0, 0, 1.50 * k, .05, .052)], 10))
+    Q.append(loft([(.015, 0, 1.47 * k, .045, .045), (.03, 0, 1.51 * k, .07, .055), (.02, 0, 1.58 * k, .095, .072), (.005, 0, 1.65 * k, .09, .072), (0, 0, 1.70 * k, .05, .04)], 8)); 
+    Q.append(loft([(-.045, 0, (1.36 if woman else 1.51) * k, .05, .075), (-.045, 0, 1.55 * k, .07, .085), (-.02, 0, 1.63 * k, .095, .088), (-.008, 0, 1.70 * k, .085, .07), (-.005, 0, 1.735 * k, .04, .035)], 9))
+    for sgn, a, b in ((-1, 11, 13), (1, 12, 14)):
+        z = sgn * .088; Q.append(loft([(0, z, .84 * k, .085, .085), (.005, z, .5 * k, .058, .058), (-.01, z, .28 * k, .05, .05), (0, z, .07 * k, .036, .036)], a, 6)); Q.append(loft([(.05, z, 0, .125, .045), (.045, z, .05 * k, .115, .042), (0, z, .1 * k, .05, .04)], a, 6))
+        z = sgn * (sw + .035); Q.append(loft([(0, z - sgn * .03, 1.40 * k, .05, .05), (-.01, z, 1.12 * k, .044, .042), (.03, z + sgn * .01, .84 * k, .034, .032), (.04, z + sgn * .01, .76 * k, .03, .024)], b, 6))
+    if woman: Q.append(bx(-.09, .13, .235, .32, .66, .9, 15))
+    else: Q.append(bx(-.24, -.11, -.13, .13, 1.0, 1.4, 15))
+    return Q
+for z, nm in ((0, 'man'), (1, 'woman')): o = join(person(z), nm); md = o.modifiers.new('d', 'DECIMATE'); md.ratio = .42; bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier='d'); LOW.append((nm, *give(o))); bpy.data.objects.remove(o); print(nm, len(LOW[-1][5]) // 3, 'triangles')
 SET += LOW; H = []; b = b''
 for name, P, N, K, A, I in SET: n = len(P); H += [n, len(I)]; b += (P * 500).round().astype(np.int16).tobytes() + (b'\0\0' if (n * 3) % 2 else b'') + np.stack([*(np.clip(N, -1, 1) * 127).round().astype(np.int8).T.view(np.uint8), (K * 16 + np.clip(A * 15, 0, 15)).round().astype(np.uint8)], 1).tobytes() + I.astype(np.uint16).tobytes() + (b'\0\0' if len(I) % 2 else b'')
 open(OUT + '/things.bin', 'wb').write(gzip.compress(np.array([len(SET), *H], np.uint32).tobytes() + b, 9)); print(os.path.getsize(OUT + '/things.bin') >> 10, 'KB')
