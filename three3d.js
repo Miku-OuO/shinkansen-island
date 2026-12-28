@@ -21,6 +21,7 @@ import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo,
 import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=15'; import { RU } from './real.js?v=5';
 import { noseParts, NOSES } from './nose.js?v=4';
 import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=3';
+import { groundInit, groundCan, groundHas, groundKeys, groundFrame, groundBusy } from './ground.js?v=1';
 import { U as TKU, ready as trackReady, material as trackMat, Near as TrackNear } from './track.js?v=3';
 import { setBed, bedAt } from './bed.js?v=1';
 const SK = window.SK;
@@ -486,11 +487,11 @@ function facPatch(m, kind = 0) { m.extensions = { derivatives: true }; /* fwidth
       float far = smoothstep( .3, .9, max( fwidth( vEmissiveMapUv.x ), fwidth( vEmissiveMapUv.y ) ) ); totalEmissiveRadiance *= mix( e * step( home ? .66 : .68, h1 ) * ( .5 + .4 * h3 ), lum * vec3( 1., .82, .6 ) * .2, uFacK > 1.5 ? 0. : far );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=35', import.meta.url), { type: 'module' });
+function wworker() { if (WK) return WK; WK = new Worker(new URL('./worldworker.js?v=36', import.meta.url), { type: 'module' });
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini, sw: r.sw ? r.km[r.sw[0]] : null, st: Object.fromEntries(r.st.map(s => [s[0], r.km[s[2]]])) }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   for (const k in TRACK) setBed(k, TRACK[k].t, nm => { const s = TJ.stations.find(s => s[0] === k && s[1] === nm); return s && s[2]; }, SK.RAIL[k].mini);
-  Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({})), loadHouses(renderer)]).then(([, px]) => WK.postMessage({ type: 'init', trk: trackReady(renderer), kit: housePlan(), flats: flats(), rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
+  Promise.all([smReady, fetch('plateau/index.json').then(r => r.json()).catch(() => ({})), loadHouses(renderer)]).then(([, px]) => WK.postMessage({ type: 'init', trk: trackReady(renderer), kit: housePlan(), flats: flats(), ground: groundKeys(renderer), rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
   WK.onmessage = e => { const r = e.data, c = CH.get(r.key); if (!c || c.id !== r.id) { r.photo && r.photo.close && r.photo.close(); return; } if (r.err) { console.warn('chunk', r.err); c.state = 'err'; c.t = performance.now(); return; } c.state = 'built'; upQ.push(r); kick(); }; return WK; }
 const keyOf = (z, x, y) => z + '/' + x + '/' + y;
 // lod: 1 full buildings (pitched roofs, doors, footings), 0 far away (same walls, flat roofs from the aerial photo, no sheds). A chunk
@@ -760,7 +761,7 @@ async function loadPL(n, s) { const e = { s }; PLL.set(n, e);
 function placePL() { for (const [n, e] of PLL) { if (!e.grp) continue; const ck = origin.lat + '|' + [...CH.values()].reduce((a, c) => a + (c.hs ? c.id : 0), 0); if (e.ck === ck) continue; e.ck = ck; const s = e.s, [x, z] = toW(s.lat, s.lon), kx0 = 111320 * Math.cos(s.lat * R2), d = [];
     for (const q of e.smp) { const g = groundOpt(s.lat - q[1] / ky, s.lon + q[0] / kx0); if (g != null) d.push(Math.max(0, g) - q[2]); }
     if (d.length > 5) { d.sort((a, b) => a - b); e.off = d[d.length >> 1]; } const y = e.off ?? -1e4, q = e.grp.position; if (!e.fz) { freeze(e.grp); e.fz = 1; } if (q.x !== x || q.y !== y || q.z !== z || !e.pd) { e.pd = 1; q.set(x, y, z); e.grp.updateMatrix(); e.grp.updateMatrixWorld(true); } } }
-function plateauNear(lat, lon) { if (!PLX) return; for (const n in PLX) { const s = PLX[n], d = Math.hypot((s.lon - lon) * KXF, (s.lat - lat) * ky); if (d < 2500 && !PLL.has(n)) loadPL(n, s); }
+function plateauNear(lat, lon) { if (!PLX) return; for (const n in PLX) { const s = PLX[n], d = Math.hypot((s.lon - lon) * KXF, (s.lat - lat) * ky); if (d < 2500 && !PLL.has(n) && !groundHas(n, renderer)) loadPL(n, s); }
   for (const [n, e] of PLL) { const s = e.s; if (Math.hypot((s.lon - lon) * KXF, (s.lat - lat) * ky) > 6000) { if (e.grp) { root.remove(e.grp); e.grp.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o.userData.g0) o.userData.g0.dispose(); if (!o.userData.fac) o.material.map && o.material.map.dispose(); o.material.dispose(); } }); } PLL.delete(n); } }
   placePL(); }
 // which chunks we want, most important first
@@ -2534,7 +2535,7 @@ function frame(t) {
     // night: the lead car's headlights light the track ahead; stations nearby glow with platform lighting
     const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[cs.rv ? cs.n - 1 : 0].holder : null, hx = cs.rv ? -1 : 1;
     if (HL) { if (hc && (nt > 0 || cs.tun)) { hc.updateMatrixWorld(true); HL.position.set(hx * (CL - .5) / 2, 1.2, 0).applyMatrix4(hc.matrixWorld); HL.target.position.set(hx * ((CL - .5) / 2 + 120), -2, 0).applyMatrix4(hc.matrixWorld); HL.intensity = 4 * Math.max(nt, cs.tun ? 1 : 0); } else HL.intensity = 0; }
-    if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt); uPL.value = .3 + .22 * nt; PGL.value = .5 + .1 * nt; uTop.value = nt; uNit.value = nt; realLight(day, nt, ovc, hor, sa); if (HDN) { const k = cl01((HDN.g.position.y + HDN.inn.top - camera.position.y) / 3); sun.intensity *= 1 - .85 * k; hemi.intensity = lerp(hemi.intensity, 2.1, k); PGL.value *= 1 - .8 * k; hemi.color.lerp(_c2.setRGB(1, .98, .94), k); hemi.groundColor.lerp(_c2.setRGB(.55, .52, .48), k); } // lit by the lamps down there
+    if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt); uPL.value = .3 + .22 * nt; PGL.value = .5 + .1 * nt; uTop.value = nt; uNit.value = nt; realLight(day, nt, ovc, hor, sa); groundInit(renderer, WXU, DET_T); groundFrame({ root, gate: gateAdd, toW, kx: KXF, lat: origin.lat - camera.position.z / ky, lon: origin.lon + camera.position.x / KXF, cam: camera, px: TKU.uPx.value, nt, hr: SK.simSec() / 3600 % 24, hor, top, sun, hide: !!HDN }); if (groundBusy()) DRYMORE = true; if (HDN) { const k = cl01((HDN.g.position.y + HDN.inn.top - camera.position.y) / 3); sun.intensity *= 1 - .85 * k; hemi.intensity = lerp(hemi.intensity, 2.1, k); PGL.value *= 1 - .8 * k; hemi.color.lerp(_c2.setRGB(1, .98, .94), k); hemi.groundColor.lerp(_c2.setRGB(.55, .52, .48), k); } // lit by the lamps down there
     const st = p.stop ? p.stop : null; if (STL.length) { const ps = st && !followSt ? cs.head : followSt ? cs.head : null;
       for (let i = 0; i < STL.length; i++) { const l = STL[i]; if (ps && nt > 0) { l.position.set(ps[0] + Math.cos(cs.heading) * (i ? 90 : -90), ps[1] + 7, ps[2] + Math.sin(cs.heading) * (i ? 90 : -90)); l.intensity = 30 * nt; } else l.intensity = 0; } } }
   REC.at('鏡頭車內'); // camera
