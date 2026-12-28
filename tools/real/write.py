@@ -1,7 +1,7 @@
 # third part of stall.py: the files for the page (run again alone with ONLYWRITE=1 to change only this)
 from PIL import Image, ImageFilter
 Q = np.load(os.path.join(DIR, 'light_%s.npz' % SHOP)); FLO, ENV = Q['FLO'], Q['ENV']; LI = {n: Q[n] for n in ('stall', 'prox', 'bay', 'edge')}
-CAP = [max(np.percentile(np.concatenate([v[:, k] for v in LI.values()]), 99.7), np.percentile(FLO[..., k], 99.9)) for k in range(3)]; print('brightest', [round(float(c), 2) for c in CAP])
+CAP = [max(1e-3, np.percentile(np.concatenate([v[:, k] for v in LI.values()]), 99.7), np.percentile(FLO[..., k], 99.9)) for k in range(3)]; print('brightest', [round(float(c), 2) for c in CAP])
 enc = lambda v: np.sqrt(np.clip(v / np.array(CAP, np.float32), 0, 1))
 def soft(a, r): # a little smoother, without the grain of few samples
     p = np.pad(a, ((9, 9), (9, 9), (0, 0)), 'edge'); f = np.exp(-.5 * (np.arange(-9, 10) / r) ** 2); f /= f.sum(); p = np.apply_along_axis(lambda v: np.convolve(v, f, 'same'), 0, p); return np.apply_along_axis(lambda v: np.convolve(v, f, 'same'), 1, p)[9:-9, 9:-9]
@@ -35,7 +35,7 @@ for n in [n for n in ('stall', 'glass', 'bay', 'edge', 'doorl', 'doorr', 'doorlg
     A = AR[n]; sc = 8. if n == 'bay' else 16. if n == 'edge' else 4.; o = np.argsort(A['s'][A['i'][:, 0]], kind='stable'); I = A['i'][o]; S_ = A['s'][I[:, 0]]; N = A['n'] / np.linalg.norm(A['n'], axis=1, keepdims=True); M = dict(scale=sc, count=len(A['p']), groups=[[int(np.argmax(S_ == g)) * 3, int((S_ == g).sum()) * 3, int(g)] for g in np.unique(S_)], index=len(I) * 3)
     P = np.zeros((len(A['p']), 4), np.int16); P[:, :3] = np.clip(np.round(A['p'] / sc * 32767), -32767, 32767); put(M, 'pos', P); q8 = np.zeros((len(N), 4), np.int8); q8[:, :3] = np.round(N * 127); put(M, 'nor', q8); put(M, 'uv', A['u'].astype(np.float32)); L8 = np.zeros((len(N), 4), np.uint8); L8[:, :3] = np.round(enc(LI[n]) * 255); L8[:, 3] = np.round(np.clip(A['e'], 0, 1) * 255); put(M, 'lit', L8); put(M, 'idx', I.astype(np.uint16 if len(N) < 65536 else np.uint32))
     if n == 'prox': put(M, 'uvf', np.round(np.clip(A['u'], 0, 1) * 65535).astype(np.uint16)); 
-    if n == 'prox': # a bottle is a folded card then, a dish its top; the back rows are not seen
+    if n == 'prox' and K.inst: # a bottle is a folded card then, a dish its top; the back rows are not seen
         F = []
         for q in K.inst:
             b, r_, c_ = q['v']
