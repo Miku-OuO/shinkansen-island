@@ -12,7 +12,7 @@ export const EYEP = [0, 1.6, -.088], HEADL = 5; // the point between the eyes in
 // ---------- looks ----------
 const LOOKS = {
   m: { sh: .166, wide: 1.0, waist: .96, skin: '#f0c8a2', type: 'm', hair: '#33304a', cut: 'side', age: 27, smile: .55, make: 0, seed: .613, top: '#46586b', trou: 0x4b5466, shoe: 0xe9e8e4, sole: 0xffffff, kind: 'knit', folk: { head: 'hm1', hair: 'h_m2', out: 'o_knit', sh: .142 } },
-  f: { sh: .143, wide: .88, waist: .80, skin: '#f8d2b2', type: 'f', hair: '#7a4a34', cut: 'bob', age: 25, smile: .5, make: .45, seed: .241, top: '#c9b89b', trou: 0x46506a, shoe: 0x6b4a36, sole: 0x2a211b, kind: 'cardigan', folk: { head: 'hf1', hair: 'h_bob', out: 'o_knit', sh: .112 } },
+  f: { sh: .143, wide: .88, waist: .80, skin: '#f8d2b2', type: 'f', hair: '#7a4a34', cut: 'bob', age: 25, smile: .5, make: .45, seed: .241, top: '#8ba3b4', trou: 0x46506a, shoe: 0x6b4a36, sole: 0x2a211b, kind: 'cardigan', folk: { head: 'hf1', hair: 'h_bob', out: 'o_knit', sh: .112 } },
   s: { sh: .143, wide: .88, waist: .79, skin: '#ffdcc6', type: 'f', hair: '#5a3730', cut: 'staff', eye: 4, age: 25, smile: .9, make: 1, seed: .377, top: '#27334f', trou: 0x222d47, shoe: 0x15161a, sole: 0x0d0e10, kind: 'uniform', cap: 1 } };
 
 // ---------- pictures: one 1024 sheet per person: the torso all round, the face, cloth and hair ----------
@@ -196,7 +196,7 @@ export class FolkWalker extends Walker { constructor(size = 1) { super(null, siz
 // ---------- you ----------
 // on a seat of the train: the hip joints above the cushion (its top is at .50), the wrists on the thighs
 export const SITH = .575, RESTY = .662, RESTZ = -.165;
-const LAP = mixPose(HP.flat, HP.relax, .55), DESK = mixPose(HP.flat, HP.relax, .42), SOAP = mixPose(HP.flat, HP.relax, .75), PINCH = mixPose(HP.relax, HP.fist, .42), HOOK = mixPose(HP.flat, HP.fist, .09), ln3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
+export const FLATH = mixPose(HP.flat, HP.relax, .25); const LAP = mixPose(HP.flat, HP.relax, .55), DESK = mixPose(HP.flat, HP.relax, .42), SOAP = mixPose(HP.flat, HP.relax, .75), PINCH = mixPose(HP.relax, HP.fist, .42), HOOK = mixPose(HP.flat, HP.fist, .09), ln3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
 // from the lap to a handle: up over the edge of the desk with an open hand, which closes as it arrives. k 0 .. 1
 function reachTo(a, b, k) { const u = sm(0, .82, k), g = sm(.62, 1, k), up = 4 * u * (1 - u), at = ln3(a.at, b.at, u); at[1] += .055 * up; at[2] += .035 * up; const op = mixPose(HP.open, HP.relax, .35); return { at, f: ln3(a.f, b.f, sm(0, .7, k)), p: ln3(a.p, b.p, u), pole: b.el ? ln3(a.pole, b.el, u) : a.pole, hp: g > 0 ? mixPose(op, b.hp, g) : mixPose(a.hp, op, sm(0, .5, k)) }; }
 // A hand on the table of the seat in front (or on the wall, or out of the armrest). what: 'lev' its fingers round the lever, 'edge' over the upper edge of the table, 'side' over the free edge
@@ -212,7 +212,7 @@ const REAR = [.10, .10, .20, -.85, 0]; function crouch(P, S, k, w, ey) { const q
   S.lean = lerp(S.lean || 0, .42, k); S.knee = lerp(.12, .42, k); S.hip[2] += .05 * k; S.sw = (S.sw || 0) * (1 - k); P.G.position.set(0, 0, 0); for (let i = 0; i < 2; i++) { pose(P, S); S.hip[1] = Math.max(.24, Math.min(.9, S.hip[1] + ey - eyeOf(P).y)); }
   pose(P, S); P.G.updateMatrixWorld(true); const inv = _m.copy(P.G.matrixWorld).invert().clone(); for (const [n, x] of [['R', 1], ['L', -1]]) { const j = V().setFromMatrixPosition(P.b('shin' + n).matrixWorld).applyMatrix4(inv); S.hands[n] = reachTo({ at: [x * .24, S.hip[1] - .1, -.05], f: [-x * .05, -1, -.12], p: [-x, 0, 0], pole: [x * .45, -.75, .5], hp: HP.relax }, { at: [j.x + x * .01, j.y + .085, j.z + .10], f: [-x * .15, -.35, -1], p: [0, -1, .3], pole: [x * .8, -.5, .4], hp: LAP }, k); } }
 /* Hangs the body under your eyes. o: { eye (in the scene the body is drawn in), yaw (as the camera: 0 = -z, + = left), pitch, floor, act: 'stand' | 'sit' | 'loo' | 'urinal' | 'wash' | 'drive',
-   seatYaw, move: [x, z] m/s in the scene, down: 0 .. 1 crouching, ph: metres walked, hands: { R, L } points in the scene to hold, lean } */
+   seatYaw, move: [x, z] m/s in the scene, ph: metres walked, hands: { R, L } points in the scene to hold, lean } */
 export class Me { constructor(kind) { this.P = person(kind, true); this.kind = kind; this.y = null; this.w = 0; this.k = {}; this.t = 0; this.md = [0, -1]; }
   update(o, dt) { const P = this.P, G = P.G, a = o.act, seat = a === 'sit' || a === 'loo' || a === 'drive', mv = Math.hypot(...(o.move || [0, 0])), k = ez(dt, 9); this.t += dt;
     if (this.y == null || Math.abs(wrap(o.yaw - this.y)) > 2.6 && a !== this.act) this.y = seat ? o.seatYaw : o.yaw; this.act = a; face(P, blink(this.t), 0, -.0004, 0);
@@ -227,7 +227,8 @@ export class Me { constructor(kind) { this.P = person(kind, true); this.kind = k
     const deskRest = x => { const q = _v.copy(o.rest[x > 0 ? 'R' : 'L']).sub(G.position), l = loc(q.x, q.z); return { at: [l[0], q.y, l[1]], pole: [x * .7, -.6, .35], f: [-x * .16, -.10, -1], p: [x * .10, -1, .05], hp: DESK }; };
     if (seat) { S.hip = [0, a === 'drive' ? .5 : a === 'loo' ? .515 : SITH, 0]; S.lean = a === 'loo' ? .2 : a === 'drive' ? o.lean || .02 : -.2 + (o.fwd || 0); S.hands = o.rest ? { R: deskRest(1), L: deskRest(-1) } : { R: rest(1), L: rest(-1) }; S.knee = a === 'loo' ? .3 : .12; if (a === 'drive') { S.reach = 1.46; S.give = 1.06; } }
     else S.lean = a === 'wash' ? .3 : .03 * w;
-    if (o.down > 0 && a === 'stand') crouch(P, S, o.down, w, o.eye.y - o.floor);
+    // eyes lower than somebody standing has them: the body goes down on its heels as far as they are, whoever moved them (crouching, getting up from a seat, the next step of a stair), or its chest would stand before them
+    { const h = o.eye.y - o.floor, k = a === 'stand' ? cl((1.55 - h) / .61) : 0; if (k > 0) crouch(P, S, k, w, h); }
     // place the body so its eyes are yours; looking down, it also draws back a little, as a neck does
     G.rotation.y = this.y; G.position.set(0, 0, 0); pose(P, S); const e = eyeOf(P), back = a === 'drive' ? -.06 : .045 * sm(.2, 1, -o.pitch), ex = e.x, ezz = e.z - back; G.position.set(o.eye.x - (c * ex + s * ezz), o.floor, o.eye.z - (-s * ex + c * ezz));
     if (o.reach) S.reach = o.reach; let any = false; if (o.wash) { // hands under the tap: one on the other, rubbing slowly; the arms bring them up from your sides and let them sink again. o.wash: { at: where the water runs between them, k: 0..1 }
