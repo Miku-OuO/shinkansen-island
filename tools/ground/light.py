@@ -19,7 +19,7 @@ for k in range(nd_): # the horizon in 20 directions, up to 150 m away
     a = 2 * math.pi * (k + .5) / nd_; hz = np.zeros((H, W)); s = 1.
     while s * R < 150: dx, dy = int(round(math.cos(a) * s)), int(round(math.sin(a) * s)); sh = np.roll(o, (-dy, -dx), (0, 1)); hz = np.maximum(hz, (sh - g - .1) / (math.hypot(dx, dy) * R)); s = s * 1.22 + .7
     vis += 1 / (1 + hz * hz)
-vis = nd.gaussian_filter(vis / nd_, .7); vis = np.where(plat, .62, vis); bl = o - g > 2; vis = np.where(bl & ~plat, nd.maximum_filter(np.where(bl, 0, vis), 5), vis)
+vis = nd.gaussian_filter(vis / nd_, .7); vis = np.where(plat, .8, vis); bl = o - g > 2; vis = np.where(bl & ~plat, nd.maximum_filter(np.where(bl, 0, vis), 5), vis)
 lamp = np.zeros((H, W)); rad = int(34 / R); yy, xx = np.mgrid[-rad:rad + 1, -rad:rad + 1] * R; rnd = np.random.RandomState(5)
 for u, y, w, an, h, arm in Q['lamps']:
     i, j = int((u + math.cos(an) * arm - B[0]) / R), int((w + math.sin(an) * arm - B[1]) / R); e = (h ** 3 / (h * h + (xx * .82) ** 2 + (yy * .82) ** 2) ** 1.5) * (1. if h > 7 else .5); e = np.maximum(0, e - .012); y0, y1, x0, x1 = max(0, j - rad), min(H, j + rad + 1), max(0, i - rad), min(W, i + rad + 1)

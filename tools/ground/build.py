@@ -32,7 +32,7 @@ V = lambda u, y, w, c, ao=255, nx=0, nz=0, e=0: (u, y, w, e, c, ao, int(round(nx
 def clip(p, *b):
     try: return clip_by_rect(p, *b)
     except Exception: return p.buffer(0).intersection(Box(*b))
-def flat(m, g, c, y, step=16, ao=255, tol=.04):
+def flat(m, g, c, y, step=16, ao=255, tol=.04, e=0):
     for p in polys(simplify(g, tol)):
         a, b, d, e = p.bounds
         for i in range(int(math.floor(a / step)), int(math.ceil(d / step))):
@@ -44,7 +44,7 @@ def flat(m, g, c, y, step=16, ao=255, tol=.04):
                     for k in range(0, len(idx), 3): # all the same way round, seen from above
                         A, B_, C = (pts[idx[k + z]] for z in range(3))
                         if (B_[0] - A[0]) * (C[1] - A[1]) - (B_[1] - A[1]) * (C[0] - A[0]) > 0: idx[k + 1], idx[k + 2] = idx[k + 2], idx[k + 1]
-                    m.tri([V(u, y(u, w), w, c, ao(u, w) if callable(ao) else ao) for u, w in pts], idx)
+                    m.tri([V(u, y(u, w), w, c, ao(u, w) if callable(ao) else ao, e=e) for u, w in pts], idx)
             if not (d - a > step or e - b > step): break
 def rings(g, tol=.04): return [list(r.coords) for p in polys(simplify(g, tol)) for r in [shapely_orient(p).exterior, *shapely_orient(p).interiors]]
 from shapely.geometry.polygon import orient
@@ -78,14 +78,14 @@ for r in rings(Y, .08):
             t = lambda u, w: ytop(u, w) + .35; wall(G, p, q, (lambda u, w: max(hs(u, w), ytop(u, w) - 1.25)) if ub.contains(Point(c)) else (lambda u, w: hs(u, w) - .3), t, 6, ao0=120)
 flat(G, under.intersection(Y), 6, lambda u, w: max(hs(u, w), ytop(u, w) - 1.25), ao=60); print('yard', G.n)
 # ---- the platforms of the other lines, with roof, posts and the yellow line
-GR, G = G, S_; m_ = S_; posts = []; tubes = []
+GR, G = G, S_; m_ = S_; posts = []; tubes = []; KIT = []
 for p in P.plat:
     p = p.buffer(-.5).simplify(.6); r = p.minimum_rotated_rectangle; c = list(r.exterior.coords); k = 0 if math.dist(c[0], c[1]) > math.dist(c[1], c[2]) else 1; a, b = c[k], c[k + 1]; L = math.dist(a, b); du = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); dw = (-du[1], du[0]); mid = r.centroid
     y1 = lambda u, w: yr(u) + .34 + .92; yt = lambda u, w: y1(u, w) + 3.9; e1 = p.buffer(-.12); flat(G, e1, 7, y1); flat(G, p.difference(e1), 6, y1); edge(p, lambda u, w: y1(u, w) - .35, y1, 6, ao0=200); edge(p.buffer(-.3), lambda u, w: yr(u) + YB, lambda u, w: y1(u, w) - .35, 6, ao0=60, ao1=90)
-    ye = p.buffer(-.95).difference(p.buffer(-1.25)); flat(M, ye, 1 + 5 * 0 + 0, lambda u, w: y1(u, w) + .004); flat(M, p.buffer(-.2).difference(p.buffer(-.3)), 0, lambda u, w: y1(u, w) + .004)
+    ye = p.buffer(-.95).difference(p.buffer(-1.25)); flat(M, ye, 6, lambda u, w: y1(u, w) + .006, e=.3); flat(M, p.buffer(-.12).difference(p.buffer(-.24)), 0, lambda u, w: y1(u, w) + .006, e=.12)
     rf = p.buffer(.25, join_style=2); flat(G, rf, 8, yt); edge(rf, lambda u, w: yt(u, w) - .4, yt, 9, ao0=235)
     n0 = len(G.i); flat(G, rf, 9, lambda u, w: yt(u, w) - .4, ao=120); q = G.i[n0:]; G.i[n0:] = [z for t in range(0, len(q), 3) for z in (q[t], q[t + 2], q[t + 1])] # its underside
-    n = max(1, int(L // 9)); half = min(math.dist(c[0], c[1]), math.dist(c[1], c[2])) / 2
+    n = max(1, int(L // 9)); KIT.append((mid, du, dw, L, p, y1, yt)); half = min(math.dist(c[0], c[1]), math.dist(c[1], c[2])) / 2
     for i in range(n + 1):
         t = (i / n - .5) * (L - 3)
         for s in ((-1, 1) if half > 3.6 else (0,)):
@@ -224,8 +224,11 @@ for u in np.arange(B[0] + 12, B[2], 43.):
         xs = sorted({round(z.y, 1) for i in TT.query(g) for z in [P.TR[i].intersection(LineString([(u, w0), (u, w1)]))] if z.geom_type == 'Point'}); y = yr(u); legs = [w0 + .1, w1 - .1]; k = w0 + 13
         for a, b in zip(xs, xs[1:]):
             if b - a > 3.6 and (a + b) / 2 > k and (a + b) / 2 < w1 - 9 and not any(p.contains(Point(u, (a + b) / 2)) for p in pp): legs.append((a + b) / 2); k = (a + b) / 2 + 13
-        for w in legs: post(u, w, y + YB, y + 7.1)
-        box3((u, w0), (u, w1), y + 7.0, .32, .42); np_ += 1
+        for w in legs: post(u, w, y + YB, y + 7.1, .11)
+        for yb_ in (7.0, 7.62): box3((u, w0), (u, w1), y + yb_, .11, .11)
+        n_ = max(2, int((w1 - w0) / .9)); np_ += 1
+        for i in range(n_): # the lattice between the two
+            a_, b_ = w0 + (w1 - w0) * i / n_, w0 + (w1 - w0) * (i + 1) / n_; lo, hi = (y + 7.08, y + 7.64) if i % 2 else (y + 7.64, y + 7.08); q = [V(u, lo, a_, 9, 220, 1), V(u, hi, b_, 9, 220, 1), V(u, hi + .07, b_, 9, 220, 1), V(u, lo + .07, a_, 9, 220, 1)]; G.quad(*q); G.quad(*[V(*z[:3], 9, 220, -1) for z in q[::-1]])
         for w in xs: post(u, w + .12, y + 5.9, y + 7.0, .035)
 for l in P.TR: # contact wire and the one that carries it
     s = 0
@@ -245,6 +248,24 @@ for pg in polys(P.hall):
         L_, wd, h = rnd.choice(((1.9, .8, 1.6), (2.8, 1.1, 1.75), (1.2, .5, .9), (3.4, 1.6, 2.1))); box3((u - L_ / 2, w), (u + L_ / 2, w), ry(u, w) + .12, wd, h, 9 if rnd.random() < .7 else 6)
         if rnd.random() < .4: box3((u, w + wd / 2), (u, min(d - 1, w + rnd.uniform(3, 9))), ry(u, w) + .15, .3, .22, 9)
 print(np_, 'portals')
+# what stands and hangs on those platforms: beams under the roof, boards with trains and names, benches, drink machines, a stall (where exactly is made up)
+def crate(x, z, du, dw, l_, w_, y, h_, c): a, b = (x - du[0] * l_ / 2, z - du[1] * l_ / 2), (x + du[0] * l_ / 2, z + du[1] * l_ / 2); box3(a, b, y, w_, h_, c)
+if len(P.more):
+    for mid, du, dw, L, p, y1, yt in KIT:
+        ins = prep(p.buffer(-1.5)); f = lambda t, s: (mid.x + du[0] * t + dw[0] * s, mid.y + du[1] * t + dw[1] * s)
+        if L < 60: continue
+        for t in np.arange(-L / 2 + 3, L / 2 - 3, 4.5):
+            g = LineString([f(t, -9), f(t, 9)]).intersection(p.buffer(.1)); g = max(lines([g]), key=lambda q: q.length, default=None)
+            if g is not None and g.length > 3: c = list(g.coords); box3(c[0], c[-1], yt(*c[0]) - .62, .14, .24)
+        for i, t in enumerate(np.arange(-L / 2 + 12, L / 2 - 12, 11.)):
+            x, z = f(t, 0)
+            if not ins.contains(Point(x, z)): continue
+            y = y1(x, z); k = i % 6
+            if k in (0, 3): crate(x, z, dw, du, 2.6, .16, y + 2.75, .52, 11); crate(x, z, dw, du, .05, .05, y + 3.25, .35, 9)
+            elif k == 1: [crate(*f(t, s), du, dw, 2.4, .42, y + .38, .08, 12) for s in (-.3, .3)]; crate(x, z, du, dw, 2.4, .08, y + .42, .46, 12); crate(x, z, du, dw, 2.2, .3, y, .38, 9)
+            elif k == 2: crate(x, z, du, dw, 2.4, .78, y, 1.85, 13)
+            elif k == 4: crate(x, z, du, dw, 1.6, .12, y + .75, 1.1, 11); [crate(*f(t + s, 0), du, dw, .06, .06, y, 1.85, 9) for s in (-.8, .8)]
+            elif i % 12 == 5: crate(x, z, du, dw, 6.4, 2.6, y, 2.6, 14)
 # the yellow blocks for the blind along the middle of the wide pavements
 for p in polys(P.pave.buffer(-1.25)):
     if p.area > 3 and abs(p.centroid.y) < 200: 
