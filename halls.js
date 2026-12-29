@@ -30,7 +30,7 @@ export const HALLS = {
     // the ways out. exit: automatic glass doors to the street [u, w, the way they face the hall]; beyond them is a picture of the real street there, taken from this very model (tools/platform/README: cap), put on the ground and on the houses' line `far`.
     // xg: the gates to the other lines, which a Shinkansen ticket doesn't open; people go through and round the corner. no: where only they go
     exit: [[-20, -58], [-9, -58], [6, -58]], xg: [4.3, 31, 40, [[7, 0], [17, 0], [17, 53]]], no: [[4, 20, 29, 54]],
-    street: { edge: -61.4, kerb: -71, far: -101, u: [-110, 100], top: 60, m: [-0.201466,0,-0.920396,-0.919752,0,1.539865,0,0,-0.472098,0,0.392775,0.3925,3.5767,-14.767305,-79.622557,-58.574188] },
+    street: { edge: -61.4, kerb: -71, far: -75, u: [-110, 100], top: 60, m: [-0.201466,0,-0.920396,-0.919752,0,1.539865,0,0,-0.472098,0,0.392775,0.3925,3.5767,-14.767305,-79.622557,-58.574188] },
     pil: [[-17, -28], [-1, -28], [-17, -8], [-1, -8], [-17, 12], [-1, 12], [30, -20], [50, -20], [-36, -18], [-56, -18], [-80, -18], [-14.5, -52], [-1.5, -52], [-17, 34], [-1, 34], [24, 0], [56, 0], [-46, 0], [-82, 0]],
     // the shops: kind, room, the way its front faces (quarters), sign, where the till stands (1 right, -1 left, seen from behind). Kinds and places after the station shops' own
     // floor plan (see README); how large they are is estimated, names, signs and goods are invented
