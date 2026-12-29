@@ -35,7 +35,7 @@ function put(l, q) { const gl = R.getContext(), t = R.properties.get(l.tex).__we
 // once per frame. o: camera, tf(z) -> [x, y] the tile coordinates under the camera, m17: width of a zoom 17 tile in metres, h: height above the ground, gy: height of the ground,
 // px: width of one pixel at 1 m, fast: metres per second the view travels, inn: seen from inside the train
 export function fineStep(dt, o) { if (!R || !LV.length) return; const now = performance.now(); let ch = false;
-  if (now - lastT > 120 || now < lastT) { lastT = now; const c = o.camera; frus.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); c.getWorldDirection(dir); const hz = Math.hypot(dir.x, dir.z) || 1e-6;
+  if (!o.hold && now - lastT > 120 || now < lastT) { /* hold: the camera flies toward the place the photos were made ready for */ lastT = now; const c = o.camera; frus.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); c.getWorldDirection(dir); const hz = Math.hypot(dir.x, dir.z) || 1e-6;
     for (const l of LV) { const hi = l.z === 18, m = hi ? o.m17 / 2 : o.m17, [tx, ty] = o.tf(l.z), far = Math.min(m * (o.inn ? 1.6 : 2.7), dir.y < 0 ? o.h * hz / -dir.y : 1e9), cx = tx + dir.x / hz * far / m, cy = ty + dir.z / hz * far / m; // the middle of the window: what the viewer looks at, or somewhat ahead
       if (l.ox === null || Math.abs(cx - l.ox - N / 2) > .8 || Math.abs(cy - l.oy - N / 2) > .8) { l.ox = Math.round(cx) - N / 2; l.oy = Math.round(cy) - N / 2; moved = true; }
       const off = o.fast > (hi ? 200 : 700) || hi && (o.inn && o.fast > 33 || o.save), lim = (hi ? 1.4 : 2.8) * o.m17 / 256 / o.px; // beyond this distance the coarser photo already fills the pixels
