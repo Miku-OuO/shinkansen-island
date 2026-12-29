@@ -8,11 +8,11 @@ import { deckBin } from './bin.js?v=22';
 import { Me, prep, prepped, loadHands, SITH, RESTY, RESTZ, holdLever, holdTable, mixHold, FLATH, pose as bodyPose } from './body.js?v=21';
 import { CrewCall } from './crewcall.js?v=21';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=24';
-import { PS, seatLook, seatRow, seatKit, carLook, trimG, gangway, bagMat, plate, mx, surfOf } from './interior.js?v=11';
+import { PS, seatLook, seatRow, seatKit, carLook, trimG, gangway, bagMat, plate, mx, surfOf } from './interior.js?v=12';
 import { LITE, initLite, loadLite, litTree, folkLit, liteFrame, liteOff, litGlass, liteCam, carMat, shades } from './carlight.js?v=4';
 import { partMat, Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=9';
 import { cabSteps, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=5';
-import { Gear } from './cabgear.js?v=2';
+import { Gear } from './cabgear.js?v=3';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick, reach as pReach, makePerson, sitY, seatHip } from './people.js?v=37';
 import * as RID from './riders.js?v=42';
 import { FolkCrowd, Folk, FOLK, startFolk } from './folk.js?v=6';
@@ -1510,7 +1510,7 @@ let LGM = null; const ledGlow = () => { LGM = LGM || new THREE.ShaderMaterial({ 
 function litKind(q, m) { const tl = m.userData.tl ? { u: { cTl: { value: m.userData.tl / .27 } } } : undefined; if (q.userData.car) return [q.userData.car, tl]; if (m === INM) return ['body']; if (m.isMeshStandardMaterial) return [m.metalness > .3 ? 'steel' : 'plain']; if (m.userData.blind) return ['blind']; return [q.geometry.attributes.fb ? (q.isInstancedMesh || m.userData.u ? 'cloth' : 'trim') : 'plain', tl]; }
 // The new light goes on in one go once everything it needs has arrived and its shaders are ready: until then the car keeps the plain light, and nothing stops for it
 const kindIn = I => I.lit === 1 ? litKind : (q, m) => { if (!q.userData.deck) { let t = q; while (t.parent && t.parent !== I.g) t = t.parent; const x = t.position.x; if (Math.abs(x) < .01 || x > I.v.xa + .1 && x < I.v.xb - .1) return null; } return litKind(q, m); };
-const LITI = new Set(), LSH = { m: null }; function litCar(I) { LITI.add(I); if (!LITE.ready || !cabCam) return; if (LITE.go) { litTree(I.g, kindIn(I)); if (!I.gl && I.lit === 1) { I.gl = new THREE.Mesh(I.v.glg, litGlass()); I.gl.renderOrder = 3; I.g.add(I.gl); } return; } if (LITE.cmp || I.lit !== 1) return; LITE.cmp = true;
+const LITI = new Set(), LSH = { m: null }; function litCar(I) { LITI.add(I); if (!LITE.ready || !cabCam) return; if (LITE.go) { const cab = CAB && CAB.G.parent === I.g ? CAB.G : null; if (cab) I.g.remove(cab); /* the driver's cab hangs in the end car while you walk there, but keeps its own surfaces: swapped, its window glass turned solid black for good */ litTree(I.g, kindIn(I)); if (cab) I.g.add(cab); if (!I.gl && I.lit === 1) { I.gl = new THREE.Mesh(I.v.glg, litGlass()); I.gl.renderOrder = 3; I.g.add(I.gl); } return; } if (LITE.cmp || I.lit !== 1) return; LITE.cmp = true;
   const Q = [], had = new Set(), add = (q, c) => { const k = c.uuid + !!q.isInstancedMesh; if (had.has(k)) return; had.add(k); Q.push(q.isInstancedMesh ? new THREE.InstancedMesh(q.geometry, c, 1) : new THREE.Mesh(q.geometry, c)); }; for (const [q, c] of litTree(I.g, kindIn(I), [])) add(q, c); const r = I.rows[0]; if (r) { const m = partMat(r.q.row.mat), q = new THREE.Mesh(r.near.geometry, m); add(q, carMat(m, ...litKind(q, m))); } LSH.m = shades(); add({ geometry: LSH.m.geometry }, LSH.m.material); add({ geometry: I.v.glg }, litGlass());
   (async () => { for (const m of Q) { const P = new THREE.Group(); m.frustumCulled = false; P.add(m); try { if (renderer.compileAsync) await renderer.compileAsync(P, cabCam, cabScene); const p = renderer.properties.get(m.material).currentProgram; if (p) { p.getUniforms(); p.getAttributes(); } } catch (e) { console.warn('carlight', e); } await new Promise(f => setTimeout(f, 30)); } /* one shader at a time */ LITE.go = true; cabScene.add(LSH.m); for (const i of LITI) litCar(i); })(); }
 const folkMats = g => g.traverse(q => { const m = q.material; if (m && (m.isMeshLambertMaterial || m.isMeshStandardMaterial)) folkLit(m); });

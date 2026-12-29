@@ -80,8 +80,11 @@ class Parts:
     def grab(s, add, q):
         k, c = s.K['grab'] if s.K.get('grab') else (None, None); c = c or s.K['plas'][0]; H, w = s.H, s.w; zt = w / 2 * .80; xt = -.018 if s.K.get('table', 1) and not s.K.get('g') else -.03; o = 'open'
         top = lambda z: s.BK.P(np.array([s.BK.A[1] * z / (w / 2)]), np.array([.999]))[0]
-        if k == 'ball': y0 = top(zt)[1]; P, F = tube([[xt, y0 - .006, zt], [xt, y0 + .012, zt]], [.018, .013], 6 + 4 * (q > 1), False); q and add('neck', 0, c, (P, F), side=o); add('ball', 0, c, sph(.0265, (xt, y0 + .028, zt), *[(7, 4), (10, 6), (20, 12)][q]), side=o)
-        elif k == 'peg': x0 = s.BK.rear(.3, 1.) - .006; add('ball', 0, c, sph(.021, (x0, H + .040, zt), *[(7, 4), (10, 6), (20, 12)][q]), side=o); P, F = tube([[x0, H + .005, zt], [x0, H + .03, zt]], [.013, .012], 6 + 4 * (q > 1), False); add('neck', 0, c, (P, F), side=o)
+        if k in ('ball', 'peg'):  # turned pieces after photos. ball: a post nearly as thick as its round cap (N700 family); peg: a wooden thumb with a round top (800, kamome)
+            zt = w / 2 * .87 if k == 'ball' else zt; x0, y0 = (xt + .026, top(zt)[1]) if k == 'ball' else (s.BK.rear(.3, 1.) - .006, H + .004)
+            R = spline([(.0215, -.012), (.0203, .010), (.0200, .024), (.0212, .031), (.0240, .037), (.0248, .045), (.0218, .0555), (.0135, .0622), (.0008, .0645)] if k == 'ball' else [(.0185, -.010), (.0195, .004), (.0225, .018), (.0240, .032), (.0232, .045), (.0190, .0555), (.0115, .0618), (.0008, .0640)], [1, 2, 3][q], False)
+            R = np.array(R)[:, :2] - ([0, .012] if k == 'ball' else [0, 0]); R = R[[0, 2, 4, 6, 8] if k == 'ball' else [0, 2, 4, 5, 7]] if q == 0 else R; n = [7, 12, 22][q]; A = np.arange(n) / n * 2 * math.pi; P = np.array([[(x0 + r * math.cos(a), y0 + y, zt + r * math.sin(a)) for a in A] for r, y in R]).reshape(-1, 3)
+            F = [(i * n + j_, i * n + (j_ + 1) % n, (i + 1) * n + (j_ + 1) % n, (i + 1) * n + j_) for i in range(len(R) - 1) for j_ in range(n)] + [tuple(range((len(R) - 1) * n, len(R) * n))]; add('ball', 0, c, (P, F), side=o)
         elif k == 'stub': y0 = top(zt)[1]; P, F = tube([[xt, y0 - .01, zt], [xt, y0 + .045, zt], [xt, y0 + .055, zt]], [.017, .015, .009], 6 + 6 * (q > 1)); add('ball', 0, c, (P, F), side=o)
         elif k in ('wedge', 'horn'):
             y0 = top(zt)[1]; pf = [(-.040, -.03, 1), (.028, -.03, 1), (.034, .006), (.016, .026), (-.022, .032), (-.044, .014)] if k == 'wedge' else [(-.03, -.03, 1), (.03, -.03, 1), (.032, .012), (.016, .034), (-.028, .050), (-.056, .046), (-.032, .030), (-.024, .006)]

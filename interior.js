@@ -4,7 +4,7 @@
 // Everything of one car is a handful of draws: a "Bag" collects parts with a colour per vertex and one number that says how a face is
 // coloured: 0 plain, 1 with the bag's fabric or floor pattern, 2 with a cell of the printed sheet (posters, signs, table labels).
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { kitOf, loadKit, put, kitMat } from './seats.js?v=4';
+import { kitOf, loadKit, put, kitMat } from './seats.js?v=5';
 const PI = Math.PI, rnd = s => () => { s = Math.imul(s ^ s >>> 15, 1 | s); s = s + Math.imul(s ^ s >>> 7, 61 | s) ^ s; return ((s ^ s >>> 14) >>> 0) / 4294967296; };
 const E_ = new T.Euler(), Q_ = new T.Quaternion(), V1 = new T.Vector3(), V2 = new T.Vector3(1, 1, 1);
 export const mx = (x, y, z, rx = 0, ry = 0, rz = 0) => new T.Matrix4().compose(V1.set(x, y, z), Q_.setFromEuler(E_.set(rx, ry, rz)), V2);
@@ -182,7 +182,7 @@ const MATS = {}; export function bagMat(kind) { const k = kind || 'moq'; if (k.s
 // fab pattern, col tint (white shows the pattern as drawn); shell = back shell colour (null: the back is fabric too), top = how far up it goes;
 // tbl table colour, ink of its label; arm kind and colours; grab handle; head = headrest cover or pillow
 const W = 0xffffff, SEAT = {
-  N700S: { fab: 'n7s', shell: 0xe6e0d2, top: .93, tbl: 0xd8d1c2, ink: 'K', arm: ['hook', 0xe4ddcf, 0xd2cabb], grab: ['ball', 0xd9d2c3], head: ['cloth', 0xf5f4f0], base: 0x4c4038, sock: 1, flare: 1 },
+  N700S: { fab: 'n7s', shell: 0xe6e0d2, top: .93, tbl: 0xd8d1c2, ink: 'K', arm: ['hook', 0xe4ddcf, 0xd2cabb], grab: ['ball', 0xd9c9ae], head: ['cloth', 0xf5f4f0], base: 0x4c4038, sock: 1, flare: 1 },
   N700A: { fab: 'n7a', shell: null, tbl: 0x8d867c, ink: 'W', arm: ['bar', 0x9d9a94, 0xc9c5bb], grab: ['ball', 0xa09b92], head: ['cloth', 0xf5f4f0], base: 0x5a5650, flare: 1 },
   N700Kr: { fab: 'gold', shell: null, tbl: 0x5e5850, ink: 'W', arm: ['pad', 0x7a746b, 0x6a4326], grab: ['ball', 0x7f7567], head: ['hide', 0x4a3226], base: 0x4a463f, flare: 1, wide: 1 },
   N700Kn: { fab: 'moq', tint: 1, shell: null, tbl: 0x857f76, ink: 'W', arm: ['bar', 0x9d9a94, 0xb58a58], grab: ['ball', 0x9a9489], head: ['cloth', 0xf3f0ea], base: 0x55514b, flare: 1 },
@@ -195,7 +195,7 @@ const W = 0xffffff, SEAT = {
   E2: { fab: 'e2', shell: 0x9a9d9d, top: .86, tbl: 0xa9abaa, ink: 'K', arm: ['bow', 0x9b9e9e, 0xadb0ae], grab: ['horn', 0x33373b], head: ['long', 0xf6f5ef], base: 0x5e6468 },
   E3: { fab: 'moq', tint: 1, shell: 0x93979a, top: .86, tbl: 0xa5a8a8, ink: 'K', arm: ['bow', 0x969a9d, 0xa8acae], grab: ['horn', 0x33373b], head: ['long', 0xf4f2ec], base: 0x585d61 },
   // green cars
-  N700Sg: { g: 1, fab: 'n7g', shell: 0xe0d8c8, top: .95, tbl: 0xcfc6b4, ink: 'K', arm: ['case', 0xe0d8c8, 0x5f2730], grab: ['ball', 0xd4cbb9], head: ['cloth', 0xf3f0e9], base: 0x3b322d, lamp: 1 },
+  N700Sg: { g: 1, fab: 'n7g', shell: 0xe0d8c8, top: .95, tbl: 0xcfc6b4, ink: 'K', arm: ['case', 0xe0d8c8, 0x5f2730], grab: ['ball', 0xd9c9ae], head: ['cloth', 0xf3f0e9], base: 0x3b322d, lamp: 1 },
   N700Ag: { g: 1, fab: 'n7ag', shell: null, tbl: 0x8a7d6d, ink: 'W', arm: ['case', 0x8f8475, 0x4a3529], grab: ['ball', 0x9a8f80], head: ['cloth', 0xefeae0], base: 0x3f3731, lamp: 1 },
   N700Kg: { g: 1, fab: 'e7g', shell: null, tbl: 0x57514b, ink: 'W', arm: ['case', 0x6b4a33, 0xa8703c], grab: ['ball', 0x77675a], head: ['pillow', 0x3a3f55, 0xf2efe8], base: 0x37322e, lamp: 1, leg: 1, foot: 1 },
   E5g: { g: 1, fab: 'e5g', wing: 0x46362c, shell: 0x3f342d, top: .95, tbl: 0x54473d, ink: 'W', arm: ['case', 0x3f342d, 0x8a6a4a], grab: ['horn', 0x2e2825], head: ['pillow', 0xd9cdb8, 0xefe8da], base: 0x2f2925, lamp: 2, leg: 1 },
@@ -258,8 +258,8 @@ function seat(b, L, x, zc, w, out, near, tint, pi = 0) { const PT = k => { b.pt 
       const ny = .135, nh = .19, nw = tw * .86, nx = rear(0, ny / H) - .024, R = rnd(Math.round((x * 13 + zc * 71) * 100) | 1); b.add(bx(.014, nh + .02, nw + .03), mixc(L.shell != null ? L.shell : L.tbl, 0x000000, .28), at(nx + .014, ny, 0));
       if (R() < .8) { const c = [0xe9e4d8, 0x9fc0d4, 0xd98f5a, 0xe6d9a8][Math.floor(R() * 4)]; pl(q4(nw * .25, nh * .49), c, at(nx + .001, ny + .03, nw * (R() * .3 - .15))); } b.print('net', nw, nh, 0x2b2c2f, at(nx - .004, ny, 0, 0, -PI / 2, 0)); pl(q4(nw / 2 + .01, .006), 0x1d1e20, at(nx - .011, ny + nh / 2, 0)); } }
   // handle on the outer shoulder
-  if (L.grab && out && !near) { const [gk, gc] = L.grab, zs = out * S.h2 * .82, yt = S.top(.82), xm = S.front(.82, .96) - S.thick(.82, .96) / 2; if (gk === 'ball') b.add(ball(.029, 6, 4), gc, at(xm, yt + .024, zs)); else if (gk === 'horn') b.add(prism([[-.03, -.02], [.03, -.02], [.032, .02], [.018, .05], [-.03, .068], [-.055, .06], [-.02, .02]], .036, .009), gc, at(xm, yt + .012, zs)); else if (gk === 'patch') b.add(bx(.05, .13, .07), gc, at(xm + .01, yt - .05, zs, out * .2)); }
-  if (L.grab && out && near) { const [gk, gc] = L.grab, zs = out * S.h2 * .82, yt = S.top(.82), xm = S.front(.82, .96) - S.thick(.82, .96) / 2; if (gk === 'ball') { b.add(ball(.027, 12, 7), gc, at(xm, yt + .026, zs)); b.add(rod([[0, -.03, 0], [0, .01, 0]], [.022, .016], 8), gc, at(xm, yt + .012, zs)); }
+  if (L.grab && out && !near) { const [gk, gc] = L.grab, zs = out * S.h2 * .82, yt = S.top(.82), xm = S.front(.82, .96) - S.thick(.82, .96) / 2; if (gk === 'ball') { b.add(ball(.0245, 6, 4), gc, at(xm, yt + .030, zs)); b.add(rod([[0, -.02, 0], [0, .02, 0]], [.0215, .020], 6), gc, at(xm, yt + .002, zs)); } else if (gk === 'horn') b.add(prism([[-.03, -.02], [.03, -.02], [.032, .02], [.018, .05], [-.03, .068], [-.055, .06], [-.02, .02]], .036, .009), gc, at(xm, yt + .012, zs)); else if (gk === 'patch') b.add(bx(.05, .13, .07), gc, at(xm + .01, yt - .05, zs, out * .2)); }
+  if (L.grab && out && near) { const [gk, gc] = L.grab, zs = out * S.h2 * .82, yt = S.top(.82), xm = S.front(.82, .96) - S.thick(.82, .96) / 2; if (gk === 'ball') { b.add(ball(.0245, 12, 7), gc, at(xm, yt + .030, zs)); b.add(rod([[0, -.02, 0], [0, .025, 0]], [.0215, .0202], 10), gc, at(xm, yt + .002, zs)); } /* a short post with a round cap, after photos */
     else if (gk === 'horn') b.add(prism([[-.03, -.02], [.03, -.02], [.032, .02], [.018, .05], [-.03, .068], [-.055, .06], [-.03, .045], [-.02, .02]].map(q => [q[0], q[1]]), .036, .009), gc, at(xm, yt + .012, zs));
     else if (gk === 'patch') b.add(cb(.05, .13, .07, .02), gc, at(xm + .01, yt - .05, zs, out * .2)); }
   if (L.grab && L.grab[0] === 'bar') { const s = out || 1, z0 = -s * S.h2 * .25, z1 = s * S.h2 * .82, xm = S.front(.3, .96) - S.thick(.3, .96) / 2, yt = H + .004; b.add(rod([[xm, yt - .03, z0], [xm, yt + .025, z0], [xm, yt + .04, z0 + s * .02], [xm, yt + .04, z1 - s * .03], [xm, yt + .022, z1], [xm, yt - .05, z1]], .0115, near ? 7 : 3), L.grab[1], M); }
