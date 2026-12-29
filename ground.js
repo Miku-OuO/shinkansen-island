@@ -5,7 +5,7 @@
 // photo again, so the way from the air down to the platform has no jump. How much sky every spot sees and how the lamps light it was worked out beforehand
 // too (ng_l.webp: r sky, g street lamps, b shop fronts); the page only mixes that after the hour. WebGL 1 and old browsers keep the photo.
 import * as T from 'three';
-const V = 1, url = f => new URL('./ground/' + f + '?v=' + V, import.meta.url).href, S = 512, LAY = 8;
+const V = 2, url = f => new URL('./ground/' + f + '?v=' + V, import.meta.url).href, S = 512, LAY = 8;
 export const PLACES = [{ k: 'ng', name: '名古屋', lat: 35.1703993, lon: 136.881015 }]; let R = null, OK = false, MAT = null;
 const nap = (ms = 8) => new Promise(ok => setTimeout(ok, ms)), one = (r, g, b) => { const t = new T.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.needsUpdate = true; return t; };
 const G = { gMat: { value: null }, gDet: { value: null }, gNt: { value: 0 }, gHigh: { value: 0 }, gPx: { value: .001 }, gSkyH: { value: new T.Color() }, gSkyT: { value: new T.Color() }, gLp: { value: new T.Vector3() }, gSh: { value: new T.Vector3() }, gHr: { value: 12 }, gSun: { value: new T.Vector3(0, 1, 0) }, gPho: { value: 1 }, gBn: { value: new T.Vector3() } };
