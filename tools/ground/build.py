@@ -32,7 +32,7 @@ V = lambda u, y, w, c, ao=255, nx=0, nz=0, e=0: (u, y, w, e, c, ao, int(round(nx
 def clip(p, *b):
     try: return clip_by_rect(p, *b)
     except Exception: return p.buffer(0).intersection(Box(*b))
-def flat(m, g, c, y, step=16, ao=255, tol=.04, e=0):
+def flat(m, g, c, y, step=16, ao=255, tol=.04, wide=0):
     for p in polys(simplify(g, tol)):
         a, b, d, e = p.bounds
         for i in range(int(math.floor(a / step)), int(math.ceil(d / step))):
@@ -44,7 +44,7 @@ def flat(m, g, c, y, step=16, ao=255, tol=.04, e=0):
                     for k in range(0, len(idx), 3): # all the same way round, seen from above
                         A, B_, C = (pts[idx[k + z]] for z in range(3))
                         if (B_[0] - A[0]) * (C[1] - A[1]) - (B_[1] - A[1]) * (C[0] - A[0]) > 0: idx[k + 1], idx[k + 2] = idx[k + 2], idx[k + 1]
-                    m.tri([V(u, y(u, w), w, c, ao(u, w) if callable(ao) else ao, e=e) for u, w in pts], idx)
+                    m.tri([V(u, y(u, w), w, c, ao(u, w) if callable(ao) else ao, e=wide) for u, w in pts], idx)
             if not (d - a > step or e - b > step): break
 def rings(g, tol=.04): return [list(r.coords) for p in polys(simplify(g, tol)) for r in [shapely_orient(p).exterior, *shapely_orient(p).interiors]]
 from shapely.geometry.polygon import orient
@@ -82,7 +82,7 @@ GR, G = G, S_; m_ = S_; posts = []; tubes = []; KIT = []
 for p in P.plat:
     p = p.buffer(-.5).simplify(.6); r = p.minimum_rotated_rectangle; c = list(r.exterior.coords); k = 0 if math.dist(c[0], c[1]) > math.dist(c[1], c[2]) else 1; a, b = c[k], c[k + 1]; L = math.dist(a, b); du = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); dw = (-du[1], du[0]); mid = r.centroid
     y1 = lambda u, w: yr(u) + .34 + .92; yt = lambda u, w: y1(u, w) + 3.9; e1 = p.buffer(-.12); flat(G, e1, 7, y1); flat(G, p.difference(e1), 6, y1); edge(p, lambda u, w: y1(u, w) - .35, y1, 6, ao0=200); edge(p.buffer(-.3), lambda u, w: yr(u) + YB, lambda u, w: y1(u, w) - .35, 6, ao0=60, ao1=90)
-    ye = p.buffer(-.95).difference(p.buffer(-1.25)); flat(M, ye, 6, lambda u, w: y1(u, w) + .006, e=.3); flat(M, p.buffer(-.12).difference(p.buffer(-.24)), 0, lambda u, w: y1(u, w) + .006, e=.12)
+    ye = p.buffer(-.95).difference(p.buffer(-1.25)); flat(M, ye, 6, lambda u, w: y1(u, w) + .006, wide=.3); flat(M, p.buffer(-.12).difference(p.buffer(-.24)), 0, lambda u, w: y1(u, w) + .006, wide=.12)
     rf = p.buffer(.25, join_style=2); flat(G, rf, 8, yt); edge(rf, lambda u, w: yt(u, w) - .4, yt, 9, ao0=235)
     n0 = len(G.i); flat(G, rf, 9, lambda u, w: yt(u, w) - .4, ao=120); q = G.i[n0:]; G.i[n0:] = [z for t in range(0, len(q), 3) for z in (q[t], q[t + 2], q[t + 1])] # its underside
     n = max(1, int(L // 9)); KIT.append((mid, du, dw, L, p, y1, yt)); half = min(math.dist(c[0], c[1]), math.dist(c[1], c[2])) / 2
