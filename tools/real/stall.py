@@ -207,7 +207,6 @@ for s in (1, -1):
     a = (-ZX, .006, s * HW) if s > 0 else (ZX, .006, s * HW); u = X if s > 0 else NX; d = (0, 0, -s)
     K.band(a, u, d, 2 * ZX, .14, 'stone', .5); K.band(np.array(a) + np.array(d) * .14, u, d, 2 * ZX, .36, 'conc', .5); K.band(np.array(a) + np.array(d) * .72, u, d, 2 * ZX, .30, 'tact', .5, off=0); K.band(np.array(a) + np.array(d) * 1.05, u, d, 2 * ZX, .06, 'tact', .5, off=0) if 0 else None
 
-K.band((9.4, .007, HW - 1.12), NZ, NX, 2 * HW - 2.24, .11, 'steel', .5) # the joint between two parts of the platform, as at the real stairs
 
 # ================= light =================
 bpy.ops.wm.read_factory_settings(use_empty=True); SC = bpy.context.scene; SC.render.engine = 'CYCLES'; SC.cycles.device = 'CPU'; SC.cycles.max_bounces = 7; SC.cycles.diffuse_bounces = 6; SC.cycles.use_denoising = False; SC.cycles.sample_clamp_indirect = 6; SC.cycles.blur_glossy = 1; B3 = lambda p: (p[0], -p[2], p[1])

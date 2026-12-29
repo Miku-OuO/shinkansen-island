@@ -23,7 +23,7 @@ if not os.environ.get('ONLYWRITE'):
 Q = np.load(NPZ); ENV = Q['ENV']; LI = {tuple(k.split('|')): Q[k] for k in Q.files if '|' in k and k[:3] not in ('sh|', 'so|')}
 CAP = [1e-3] + [float(max(1e-3, np.percentile(np.concatenate([v[:, k] for v in LI.values()]), 99.6))) for k in (1, 2)]; print('brightest', [round(c, 2) for c in CAP], 'median', [round(float(np.median(np.concatenate([v[:, k] for v in LI.values()]))), 3) for k in (1, 2)])
 enc = lambda v: np.sqrt(np.clip(v / np.array(CAP, np.float32), 0, 1)); EC = 6.; e = np.sqrt(np.clip(ENV / EC, 0, 1)); Image.fromarray((e * 255).round().astype('uint8')).save(os.path.join(DIR, 'roomsE.webp'), quality=94, method=6)
-blob = bytearray(); META = dict(cap=CAP, envcap=EC, steel=K.trim['steel'][:2], box=BOX, step=ST_, sets=GS + 1, pieces={})
+blob = bytearray(); META = dict(cap=CAP, envcap=EC, steel=K.trim['steel'][:2], box=BOX, step=ST_, sets=GS + 1, trim={k: K.trim[k][:2] for k in ('white', 'black', 'grey')}, pieces={})
 def put(M, k, a):
     while len(blob) % 4: blob.append(0)
     M[k] = len(blob); blob.extend(a.tobytes())
