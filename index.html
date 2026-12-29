@@ -778,7 +778,7 @@ Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,
   step:d=>{live=false;sim+=d;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}},ttReady:()=>ttKind===kindOf(curDS()),load3D,fail3D,closeAll,setFollow:v=>setFollow(v)});
 // the ring round the button in use is for the keyboard: with a finger or the mouse it only stayed lit where nobody had asked for it
 addEventListener('pointerdown',()=>document.documentElement.classList.add('ptr'),true);addEventListener('keydown',e=>{if(e.key==='Tab')document.documentElement.classList.remove('ptr')},true);
-let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=99')})().catch(e=>{threeP=null;throw e});return threeP}
+let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=101')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 // the map lies still: no finger on it, no flight, nothing moved for a moment
 let restT=0;for(const t of ['pointerdown','pointermove','pointerup','wheel'])addEventListener(t,()=>{restT=performance.now()},{capture:true,passive:true});SK.rest=(ms=500)=>!ptrs.size&&!zoomAnim&&performance.now()-restT>ms;

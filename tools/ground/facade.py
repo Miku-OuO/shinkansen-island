@@ -21,7 +21,7 @@ def add(pp, uvt, sty, nn):
         if ky not in loc: loc[ky] = nv; nv += 1; O['p'].append(ky[:3] + (seed,)); O['a'].append(ky[3:6] + (0,)); O['t'].append((*[int(v) for v in tint], sty)); O['n'].append(ky[6] + (0,))
         ix.append(loc[ky])
     O['i'] += ix
-yard = unary_union([P['yard'], P['cor']]); prepare(yard); drop = 0; hsh = lambda *k: (math.sin(sum(v * c for v, c in zip(k, (12.9898, 78.233, 37.719)))) * 43758.5453) % 1; info = []
+yard = unary_union([P['yard'], P['cor']]); prepare(yard); drop = 0; hsh = lambda *k: (math.sin(sum(v * c for v, c in zip(k, (12.9898, 78.233, 37.719)))) * 43758.5453) % 1; info = []; SG = []
 mu = np.array([0.] * (lab.max() + 1)); np.add.at(mu, lab, T[:, :, 0].mean(1)); mu /= np.bincount(lab); COL = [[] for _ in range(20)]; order = np.argsort(lab, kind='stable'); mw = np.array([0.] * (lab.max() + 1)); np.add.at(mw, lab, T[:, :, 2].mean(1)); mw /= np.bincount(lab); cuts = np.searchsorted(lab[order], np.arange(lab.max() + 2))
 for b in np.argsort(np.abs(mw)): # the nearest to the line first: what they hide need not be worked out
     k = order[cuts[b]:cuts[b + 1]]; tr = T[k]; pts = tr.reshape(-1, 3); y0, y1 = pts[:, 1].min(), pts[:, 1].max(); hull = MultiPoint(pts[:, [0, 2]]).convex_hull; ce = hull.centroid
@@ -35,10 +35,16 @@ for b in np.argsort(np.abs(mw)): # the nearest to the line first: what they hide
     H = y1 - y0; A = hull.area; r = hsh(round(ce.x), round(ce.y)); W = np.abs(n[k][:, 1]) < .35
     cc = C[k][W & HASC[k]] if (W & HASC[k]).any() else np.array([[165., 163, 158]]); lum = cc.mean(1); top = cc[lum >= np.percentile(lum, 55)].mean(0); m = top.mean(); top = m + (top - m) * 1.5; want = 118 + 95 * ((m - 40) / 140 if m > 40 else 0) ** .7 + (hsh(b, 3) - .5) * 26; tint = np.clip(top / max(1, top.mean()) * min(222, want), 40, 235)
     if tint[1] > max(tint[0], tint[2]): tint[1] = max(tint[0], tint[2]) # no greenish walls from the photo's cast
+    # what Japanese city buildings are clad in: tiles, sprayed plaster, concrete; the photo gives how light it is and a hint of its hue
+    CL = [((228, 226, 219), 5), ((211, 197, 171), 5), ((186, 158, 128), 3), ((160, 112, 90), 2), ((178, 180, 180), 4), ((112, 114, 118), 2.4), ((198, 188, 176), 3), ((140, 122, 106), 2), ((214, 204, 196), 2)]; z = hsh(b, 11) * sum(c[1] for c in CL)
+    for c_, k_ in CL:
+        z -= k_
+        if z <= 0: break
+    if H <= 95: c_ = np.array(c_, float); lm = np.clip((m - 40) / 140, 0, 1); tint = np.clip(c_ * (.8 + .22 * lm) * .8 + tint * .2 + (hsh(b, 5) - .5) * 14, 40, 238)
     # kind of front: 0 ribbon windows, 1 single windows, 2 curtain wall, 3 balconies, 4 few windows
     s = 2 if H > 95 else (2 if r < .3 else 0) if H > 45 else (0 if r < .34 else 1 if r < .62 else 3 if r < .86 else 2) if H > 16 else (1 if r < .55 else 3 if r < .7 and A < 500 else 4) if A < 900 else (4 if H < 11 else 0)
     bw, fh, gf = [(3.2, 3.9, 4.6), (2.9, 3.4, 3.9), (1.6, 3.9, 5.2), (3.6, 2.95, 3.6), (4.2, 3.6, 3.6)][s]; nF = max(1, round((H - gf - .9) / fh)) if H > gf + 3 else 1; f = (H - gf - .9) / nF if H > gf + 3 else max(2.4, H - .6); gf = gf if H > gf + 3 else 0.
-    if s == 2: tint = tint * .55 + np.array([205, 208, 210]) * .45 if H > 95 else tint
+    if s == 2: tint = tint * .4 + np.array([214, 206, 192]) * .6 if H > 95 else tint
     ang = np.round(np.arctan2(n[k][:, 2], n[k][:, 0]) / math.radians(3)).astype(int); ang[ang == -60] = 60; grp = {}
     for q, w in enumerate(W):
         if w: a = ang[q]; e = math.radians(3 * a); d = round((tr[q][0][0] * math.cos(e) + tr[q][0][2] * math.sin(e)) / .4); key = next((z for z in ((a, d), (a, d - 1), (a, d + 1)) if z in grp), (a, d)); grp.setdefault(key, []).append(q)
@@ -51,6 +57,17 @@ for b in np.argsort(np.abs(mw)): # the nearest to the line first: what they hide
     for q in np.nonzero(~W)[0]:
         if n[k][q][1] < -.5 and tr[q][:, 1].max() < y0 + .3: continue # the floor
         no = n[k][q] * (1 if n[k][q][1] > 0 or n[k][q][1] < -.5 else 1); add(tr[q], np.zeros((3, 3)), 6, np.repeat(no[None], 3, 0))
+    # what stands on a flat roof: cooling units, a tank, a hut over the lift, a rail; only where the platform or a train could see it
+    if abs(ce.y) < 260 and H < 70 and A > 60:
+        fq = sorted([q for q in np.nonzero(~W)[0] if n[k][q][1] > .985 and L[k][q] > 14], key=lambda q: -L[k][q])[:3 if abs(ce.y) < 190 else 2]; keep_ = tint
+        for z, q in enumerate(fq):
+            c3 = tr[q].mean(0); room = math.sqrt(L[k][q] / 2) * .42; e = tr[q][1] - tr[q][0]; e = np.array([e[0], 0, e[2]]) / max(1e-6, math.hypot(e[0], e[2])); g = np.array([-e[2], 0, e[0]]); kd = hsh(b, z, 7)
+            a_, b_, h_, st_ = (1.5, 1.1, 2.3, 5) if kd < .3 and room > 1.5 else (1.25, 1.25, 2.6, 7) if kd < .45 else (2.1, .55, 1.5, 7) if kd < .8 else (.9, .45, 1.2, 7); a_, b_ = min(a_, room), min(b_, room); y_ = c3[1]; tint = keep_ * .92
+            for (sx, sz, no) in ((1, 0, e), (-1, 0, -e), (0, 1, g), (0, -1, -g)):
+                m0 = c3 + e * sx * a_ + g * sz * b_; t_ = (g * b_ if sx else e * a_); q4 = [m0 - t_, m0 + t_, m0 + t_ + [0, h_, 0], m0 - t_ + [0, h_, 0]]; q4 = q4 if np.dot(np.cross(q4[1] - q4[0], q4[2] - q4[0]), no) > 0 else q4[::-1]; add([q4[i] for i in (0, 1, 2, 0, 2, 3)], [(0, 0, 9)] * 6, st_, [no] * 6)
+            q4 = [c3 + e * i * a_ + g * j * b_ + [0, h_, 0] for i, j in ((-1, -1), (-1, 1), (1, 1), (1, -1))]; q4 = q4 if np.cross(q4[1] - q4[0], q4[2] - q4[0])[1] > 0 else q4[::-1]; add([q4[i] for i in (0, 1, 2, 0, 2, 3)], [(0, 0, 9)] * 6, st_, [np.array([0, 1., 0])] * 6)
+        tint = keep_
+    SG.append((ce.x, ce.y, H, y0, gf, f, hull, tr[W], n[k][W], b))
     COL[int(np.clip((mu[b] - P['box'].bounds[0]) // 124, 0, 9)) * 2 + (mw[b] > 0)] += O['i']; O['i'] = []; info.append((hull, float(H), float(y0), s, tint.tolist()))
 # the station's own low building in front of the viaduct, over the hall that lies inside (its outline from halls.js); its look is estimated
 from shapely.geometry import box as Box; from shapely.geometry.polygon import orient; import mapbox_earcut
@@ -69,3 +86,5 @@ cols = np.cumsum([0] + [len(c) for c in COL]); I = np.array([i for c in COL for 
 open(sys.argv[3] + '/ng_b.bin', 'wb').write(gzip.compress(raw, 9)); print('dropped', drop, 'kept', len(info), 'corners', len(p), 'triangles', len(I) // 3, len(raw) >> 10, 'KB ->', os.path.getsize(sys.argv[3] + '/ng_b.bin') >> 10)
 smp = [[*(lambda x, z: (x * D[0] + z * D[1], x * N[0] + z * N[1]))(q[0] + ox, q[1] + oz), q[2]] for q in ex['samples']] if isinstance(ex['samples'], list) else []
 j = json.load(open(sys.argv[3] + '/ng.json')); off = sorted(street(q[0], q[1]) - q[2] for q in smp if abs(q[0]) < 620 and -330 < q[1] < 360); j['off'] = round(off[len(off) // 2] + 38, 2); json.dump(j, open(sys.argv[3] + '/ng.json', 'w'), separators=(',', ':')); print('offset', j['off'], len(off)); pickle.dump((info, j['off'] - 38), open('/tmp/ng/bld.pkl', 'wb'))
+
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'signs.py')).read())
