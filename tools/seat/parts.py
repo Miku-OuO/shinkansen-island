@@ -84,7 +84,7 @@ class Parts:
             zt = w / 2 * .87 if k == 'ball' else zt; x0, y0 = (xt + .026, top(zt)[1]) if k == 'ball' else (s.BK.rear(.3, 1.) - .006, H + .004)
             R = spline([(.0215, -.012), (.0203, .010), (.0200, .024), (.0212, .031), (.0240, .037), (.0248, .045), (.0218, .0555), (.0135, .0622), (.0008, .0645)] if k == 'ball' else [(.0185, -.010), (.0195, .004), (.0225, .018), (.0240, .032), (.0232, .045), (.0190, .0555), (.0115, .0618), (.0008, .0640)], [1, 2, 3][q], False)
             R = np.array(R)[:, :2] - ([0, .012] if k == 'ball' else [0, 0]); R = R[[0, 2, 4, 6, 8] if k == 'ball' else [0, 2, 4, 5, 7]] if q == 0 else R; n = [7, 12, 22][q]; A = np.arange(n) / n * 2 * math.pi; P = np.array([[(x0 + r * math.cos(a), y0 + y, zt + r * math.sin(a)) for a in A] for r, y in R]).reshape(-1, 3)
-            F = [(i * n + j_, i * n + (j_ + 1) % n, (i + 1) * n + (j_ + 1) % n, (i + 1) * n + j_) for i in range(len(R) - 1) for j_ in range(n)] + [tuple(range((len(R) - 1) * n, len(R) * n))]; add('ball', 0, c, (P, F), side=o)
+            F = [(i * n + j_, (i + 1) * n + j_, (i + 1) * n + (j_ + 1) % n, i * n + (j_ + 1) % n) for i in range(len(R) - 1) for j_ in range(n)] + [tuple(range((len(R) - 1) * n, len(R) * n))[::-1]]; add('ball', 0, c, (P, F), side=o)
         elif k == 'stub': y0 = top(zt)[1]; P, F = tube([[xt, y0 - .01, zt], [xt, y0 + .045, zt], [xt, y0 + .055, zt]], [.017, .015, .009], 6 + 6 * (q > 1)); add('ball', 0, c, (P, F), side=o)
         elif k in ('wedge', 'horn'):
             y0 = top(zt)[1]; pf = [(-.040, -.03, 1), (.028, -.03, 1), (.034, .006), (.016, .026), (-.022, .032), (-.044, .014)] if k == 'wedge' else [(-.03, -.03, 1), (.03, -.03, 1), (.032, .012), (.016, .034), (-.028, .050), (-.056, .046), (-.032, .030), (-.024, .006)]
