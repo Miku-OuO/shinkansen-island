@@ -6,13 +6,12 @@ from shapely.ops import polygonize, unary_union, nearest_points
 from shapely.strtree import STRtree
 from shapely.prepared import prep
 from shapely.geometry import box as Box
-HALL = [(4, 74, -24, 13), (-100, -22, -22, 13), (-22, 4, -44, 22), (-40, 26, -58, -44), (-44, -20, -50, -20), (0, 20, -47, -20), (72, 93, -26, -8), (-119, -98, -26, -8)] # where the station's hall and shops lie under and in front of the viaduct (halls.js): u0, u1, w0, w1
-STATION = dict(name='名古屋', lat=35.1703993, lon=136.881015, U=620, W0=-330, W1=360)
+from place import * # HALL: where the station's hall and shops lie under and in front of the viaduct (halls.js): u0, u1, w0, w1
 class Plan:
     def __init__(s, line, cache, st=STATION):
-        s.st = st; s.A = Area(st['lat'], st['lon'], cache); L = json.load(open(line)); m = [i for i, q in enumerate(L) if q[0] == 0][0]; P = [s.A.ll(q[1], q[2]) for q in L]
+        s.st = st; s.A = Area(st['lat'], st['lon'], cache); L = json.load(open(line)); more = []; L, more = (L['lines'][0], L['lines'][1:]) if isinstance(L, dict) else (L, []); m = [i for i, q in enumerate(L) if q[0] == 0][0]; P = [s.A.ll(q[1], q[2]) for q in L]
         d = (P[m + 4][0] - P[m - 4][0], P[m + 4][1] - P[m - 4][1]); h = math.hypot(*d); s.D = (d[0] / h, d[1] / h); s.N = (-s.D[1], s.D[0]); s.box = Box(-st['U'], st['W0'], st['U'], st['W1'])
-        s.shin = [(*s.uw(*p), q[3], q[4]) for p, q in zip(P, L)]; s.shin.sort()
+        s.shin = [(*s.uw(*p), q[3], q[4]) for p, q in zip(P, L)]; s.shin.sort(); s.more = [[(*s.uw(*s.A.ll(q[1], q[2])), q[3], q[4]) for q in M] for M in more] # other Shinkansen lines through the same station
         big = s.box.buffer(60); s.A.load(affinity.affine_transform(big, [s.D[0], s.N[0], s.D[1], s.N[1], 0, 0])); s.big = big
     def uw(s, x, z): return x * s.D[0] + z * s.D[1], x * s.N[0] + z * s.N[1]
     def xz(s, u, w): return s.D[0] * u + s.N[0] * w, s.D[1] * u + s.N[1] * w
@@ -28,7 +27,7 @@ class Plan:
             q = f.buffer(-.3); L = sum(C[i][1].intersection(q).length for i in T.query(f)); 
             if L / max(1, f.area) > .02 and f.area > 100: road.append(f) if L > 60 else None
         face = unary_union(road).intersection(big)
-        cor = unary_union([LineString([(a[0], a[1]), (b[0], b[1])]).buffer(6.4, cap_style=2) for a, b in zip(s.shin, s.shin[1:])] + [LineString([(q[0], q[1]) for q in s.shin if abs(q[0]) < 215]).buffer(19, cap_style=2), LineString([(q[0], q[1]) for q in s.shin if abs(q[0]) < 330]).buffer(12, cap_style=2)]).buffer(.5); s.cor = cor
+        cor = unary_union([g for Z, cw_ in zip([s.shin, *s.more], s.st['cor']) for g in [LineString([(a[0], a[1]), (b[0], b[1])]).buffer(6.4, cap_style=2) for a, b in zip(Z, Z[1:])] + [LineString(p).buffer(h, cap_style=2) for m_, h in cw_ for p in [[(q[0], q[1]) for q in Z if (m_[0] if isinstance(m_, list) else -m_) < q[0] < (m_[1] if isinstance(m_, list) else m_)]] if len(p) > 1]]).buffer(.5); s.cor = cor
         TR = [l for l in s.ln(2801, 2803, 2841, 2843)]; TR = [l.difference(cor.buffer(1.2)) for l in TR]; TR = [l for l in lines(TR) if l.length > 1.5]; TR = [l for l in lines([linemerge(TR)])]
         ends = [(l.coords[e], l.coords[1 if e == 0 else -2], i) for i, l in enumerate(TR) for e in (0, -1)]; add = [] # what the map hides (under a passage, at the edge of a sheet) is drawn on through
         for a, (p, p1, i) in enumerate(ends):
@@ -44,7 +43,7 @@ class Plan:
         yard = unary_union([l.buffer(3.3, cap_style=2) for l in TR]).buffer(7).buffer(-7); yard = unary_union([Polygon(p.exterior) for p in polys(yard) if p.area > 3000]).buffer(-2).buffer(2)
         # between the yard and the Shinkansen there is no street: the yard reaches the viaduct
         gap = yard.buffer(12).intersection(cor.buffer(12)).difference(cor); yard = unary_union([yard, gap]).difference(cor).buffer(-1.5).buffer(1.5); yard = unary_union([p for p in polys(yard) if p.area > 1500]); s.TR = [l.intersection(yard.buffer(2)) for l in TR]; s.TR = [l for l in lines(s.TR) if l.length > 8]
-        s.hall = unary_union([Box(a, c, b, d).buffer(.45, join_style=2) for a, b, c, d in HALL]).difference(Box(-300, -18.2, 300, 60)); bld = unary_union([p.buffer(.05) for p in s.pl(3101, 3102, 3103)] + [s.hall]); s.bld = bld; s.can = s.pl(3111, 3112)
+        s.hall = unary_union([Box(a, c, b, d).buffer(.45, join_style=2) for a, b, c, d in HALL]); s.hall = s.hall.difference(Box(*s.st['front'])) if HALL else s.hall; s.blds = [(c, q) for c in (3101, 3102, 3103) for q in s.pl(c) if q.intersects(s.box)]; bld = unary_union([p.buffer(.05) for p in s.pl(3101, 3102, 3103)] + [s.hall]); s.bld = bld; s.can = s.pl(3111, 3112)
         near = []; s.info = []
         bd = face.boundary
         for p, l in C:

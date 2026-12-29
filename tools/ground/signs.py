@@ -33,7 +33,7 @@ sp, su, sn_, SI = [], [], [], [[], []]; prepare(P['cw']); CW = P['cw']; BLD = [q
 def face(c, ax, up_, uv, no, side): # a flat piece round c, half sizes along ax and up; uv = x0 y0 x1 y1 in the picture
     q = [c - ax - up_, c + ax - up_, c + ax + up_, c - ax + up_]; t = [(uv[0], uv[3]), (uv[2], uv[3]), (uv[2], uv[1]), (uv[0], uv[1])]
     if np.dot(np.cross(q[1] - q[0], q[2] - q[0]), no) < 0: q = [q[1], q[0], q[3], q[2]]
-    k = len(sp); sp.extend([[*[round(v * 64) for v in z], 0] for z in q]); su.extend(t); sn_.extend([[int(round(v * 127)) for v in no] + [0]] * 4); SI[side] += [k, k + 1, k + 2, k, k + 2, k + 3]
+    k = len(sp); sp.extend([[*[round(v * 50) for v in z], 0] for z in q]); su.extend(t); sn_.extend([[int(round(v * 127)) for v in no] + [0]] * 4); SI[side] += [k, k + 1, k + 2, k, k + 2, k + 3]
 def slab_(c, ax, up_, dp, uv, no, side, both=False): # a board with a front (and a back), and edges in its own ground colour
     face(c + no * dp, ax, up_, uv, no, side); e = (uv[0] + 3, uv[1] + 3, uv[0] + 5, uv[1] + 5); l = np.linalg.norm(ax); a = ax / l; h = np.linalg.norm(up_)
     if both: face(c - no * dp, ax, up_, uv, -no, side)
@@ -62,4 +62,4 @@ for cx_, cy_, H, y0, gf, f, hull, tr, nn, b in SG:
             for t in np.arange(3.4, l - 3, rs.choice((8., 11., 14.))): k = rs.randrange(16); bw_ = rs.choice((2., 2.4, 2.8)); slab_(at(t, 3.55, .08), al * min(bw_, l / 2 - .3), np.array([0, min(bw_, l / 2 - .3) / 4, 0]), .08, (k % 4 * 256, 256 + k // 4 * 64, k % 4 * 256 + 256, 320 + k // 4 * 64), no, side); cnt[1] += 1
         if 14 < top < 40 and l > 9 and rs.random() < .16 and top > H - 6: # a large one on the roof's edge
             k = rs.randrange(4); a = min(l / 2 - .5, 5.); slab_(at(l / 2, top + .8 + a / 2, -.5), al * a, np.array([0, a / 2, 0]), .15, (k % 2 * 512, 512 + k // 2 * 256, k % 2 * 512 + 512, 768 + k // 2 * 256), no, side); cnt[2] += 1
-sp = np.array(sp, np.int64); sp[:, 1] -= 38 * 64; su = np.array(su); I = np.array(SI[0] + SI[1], np.uint32); raw = np.array([len(sp), len(I), len(SI[0])], np.int32).tobytes() + sp.astype(np.int16).tobytes() + su.astype(np.int16).tobytes() + np.array(sn_, np.int8).tobytes() + I.tobytes(); open(sys.argv[3] + '/ng_s.bin', 'wb').write(gzip.compress(raw, 9)); print('signs', cnt, len(I) // 3, 'triangles', os.path.getsize(sys.argv[3] + '/ng_s.bin') >> 10, 'KB', os.path.getsize(sys.argv[3] + '/signs.webp') >> 10, 'KB')
+sp = np.array(sp, np.int64); sp[:, 1] -= 38 * 50; su = np.array(su); I = np.array(SI[0] + SI[1], np.uint32); raw = np.array([len(sp), len(I), len(SI[0])], np.int32).tobytes() + sp.astype(np.int16).tobytes() + su.astype(np.int16).tobytes() + np.array(sn_, np.int8).tobytes() + I.tobytes(); open(sys.argv[3] + f'/{PK}_s.bin', 'wb').write(gzip.compress(raw, 9)); print('signs', cnt, len(I) // 3, 'triangles', os.path.getsize(sys.argv[3] + f'/{PK}_s.bin') >> 10, 'KB', os.path.getsize(sys.argv[3] + '/signs.webp') >> 10, 'KB')
