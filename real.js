@@ -5,7 +5,7 @@
 // out from the shape of the roof, reflections come from one picture of the surroundings kept in the same three parts. No shadow map is read.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-const V = 4, url = f => new URL('./real/' + f + '?v=' + V, import.meta.url).href;
+const V = 5, url = f => new URL('./real/' + f + '?v=' + V, import.meta.url).href;
 export const RU = { uSky: { value: new THREE.Vector3(1, 1, 1) }, uLamp: { value: new THREE.Vector3(.5, .5, .46) }, uShop: { value: new THREE.Vector3(1, .9, .74) }, uSunC: { value: new THREE.Vector3() }, uSunW: { value: new THREE.Vector3(0, 1, 0) } }; RU.look = new THREE.Vector3(0, 0, -1); RU.cone = 1; RU.zoom = 1; // which way the eye looks, how wide (half, to the corner of the picture)
 Object.defineProperty(RU, 'feet', { value: [] }); Object.defineProperty(RU, 'on', { value: 0, writable: true }); Object.defineProperty(RU, 'zoom', { value: 1, writable: true }); for (const k of ['ok', 'gate']) Object.defineProperty(RU, k, { value: null, writable: true }); // where people stand near the eye, for the shade at their feet; on: such a place is in sight
 

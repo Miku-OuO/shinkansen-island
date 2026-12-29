@@ -104,7 +104,7 @@ print('platforms', G.n, len(posts), 'posts')
 C = {}; key = lambda p: (round(p[0], 1), round(p[1], 1))
 for p, l, W in P.info:
     a, b = key(l.coords[0]), key(l.coords[-1]); C.setdefault(a, []).append((l, W, 0)); C.setdefault(b, []).append((l, W, 1))
-used = set(); ROADS = []
+used = set(); ROADS = []; ZEB = []; JN = []; STP = []
 def grow(l, W, end): # follow a street through points where only two pieces meet
     pts = list(l.coords)[::-1] if end == 0 else list(l.coords); used.add(id(l)); 
     while True:
@@ -146,17 +146,18 @@ for l, n0, n1 in ROADS:
     if len(I) < 3: continue
     s0, s1 = S[I[0]], S[I[-1]]; big = W > 9.5; e = []
     if s1 - s0 < 8: continue
+    zeb = []
     for s, n, d in ((s0, n0, 1), (s1, n1, -1)): # zebra crossing, then the line where the traffic stops (left-hand traffic)
         if n < 3 or l.length < 18 and not big: e.append(s); continue
         s += d * .6
         if W > 5.2 and s1 - s0 > 22:
             y0, y1 = -q + .35, r - .35; k = int((y1 - y0) / .9); f = (y1 - y0 - k * .9 + .45) / 2; ln = 4. if big else 3.
             for i in range(k): put(seg(l, min(s, s + d * ln), max(s, s + d * ln), y0 + f + .225 + i * .9, 9), .45, 0)
-            nz += 1; s += d * (ln + 2)
+            nz += 1; zeb.append(s + d * ln / 2); s += d * (ln + 2)
         a, b = ((.12, r - .4) if d < 0 else (-q + .4, -.12)) if W > 5.2 else (-q + .4, r - .4) # right of the way for l running forward is +; on the left keeps who drives towards the end
         a, b = ((-q + .4, -.12) if d < 0 else (.12, r - .4)) if W > 5.2 else (a, b)
         p0, p1 = seg(l, s, s + .01, a)[0], seg(l, s, s + .01, b)[0]
-        if W > 4.2: put([p0, p1], .45 if W > 5.2 else .3, 0); stops.append((s, d))
+        if W > 4.2: put([p0, p1], .45 if W > 5.2 else .3, 0); stops.append((s, d)); z_ = seg(l, s, s + 1, 0); STP.append((z_[0], math.atan2(z_[-1][1] - z_[0][1], z_[-1][0] - z_[0][0]) + (math.pi if d > 0 else 0)))
         e.append(s + d * .3)
     a, b = e
     if b - a < 5: continue
@@ -178,7 +179,7 @@ for l, n0, n1 in ROADS:
                 if (n1 if sg < 0 else n0) < 3 or b - a < 45: continue
                 put(seg(l, min(s, s - d * 3), max(s, s - d * 3), o), .16, 0); p = seg(l, s, s + .01, o)[0]; h = seg(l, s + d * 2 * .9, s + d * 2 * .9 + .01, o)[0]; x = ((h[0] - p[0]) / 1.8, (h[1] - p[1]) / 1.8); t = [(p[0] - x[1] * .38, p[1] + x[0] * .38), h, (p[0] + x[1] * .38, p[1] - x[0] * .38)]
                 if cwp.contains(Point(h)): M.tri([V(u, hs(u, w_) + .012, w_, 0, e=.5) for u, w_ in t], [0, 1, 2] if (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) < 0 else [0, 2, 1])
-    lanes.append((l, a, b, r, q, n, W, medn))
+    lanes.append((l, a, b, r, q, n, W, medn)); ZEB.append((l, r, q, zeb)); JN.append((n0, n1))
     for s in np.arange(a, b, 1) if abs(l.centroid.y) < 170 else (): # mended strips and patches, manholes: every old street has them
         if rnd.random() < .028: L_ = rnd.uniform(3, 26 if W > 6 else 12); o = rnd.uniform(-q + .9, r - .9); put(seg(l, s, min(b, s + L_), o), rnd.choice((.5, .6, .9, 1.4)), rnd.choice((2, 2, 3)))
         if rnd.random() < .035: o = rnd.uniform(-q + .8, r - .8); p = seg(l, s, s + .01, o)[0]; t = [(p[0] + math.cos(k * math.pi / 4) * .32, p[1] + math.sin(k * math.pi / 4) * .32) for k in range(8)]; M.tri([V(u, hs(u, w) + .014, w, 4, e=.6) for u, w in t], [z for k in range(1, 7) for z in (0, k + 1, k)]) if cwp.contains(Point(p)) else None
@@ -201,7 +202,7 @@ for l, a, b, r, q, n, W, medn in lanes: # waiting at the line; a few stand at th
         w_ = (half - .5) / max(1, n); red = rnd.random() < .6
         for k in range(max(1, n)):
             s = 2.6
-            while red and s < min(30, b - a - 12) and rnd.random() < .62:
+            while False and red and s < min(30, b - a - 12) and rnd.random() < .62: # the page's own traffic waits here now
                 ss_ = a + s if sg > 0 else b - s; p, t = seg(l, ss_, ss_ + .01, sg * (k + .5) * w_)[0], l.interpolate(min(l.length, ss_ + .5)); t0 = l.interpolate(ss_); an = math.atan2(t.y - t0.y, t.x - t0.x) + (math.pi if sg > 0 else 0)
                 if cwp.contains(Point(p)): car(*p, an)
                 s += rnd.uniform(6, 7.4)
@@ -278,4 +279,5 @@ trk = [];  # the other lines' tracks as the page's yard tracks: lat, lon, rail f
 for l in P.TR:
     l = l.simplify(.04); c = [q for a, b in zip(l.coords, l.coords[1:]) for q in [z[0] for z in cut(a, b, 24)]] + [l.coords[-1]]; trk.append([[*[round(v, 7) for v in P.ll(*q)], round(yr(q[0]), 2)] for q in c])
 json.dump(dict(name=P.st['name'], lat=P.st['lat'], lon=P.st['lon'], dir=[round(v, 6) for v in P.D], box=[round(v, 1) for v in B], tracks=trk, yard=[[[round(v, 1) for v in q] for q in p.exterior.coords] for p in polys(simplify(Y, .5))], lamps=[[round(float(v), 2) for v in l] for l in lamps], cars=[[round(float(v), 2) for v in l] for l in cars], gauge=round(1.067 / 1.435, 4)), open(OUT + '/ng.json', 'w'), separators=(',', ':')); print('tracks', os.path.getsize(OUT + '/ng.json') >> 10, 'KB', round(time.time() - T0, 1), 's')
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'traffic.py')).read())
 import pickle; pickle.dump(dict(lamps=lamps, lanes=lanes, hs=(GU, GW, HG), P={k: getattr(P, k) for k in ('cw', 'pave', 'plaza', 'lot', 'yard', 'cor', 'bld', 'med', 'plat', 'hall', 'box', 'D', 'N', 'shin', 'st')}), open('/tmp/ng/plan.pkl', 'wb'))
