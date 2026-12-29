@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<script src="i18n.js?v=44"></script>
+<script src="i18n.js?v=45"></script>
 <script src="season.js?v=19"></script>
 <title>新幹線島｜全日本新幹線即時列車地圖</title>
 <meta name="description" content="全日本新幹線即時列車地圖：依官方時刻表在真實軌道上顯示每一班新幹線，可跟車進入 3D、查看 118 個車站的 3D 樣貌與即時天氣。">
@@ -118,6 +118,7 @@ html:not(.ptr) button:focus-visible{outline:3px solid var(--accent);outline-offs
 .go3d{flex:1;height:42px;border-radius:10px;background:var(--red);color:#fff;font-weight:800}
 #toast{position:fixed;left:50%;top:84px;transform:translate(-50%,-8px);background:var(--card);color:var(--cardink);border:2px solid #d8b04a;border-radius:12px;padding:6px 14px;font-weight:800;font-size:15px;box-shadow:0 6px 18px #0008;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;z-index:30;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,0)}
+#toast .lbar{display:block;height:3px;margin:5px 0 2px;border-radius:2px;background:#8883;overflow:hidden}#toast .lbar i{display:block;height:100%;background:#d8b04a;transform-origin:0 0;transform:scaleX(.03);transition:transform .2s}
 #toast small{display:block;font-weight:500;font-size:11px;color:var(--sub);text-align:center}
 #v3d{position:fixed;inset:0;z-index:20;display:none;background:#9cc3e6}#v3d.on{display:block}
 #v3d canvas{width:100%;height:100%;display:block;touch-action:none}
@@ -778,7 +779,7 @@ Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,
   step:d=>{live=false;sim+=d;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}},ttReady:()=>ttKind===kindOf(curDS()),load3D,fail3D,closeAll,setFollow:v=>setFollow(v)});
 // the ring round the button in use is for the keyboard: with a finger or the mouse it only stayed lit where nobody had asked for it
 addEventListener('pointerdown',()=>document.documentElement.classList.add('ptr'),true);addEventListener('keydown',e=>{if(e.key==='Tab')document.documentElement.classList.remove('ptr')},true);
-let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=101')})().catch(e=>{threeP=null;throw e});return threeP}
+let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=103')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 // the map lies still: no finger on it, no flight, nothing moved for a moment
 let restT=0;for(const t of ['pointerdown','pointermove','pointerup','wheel'])addEventListener(t,()=>{restT=performance.now()},{capture:true,passive:true});SK.rest=(ms=500)=>!ptrs.size&&!zoomAnim&&performance.now()-restT>ms;
@@ -786,24 +787,26 @@ let restT=0;for(const t of ['pointerdown','pointermove','pointerup','wheel'])add
 let warmSt='';setInterval(()=>{if(!window.warm3D||window.__3don||sel||board||window.SKDSP&&window.SKDSP.on||!SK.rest(2500)||document.hidden||navigator.connection&&navigator.connection.saveData)return;let n='名古屋',d=Math.min(W,H)*.6;if(W/view.z*111<50){n=null;for(const k in S){const [x,y]=P(...S[k].ll),q=Math.hypot(x-W/2,y-H/2);if(q<d){d=q;n=k}}}else if(warmSt)return;else d=0;if(n&&n!==warmSt&&window.warm3D(n,!!d))warmSt=n},500);
 let zoomAnim=null,back2D=null;
 $('go3d').onclick=async()=>{if(!sel||zoomAnim)return;const tr=sel;$('go3d').disabled=true;
-  setFollow(true);setZen(false);$('info').style.visibility='hidden';const z0=view.z,z1=111000/3;zoomAnim={t0:performance.now(),dur:1600,z0,z1};back2D={z:z0};
+  setFollow(true);setZen(false);$('info').style.visibility='hidden';const say=getReady(`${tr.kana} ${tr.no}號`,'正在準備 3D 畫面');const z0=view.z,z1=111000/3;zoomAnim={t0:performance.now(),dur:1600,z0,z1};back2D={z:z0};
   const t0=performance.now();let tR=0;
-  try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarm3D(tr,true)}catch(e){fail3D(e);$('go3d').disabled=false;zoomAnim=null;setFollow(false);$('info').style.visibility='';return}
+  try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarm3D(tr,true)}catch(e){say();fail3D(e);$('go3d').disabled=false;zoomAnim=null;setFollow(false);$('info').style.visibility='';return}
   await Promise.all([window.ready3D(tr).then(()=>tR=performance.now()-t0),new Promise(r=>setTimeout(r,1600))]);
-  window.open3D(tr,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('go3d').disabled=false;loadTime(tR)};
+  say();window.open3D(tr,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;$('go3d').disabled=false;loadTime(tR)};
 $('st3d').onclick=()=>{if(board)enter3D(board)};
 // straight into a station: a tap on it on the map, or the button on its timetable (which a long press opens)
-async function enter3D(n){if(zoomAnim||window.__3don)return;closeAll();$('st3d').disabled=true;toast(n+' 站','正在走進車站');clearTimeout(toastT); /* stays until you are in */
+async function enter3D(n){if(zoomAnim||window.__3don)return;closeAll();$('st3d').disabled=true;const say=getReady(n+' 站','正在走進車站'); /* stays until you are in */
   setFollow(false);view.lon=S[n].ll[1];view.lat=S[n].ll[0];const z0=view.z,z1=111000/3;zoomAnim={t0:performance.now(),dur:1600,z0,z1};back2D={z:z0};
   const t0=performance.now();let tR=0;
-  try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarmStation(n,true,true)}catch(e){fail3D(e);$('st3d').disabled=false;zoomAnim=null;return}
+  try{await load3D();if(!window.has3D())throw new Error('WebGL 無法使用');window.prewarmStation(n,true,true)}catch(e){say();fail3D(e);$('st3d').disabled=false;zoomAnim=null;return}
   // the map stays until you can stand inside; when that takes long, a tap on it gives up
-  let off=false;const give=()=>{if(performance.now()-t0>4000)off=true},w=setTimeout(()=>{toast(n+' 站','還在載入，點一下地圖可以取消');clearTimeout(toastT)},4500);cv.addEventListener('pointerdown',give);
-  const [how]=await Promise.all([window.readyStation(n,()=>off).then(q=>{tR=performance.now()-t0;return q}),new Promise(r=>setTimeout(r,1600))]);clearTimeout(w);cv.removeEventListener('pointerdown',give);$('st3d').disabled=false;
+  let off=false;const give=()=>{if(performance.now()-t0>4000)off=true},w=setTimeout(()=>say('還在載入，點一下地圖可以取消'),6000);cv.addEventListener('pointerdown',give);
+  const [how]=await Promise.all([window.readyStation(n,()=>off).then(q=>{tR=performance.now()-t0;return q}),new Promise(r=>setTimeout(r,1600))]);clearTimeout(w);say();cv.removeEventListener('pointerdown',give);$('st3d').disabled=false;
   if(how==='none'){zoomAnim={t0:performance.now(),dur:700,z0:view.z,z1:z0};setTimeout(()=>zoomAnim=null,720);if(off)toast(n+' 站','已取消');else fail3D(new Error('station '+n+' took too long'));return}
-  window.onStand=null;const wait=window.open3DStation(n,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;if(wait)window.onStand=()=>loadTime(performance.now()-t0,1e9);else loadTime(tR,how==='slow'?9:1e9)}
+  window.onStand=null;const wait=window.open3DStation(n,{fromMap:true,rot:view.rot,alt:3*H/0.828});zoomAnim=null;if(wait)window.onStand=()=>loadTime(performance.now()-t0,1e9);else loadTime(tR,how==='slow'?5:1e9)}
 function fail3D(e){console.error('[3D]',e);const gl=String(e&&e.message||e).includes('WebGL');toast(gl?'這個瀏覽器無法顯示 3D':'3D 載入失敗',gl?'請開啟瀏覽器的硬體加速，或改用最新版 Chrome／Safari':'請檢查網路後再試一次')}
-function loadTime(ms,lim=4){const s=(ms/1000).toFixed(2);console.log(`[3D] 資料載入 ${s} 秒（點下按鈕到附近地形、建築準備好）`);toast(`3D 載入 ${s} 秒`,ms<=1000?'在 1 秒內':ms>=lim*1e3-100?`超過 ${lim} 秒，先顯示已載入的部分`:'超過 1 秒')}
+// the line that stays while the 3D view gets ready, with how far it has come. say(): over; say(text): another text
+function getReady(a,b){let txt=b,last=-1;const show=()=>{const p=Math.min(99,Math.round((window.load3D_?window.load3D_():0)*100));if(p===last)return;last=p;const el=$('toast');if(!el.querySelector('.lbar')){toast(a,txt);clearTimeout(toastT);el.insertAdjacentHTML('beforeend','<i class="lbar"><i></i></i>')}el.querySelector('.lbar i').style.transform=`scaleX(${Math.max(.03,p/100)})`};show();const iv=setInterval(show,120);return q=>{if(q){txt=q;last=-1;$('toast').innerHTML='';show()}else{clearInterval(iv);$('toast').classList.remove('on')}}}
+function loadTime(ms,lim=5){const s=(ms/1000).toFixed(2);console.log(`[3D] 資料載入 ${s} 秒（點下按鈕到附近地形、建築準備好）`);toast(`3D 載入 ${s} 秒`,ms>=lim*1e3-100?`超過 ${lim} 秒，先顯示已載入的部分`:ms<=5000?'在 5 秒內':'超過 5 秒')}
 window.on3DClose=()=>{$('info').style.visibility='';view.z=Math.max(FZ*6,Math.min(back2D?back2D.z:FZ*6,FZ*12));setFollow(true)};
 let toastT=0,lastIdx=null,lastTr=null;
 function toast(a,b){const el=$('toast');el.innerHTML=a+(b?`<small>${b}</small>`:'');el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),3200)}
