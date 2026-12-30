@@ -26,7 +26,7 @@ export class Foot {
     const q = this.obs = { k, org: D.origin(), x: this.x, y: this.y, z: this.z, plat: [], posts: [], segs: [], fit: [] }, m4 = new THREE.Matrix4(), y = this.y;
     for (const g of k.list) { for (const f of g.userData.pf || []) { f.solids(q, this.x, y, this.z); q.fit.push(f); } for (const m of g.children) { if (m.userData.pfk) continue; const e = m.matrixWorld.elements;
       if (m.userData.plat) { m.updateMatrixWorld(); q.plat.push(m); continue; }
-      const post = m.isInstancedMesh && (m.geometry === D.colG() ? .33 : m.geometry === D.postG ? .06 : 0);
+      const post = m.isInstancedMesh && ((m.geometry.src || m.geometry) === D.colG() ? .33 : (m.geometry.src || m.geometry) === D.postG ? .06 : 0);
       if (post) { for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, m4); const t = m4.elements, X = t[12] * e[0] + e[12], Y = t[13] + e[13], Z = t[14] + e[14]; if (Math.hypot(X - this.x, Z - this.z) > 34) continue; const h = post > .1 ? t[5] * 4 : 2.1, y0 = post > .1 ? Y : Y - 1.05; if (y0 < y + 1.7 && y0 + h > y + .3) q.posts.push([X, Z, post * (post > .1 ? t[0] / 1.3 : 1)]); } continue; }
       if (m.material === D.wallM() && m.geometry.index) this.cut(m, q); } }
     return q; }
