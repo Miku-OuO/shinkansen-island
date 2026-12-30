@@ -5,10 +5,10 @@ import os, sys
 os.environ['SHOP'] = 'rest'; HERE = os.path.dirname(os.path.abspath(__file__)); RM = open(os.path.join(HERE, 'rooms.py'), encoding='utf8').read()
 a_, b_ = RM.index("G_ = json.load"), RM.index('PIECES = dict('); src = open(os.path.join(HERE, 'stall.py'), encoding='utf8').read(); exec(src[:src.index("if SHOP != 'bento': exec")])
 exec(RM[a_:b_].replace('gift.json', 'rest.json')); Z_ = np.load(os.path.join(DIR, 'rest.npz')); GS = K.PS + 1; K.at['u0'] = K.at['v2']; K.gi.add('u0')
-OUTC = dict(hitsu='v1', unadon='v4', taiwan='v2', shoyu='v2', gyoza='v2', chahan='v2', miso='v2', ebi='v2', misodon='v3'); DEEP = ('hitsu', 'unadon', 'taiwan', 'shoyu', 'misodon'); NAMES = ['unaju', 'hitsu', 'unadon', 'shirayaki', 'taiwan', 'shoyu', 'gyoza', 'chahan', 'miso', 'ebi', 'misodon']
+OUTC = dict(hitsu='v5', unadon='v4', taiwan='v2', shoyu='v2', gyoza='v2', chahan='v2', miso='v2', ebi='v2', misodon='v3'); DEEP = ('hitsu', 'unadon', 'taiwan', 'shoyu', 'misodon'); NAMES = ['unaju', 'hitsu', 'unadon', 'shirayaki', 'taiwan', 'shoyu', 'gyoza', 'chahan', 'miso', 'ebi', 'misodon']
 def addmesh(P, N, U, T, far): o = K.O.setdefault('stall', None); b = len(o['p']); o['p'] += [tuple(v) for v in P]; o['n'] += [tuple(v) for v in N]; o['u'] += [tuple(v) for v in U]; o['e'] += [0] * len(P); o['s'] += [GS] * len(P); o['i'] += [tuple(b + v for v in t) for t in T]; o['f'] += [tuple(b + v for v in t) for t in far]
 def dish(k, x, y, z, s=1.3, t=.42): # one dish, leaning toward the glass; what is under its rim is turned
-    n = NAMES[k]; V, N, U, T = (Z_[n + q].astype(float) for q in 'vnui'); T = T.astype(int); c, d = math.cos(t), math.sin(t); r0 = .0735; low = -.052 if n in DEEP else -.004; low = -.030 if n in ('unaju',) else low
+    n = NAMES[k]; V, N, U, T = (Z_[n + q].astype(float) for q in 'vnui'); T = T.astype(int); a = K.at['R%d' % k]; U = np.stack([a[0] + (a[2] - a[0]) * U[:, 0], a[1] + (a[3] - a[1]) * U[:, 1]], 1); c, d = math.cos(t), math.sin(t); r0 = .0735; low = -.052 if n in DEEP else -.004; low = -.030 if n in ('unaju',) else low
     base = -low * s * c + (r0 * .55 if n in OUTC else .070) * s * d # how high the middle of the plate stands, its front edge on the shelf
     turn_ = lambda A: np.stack([x + A[:, 0] * s, y + base + A[:, 1] * s * c - A[:, 2] * s * d * 1., z + A[:, 1] * s * d + A[:, 2] * s * c], 1); rot = lambda A: np.stack([A[:, 0], A[:, 1] * c - A[:, 2] * d, A[:, 1] * d + A[:, 2] * c], 1)
     if n in OUTC: ring = [np.argmin((V[:, 0] - .071 * math.sin(q)) ** 2 + (V[:, 2] - .071 * math.cos(q)) ** 2) for q in np.arange(8) * math.pi / 4]; m0 = int(np.argmin(V[:, 0] ** 2 + V[:, 2] ** 2)); far = [(m0, ring[i], ring[(i + 1) % 8]) for i in range(8)]
@@ -16,7 +16,8 @@ def dish(k, x, y, z, s=1.3, t=.42): # one dish, leaning toward the glass; what i
     addmesh(turn_(V), rot(N), U, T, far); m = mid(OUTC.get(n, 'v4')); st = SET(OUTC.get(n, 'v4'))
     def lathe(P):
         q = np.arange(19) * 2 * math.pi / 18; G = [turn_(np.stack([np.sin(q) * r, np.full(19, h), np.cos(q) * r], 1)) for r, h in P]; D = [(b[1] - a[1], a[0] - b[0]) for a, b in zip(P, P[1:])]; D = D + D[-1:]; K.grid(G, [rot(np.stack([np.sin(q) * a, np.full(19, b), np.cos(q) * a], 1) / math.hypot(a, b)) for a, b in D], [[m] * 19] * len(P), st)
-    if n in OUTC: lathe([(.034, low), (.038, low + .006), (.058, low * .45), (.0725, .006), (.0738, .013)] if n in DEEP else [(.044, low), (.060, .003), (.0738, .011)]); 
+    if n == 'hitsu': lathe([(.0660, low), (.0700, low + .003), (.0722, .010), (.0732, .0225), (.0725, .0237)])
+    elif n in OUTC: lathe([(.034, low), (.038, low + .006), (.058, low * .45), (.0725, .006), (.0738, .013)] if n in DEEP else [(.044, low), (.060, .003), (.0738, .011)]); 
     else: # a lacquered box or a long plate
         w, h = .105 if n == 'unaju' else .098, .075 if n == 'unaju' else .046; tp = .010 if n == 'unaju' else .003
         for a, ux, l in (((-w, low, h), X, 2 * w), ((w, low, h), NZ, 2 * h), ((w, low, -h), NX, 2 * w), ((-w, low, -h), Z, 2 * h)): A = np.array(a, float); u = np.array(ux, float); q = np.array([A, A + u * l, A + np.array((0, tp - low, 0)), A + u * l + np.array((0, tp - low, 0))]); nn = np.cross(u, (0, 1, 0)); g = turn_(q); K.grid([[g[0], g[1]], [g[2], g[3]]], [[rot(nn[None])[0]] * 2] * 2, [[m] * 2] * 2, st)
@@ -31,7 +32,7 @@ def case(x0, x1, L, body, back, y0=.60): # the show case: three steps of dishes,
         if j: K.box(x0 + .012, x1 - .012, y - .014, y, zb, zf, 'steel' if body != 'pwood' else 'pwood', 'ftu', .12); lamp('stall', (x0 + .05, y - .0175, zf - .05), X, Z, x1 - x0 - .10, .012, 13)
         else: K.box(x0 + .012, x1 - .012, y - .012, y, zb, F - .03, 'white', 'ft', .12)
         for c, k in enumerate(row):
-            x = x0 + .05 + st * (c + .5); dish(k, x, y, zf - .20 - .02 * (c % 2), 1.75 if k in (4, 5) else 1.33 if k in (0, 3) else 1.62); board(x, y + .001, zf - .035, 'I%d' % k, .112, .0632)
+            x = x0 + .05 + st * (c + .5); dish(k, x, y, zf - .20 - .02 * (c % 2), 1.75 if k in (4, 5) else 1.33 if k in (0, 3) else 1.62, .42 + .13 * j); board(x, y + .001, zf - .035, 'I%d' % k, .112, .0632)
     K.obj('glass'); K.quad((x0 + .035, y0 + .035, F - .02), X, Y, x1 - x0 - .07, 1.895 - y0, (0, 0, 1, 1), 0, 9); K.quad((x1 - .015, y0 + .035, F - .045), NZ, Y, F - .38, 1.895 - y0, (0, 0, 1, 1), 0, 9); K.quad((x0 + .015, y0 + .035, .335), Z, Y, F - .38, 1.895 - y0, (0, 0, 1, 1), 0, 9); K.obj('stall')
 def slats(x0, x1, y0, y1, z, name, st=.055, w=.030, d=.028): n = max(1, round((x1 - x0) / st)); [K.slab((x0 + (x1 - x0) * (i + .5) / n - w / 2, y0, z), X, Y, Z, w, y1 - y0, d, name, 'btu', .3) for i in range(n)]
 def door(x0, x1, wood, z=.30, bars=9, H=2.02): # two leaves that slide: a grid of wood before frosted glass, the lamps of the room behind it
