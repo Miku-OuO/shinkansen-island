@@ -50,7 +50,8 @@ for n, v in P.items():
                 for a, c in zip(cs, cs[1:]): lo, hi = b, b + (r_ - 1) * c_; F += [(lo + a, lo + c, hi + c), (lo + a, hi + c, hi + a)]
             F = np.array(F); g0 = np.cross(A['p'][F[:, 1]] - A['p'][F[:, 0]], A['p'][F[:, 2]] - A['p'][F[:, 0]]); fl = (g0 * A['n'][F[:, 0]]).sum(1) < 0; F[fl] = F[fl][:, ::-1]; F, g = groups(F, A['s']); m['farn'] = len(F) * 3; m['farg'] = g; put(m, 'far', F.astype(np.uint16)); continue
         I, g = groups(I, A['s']); m['index'] = len(I) * 3; m['groups'] = g; put(m, 'idx', I.astype(np.uint16)); assert len(N) < 65536
-        if len(A['f']): F, g = groups(A['f'], A['s']); m['farn'] = len(F) * 3; m['farg'] = g; put(m, 'far', F.astype(np.uint16))
+        if len(A['f']) and n not in ('stool', 'ctab'): # their thin legs would fall apart
+             F, g = groups(A['f'], A['s']); m['farn'] = len(F) * 3; m['farg'] = g; put(m, 'far', F.astype(np.uint16))
     # the goods laid many times over, as in write.py; the light at their four corners
     LS = {}; rnd = random.Random(4); dz = v['dz']; STRIP = [(DECK[j + 1][0] - .0165, DECK[j + 1][1] + DECK[j + 1][2] - .041 + dz) for j in range(3)]; L_ = LI.get((n, 'prox'))
     for q in v['inst']:
@@ -58,6 +59,6 @@ for n, v in P.items():
         if q['t'][0] == 'b': h = c_ // 2; m_ = r_ // 2; C4 = [g[1:m_ + 1, :h + 1].mean((0, 1)), g[1:m_ + 1, h:].mean((0, 1)), g[m_:, :h + 1].mean((0, 1)), g[m_:, h:].mean((0, 1))]; row = (x, y, z, rnd.uniform(-.28, .28), 0, q['k'], *q['led'], q['st'], q['row'], q['top'], 0); LS.setdefault(('b_' if q['row'] in (0, 3) else 'r_') + q['t'][2:], []).append((row, C4))
         else: d_ = min(range(4), key=lambda j: abs(DECK[j][0] - y) if DECK[j][0] < y + .03 else 9); s_ = STRIP[d_] if d_ < 3 else (2.055, W - .143 + dz); row = (x, y, z, q['a'], q['tilt'], float(q['top']), *s_, *[(c / 255) ** 2.2 for c in q['wall']], 0); LS.setdefault(q['t'], []).append((row, [g[0, 0], g[0, -1], g[-1, 0], g[-1, -1]]))
     for t, l in LS.items(): m = dict(n=len(l)); put(m, 'a', np.array([r for r, _ in l], np.float32)); q8 = np.zeros((len(l), 4, 4), np.uint8); q8[..., :3] = np.round(enc(np.array([c for _, c in l], np.float32)) * 255); put(m, 'l', q8); M['inst'][t] = m
-    a = Q['sh|' + n]; a = a / (np.percentile(Q['sh|isle'], 99) if Q['sh|isle'].max() < .5 else 1); o = Q['so|' + n]; m = M['shade'] = dict(x=float(o[0]), z=float(o[1]), w=a.shape[1], h=a.shape[0]); put(m, 'a', np.round(np.clip(a, 0, 1) * 255).astype(np.uint8))
+    a = Q['sh|' + n]; a = a / (np.percentile(Q['sh|isle'], 99) if Q['sh|isle'].max() < .5 else 1); B_ = np.concatenate([a[0], a[-1], a[:, 0], a[:, -1]]); a = np.clip(a / max(.5, np.percentile(B_, 70)), 0, 1); jj, ii = np.mgrid[0:a.shape[0], 0:a.shape[1]]; ed = np.minimum(np.minimum(jj, a.shape[0] - 1 - jj), np.minimum(ii, a.shape[1] - 1 - ii)) / 6.; a = 1 - (1 - a) * np.clip(ed, 0, 1); o = Q['so|' + n]; m = M['shade'] = dict(x=float(o[0]), z=float(o[1]), w=a.shape[1], h=a.shape[0]); put(m, 'a', np.round(np.clip(a, 0, 1) * 255).astype(np.uint8))
 print('floor beside a table', np.round(np.percentile(Q['sh|isle'], (1, 20, 50, 80, 99)), 2))
 open(os.path.join(DIR, 'rooms.bin'), 'wb').write(blob); json.dump(META, open(os.path.join(DIR, 'rooms.json'), 'w')); print({f: os.path.getsize(os.path.join(DIR, f)) // 1024 for f in ('rooms.bin', 'rooms.json', 'roomsE.webp')}, 'kB')
