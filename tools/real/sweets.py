@@ -1,5 +1,5 @@
 # Sweets and noodles for the pictures on souvenir boxes, modelled and rendered with Blender on a plate or a board, seen at a slant:
-#   python sweets.py OUTDIR [name ...]      writes OUTDIR/sweet_NAME.png.  The kinds are what such shops sell around Nagoya; shapes and arrangement are our own.
+#   python sweets.py OUTDIR [name ...]      writes OUTDIR/sweet_NAME.png (POSTER=1: post_NAME.png for prints.py).  The kinds are what such shops sell around Nagoya; shapes and arrangement are our own.
 import os, sys, math
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'food.py'), encoding='utf8').read(); exec(src[:src.index('# ---- each dish is taken off as a shape')])
 D = {}; Rn = R.uniform
@@ -75,4 +75,6 @@ for n, f in D.items():
     c = bpy.data.cameras.new('c'); c.lens = 62; c.dof.use_dof = True; c.dof.focus_distance = .335; c.dof.aperture_fstop = 5.6; o = bpy.data.objects.new('c', c); a = math.radians(50); o.location = (0, -.335 * math.cos(a), .335 * math.sin(a) + .008); o.rotation_euler = (math.pi / 2 - a, 0, 0); s.collection.objects.link(o); s.camera = o
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (1, .97, .93, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .42
     for p, e, z in (((-.25, .30, .38), 2.9, .22), ((.35, .1, .3), .9, .3)): l = bpy.data.lights.new('l', 'AREA'); l.energy = e; l.size = z; q = bpy.data.objects.new('l', l); q.location = p; q.rotation_euler = (Vector((0, 0, 0)) - Vector(p)).to_track_quat('-Z', 'Y').to_euler(); s.collection.objects.link(q)
-    s.render.resolution_x, s.render.resolution_y = 720, 512; s.cycles.samples = 48; s.render.filepath = os.path.join(OUT, 'sweet_' + n + '.png'); bpy.ops.render.render(write_still=True); print('ok', n, flush=True)
+    s.render.resolution_x, s.render.resolution_y = 720, 512; s.cycles.samples = 48; s.render.filepath = os.path.join(OUT, 'sweet_' + n + '.png')
+    if os.environ.get('POSTER'): s.render.resolution_x, s.render.resolution_y = 1280, 720; c.lens = 58; c.shift_x = -.17; c.dof.aperture_fstop = 4; s.cycles.use_denoising = True; s.render.filepath = os.path.join(OUT, 'post_' + n + '.png') # wide, the plate to the right, room for words at the left
+    bpy.ops.render.render(write_still=True); print('ok', n, flush=True)

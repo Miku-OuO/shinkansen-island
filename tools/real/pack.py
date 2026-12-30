@@ -5,10 +5,14 @@ import sys, os, json, math, numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 DIR = sys.argv[1]; FONT = os.environ.get('JFONT') or [os.path.join(p, 'bpy/5.3/datafiles/fonts/Noto Sans CJK Regular.woff2') for p in sys.path if os.path.exists(os.path.join(p, 'bpy/5.3/datafiles/fonts/Noto Sans CJK Regular.woff2'))][0]
 FC = {}; fnt = lambda s: FC.setdefault(int(s), ImageFont.truetype(FONT, int(s))); K = 3 # drawn three times as large
+INK = {}
+def inkOf(c): # how full of strokes a letter is: the fuller, the less it may be thickened, or 調 and 限 run together
+    if c not in INK: m = fnt(64).getmask(c); w, h = m.size; INK[c] = sum(m) / 255 / max(1, w * h) if w * h else 0
+    return INK[c]
 def T(d, x, y, s, size, col, vert=0, bold=.04, a='mm', edge=None, ew=.09, maxw=None):
     if maxw and not vert:
         w = d.textlength(s, font=fnt(size)); size = size * min(1, maxw / w)
-    f = fnt(size); k = max(0, round(size * bold)); e = round(size * ew) + k
+    f = fnt(size); k = max(0, round(size * bold * min(1, max(.25, (.41 - max([inkOf(c) for c in s if c.strip()] or [0])) / .14)))); e = round(size * ew) + k
     for i, (ch, X, Y) in enumerate([(c, x, y + j * size * 1.07) for j, c in enumerate(s)] if vert else [(s, x, y)]):
         if edge: d.text((X, Y), ch, font=f, fill=edge, stroke_width=e, stroke_fill=edge, anchor='mm' if vert else a)
     for ch, X, Y in ([(c, x, y + j * size * 1.07) for j, c in enumerate(s)] if vert else [(s, x, y)]): d.text((X, Y), ch, font=f, fill=col, stroke_width=k, stroke_fill=col, anchor='mm' if vert else a)

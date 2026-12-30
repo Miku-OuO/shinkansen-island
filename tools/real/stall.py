@@ -11,7 +11,7 @@ LIGHTS = [] # (which: 1 tubes, 2 shop; corner, along, up, w, h, strength): what 
 def lamp(o, a, ux, uy, w, h, k=1., shown=True, em=1.): LIGHTS.append((2, a, ux, uy, w, h, k)); shown and K.obj(o).band(a, ux, uy, w, h, 'white', 9, em=em)
 
 # ================= the stall: this half and the same again turned round =================
-SHOP = os.environ.get('SHOP', 'bento'); ONCE = SHOP in ('kishi', 'plain') # one whole house, not two halves back to back
+SHOP = os.environ.get('SHOP', 'bento'); ONCE = SHOP in ('kishi', 'plain', 'wait') # one whole house, not two halves back to back
 L, W = 3.05, 1.25; BT = json.load(open(os.path.join(DIR, 'goods.json')))['bento']
 S = K.obj('stall')
 POST = dict(bento=('post0', 'post1'), kiosk=('post2', 'post3')).get(SHOP, ('post0', 'post1'))
@@ -165,7 +165,7 @@ def letters(o, text, size, x, y, z, deep, bold=.0035, turn=1, col=None): # turn 
     for t in me.loop_triangles:
         n = t.normal; b = len(ob['p']); front = n.z > .5
         if n.z < -.5: continue
-        for i in t.vertices: v = me.vertices[i].co; ob['p'].append(((v.x + x) * turn, v.y + y, (v.z + z + deep / 2) * turn)); ob['n'].append((n.x * turn, n.y, n.z * turn)); ob['u'].append(mid(dict(kiosk='blue', kishi='navy').get(SHOP, 'red') if front else 'ivory')); ob['e'].append(.8 if front else .25); ob['s'].append(K.PS if front and SHOP != 'bento' else 1)
+        for i in t.vertices: v = me.vertices[i].co; ob['p'].append(((v.x + x) * turn, v.y + y, (v.z + z + deep / 2) * turn)); ob['n'].append((n.x * turn, n.y, n.z * turn)); ob['u'].append(mid(dict(kiosk='blue', kishi='navy', wait='navy').get(SHOP, 'red') if front else 'ivory')); ob['e'].append(.8 if front else .25); ob['s'].append(K.PS if front and SHOP != 'bento' else 1)
         ob['i'].append((b, b + 1, b + 2)); ob['f'].append((b, b + 1, b + 2))
     bpy.data.objects.remove(q)
 bpy.ops.wm.read_factory_settings(use_empty=True); 
@@ -173,6 +173,10 @@ if SHOP == 'bento': letters('stall', '駅弁', .74, -2.12, 2.515, FZ + .012, .04
 if SHOP == 'kiosk': letters('stall', '売店', .74, -2.12, 2.515, FZ + .012, .045, .009); letters('stall', 'えきまど', .86, -.10, 2.485, FZ + .012, .045, .012); letters('stall', 'STATION STORE  EKIMADO', .15, 2.02, 2.62, FZ + .004, .016, .003)
 
 if SHOP == 'kishi': [(letters('stall', 'きしめん', .60, -1.25, 2.56, FZ + .012, .045, .010, t), letters('stall', 'ひらひら', .60, 1.35, 2.56, FZ + .012, .045, .010, t), letters('stall', 'KISHIMEN', .13, 2.76, 2.60, FZ + .004, .016, .003, t)) for t in (1, -1)]
+if SHOP == 'wait': # dark letters that don't shine, on both long sides and over the door
+    n0 = len(K.O['stall']['p']); [(letters('stall', '待合室', .30, -.62, 2.455, FZ + .004, .014, .004, t), letters('stall', 'WAITING ROOM', .15, .78, 2.475, FZ + .004, .010, .002, t)) for t in (1, -1)]; b0 = len(K.O['stall']['p']); letters('stall', '待合室', .30, 0, 2.455, 0, .014, .004); o_ = K.O['stall']
+    for i in range(b0, len(o_['p'])): x, y, z = o_['p'][i]; o_['p'][i] = (L + .104 + z, y, -x); x, y, z = o_['n'][i]; o_['n'][i] = (z, y, -x)
+    o_['e'][n0:] = [0] * (len(o_['e']) - n0)
 
 # ================= one bay of the platform's roof, 12.5 m, as on the photos =================
 B, HW = 6.25, 5.475; E = HW + .3; YE, YR, CZ = 4.45, 5.3, 2.45; roof = lambda z: YR + (YE - YR) * abs(z) / E; K.obj('bay'); sl = math.atan2(YR - YE, E); cs, sn = math.cos(sl), math.sin(sl); ln = E / cs
