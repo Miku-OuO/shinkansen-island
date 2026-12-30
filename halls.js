@@ -139,6 +139,9 @@ export class Hall {
   isDown(y) { return y < this.D.g.position.y + this.top - 1.4; }
   // ---------- what is drawn ----------
   v(u, w, y) { const [x, z, nx, nz] = this.D.at(u), { n, sub, j0, j1 } = this.D.pf, o = u - clamp(u, (j0 - n) * sub, (j1 - n) * sub); return [x + nx * w + nz * o, y + this.top, z + nz * w - nx * o]; }
+  // the seats down here near (x, z), for whoever wants to sit down: f(seat, where it is, a point before it, where one stands up)
+  inWait() { return true; }
+  eachSeat(x, z, r, f) { const L = this.life; if (!L || !L.seats || !this.below) return; const g = this.D.g, p = g.position, a = this.at(x, z), me = a && this.area(a.u, a.w); if (!me) return; const w = (u, q) => { const e = this.M(u, q, -this.H).elements; return [e[12] * g.scale.x + p.x, e[13] + p.y, e[14] + p.z]; }; for (const T of [L.seats, ...L.rooms.map(R => R.seats)]) for (const s of T) { if (Math.hypot(s.u - a.u, s.w - a.w) > r || this.area(s.u, s.w) !== me) continue; const k = s.kind === 'stool' ? -.42 : .62; f(s, w(s.u, s.w), w(s.u + s.d[0] * .1, s.w + s.d[1] * .1), w(s.u + s.d[0] * k, s.w + s.d[1] * k)); } }
   M(u, w, y, a = 0, sx = 1, sy = 1, sz = 1) { return this.D.M(u, w, y + this.top, 1).multiply(new THREE.Matrix4().makeRotationY(a)).multiply(new THREE.Matrix4().makeScale(sx, sy, sz)); }
   build(K) { for (const _ of this.steps(K)); }
   // the same in small pieces: a yield wherever the picture may have its turn

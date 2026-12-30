@@ -22,7 +22,9 @@ def halfegg(x, y, z): add(rbox('he', .0145, .0115, .008, mat('hew', (250, 246, 2
 @dish
 def hitsu(): # chopped eel on rice in a round wooden tub
     rnd_([(.0735, .018), (.0735, .024), (.0670, .024), (.0660, .002)], mat('oke', (212, 168, 112), .45, (186, 138, 84), 60, .3, stripes=30)); rnd_([(.0737, .0205), (.0737, .0225)], mat('taga', (190, 140, 60), .2)); ricebed(.066, .004, (232, 214, 176), .010)
-    for i in range(34): a = R.uniform(0, 6.3); q = .054 * math.sqrt(R.random()); eel(q * math.cos(a), q * math.sin(a), .0165 + .0001 * i, R.uniform(0, 6.3), R.uniform(.009, .012), R.uniform(.011, .014))
+    m = [mat('hm%d' % k, c, .24, d, sc, .5, coat=.55, bias=bi) for k, (c, d, sc, bi) in enumerate((((150, 76, 34), (84, 38, 18), 60, .56), ((130, 62, 28), (70, 32, 16), 45, .52), ((168, 90, 42), (96, 44, 20), 70, .60)))]
+    for i in range(60): a = i * 2.399; q = .057 * math.sqrt((i + .5) / 60); w, l = R.uniform(.0062, .0082), R.uniform(.0085, .0125); add(rbox('hx%d' % (i % 9), w, l, .0030, m[i % 3], .30, .0008, 10, 4, .22, i % 9), None, (q * math.cos(a), q * math.sin(a), .0165 + .0035 * (1 - q / .057) + R.uniform(0, .0022)), (R.uniform(-.22, .22), R.uniform(-.22, .22), R.uniform(0, 6.3)))
+    leeks(.0, .0, .0235, .012, 26)
 @dish
 def unadon(): deep((40, 30, 30)); ricebed(.066, .002, (238, 226, 200), .008); [eel(-.018 + .036 * i, .002, .0135 + .001 * i, .10 * (i * 2 - 1), .0165, .046) for i in range(2)]; sesame(-.03, .03, -.03, .03, .0205, 26, (238, 222, 184))
 @dish

@@ -4,7 +4,7 @@
 import os, sys
 os.environ['SHOP'] = 'rest'; HERE = os.path.dirname(os.path.abspath(__file__)); RM = open(os.path.join(HERE, 'rooms.py'), encoding='utf8').read()
 a_, b_ = RM.index("G_ = json.load"), RM.index('PIECES = dict('); src = open(os.path.join(HERE, 'stall.py'), encoding='utf8').read(); exec(src[:src.index("if SHOP != 'bento': exec")])
-exec(RM[a_:b_].replace('gift.json', 'rest.json')); Z_ = np.load(os.path.join(DIR, 'rest.npz')); GS = K.PS + 1
+exec(RM[a_:b_].replace('gift.json', 'rest.json')); Z_ = np.load(os.path.join(DIR, 'rest.npz')); GS = K.PS + 1; K.at['u0'] = K.at['v2']; K.gi.add('u0')
 OUTC = dict(hitsu='v1', unadon='v4', taiwan='v2', shoyu='v2', gyoza='v2', chahan='v2', miso='v2', ebi='v2', misodon='v3'); DEEP = ('hitsu', 'unadon', 'taiwan', 'shoyu', 'misodon'); NAMES = ['unaju', 'hitsu', 'unadon', 'shirayaki', 'taiwan', 'shoyu', 'gyoza', 'chahan', 'miso', 'ebi', 'misodon']
 def addmesh(P, N, U, T, far): o = K.O.setdefault('stall', None); b = len(o['p']); o['p'] += [tuple(v) for v in P]; o['n'] += [tuple(v) for v in N]; o['u'] += [tuple(v) for v in U]; o['e'] += [0] * len(P); o['s'] += [GS] * len(P); o['i'] += [tuple(b + v for v in t) for t in T]; o['f'] += [tuple(b + v for v in t) for t in far]
 def dish(k, x, y, z, s=1.3, t=.42): # one dish, leaning toward the glass; what is under its rim is turned
@@ -31,7 +31,7 @@ def case(x0, x1, L, body, back, y0=.60): # the show case: three steps of dishes,
         if j: K.box(x0 + .012, x1 - .012, y - .014, y, zb, zf, 'steel' if body != 'pwood' else 'pwood', 'ftu', .12); lamp('stall', (x0 + .05, y - .0175, zf - .05), X, Z, x1 - x0 - .10, .012, 13)
         else: K.box(x0 + .012, x1 - .012, y - .012, y, zb, F - .03, 'white', 'ft', .12)
         for c, k in enumerate(row):
-            x = x0 + .05 + st * (c + .5); dish(k, x, y, zf - .20 - .02 * (c % 2), 1.42 if k in (4, 5) else 1.32); board(x, y + .001, zf - .035, 'I%d' % k, .125, .0705)
+            x = x0 + .05 + st * (c + .5); dish(k, x, y, zf - .20 - .02 * (c % 2), 1.75 if k in (4, 5) else 1.33 if k in (0, 3) else 1.62); board(x, y + .001, zf - .035, 'I%d' % k, .112, .0632)
     K.obj('glass'); K.quad((x0 + .035, y0 + .035, F - .02), X, Y, x1 - x0 - .07, 1.895 - y0, (0, 0, 1, 1), 0, 9); K.quad((x1 - .015, y0 + .035, F - .045), NZ, Y, F - .38, 1.895 - y0, (0, 0, 1, 1), 0, 9); K.quad((x0 + .015, y0 + .035, .335), Z, Y, F - .38, 1.895 - y0, (0, 0, 1, 1), 0, 9); K.obj('stall')
 def slats(x0, x1, y0, y1, z, name, st=.055, w=.030, d=.028): n = max(1, round((x1 - x0) / st)); [K.slab((x0 + (x1 - x0) * (i + .5) / n - w / 2, y0, z), X, Y, Z, w, y1 - y0, d, name, 'btu', .3) for i in range(n)]
 def door(x0, x1, wood, z=.30, bars=9, H=2.02): # two leaves that slide: a grid of wood before frosted glass, the lamps of the room behind it
@@ -64,19 +64,19 @@ def shell(base, post, soff, top='pwood', cut=()): # the wall round everything, t
 def wallp(x0, x1, name, y0=0, y1=2.36, z=.30): K.band((x0, y0, z), X, Y, x1 - x0, y1 - y0, name, .16)
 def plas(x0, x1, y0, y1, z=.30, sw='v2'): plain((x0, y0, z), X, Y, x1 - x0, y1 - y0, sw, 0, .16)
 def una(): # pale wood, plaster, dark blue cotton
-    shell('pwood', 'pwood', 'pwood'); plas(-2.33, 2.33, 2.09, 2.36); case(-2.27, -.62, [[0, 1, 0, 1], [2, 3, 2, 3], [0, 1, 2, 3]], 'pwood', 'pwood'); wallp(-2.33, -.42, 'pwood', 2.02, 2.09); plas(-.62, -.42, 0, 2.09); door(-.35, 1.25, 'pwood'); noren(0, -.32, 1.22, 2.04, .52, .43)
+    shell('pwood', 'pwood', 'pwood'); plas(-2.33, 2.33, 2.09, 2.36); case(-2.27, -.62, [[0, 1, 0, 1, 0], [2, 3, 2, 3, 2], [1, 0, 2, 3, 1]], 'pwood', 'pwood'); wallp(-2.33, -.42, 'pwood', 2.02, 2.09); plas(-.62, -.42, 0, 2.02); door(-.35, 1.25, 'pwood'); noren(0, -.32, 1.22, 2.04, .52, .43)
     plas(1.32, 2.33, 0, 2.09); slats(1.36, 2.30, .10, .62, .30, 'pwood'); K.box(1.32, 2.33, .62, .66, .30, .335, 'pwood', 'ftu', .3); frontboard(0, 1.52, .62, .98, .345); K.box(1.40, 2.28, .40, .44, .46, .84, 'pwood', 'flrtu', .2, c=.004); [K.box(x, x + .05, 0, .40, z, z + .05, 'pwood', 'flrb', .3) for x in (1.44, 2.19) for z in (.49, .76)]
     slats(-2.2, 2.2, 2.44, 2.50, .44, 'pwood', .11, .05, .02); sign(0, -1.35, 1.35, 2.54, .378, .56, 'black')
 def ram(): # red and steel, black slats, three lanterns, the machine that sells the tickets
-    shell('black', 'black', 'wood'); plas(-2.33, 2.33, 2.09, 2.36, sw='v3'); case(.62, 2.27, [[4, 5, 4, 5], [6, 7, 6, 7], [4, 7, 5, 6]], 'steel', 'black'); wallp(.42, 2.33, 'black', 2.02, 2.09); plas(.42, .62, 0, 2.09, sw='v3'); door(-1.25, .35, 'black', bars=4); noren(1, -1.22, .32, 2.04, .46, .43)
-    plas(-2.33, -1.32, 0, 2.09, sw='v3'); K.box(-2.33, -1.32, 0, .10, .30, .312, 'black', 'ft', .3); TW = .56; tx = -2.12; K.box(tx, tx + TW, 0, 1.66, .30, .70, 'steel', 'flrt', .2, c=.012); K.pic((tx + .02, .74, .703), X, Y, TW - .04, .90, 'F0', .3); K.box(tx + .10, tx + TW - .10, .40, .56, .700, .704, 'black', 'f', .3); K.box(tx + .30, tx + .46, .62, .66, .700, .712, 'black', 'flrtu', .3); K.pic((tx + TW + .10, .72, .306), X, Y, .20, 1.077, 'U1', .3)
+    shell('black', 'black', 'wood'); plas(-2.33, 2.33, 2.09, 2.36, sw='v3'); case(.62, 2.27, [[4, 5, 4, 5, 4], [6, 7, 6, 7, 6], [5, 4, 7, 6, 5]], 'steel', 'black'); wallp(.42, 2.33, 'black', 2.02, 2.09); plas(.42, .62, 0, 2.02, sw='v3'); door(-1.25, .35, 'black', bars=4); noren(1, -1.22, .32, 2.04, .46, .43)
+    plas(-2.33, -1.32, 0, 2.09, sw='v3'); K.box(-2.33, -1.32, 0, .10, .30, .312, 'black', 'ft', .3); TW = .56; tx = -2.30; K.box(tx, tx + TW, 0, 1.66, .30, .70, 'steel', 'flrt', .2, c=.012); K.pic((tx + .02, .74, .703), X, Y, TW - .04, .90, 'F0', .3); K.box(tx + .10, tx + TW - .10, .40, .56, .700, .704, 'black', 'f', .3); K.box(tx + .30, tx + .46, .62, .66, .700, .712, 'black', 'flrtu', .3); K.pic((tx + TW + .11, .72, .306), X, Y, .20, 1.077, 'U1', .3)
     [lantern(x, 2.27, .74) for x in (-1.72, -.95, -.18)]; sign(1, -1.35, 1.35, 2.54, .378, .56, 'steel')
 def tub(x, z, r=.29, h=.62): # a cask of cedar with two hoops of bamboo
     n = 26; S = K.ph['wood']; st = 3 + K.phn.index('wood'); q = np.arange(n + 1) * 2 * math.pi / n; rr = lambda y: r * (.90 + .10 * y / h); K.grid([[(x + rr(y) * math.sin(v), y, z + rr(y) * math.cos(v)) for v in q] for y in (0, h * .33, h * .66, h)], [[(math.sin(v), -.05, math.cos(v)) for v in q]] * 4, [[(y / S + .1, r * v / S) for v in q] for y in (0, h * .33, h * .66, h)], st)
     for y in (.10, .46): a = rr(y) + .006; turn([(a - .004, 0), (a, .006), (a, .032), (a - .004, .038)], x, y, z, 0, 'v5', 26)
     turn([(r * .93, 0), (r * .93, .03)], x, h - .05, z, 0, 'v6', 26); K.pic((x - .13, .19, z + r + .004), X, Y, .26, .20, 'L0', 9)
 def kat(): # dark boards, plaster, brown cotton, a cask of miso
-    shell('wood', 'black', 'wood'); plas(-2.33, 2.33, 2.09, 2.36); case(-2.27, -.62, [[8, 9, 10, 8], [10, 8, 9, 10], [9, 10, 8, 9]], 'wood', 'white'); wallp(-2.33, -.42, 'wood', 2.02, 2.09); wallp(-.62, -.42, 'wood', 0, 2.09); door(-.35, 1.25, 'wood', bars=6); noren(2, -.32, 1.22, 2.04, .52, .43)
+    shell('wood', 'black', 'wood'); plas(-2.33, 2.33, 2.09, 2.36); case(-2.27, -.62, [[8, 9, 10, 8, 9], [10, 8, 9, 10, 8], [9, 10, 8, 9, 10]], 'wood', 'white'); wallp(-2.33, -.42, 'wood', 2.02, 2.09); wallp(-.62, -.42, 'wood', 0, 2.02); door(-.35, 1.25, 'wood', bars=6); noren(2, -.32, 1.22, 2.04, .52, .43)
     plas(1.32, 2.33, .90, 2.09); wallp(1.32, 2.33, 'wood', 0, .86); K.box(1.32, 2.33, .86, .90, .30, .33, 'black', 'ftu', .3); frontboard(2, 1.40, .54, 1.02, .335); K.pic((2.06, 1.00, .306), X, Y, .19, 1.023, 'U2', .3); tub(1.86, .61); sign(2, -1.35, 1.35, 2.54, .378, .56, 'black')
 src_ = RM[RM.index('P = {}\nfor n'):RM.index("# ================= a shop to work")]; PIECES = dict(una=(una, 0), ram=(ram, 0), kat=(kat, 0)); exec(src_.replace("if 'fridge' == n: BOX =", "BOX = [0., 0., 0., 0.]\n    if 0: BOX ="))
 s_ = RM[RM.index('L0 = src[src.index'):RM.index('WALL_ = [')].replace('gift_look.png', 'rest_look.png'); exec(s_); HC = 3.2; HZ = 7.2; PLACE = [('una', -5.5, 0, 0), ('ram', 0, 0, 0), ('kat', 5.5, 0, 0)]
