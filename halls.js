@@ -8,8 +8,8 @@
 // eyes are below the platform's floor the world outside is not drawn at all, only the hall and what belongs to the platforms.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { plan as wcPlan, Wc } from './stwc.js?v=2';
-import { Life } from './stfolk.js?v=2';
-import { RU, Room, loadRooms, roomLight } from './real.js?v=8';
+import { Life } from './stfolk.js?v=3';
+import { RU, Room, loadRooms, roomLight } from './real.js?v=10';
 
 const V = 5, url = f => new URL('./platform/' + f + '?v=' + V, import.meta.url).href, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), F = (w, px) => `${w} ${px}px "Noto Sans JP","Hiragino Sans","Yu Gothic","Noto Sans TC","Noto Sans CJK JP",sans-serif`;
 export const WH = 2.12; // half the width of a stairwell on a platform

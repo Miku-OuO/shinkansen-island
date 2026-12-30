@@ -36,4 +36,4 @@ rp = random.Random(5); op_ = unary_union([sq, P.pave]); sq_ = prep(op_.buffer(.1
 while tries < 40000 and nsq < 60:
     tries += 1; p = (rp.uniform(-140, 190), rp.uniform(-95, -28)) if rp.random() < .7 else (rp.uniform(-260, 260), rp.uniform(-120, 230)); an = rp.uniform(0, 6.283); L_ = rp.uniform(8, 34); e = (p[0] + math.cos(an) * L_, p[1] + math.sin(an) * L_); ln = LineString([p, e]); c = (p[0] // 22, p[1] // 22)
     if cell.get(c, 0) < 4 and sq_.contains(ln) and not bb.intersects(ln) and not Y.intersects(ln): walk_([p, e], 0); nsq += 1; cell[c] = cell.get(c, 0) + 1
-json.dump(dict(lanes=LN, walks=WK_), open(OUT + '/ng_t.json', 'w'), separators=(',', ':')); print('lanes', [len(z[2]) for z in LN], 'walks', len(WK_), 'of them squares', nsq, 'crossings', sum(z[0] > 0 for z in WK_), os.path.getsize(OUT + '/ng_t.json') >> 10, 'KB')
+json.dump(dict(lanes=LN, walks=WK_), open(OUT + f'/{PK}_t.json', 'w'), separators=(',', ':')); print('lanes', [len(z[2]) for z in LN], 'walks', len(WK_), 'of them squares', nsq, 'crossings', sum(z[0] > 0 for z in WK_), os.path.getsize(OUT + f'/{PK}_t.json') >> 10, 'KB')

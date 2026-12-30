@@ -6,7 +6,8 @@
 // The platform doors stand where the train's own doors come to a stop. They open a little before those and shut a little after, so nobody who
 // may walk through a train's door ever meets a closed one.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { Hall, hallOf, loadHall } from './halls.js?v=14'; import { Real, Wide, loadReal, RU } from './real.js?v=8';
+import { sole } from './detail.js?v=3';
+import { Hall, hallOf, loadHall } from './halls.js?v=17'; import { Real, Wide, loadReal, RU } from './real.js?v=10';
 export { hallOf, loadHall };
 
 const V = 1, CARL = 25, LEAF = 2.3, BAY = 12.5, OV = 1.8, HW0 = 5.45, COLW = 2.45, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), url = f => new URL('./platform/' + f + '?v=' + V, import.meta.url).href;
@@ -129,7 +130,7 @@ export class Dress {
   build(K) { for (const _ of this.steps(K)); }
   // the same a piece at a time
   *steps(K) { const g = this.g, D = this.D, pf = this.pf, c = new THREE.Vector3(); this.K = K; const mid = this.at((this.lo + this.hi) / 2), S = new THREE.Sphere(new THREE.Vector3(mid[0], pf.isl[0].top + 3, mid[1]), (this.hi - this.lo) / 2 + 60), add = m => { m.matrixAutoUpdate = false; m.receiveShadow = true; if (!m.material.transparent && !m.renderOrder) m.renderOrder = -2; /* before the town: what stands behind it is then never coloured in */ g.add(m); m.updateMatrixWorld(true); return m; };
-    const inst = (geo, mat, n, cast) => { const m = new THREE.InstancedMesh(K.g[geo], mat, n); m.userData.sh = 1; m.userData.pfk = 1; m.count = 0; m.castShadow = !!cast; m.boundingSphere = S; return add(m); }, n = k => (this.L[k] || []).length; this.m = [];
+    const inst = (geo, mat, n, cast) => { const m = sole(new THREE.InstancedMesh(K.g[geo], mat, n)); m.userData.sh = 1; m.userData.pfk = 1; m.count = 0; m.castShadow = !!cast; m.boundingSphere = S; return add(m); }, n = k => (this.L[k] || []).length; this.m = [];
     const lod = (k, near, far, r) => { if (n(k)) this.m.push({ L: this.L[k], near: near.map(([a, b, c]) => inst(a, b, n(k), c)), far: far.map(([a, b, c]) => inst(a, b, n(k), c)), r }); };
     lod('bay', [['bay', K.kit, 1]], [['bayF', K.kit, 1]], FAR.bay); lod('bay', [['glow', K.glow]], [], FAR.glow); if (n('bayX')) { this.bx = [K.kit, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })].map(m => inst('bayF', m, n('bayX'), 1)); this.roofs(); } lod('bay1', [['bay1', K.kit, 1]], [], FAR.all); lod('bay1', [['glow1', K.glow]], [], FAR.glow); lod('bayS', [['bayS', K.kit, 1], ['baySG', K.glass]], [], FAR.all); lod('bayS', [['glowS', K.glow]], [], FAR.glow); lod('hall', [['hall', K.kit, 1], ['hallG', K.glass]], [], FAR.all); lod('hall', [['glowH', K.glow]], [], FAR.glowH); lod('rail', [['rail', K.kit]], [['railF', K.kit], ['railFG', K.bars]], FAR.rail); lod('bench', [['bench', K.kit]], [], FAR.bench); lod('wait', [['waitG', K.glass]], [], FAR.wait);
     yield;

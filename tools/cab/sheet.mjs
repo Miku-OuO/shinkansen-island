@@ -1,0 +1,3 @@
+import puppeteer from 'puppeteer-core'; import chromium from '@sparticuz/chromium'; import fs from 'fs';
+const b = await puppeteer.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true }); const p = await b.newPage(); await p.setContent(fs.readFileSync('/tmp/sheet.html', 'utf8')); await new Promise(r => setTimeout(r, 500));
+const d = await p.evaluate(() => document.getElementById('c').toDataURL('image/png')); fs.writeFileSync('/tmp/sheet.png', Buffer.from(d.split(',')[1], 'base64')); const R = JSON.parse(await p.title()); for (const k in R) R[k] = [R[k][0] / 1536, R[k][1] / 512, R[k][2] / 1536, R[k][3] / 512]; fs.writeFileSync('/home/claude/shinkansen-island/cabs/sheet.json', JSON.stringify(R)); await b.close();
