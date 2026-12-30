@@ -215,7 +215,7 @@ const COL = [[.72, .72, .70], [.012, .012, .014], [.36, .37, .385], [.085, .09, 
 const LIVE = new Map();
 // once per frame. o: root, gate(obj), toW(lat, lon), kx, lat, lon (of the viewer), cam, px (width of a dot at 1 m), nt (night 0..1), day, hr, sky (colours: hor, top), sun, hide
 export function groundFrame(o) { if (!OK) return; for (const p of PLACES) { const d = Math.hypot((p.lon - o.lon) * o.kx, (p.lat - o.lat) * 110574); let e = LIVE.get(p.k); if (!e && d < 2600) LIVE.set(p.k, e = new Place(p)); if (!e) continue; if (d > 7000) { e.free(o.root); LIVE.delete(p.k); continue; }
-    if (!e.ready) continue; e.place(o); if (!e.in) { e.in = true; o.gate(e.g); o.root.add(e.g); } e.g.visible = !o.hide; if (o.hide) continue; e.fronts(o);
+    if (!e.ready) continue; e.place(o); if (!e.in) { e.in = true; e.g.userData.still = 1; o.gate(e.g); o.root.add(e.g); } e.g.visible = !o.hide; if (o.hide) continue; e.fronts(o);
     const hgt = o.cam.position.y - 7; G.gHigh.value = Math.max(0, Math.min(1, (hgt - 110) / 170)); e.near = d; if (d < 1800) e.life.frame(o, G.gHigh.value); }
   G.gNt.value = o.nt; G.gPx.value = o.px; G.gHr.value = o.hr; G.gSkyH.value.copy(o.hor); G.gSkyT.value.copy(o.top); G.gSun.value.copy(o.sun.position).sub(o.sun.target.position).normalize(); G.gLp.value.set(1, .93, .80).multiplyScalar(1.1); G.gSh.value.set(1, .82, .58).multiplyScalar(.8); { const e = Math.max(0, G.gSun.value.y); G.gBn.value.set(o.sun.color.r, o.sun.color.g, o.sun.color.b).multiplyScalar(o.sun.intensity * (.08 + .22 * e) * (1 - o.nt)); } /* what the sunlit ground throws back onto walls */ G.gPho.value = .86 * (1 + G.uLift.value); }
 export const groundBusy = () => [...LIVE.values()].some(e => !e.ready && !e.dead);
