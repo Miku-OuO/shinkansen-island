@@ -22,7 +22,7 @@ import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo,
 import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=21'; import { RU } from './real.js?v=9';
 import { noseParts, NOSES } from './nose.js?v=4';
 import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=3';
-import { groundInit, groundCan, groundHas, groundKeys, groundFrame, groundBusy } from './ground.js?v=4';
+import { groundInit, groundCan, groundHas, groundKeys, groundFrame, groundBusy } from './ground.js?v=5';
 import { U as TKU, ready as trackReady, material as trackMat, Near as TrackNear } from './track.js?v=3';
 import { setBed, bedAt } from './bed.js?v=1';
 const SK = window.SK;
@@ -530,10 +530,14 @@ const freeze = g => { g.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = f
 const place = c => { if (!c.grp) return; c.grp.position.set((c.co.lon - origin.lon) * KXF, 0, -(c.co.lat - origin.lat) * ky); c.grp.scale.x = KXF / c.kx; c.grp.updateMatrix(); c.grp.updateMatrixWorld(true); };
 // chunks wholly out of sight, and out of reach of the shadows round the train, are skipped in one test
 const _bx = new THREE.Box3();
+// Seen from a platform or a train, roads and flat roofs more than 1.2 km off on level ground are thinner than a dot of the screen (the photo on the ground shows the roads
+// anyway): five or six orders to the graphics chip less for every two blocks. From higher up, or where the land rises, they are drawn
+function lowView(c) { if (c.lg !== c.grp) { c.lg = c.grp; c.lv = false; let a = 1e9, b = -1e9; const P = c.hs, n = (c.G || 33) ** 2; if (P) for (let i = 0; i < n; i += 3) { const h = P[i * 3 + 1]; if (h < a) a = h; if (h > b) b = h; } c.lh = P ? [a, b] : null; c.ll = c.grp.children.filter(m => m.isMesh && !m.isInstancedMesh && (m.material === M.road || m.userData.bk && m.material.map)); }
+  if (!c.lh || !c.ll.length || !c.tb) return; const p = c.grp.position, q = c.grp.scale.x, e = camera.position, d = Math.hypot(Math.max(c.tb[0] * q + p.x - e.x, 0, e.x - c.tb[2] * q - p.x), Math.max(c.tb[1] + p.z - e.z, 0, e.z - c.tb[3] - p.z)) / (zmIn() ? zmGet() : 1), on = d > (c.lv ? 1150 : 1200) && c.lh[1] - c.lh[0] < 14 && e.y - c.lh[0] < .014 * d; if (on !== c.lv) { c.lv = on; for (const m of c.ll) m.visible = !on; } }
 function cullChunks() { const T = sun.target.position;
   WXU.uRoof.value = TBB ? 0 : 1; let m = null; { for (const c of CH.values()) if (c.z === 15 && c.grp && c.tb) { const p = c.grp.position, q = c.grp.scale.x; if (T.x >= c.tb[0] * q + p.x && T.x < c.tb[2] * q + p.x && T.z >= c.tb[1] + p.z && T.z < c.tb[3] + p.z) { m = c; break; } } // the block of near map round the train that is all there
     const B = WXU.uNearB.value.set(0, 0, 0, 0); for (const R of m ? [2, 1, 0] : []) { let ok = true; for (let i = -R; i <= R && ok; i++) for (let j = -R; j <= R; j++) { const c = CH.get(keyOf(15, m.x + i, m.y + j)); if (!c || !c.grp) { ok = false; break; } } if (!ok) continue; const q = m.grp.scale.x, w = (m.tb[2] - m.tb[0]) * q, h = m.tb[3] - m.tb[1], p = m.grp.position; B.set(m.tb[0] * q + p.x - R * w, m.tb[1] + p.z - R * h, m.tb[2] * q + p.x + R * w, m.tb[3] + p.z + R * h); break; } }
-  for (const c of CH.values()) { if (!c.grp || !c.bb) continue; const p = c.grp.position, q = c.grp.scale.x; _bx.copy(c.bb); _bx.min.x = _bx.min.x * q + p.x; _bx.max.x = _bx.max.x * q + p.x; _bx.min.z += p.z; _bx.max.z += p.z;
+  for (const c of CH.values()) { if (!c.grp || !c.bb) continue; if (c.z === 15) lowView(c); const p = c.grp.position, q = c.grp.scale.x; _bx.copy(c.bb); _bx.min.x = _bx.min.x * q + p.x; _bx.max.x = _bx.max.x * q + p.x; _bx.min.z += p.z; _bx.max.z += p.z;
     c.grp.visible = _fr.intersectsBox(_bx) || (c.z === 15 && Math.max(_bx.min.x - T.x, T.x - _bx.max.x, _bx.min.z - T.z, T.z - _bx.max.z) < (FT.on ? 190 : 385)); if (HDN) c.grp.visible = c.grp === HDN.g;
     if (c.grp.visible && c.bbm !== undefined) { const kq = Math.min(1, QL().lod), leaf = WXU.uBare.value < .5, roof = !TBB || leaf, thin = leaf || (c.z === 15 && m && Math.max(Math.abs(c.x - m.x), Math.abs(c.y - m.y)) > 1), st = (roof ? 2 : 0) + (thin ? 1 : 0) + kq * 16; /* in leaf the roof of the forest does most of the work; far off half the clumps will do */ if (st === c.tlo) continue; c.tlo = st;
       if (c.bbm) { c.bbm.geometry.instanceCount = Math.ceil(c.bbm.userData.n0 + (thin ? 0 : (c.bbm.userData.n - c.bbm.userData.n0) * Math.max(0, kq * 1.4 - .4))); c.bbm.castShadow = !TBB && c.z === 15; } if (c.can) c.can.visible = roof; } } }
