@@ -54,7 +54,11 @@ export function occWrite(r, L, bl) { const o = r * OW * 4; OD.fill(0, o, o + OW 
 // w, h: half the width and height of the glass; r: its corners; dw: the window in the door (half width, half height, middle over the floor, corners)
 const WE = { w: .21, h: .285, r: .11, dw: [.15, .30, 1.36, .13] }, WN = { w: .26, h: .25, r: .085, dw: [.15, .20, 1.42, .07] }; export const winOf = key => key[0] === 'E' || key[0] === 'W' || key[0] === 'H' ? WE : key === '800' ? { ...WN, w: .28, h: .26 } : WN;
 const CABU = { E5: [.36, .575], E6: [.36, .60], E7: [.445, .70], E8: [.365, .615], N700S: [.43, .612], 500: [.43, .637], 800: [.36, .572] };
-export const CU = { tOcc: { value: OCC }, uIn: { value: .4 }, uNt: { value: 0 }, uSkyC: { value: new THREE.Color(.5, .6, .7) } };
+export const CU = { tOcc: { value: OCC }, uIn: { value: .4 }, uNt: { value: 0 }, uSkyC: { value: new THREE.Color(.5, .6, .7) }, uAx: { value: new THREE.Vector4(0, 0, 1, 0) }, uAl: { value: new THREE.Vector4(0, 0, 0, 0) }, uIs: { value: [0, 1, 2].map(() => new THREE.Vector4()) } };
+// The platforms beside the viewer, for what the trains mirror and how much sky they see: a line (uAx: a point and its direction), where it begins and ends (uAl.xy; z: how much of it counts, w: the lamps), and up to three platforms across it (uIs: middle, half width, height of the floor, height of the roof over it)
+const RH = { bay: 4.95, bay1: 4.8, bayS: 4.7, hall: 8.5 }; export function besideFrame(L, cam) { const A = CU.uAx.value, B = CU.uAl.value, I = CU.uIs.value; let best = null, bd = 240; for (const f of L) { if (!f.g.parent || !f.pf.isl.length) continue; const g = f.g, x = (cam.x - g.position.x) / g.scale.x, z = cam.z - g.position.z, q = f.find(x, z), d = Math.max(q.d, Math.abs(q.w - (f.pf.x0 + f.pf.x1) / 2)); if (d < bd) { bd = d; best = [f, q.u]; } }
+  if (!best) { B.z = 0; return; } const [f, u0] = best, g = f.g, u = Math.min(f.hi, Math.max(f.lo, u0)), a = f.at(u), k = g.scale.x, n = Math.hypot(a[2] * k, a[3]) || 1, nx = a[2] * k / n, nz = a[3] / n; A.set(g.position.x + a[0] * k, g.position.z + a[1], nz, -nx); B.set(f.lo - u, f.hi - u, 1 - Math.min(1, Math.max(0, (bd - 160) / 80)), 1);
+  const w = u0 === u ? (cam.x - A.x) * nx + (cam.z - A.y) * nz : 0, S = [...f.pf.isl].sort((p, q) => Math.abs(p.c - w) - Math.abs(q.c - w)); I.forEach((v, i) => { const q = S[i]; if (q) v.set(q.c * n, q.hw * n, g.position.y + q.top, RH[q.kind] || 0); else v.set(0, 0, 0, 0); }); }
 const VP = `
 attribute vec4 aW; attribute vec4 aS; attribute vec4 aD; varying vec3 vGP; varying vec3 vGC; flat varying vec4 vW; flat varying vec4 vS; flat varying vec4 vD; flat varying vec3 vSc; flat varying vec3 vHc;
 vec3 unp(float v) { vec3 c = vec3(floor(v / 65536.), mod(floor(v / 256.), 256.), mod(v, 256.)) / 255.; return c * c * (c * .305 + .682) + c * .0125; }`;
@@ -66,36 +70,51 @@ const VM = `
   vGP = position; vGC = transpose(mat3(cM)) * (cameraPosition - cM[3].xyz); vW = aW; vS = aS; vD = aD; vSc = unp(aS.z); vHc = unp(aS.w); }`;
 const FP = `
 varying vec3 vGP; varying vec3 vGC; flat varying vec4 vW; flat varying vec4 vS; flat varying vec4 vD; flat varying vec3 vSc; flat varying vec3 vHc;
-uniform sampler2D tOcc; uniform float uIn; uniform float uNt; uniform vec3 uSkyC; uniform vec4 uB; uniform vec3 uWin; uniform vec4 uDw; uniform vec3 uDx; uniform vec3 uWall; uniform vec3 uFlo; uniform vec4 uCab; uniform vec2 uCabU; uniform float uLit;
+uniform sampler2D tOcc; uniform float uIn; uniform float uNt; uniform vec3 uSkyC; uniform vec4 uB; uniform vec3 uWin; uniform vec4 uDw; uniform vec3 uDx; uniform vec3 uWall; uniform vec3 uFlo; uniform vec4 uCab; uniform vec2 uCabU; uniform float uLit; uniform vec4 uAx; uniform vec4 uAl; uniform vec4 uIs[3]; uniform vec4 uSt[4]; uniform vec4 uStv;
 float gG = 0.; vec3 gI = vec3(0.);
 float rbx(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+vec3 unp(float v) { return vec3(floor(v / 65536.), mod(floor(v / 256.), 256.), mod(v, 256.)) / 128.; } // a stripe's colour as a share of the body's
 vec3 lin(vec3 c) { return c * c * (c * .305 + .682) + c * .0125; }
 // a ray against a box and against an egg, both round the origin: the distance, or 1e3
 float hbox(vec3 o, vec3 d, vec3 b, out vec3 n) { vec3 m = 1. / d, k = abs(m) * b, a = -m * o - k, e = -m * o + k; float t = max(max(a.x, a.y), a.z), f = min(min(e.x, e.y), e.z); n = -sign(d) * step(a.yzx, a) * step(a.zxy, a); return t > f || f < 0. ? 1e3 : max(t, 0.); }
 float hegg(vec3 o, vec3 d, vec3 r) { o /= r; d /= r; float a = dot(d, d), b = dot(o, d), c = dot(o, o) - 1., h = b * b - a * c; return h < 0. ? 1e3 : (-b - sqrt(h)) / a; }
 vec3 outSide(vec3 d) { return uSkyC * (d.y > 0. ? 1. : mix(.42, 1., exp(d.y * 9.))); }
-// the pane itself: green-grey tint, and the sky and ground outside mirrored in it, stronger at a flat angle
-vec3 glaze(vec3 c, vec3 D, vec3 n) { float f = pow(1. - clamp(abs(dot(D, n)), 0., 1.), 4.), r = .06 + .64 * f; vec3 R = reflect(D, n); return c * vec3(.70, .82, .78) * (1. - r) * uLit + uSkyC * (R.y > 0. ? 1.05 : mix(.45, 1.05, exp(R.y * 5.))) * r * (1. - uNt * .5); }
+// where a dot of the car is in the world, and what is mirrored there in direction R: the platforms' floors and roofs with their lamps, else the sky and the ground; b: how blurred
+vec3 wAt() { return cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz; } vec3 wDir(vec3 v) { return (vec4(v, 0.) * viewMatrix).xyz; }
+float bar(float x, float w, float b) { return clamp((w + b - abs(x)) / (2. * b), 0., 1.) * min(1., (w + .5 * b) / (b + .5 * w)); }
+vec3 surr(vec3 W, vec3 R, float b) { vec3 c = uSkyC * (R.y > 0. ? 1.05 : mix(.45, 1.05, exp(R.y * 5.))); if (uAl.z <= 0.) return c; vec2 q = W.xz - uAx.xy, a = vec2(uAx.w, -uAx.z) * -1.; float s = dot(q, uAx.zw), w = dot(q, a), ds = dot(R.xz, uAx.zw), dw = dot(R.xz, a), day = 1. - uNt, T = 90.; vec3 o = c;
+  for (int i = 0; i < 3; i++) { vec4 I = uIs[i]; if (I.w <= 0.) continue; float up = step(0., R.y), t = ((up > .5 ? I.z + I.w : I.z) - W.y) / R.y; if (t <= 0. || t > T) continue; float x = abs(w + dw * t - I.x), z = s + ds * t, e = .05 + b * t, k = smoothstep(I.y + .3 * up + e, I.y + .3 * up - e, x) * step(uAl.x, z) * step(z, uAl.y); if (k <= 0.) continue;
+    vec3 f = up > .5 ? vec3(.055, .058, .056) * (.35 + day) : mix(vec3(.40, .385, .36), vec3(.62, .46, .07), bar(x - I.y + 1.05, .2, e)) * mix(.32, .62, day); // sheet roof; paving with its yellow line
+    if (up > .5) { float l = I.y / 5.45, g = mix(.52, bar(fract(z / 2.5) - .5, .26, .04 + e / 2.5), smoothstep(1.4, .3, e)); f += vec3(5.2, 5.0, 4.6) * (bar(x - 1.15 * l, .06, e) + bar(x - 3.95 * l, .06, e)) * g * mix(1.2, .8, day); f = mix(f, vec3(.62, .63, .62) * mix(.35, 1., day), bar(x - I.y - .2, .1, e)); }
+    o = mix(c, f, k * smoothstep(90., 45., t)); T = t; }
+  return mix(c, o, uAl.z); }
+// how much of the sky and of the lamps a side of the car sees: x of the open sky, y of the platform's lamps
+vec2 seen(vec3 W, vec3 N) { if (uAl.z <= 0.) return vec2(1., 0.); vec2 q = W.xz - uAx.xy, a = vec2(uAx.w, -uAx.z) * -1.; float s = dot(q, uAx.zw), w = dot(q, a), nw = dot(N.xz, a), in_ = smoothstep(uAl.x - 6., uAl.x + 6., s) * smoothstep(uAl.y + 6., uAl.y - 6., s) * uAl.z; vec2 r = vec2(1., 0.);
+  for (int i = 0; i < 3; i++) { vec4 I = uIs[i]; if (I.w <= 0.) continue; float to = I.x - w, near = smoothstep(I.y + 7., I.y + 2., abs(to)) * smoothstep(-.1, .55, sign(to) * nw); float h = W.y - I.z; r.x *= 1. - near * (1. - mix(.16, mix(.60, .80, clamp(h / 2.6, 0., 1.)), smoothstep(-.35, .5, h))); r.y += near * smoothstep(-.4, .7, h) * (.75 + .35 * clamp(N.y, -.5, 1.)); }
+  return mix(vec2(1., 0.), r, in_); }
+// the pane itself: green-grey tint, and what stands outside mirrored in it, stronger at a flat angle
+vec3 glaze(vec3 c, vec3 D, vec3 n) { float f = pow(1. - clamp(abs(dot(D, n)), 0., 1.), 4.), r = .06 + .64 * f; vec3 W = wAt(), N = normalize(wDir(normalize(vNormal))), V = normalize(W - cameraPosition); return c * vec3(.70, .82, .78) * (1. - r) * uLit + surr(W, reflect(V, N), .004) * r * (uAl.z > 0. ? 1. : 1. - uNt * .5); }
 // what the ray sees from the pane at P (car's inside frame) in direction D; far: how much of this is finer than a pixel
 vec3 saloonIn(vec3 P, vec3 D, float px) {
   float WI = uB.x - .15, FL = 1.35, CE = FL + 2.3, xr0 = vW.x - .08, N = vW.z, pit = vW.y;
   D.z = abs(D.z) < .04 ? (D.z < 0. ? -.04 : .04) : D.z; D.y = abs(D.y) < 1e-3 ? 1e-3 : D.y; D.x = abs(D.x) < 1e-3 ? 1e-3 : D.x;
   float na = floor(vS.y / 10000.), nb = floor(mod(vS.y, 10000.) / 1000.), sw = mod(vS.y, 1000.) / 1000., sd = sign(P.z);
   float tw = (-sd * WI - P.z) / D.z, ty = ((D.y > 0. ? CE : FL) - P.y) / D.y, xe = D.x > 0. ? xr0 + (N - .35) * pit : xr0 - .7, tx = max((xe - P.x) / D.x, 0.), t = min(min(tw, ty), tx); vec3 h = P + D * t, col;
-  if (t == tw) { col = uWall * .8; float i = clamp(floor((h.x - vW.x) / pit + .5), 0., N - 1.); if (rbx(vec2(h.x - vW.x - i * pit, h.y - ${WY.toFixed(3)}), vec2(.32, .4), .15) < 0.) col = outSide(D) / max(uIn, .05); else if (h.y > FL + 1.8) col = uWall * .55; }
+  if (t == tw) { col = uWall * .98; float i = clamp(floor((h.x - vW.x) / pit + .5), 0., N - 1.); if (rbx(vec2(h.x - vW.x - i * pit, h.y - ${WY.toFixed(3)}), vec2(.32, .4), .15) < 0.) col = outSide(D) / max(uIn, .05); else if (h.y > FL + 1.8) col = uWall * .62; }
   else if (t == ty) col = D.y > 0. ? mix(uWall * .85, vec3(1.7, 1.62, 1.45), smoothstep(.2, .12, abs(abs(h.z) - .3))) : uFlo * .5;
   else col = uWall * .7;
-  vec3 n;
+  vec3 n; for (float e = -1.; e < 2.; e += 2.) { float q = hbox(P - vec3(P.x, FL + 1.78, e * (WI - .21)), D, vec3(60., .035, .21), n); if (q < t) { t = q; col = uWall * (n.y < -.5 ? .30 : n.y > .5 ? .8 : .62); } } // the racks
   for (int k = 0; k < 5; k++) { float fk = float(k); if (fk >= na + nb) break; float zc = fk < na ? -WI + .075 + sw * (fk + .5) : WI - .075 - sw * (na + nb - fk - .5), th = (zc - P.z) / D.z, w2 = sw * .5 - .015; if (th < 0.) continue;
     float i = floor((P.x + D.x * th + .25 - xr0) / pit + .5); if (i < 0. || i >= N) continue; vec3 O = P - vec3(xr0 + i * pit, FL, zc);
     vec3 o = O - vec3(-.33, .78, 0.), d = D; o.x += o.y * .27; d.x += d.y * .27; float q = hbox(o, d, vec3(.065, .40, w2), n); // the back, leaning
-    if (q < t) { float y = o.y + d.y * q, z = o.z + d.z * q; t = q; col = vSc; if (n.x > 0. && y > .16 && abs(z) < w2 * .85 || n.x < 0. && y > .27 && abs(z) < w2 * .85) col = vHc; col *= n.y > .5 ? 1. : n.x > 0. ? .8 : n.x < 0. ? .62 : .5; if (n.x < 0. && y < .1) col *= .75; }
-    q = hbox(O - vec3(-.02, .40, 0.), D, vec3(.25, .08, w2), n); if (q < t) { t = q; col = vSc * (n.y > .5 ? .7 : .35); }
+    float y = o.y + d.y * q, z = o.z + d.z * q; if (q < t && rbx(vec2(y, z), vec2(.40, w2), .075) < .004) { t = q; col = vSc; if (n.x > 0. && y > .16 && abs(z) < w2 * .85 || n.x < 0. && y > .27 && abs(z) < w2 * .85) col = vHc; col *= n.y > .5 ? 1.35 : n.x > 0. ? 1.15 : n.x < 0. ? .95 : .7; if (n.x < 0.) { float g = rbx(vec2(y + .06, z), vec2(.17, w2 * .80), .03); col = mix(col, vec3(.30, .305, .31), smoothstep(px, -px, g)); col *= 1. - .55 * smoothstep(.012 + px, .004, abs(g)); } else col *= .82 + .18 * smoothstep(w2, w2 * .55, abs(z)); }
+    q = hbox(O - vec3(-.02, .40, 0.), D, vec3(.25, .08, w2), n); if (q < t) { t = q; col = vSc * (n.y > .5 ? .95 : .5); }
     vec4 A, B; if (vS.x < 0.) { float r = fract(sin(i * 12.9 + fk * 78.2 + vW.x * 3.7) * 43758.5); A = r < .34 ? vec4(fract(r * 37.), fract(r * 71.), fract(r * 113.), .88) : vec4(0.); A.rgb = A.rgb * .6 + .1; B = vec4(.12, .09, .08, .8); }
     else { ivec2 c = ivec2(int(i) * 10 + k * 2, int(vS.x + .5)); A = texelFetch(tOcc, c, 0); B = texelFetch(tOcc, c + ivec2(1, 0), 0); }
     if (A.a > .1) { float H = A.a * 1.9, hy = .42 + H * .42; vec3 c = vec3(-.21, hy, 0.), e = vec3(-.17, hy - .42, 0.); q = hegg(O - e, D, vec3(.13, .30, .205)); if (q > 0. && q < t) { t = q; float u = (O.y + D.y * q - e.y) / .3; col = lin(A.rgb) * (.5 + .4 * u); }
       q = hegg(O - c, D, vec3(.105, .135, .09)); if (q > 0. && q < t) { t = q; vec3 m = O + D * q - c; col = m.y > .035 || m.x < .02 ? lin(B.rgb) * (.75 + 2.5 * max(m.y, 0.)) + .01 : mix(vec3(.30, .16, .10), vec3(1., .72, .56), B.a * 1.35 - .35) * .82; } } }
-  vec3 avg = mix(uWall * .55, vSc * .45, .45); return mix(col, avg, smoothstep(.035, .13, px)); }
+  { float hy = P.y + D.y * t - FL; col *= mix(.30, 1., smoothstep(-.1, 1.15, hy)); } // darker towards the floor, between the rows
+  vec3 avg = mix(uWall * .55, vSc * .38, .45); return mix(col, avg, smoothstep(.035, .13, px)); }
 // behind the windscreen: ceiling, back wall with its door, desk, and who sits at it
 vec3 cabIn(vec3 P, vec3 D) { float ex = uCab.x, yd = uCab.y - .52; D.y = abs(D.y) < 1e-3 ? 1e-3 : D.y; D.x = abs(D.x) < 1e-3 ? 1e-3 : D.x; D.z = abs(D.z) < 1e-3 ? 1e-3 : D.z; float t = D.x < 0. ? (ex - 1.35 - P.x) / D.x : 30., q = ((D.z > 0. ? 1.3 : -1.3) - P.z) / D.z; vec3 c = vec3(.40, .39, .36), h = P + D * t;
   if (abs(h.z - .1) < .36) c = vec3(.27, .27, .26); if (q > 0. && q < t) { t = q; c = vec3(.30, .30, .29); } q = ((D.y > 0. ? max(uCab.y + .85, P.y) : yd) - P.y) / D.y; if (q < t) { t = q; c = D.y > 0. ? vec3(.34, .34, .33) : P.x + D.x * q > ex + .15 ? vec3(.035, .038, .042) : vec3(.09, .09, .1); }
@@ -105,6 +124,9 @@ vec3 cabIn(vec3 P, vec3 D) { float ex = uCab.x, yd = uCab.y - .52; D.y = abs(D.y
 const F1 = `
 #include <map_fragment>
 { vec3 Pg = vGP; vec2 fd = fwidth(Pg.xy); float px = max(max(fd.x, fd.y), 1e-4), az = abs(Pg.z);
+#ifdef USE_MAP
+  { float v = vMapUv.y / uStv.x, y = 1. - v, w = max(fwidth(y), 1e-5); if (v < 1.) for (int i = 0; i < 4; i++) { vec4 S = uSt[i]; if (S.y <= S.x) break; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * unp(S.z), clamp((y - S.x) / w + .5, 0., 1.) * clamp((S.y - y) / w + .5, 0., 1.)); } } // the stripes, sharp from any distance
+#endif
 #ifdef CARLEAF
   float dd = -1.; vec2 dc = Pg.xy - vec2(vW.x, ${((DY0 + DY1) / 2).toFixed(3)});
 #else
@@ -123,7 +145,8 @@ const F1 = `
     if (dd < 0.) { g = rbx(dc - vec2(0., uDw.z + 1.35 - ${((DY0 + DY1) / 2).toFixed(3)}), uDw.xy, uDw.w); win = false; }
     float rim = 1. - smoothstep(0., max(px, .003), g - .022); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.022, .024, .027), rim); gG = clamp(.5 - g / px, 0., 1.);
     if (gG > 0.) { vec3 D = normalize(Pg - vGC); D.xz *= fl; vec3 P = vec3(Pg.x * fl, Pg.y, Pg.z * fl); float sh = smoothstep(0., -.05, g + .012); // the edge of the opening lies in its own shade
-      if (win) { gI = saloonIn(P, D, px); if (vS.x >= 0.) { float bl = texelFetch(tOcc, ivec2(200 + int(i) * 2 + (P.z > 0. ? 1 : 0), int(vS.x + .5)), 0).r * .82, yb = 3.03 - bl; if (P.y > yb) gI = uWall * .5; } }
+      if (win) { if (px < .03) { vec3 ax = dFdx(Pg), ay = dFdy(Pg); ax.xz *= fl; ay.xz *= fl; vec3 C = vGC; C.xz *= fl; gI = vec3(0.); int n = px < .012 ? 4 : 2; for (int k = 0; k < n; k++) { vec2 o = k == 0 ? vec2(-.125, -.375) : k == 1 ? vec2(.125, .375) : k == 2 ? vec2(.375, -.125) : vec2(-.375, .125); vec3 p = P + ax * o.x + ay * o.y; gI += saloonIn(p, normalize(p - C), px); } gI /= float(n); } else gI = saloonIn(P, D, px); // smooth edges: several looks for every dot
+        if (vS.x >= 0.) { float bl = texelFetch(tOcc, ivec2(200 + int(i) * 2 + (P.z > 0. ? 1 : 0), int(vS.x + .5)), 0).r * .82, yb = 3.03 - bl; if (P.y > yb) gI = uWall * .5; } }
       else { vec3 h = P + D * ((D.z > 0. ? 1.4 : -1.4) - P.z) / D.z; gI = uWall * (h.y > 3.3 ? 1.2 : .55); }
       gI = glaze(gI * uIn * mix(.35, 1., sh), D, vec3(0., 0., sign(Pg.z) * fl)); } } }
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .016, .017), gG);`;
@@ -135,13 +158,21 @@ const F2 = `
 #endif
 #endif
 roughnessFactor = mix(roughnessFactor, .045, gG);`;
+// the light round the car: less sky under a roof, next to nothing in the gap beside the platform; the lamps; and the paint's own mirror, with the slight waves of the sheet
+const F3 = `
+vec3 gW = wAt(), gN = normalize(wDir(geometryNormal)); vec2 gS = seen(gW, gN); iblIrradiance *= gS.x; irradiance *= mix(1., gS.x, .7); radiance *= 0.; iblIrradiance += vec3(1., .97, .92) * PI * gS.y * mix(.10, .20, uNt);`;
+const F4 = `
+{ vec3 V = normalize(gW - cameraPosition), N = normalize(gN + vec3(0., 1., 0.) * (.0032 * sin(vGP.x * 1.7 + sin(vGP.y * 2.1)) + .0012 * sin(vGP.x * 5.3 + vGP.y * 1.7)) * smoothstep(-.8, .2, -abs(gN.y))); float F = (.045 + .955 * pow(1. - clamp(-dot(V, N), 0., 1.), 5.)) * (1. - gG) * smoothstep(.75, .4, roughnessFactor); outgoingLight = outgoingLight * (1. - F) + min(surr(gW, reflect(V, N), .035), vec3(6.)) * F * uLit; }
+`;
 // kind: 'b' closed car, 'o' car with a door open (the openings are cut), 'q' a door leaf. own: writes alpha 0, so the speed blur leaves it sharp
 export const CARM = new WeakMap();
 export function patchCar(m, C, kind = 'b', own = false) { CARM.set(m, C); const U = { ...CU, ...C.U }; if (C.burnt) U.uLit = { value: 0 };
   m.defaultAttributeValues = { aW: [-8, 1.04, 0, 1], aS: [-1, 22440, 0x4e6a8a, 0xf1efe9], aD: [0, 0, 0, 0] }; m.defines = { ...(m.defines || {}), ...(C.lead ? { CARLEAD: 1 } : {}), ...(kind === 'o' ? { CAROPEN: 1 } : kind === 'q' ? { CARLEAF: 1 } : {}) };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VP).replace('#include <project_vertex>', '#include <project_vertex>' + VM);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + FP).replace('#include <map_fragment>', F1).replace('#include <roughnessmap_fragment>', F2).replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - gG;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(totalEmissiveRadiance, gI, gG);');
+    s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>' + FP).replace('#include <map_fragment>', F1).replace('#include <roughnessmap_fragment>', F2).replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - gG;').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>' + F3).replace('#include <opaque_fragment>', F4 + '#include <opaque_fragment>').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(totalEmissiveRadiance, gI, gG);');
     if (own) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.0;'); }; m.customProgramCacheKey = () => 'car' + (C.lead ? 1 : 0) + kind + (own ? 'own' : ''); return m; }
 // the numbers of one series. dx: middles of its doors (one or two), dw2: half their width, cab: [x and height of the driver's eyes, how far left]
 export function carInfo(key, lead, { Wd, Hb, dx, dw2, wall, floor, cab }) { const W = winOf(key), V = (...a) => ({ value: a.length === 2 ? new THREE.Vector2(...a) : a.length === 3 ? new THREE.Vector3(...a) : new THREE.Vector4(...a) }), c = CABU[{ N700A: 'N700S', N700K: 'N700S', N700KM: 'N700S', H5: 'E5' }[key] || key];
-  return { lead, U: { uB: V(Wd / 2, 0, 0, 0), uWin: V(W.w, W.h, W.r), uDw: V(...W.dw), uDx: V(dx[0], dx[1] ?? 99, dw2), uWall: { value: new THREE.Color(wall) }, uFlo: { value: new THREE.Color(floor) }, uCab: V(cab[0], cab[1], cab[2], 1), uCabU: c ? V(...c) : V(0, 0), uLit: { value: 1 } } }; }
+  return { lead, U: { uB: V(Wd / 2, 0, 0, 0), uWin: V(W.w, W.h, W.r), uDw: V(...W.dw), uDx: V(dx[0], dx[1] ?? 99, dw2), uWall: { value: new THREE.Color(wall) }, uFlo: { value: new THREE.Color(floor) }, uCab: V(cab[0], cab[1], cab[2], 1), uCabU: c ? V(...c) : V(0, 0), uLit: { value: 1 }, uSt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uStv: V(1, 0, 0, 0) } }; }
+// the stripes of a series, from the numbers texFor used to paint them with; vs: how much of the picture's height is the body's
+export function stripesTo(C, sp, vs) { const c = new THREE.Color(), b = new THREE.Color(sp.body), L = [...(sp.roof !== sp.body ? [[0, sp.roofTo || .2, sp.roof]] : []), ...sp.stripes]; C.U.uStv.value.x = vs; C.U.uSt.value.forEach((v, i) => { const q = L[i]; if (!q) return v.set(0, 0, 0, 0); c.set(q[2]); const k = m => Math.min(255, Math.round(c[m] / Math.max(b[m], .02) * 128)); v.set(q[0], q[1], k('r') * 65536 + k('g') * 256 + k('b'), 0); }); }
