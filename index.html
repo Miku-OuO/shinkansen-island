@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<script src="i18n.js?v=46"></script>
+<script src="i18n.js?v=47"></script>
 <script src="season.js?v=19"></script>
 <title>新幹線島｜全日本新幹線即時列車地圖</title>
 <meta name="description" content="全日本新幹線即時列車地圖：依官方時刻表在真實軌道上顯示每一班新幹線，可跟車進入 3D、查看 118 個車站的 3D 樣貌與即時天氣。">
@@ -779,7 +779,7 @@ Object.assign(window.SK,{posTT:(tr,t)=>posOf(tr,t),locate,project:(la,lo)=>P(la,
   step:d=>{live=false;sim+=d;while(sim<0){sim+=86400;dayOff--}while(sim>=86400){sim-=86400;dayOff++}},ttReady:()=>ttKind===kindOf(curDS()),load3D,fail3D,closeAll,setFollow:v=>setFollow(v)});
 // the ring round the button in use is for the keyboard: with a finger or the mouse it only stayed lit where nobody had asked for it
 addEventListener('pointerdown',()=>document.documentElement.classList.add('ptr'),true);addEventListener('keydown',e=>{if(e.key==='Tab')document.documentElement.classList.remove('ptr')},true);
-let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=112')})().catch(e=>{threeP=null;throw e});return threeP}
+let threeP=null;function load3D(){if(!threeP)threeP=(async()=>{TRACKRAW=await (await fetch('track.json')).json();await import('./three3d.js?v=113')})().catch(e=>{threeP=null;throw e});return threeP}
 setTimeout(()=>load3D().then(()=>{if(sel)window.prewarm3D(sel)}).catch(()=>{}),1500);
 // the map lies still: no finger on it, no flight, nothing moved for a moment
 let restT=0;for(const t of ['pointerdown','pointermove','pointerup','wheel'])addEventListener(t,()=>{restT=performance.now()},{capture:true,passive:true});SK.rest=(ms=500)=>!ptrs.size&&!zoomAnim&&performance.now()-restT>ms;

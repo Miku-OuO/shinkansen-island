@@ -151,22 +151,22 @@ def surf_(put, c):  # the handset's bow between ear and mouth piece
 CLOTH = 0x5c4643
 def foldseat(add, rb):
     x, y, z = 1.08, FLOOR + .44, .38; SH = 0x9c958b
-    WARM = 0x9c958b; bx = lambda w, h, d, px, y_, z_, c, l='grain', q=.8, n=14: (lambda m: add('fslab', (m[0] + [x, y_, z_], m[1], m[0][:, [0, 1]]), c, l, solid=1, d=q))(puff(w, h, d, px, n))
+    WARM = 0x9c958b; bx = lambda w, h, d, px, y_, z_, c, l='grain', q=.8, n=14: (lambda m: add('fslab', (m[0] + [x, y_, z_], m[1], None), c, l, solid=1, d=q))(puff(w, h, d, px, n))
     # after the photo: one tall upholstered slab like a suitcase, lighter faces and a dark band round its edge, a slot for the hand on top, a slit down the back and a strap across it
     bx(.392, .775, .112, 9, FLOOR + .625, z + .112, WARM); bx(.402, .765, .062, 10, FLOOR + .625, z + .112, 0x4a4c46); rb('fslot', .150, .010, .030, .004, x, FLOOR + 1.0095, z + .112, 0x17181a, 'rubber', d=.4); rb('fbar', .130, .012, .012, .005, x, FLOOR + 1.0135, z + .112, 0x6c6f72, 'metal', d=.4)
     rb('fslit', .006, .36, .004, .001, x - .03, FLOOR + .76, z + .1685, 0x141516, 'rubber', d=.4); [rb('fstrap', .024, h, .004, .001, x + dx, FLOOR + yy, z + .1705, 0x1d1f21, 'rubber', 0, 0, r, d=.5) for h, dx, yy, r in ((.41, .0, .47, 1.12), (.34, -.03, .42, 0))]; rb('fbuck', .045, .034, .010, .003, x - .03, FLOOR + .475, z + .173, 0xa9adb0, 'metal', d=.4)
     for s in (-1, 1): add('fhinge', rot3(lathe([(.026, 0), (.026, .008), (.018, .011)], 22), [x + s * .200, FLOOR + .455, z + .085], s), 0x55595d, 'metal', solid=1, d=.4)
     rb('fpost', .090, .25, .060, .008, x, FLOOR + .125, z + .112, 0x202224, 'metal', d=.4); rb('ffoot', .22, .014, .16, .004, x, FLOOR + .008, z + .112, 0x2e3134, 'metal', d=.4)
-    P, f, u = puff(.335, .275, .075, 5, 12); add('fcush', (P + [x, FLOOR + .83, z + .050], f, P[:, [0, 1]]), CLOTH, 'cloth', solid=1)
+    P, f, u = puff(.335, .275, .075, 5, 12); add('fcush', (P + [x, FLOOR + .83, z + .050], f, None), CLOTH, 'cloth', solid=1)
     # the pan, upright when it is away (it turns about its lower edge): shell outside, cushion inside
-    P, f, u = puff(.385, .37, .052, 6, 14); add('pan', (P + [0, .185, -.020], f, P[:, [0, 1]]), SH, 'grain', 'fold', solid=1); P, f, u = puff(.335, .325, .072, 5, 12); add('pcush', (P + [0, .185, .016], f, P[:, [0, 1]]), CLOTH, 'cloth', 'fold', solid=1); rb('ppull', .10, .018, .006, .003, 0, .335, -.040, 0x2e3134, 'rubber', g='fold')
+    P, f, u = puff(.385, .37, .052, 6, 14); add('pan', (P + [0, .185, -.020], f, None), SH, 'grain', 'fold', solid=1); P, f, u = puff(.335, .325, .072, 5, 12); add('pcush', (P + [0, .185, .016], f, None), CLOTH, 'cloth', 'fold', solid=1); rb('ppull', .10, .018, .006, .003, 0, .335, -.040, 0x2e3134, 'rubber', g='fold')
 def driver(add, rb):
     S = 'seat'; SH = 0x6d7175; w = lambda n, a, m, c, l, **k: add(n, a, c, l, S, **k)
     rb('col', .14, .22, .14, .02, 0, .165, .04, 0x2b2d30, 'metal', g=S, d=.5); rb('swv', .34, .035, .34, .012, 0, .070, .04, 0x3b3e42, 'metal', g=S, d=.5); rb('pan1', .45, .070, .45, .022, 0, .290, .0, 0x7a7e82, 'grain', g=S, d=.8)
     add('lev', tube([(.235, .30, -.02), (.255, .30, -.08), (.258, .305, -.15)], .006, 10), 0x1c1e20, 'metal', S, solid=1); add('levk', puffat(.022, .020, .050, (.258, .305, -.165)), 0x111213, 'rubber', S, solid=1)
     # cushion in two parts, higher at the sides
     def cush(wd, h, d, y, z, n, lift):
-        P, f, _ = puff(wd, h, d, 5, n); u = P[:, 0] / (wd / 2); top = sst(P[:, 1] / h + .5); P[:, 1] += top * (lift * np.abs(u) ** 3 - .006 * (1 - u * u)); return P + [0, y, z], f, np.c_[P[:, 0], P[:, 2]]
+        P, f, _ = puff(wd, h, d, 5, n); u = P[:, 0] / (wd / 2); top = sst(P[:, 1] / h + .5); P[:, 1] += top * (lift * np.abs(u) ** 3 - .006 * (1 - u * u)); return P + [0, y, z], f, None
     add('cush', cush(.50, .125, .33, .385, .03, 18, .026), CLOTH, 'cloth', S, solid=1, d=1.3); add('cush', cush(.485, .115, .150, .378, -.212, 14, .018), CLOTH, 'cloth', S, solid=1, d=1.3)
     # the back: one tall piece, waisted, narrower at the head, its sides drawn forward; a hard shell behind it
     n, m = 46, 40; Y = .5 - .5 * np.cos(np.linspace(0, PI, n)); Y = .5 * Y + .5 * np.linspace(0, 1, n); H = .86; hw = np.interp(Y, [0, .12, .35, .58, .70, .80, .92, 1], [.215, .232, .248, .238, .206, .176, .160, .128]); th = np.interp(Y, [0, .2, .5, .72, .85, 1], [.062, .072, .060, .050, .062, .050]); rows = []
@@ -174,9 +174,9 @@ def driver(add, rb):
     for i in range(n):
         c, s = np.cos(a), np.sin(a); x = np.sign(c) * np.abs(c) ** .62 * hw[i] * (.60 + .40 * rnd[i]); zz = np.sign(s) * np.abs(s) ** .62 * th[i] * rnd[i]; bol = .040 * np.abs(x / hw[i]) ** 3 * np.interp(Y[i], [0, .3, .6, .78, 1], [.8, 1, .8, .45, .3]); lum = .016 * math.exp(-((Y[i] - .24) / .14) ** 2) * (1 - (x / hw[i]) ** 2); rows.append(np.c_[x, np.full(m, Y[i] * H), zz - bol - lum * (s < 0)])
     A = np.array(rows); f = [(i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j) for i in range(n - 1) for j in range(m)] + [tuple(range(m))[::-1], tuple(range((n - 1) * m, n * m))]; P = A.reshape(-1, 3); tilt = lambda P: rot(P, .16) + [0, .435, .205]
-    s_ = np.tile(np.where(np.sin(a) < 0, 1, -1), n); add('back', (tilt(P), f, np.c_[P[:, 0] * s_, P[:, 1]]), CLOTH, 'cloth', S, solid=1, d=1.3)
+    add('back', (tilt(P), f, None), CLOTH, 'cloth', S, solid=1, d=1.3)
     B = A[2:-2].copy(); ctr = B[..., 2].copy(); B[..., 0] *= .965; q = B[:, np.sin(a) > -.05]; o = np.argsort(-q[0, :, 0]); q = q[:, o]; q[..., 2] += .012; inner = q.copy(); inner[..., 2] -= .02; q2 = np.concatenate([inner[:, :1], q, inner[:, -1:]], 1); add('bshell', surf(tilt(q2.reshape(-1, 3)).reshape(q2.shape)), SH, 'grain', S, look=np.array([0, .8, 4.]), d=1.)
     for s in (-1, 1): add('arm', puffat(.070, .066, .330, (s * .300, .615, -.005), 4, 10), CLOTH, 'cloth', S, solid=1); rb('armp', .028, .20, .055, .010, s * .287, .515, .145, 0x3a3d40, 'metal', g=S, d=.6); rb('armu', .050, .014, .29, .005, s * .300, .580, -.002, SH, 'grain', g=S, d=.6)
-    for s in (-1, 1): w_ = puff(.055, .40, .215, 4, 12); V = rot(w_[0], .16) + [s * .236, .625, .205]; add('wing', (V, w_[1], V[:, [2, 1]]), 0x4b4540, 'cloth', S, solid=1, d=1.) # darker cloth round the hips, as in the photo
+    for s in (-1, 1): w_ = puff(.055, .40, .215, 4, 12); V = rot(w_[0], .16) + [s * .236, .625, .205]; add('wing', (V, w_[1], None), 0x4b4540, 'cloth', S, solid=1, d=1.) # darker cloth round the hips, as in the photo
     rb('hookb', .11, .018, .010, .004, 0, 1.18, .405, 0x2b2d30, 'rubber', g=S, d=.4)
-def puffat(w, h, d, at, p=4, n=8): P, f, _ = puff(w, h, d, p, n); return P + np.array(at), f, np.c_[P[:, 0], P[:, 2]]
+def puffat(w, h, d, at, p=4, n=8): P, f, _ = puff(w, h, d, p, n); return P + np.array(at), f, None # no map of its own: upper and lower side would share one patch of light
