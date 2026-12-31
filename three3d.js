@@ -9,9 +9,9 @@ import { deckBin } from './bin.js?v=22';
 import { Me, prep, prepped, loadHands, SITH, RESTY, RESTZ, holdLever, holdTable, mixHold, FLATH, pose as bodyPose } from './body.js?v=22';
 import { CrewCall } from './crewcall.js?v=22';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=24';
-import { PS, seatLook, seatRow, seatKit, carLook, trimG, gangway, bagMat, plate, mx, surfOf } from './interior.js?v=13';
+import { PS, seatLook, seatRow, seatKit, carLook, trimG, gangway, bagMat, plate, mx, surfOf } from './interior.js?v=14';
 import { LITE, initLite, loadLite, litTree, folkLit, liteFrame, liteOff, liteWant, liteHas, litGlass, liteCam, carMat, shades } from './carlight.js?v=5';
-import { partMat, Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=11';
+import { partMat, Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=12';
 import { cabSteps, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=6'; import { loadCab, kitMesh, cabShine } from './cabreal.js?v=1';
 import { Gear } from './cabgear.js?v=4';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick, reach as pReach, makePerson, sitY, seatHip } from './people.js?v=37';
@@ -1556,7 +1556,7 @@ function litFrame(L, H, V, dt, lf, nt, stop) { if (!LITE.on) return; if (!L.leng
   if (now - W.t > 300) { W.t = now; W.r1 = [...DRESSES].some(f => f.g.parent && f.under(camera.position.x, camera.position.z)) || FT.on && FT.roof ? 1 : 0; for (const q of L) litCar(q.I); if (IN_.st || FT.S) { const S = FT.on ? FT.S : IN_.st; if (S && S.cs) liteWant([0, 1, -1, 2, -2].filter(k => S.cs.list[S.ci + k]).map(k => carKey(S.cs, S.ci + k, S.tr))); } }
   W.roof += (W.r1 - W.roof) * ez(dt, 3); W.near += ((stop ? 1 : 0) - W.near) * ez(dt, 1.2); W.lf = lf; W.dim = CRX.dim ? Math.max(.12, INL.color.r / Math.max(.01, CRX.inl.r)) : 1; const t = W.roof * (.10 + .12 * nt); W.tube[0] = t; W.tube[1] = t * .99; W.tube[2] = t * .95; const S = FT.on ? null : IN_.st; liteFrame(L, H, W, S && L[0].I !== S.I ? [] : S ? [...RID.PLACES, [V.x, IFY, V.z, S.seat != null, S.yaw]] : RID.PLACES, V, dt); }
 // the trains whose cars have light worked out beforehand (carlight.js, tools/carlight): series and how many cars
-const LITSETS = { N700S: [16], all: false }, litSet = (key, n) => LITE.on && (LITSETS.all || (LITSETS[key] || []).includes(n)), carKey = (cs, i, tr) => { const c = carOpts(cs, i, tr); return salKey(cs.key, c.nose, c.cls, c.o); };
+const LITSETS = { N700S: [16], N700K: [8], N700KM: [6], all: false }, litSet = (key, n) => LITE.on && (LITSETS.all || (LITSETS[key] || []).includes(n)), carKey = (cs, i, tr) => { const c = carOpts(cs, i, tr); return salKey(cs.key, c.nose, c.cls, c.o); };
 // what one car of a train is like inside: which end it is, its number, class and fittings
 function carOpts(cs, i, tr) { const n = cs.list.length, nose = i === 0 ? 1 : i === n - 1 ? -1 : 0, no = carNoOf(tr, n, i), f = carFac(cs.key, n, no), hiS = carNoOf(tr, n, 0) === 1 ? -1 : 1;
   let pE = hiS > 0 ? f.hi : f.lo, nE = hiS > 0 ? f.lo : f.hi; if (nose === 1 && pE) { nE = nE || pE; pE = null; } if (nose === -1 && nE) { pE = pE || nE; nE = null; }
