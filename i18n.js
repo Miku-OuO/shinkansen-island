@@ -93,7 +93,7 @@
     '晴天': ['晴れ', 'Sunny'], '下雨': ['雨', 'Rain'],
     '即時天氣': ['ライブ天気', 'Live weather'],
     '附近沒有積雪': ['付近に積雪なし', 'no snow on the ground nearby'],
-    '天氣讀取中': ['天気を取得中', 'Loading weather'],
+    '天氣讀取中': ['天気を取得中', 'Loading weather'], '地面下載中': ['地面を読み込み中', 'Loading the ground'],
     '切換天氣': ['天気を切り替え', 'Change weather'],
     // 配樂
     '巴哈《郭德堡變奏曲》詠嘆調': ['バッハ《ゴルトベルク変奏曲》アリア', 'Bach – Goldberg Variations: Aria'],
