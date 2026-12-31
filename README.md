@@ -84,6 +84,7 @@
   - 待合室（`wait.py`，`SHOP=wait` 和 `SHOP=waitc`；後者讓開樓梯，往右挪 7 公尺）：自動門有人靠近就開，24 張椅子點哪張坐哪張，牆上的螢幕寫這座月台接下來的班次。每座月台三間，靠近 2、6、15 號車；真的名古屋站有待合室，確切位置和擺設是推測
   - 樓下的店（`gift.py`、`sweets.py`、`rooms.py`、`roomsw.py`）：九間店用十七種家具拼成，貨架、商品和光影先在 Blender 算好，`real.js` 的 `Room` 照每間店的大小擺。石地板、木板、層板是 Poly Haven 的照片（同上）；點心和麵是做成立體再算成圖印在盒子上，盒子、招牌、價錢都是虛構的
   - 大廳和店裡的海報（`prints.py`）：風景取自 Poly Haven 的全景照片 Small Harbour Sunset、Snowy Forest Path 01、Ninomaru Teien（CC0），點心是自己做的立體圖
+  - 大廳的光（`hallight.js`、`tools/platform/hallexp.mjs`、`hallbake.py`、`hallwrite.py`）：頁面把大廳自己的形狀交給 Blender，分三種光各算一次：白天從出口和樓梯進來的光、大廳的燈、商店和發亮的招牌。地板和天花板各一張圖，牆和其他東西一個點一個值，存在 `platform/ng.bin`、`ngF.webp`、`ngC.webp`。改了大廳的形狀（`halls.js`）要重算，點數不合時頁面會用回舊的樣子。磨亮的地板會映出大廳：先把靜止的東西和人倒過來畫一張小圖。天花板、柱子和地板的樣子對照過名古屋站的照片（只看，沒有複製）；石材紋路是 Poly Haven 的 Granite Tile 03（CC0），板縫、燈和尺寸是自己估的
   - 剪票口外的三間餐廳（`rest.py`、`restfood.py`、`restshape.py`）：展示櫃裡十一道菜都有真的高度，店名、招牌、菜單和價錢都是自己取的；木頭是 Poly Haven 的照片（CC0），其他是自己做的
   - 重做的順序：`GET=1 photo.py`、`tiles.py`、`food.py`、`dishes.py`、`pack.py`、`SHOP=bento stall.py`（`SHOP` 換成別間店就做別間；`real.bin` 是各店共用的形狀，每間店另有自己的位置和光影檔）；先用 `CHECK=1 stall.py` 看有沒有疊在同一個位置、會閃爍的面
 - **用 Blender 做的軌道**（`track.js`、`bed.js`、`track/`、`tools/track/`）：60 公斤鋼軌的真實斷面、磨亮的軌面、扣件、混凝土軌枕、道砟、有 CA 砂漿凸台的板式軌道、九州和隧道裡的框形軌道板（中間的洞在露天段看得到 19 公分的深度）、電纜槽蓋。東海道全線是道砟，山陽、東北、上越哪裡是道砟只查得到總長度（hosenwiki.com 的統計），位置是推估的：先鋪在路堤上，總長度照統計；其他路線是軌道板，分段的種類也有推估。東海道軌道內側的脫軌防止護軌畫在全線（實際預定 2028 年度裝完）。圖由 `python tools/track/tiles.py 輸出資料夾` 產生（bpy 5.3），遠近用同一組圖；高速時花紋照 1/90 秒走過的距離化開，慢下來時 15 公尺內的扣件會變成立體的。沒有 WebGL 2 時畫原本的簡單軌道。
