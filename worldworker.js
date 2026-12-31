@@ -5,13 +5,18 @@ import Pbf from 'https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm';
 import { wetIn } from './wet.js?v=1';
 import { setBed, bedAt } from './bed.js?v=1';
 const R2 = Math.PI / 180, ky = 110574, N12 = 4096 * 256;
+// On a phone that changes cells or comes back from the background a download can hang for minutes without ever failing. Six of those took all the places
+// in the queue and no ground came any more. So every download has an end by time, and what belongs to the site itself is asked for up to three times.
+const F0 = self.fetch.bind(self), once = (u, ms) => { const a = new AbortController(); setTimeout(() => a.abort(), ms); return F0(u, { signal: a.signal }); };
+self.fetch = async u => { const own = !/^https?:/.test(String(u)); for (let i = 0; ; i++) try { return await once(u, own ? 15000 : 9000); } catch (e) { if (!own || i >= 2) throw e; } };
+const lost = e => e !== 0; // a tile that does not exist is an answer, a line that broke is not: that one is asked for again later
 let RAIL = null, TRACK = null, STATIONS = [], BUCKET15 = new Map(), BUCKET13 = new Map(), SAMP = {};
 // ---------- DEM (bundled z12, fallback AWS; Tokyo area is GSI bare ground, see tools/gsi_dem.py) ----------
 const DEM = new Map();
 const bmp = async u => { const r = await fetch(u); if (!r.ok) throw 0; return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); };
 const pix = bm => { const c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bm, 0, 0); return g.getImageData(0, 0, bm.width, bm.height).data; };
 function demTile(x, y) { const k = x + '_' + y; if (!DEM.has(k)) DEM.set(k, (async () => {
-  try { const p = pix(await bmp(`dem12/${k}.png`)), a = new Float32Array(65536); for (let i = 0; i < 65536; i++) a[i] = p[i * 4] * 256 + p[i * 4 + 1] - 200 + p[i * 4 + 2] / 256; return a; } catch (e) { }
+  try { const p = pix(await bmp(`dem12/${k}.png`)), a = new Float32Array(65536); for (let i = 0; i < 65536; i++) a[i] = p[i * 4] * 256 + p[i * 4 + 1] - 200 + p[i * 4 + 2] / 256; return a; } catch (e) { if (lost(e)) { DEM.delete(k); throw e; } }
   try { const p = pix(await bmp(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/${x}/${y}.png`)), a = new Float32Array(65536); for (let i = 0; i < 65536; i++) a[i] = p[i * 4] * 256 + p[i * 4 + 1] + p[i * 4 + 2] / 256 - 32768; return a; } catch (e) { }
   return null; })()); return DEM.get(k); }
 const DEMS = new Map(); // resolved
@@ -24,10 +29,10 @@ const pxLL = (X, Y) => [Math.atan(Math.sinh(Math.PI * (1 - 2 * Y / N12))) / R2, 
 function hLL(lat, lon) { const [px, py] = mercPx(lat, lon), x0 = Math.floor(px), y0 = Math.floor(py), fx = px - x0, fy = py - y0;
   return hPix(x0, y0) * (1 - fx) * (1 - fy) + hPix(x0 + 1, y0) * fx * (1 - fy) + hPix(x0, y0 + 1) * (1 - fx) * fy + hPix(x0 + 1, y0 + 1) * fx * fy; }
 // ---------- photos ----------
-async function photo(z, x, y, sub) { // sub=1 -> compose 2x2 tiles of zoom z+1 into 512px
+async function photo(z, x, y, sub, m) { // sub=1 -> compose 2x2 tiles of zoom z+1 into 512px
   const n = sub ? 2 : 1, S = 256 * n, c = new OffscreenCanvas(S, S), g = c.getContext('2d', { willReadFrequently: true }); let ok = 0;
   await Promise.all([...Array(n * n).keys()].map(async i => { const dx = i % n, dy = (i / n) | 0, zz = z + (sub ? 1 : 0), tx = x * n + dx, ty = y * n + dy;
-    try { const b = await bmp(`https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${zz}/${tx}/${ty}.jpg`); g.drawImage(b, dx * 256, dy * 256); ok++; } catch (e) { const q = 2 ** (12 - zz) * 256; g.fillStyle = hPix(Math.floor((tx + .5) * q), Math.floor((ty + .5) * q)) < -.8 ? '#1f4358' : '#6f8460'; /* out at sea there is no photo: the bed under the water sheet is dark, not green */ g.fillRect(dx * 256, dy * 256, 256, 256); } }));
+    try { const b = await bmp(`https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${zz}/${tx}/${ty}.jpg`); g.drawImage(b, dx * 256, dy * 256); ok++; } catch (e) { if (lost(e) && m) m.part = 1; const q = 2 ** (12 - zz) * 256; g.fillStyle = hPix(Math.floor((tx + .5) * q), Math.floor((ty + .5) * q)) < -.8 ? '#1f4358' : '#6f8460'; /* out at sea there is no photo: the bed under the water sheet is dark, not green */ g.fillRect(dx * 256, dy * 256, 256, 256); } }));
   if (!ok) return null; const data = g.getImageData(0, 0, S, S).data; return { bitmap: c.transferToImageBitmap(), data, S };
 }
 // ---------- OSM vector tiles (z14) ----------
@@ -45,7 +50,7 @@ function vtile(x, y) { const k = x + '/' + y; if (!VT.has(k)) VT.set(k, (async (
     if (tl) for (let f = 0; f < tl.length; f++) { const ft = tl.feature(f); if (ft.type !== 2) continue; const w = RW[ft.properties.class]; if (!w || ft.properties.brunnel === 'tunnel') continue; for (const l of ft.loadGeometry()) Rd.push({ w, br: ft.properties.brunnel === 'bridge', pts: l.map(ll) }); }
     const poly = (n, f) => { const L = t.layers[n], O = []; if (L) for (let i = 0; i < L.length; i++) { const ft = L.feature(i); if (ft.type === f[0] && f[1](ft.properties)) O.push(...ft.loadGeometry().map(r => r.map(ll))); } return O; };
     const Wd = poly('landcover', [3, q => q.class === 'wood']), Wa = poly('water', [3, q => q.class !== 'ocean']), Ww = poly('waterway', [2, q => q.brunnel !== 'tunnel']);
-    return { B, Rd, Wd, Wa, Ww }; } catch (e) { return null; } })()); if (VT.size > 80) VT.delete(VT.keys().next().value); return VT.get(k); }
+    return { B, Rd, Wd, Wa, Ww }; } catch (e) { VT.delete(k); return { lost: 1 }; } })()); if (VT.size > 80) VT.delete(VT.keys().next().value); return VT.get(k); }
 // A long building over the edge of a tile comes in two pieces, one in either tile, that overlap. Each is cut at the edge itself, so that they meet and
 // no wall stands twice; key: a place on the cut, the same in both, so that both choose the same kind and colour. r: closed ring in the tile's units
 function atEdge(r, far) { let key = null; for (const [k, side] of [['x', -1], ['x', 1], ['y', -1], ['y', 1]]) { const o = k === 'x' ? 'y' : 'x', lim = side < 0 ? 0 : 4096, over = p => (p[k] - lim) * side, n = r.length - 1; let cut = false; for (let i = 0; i < n; i++) if (over(r[i]) > far - 1.5 && over(r[i + 1]) > far - 1.5) cut = true; if (!cut) continue;
@@ -663,7 +668,7 @@ async function buildChunk(m) {
   const { z, x, y, o } = m, near = z === 15, det = m.lod !== 0, SNG = m.sn && near ? new Snow() : null, KX = m.kx, TW = (lat, lon) => [(lon - o.lon) * KX, -(lat - o.lat) * ky];
   const span = 2 ** (12 - z) * 256, X0 = x * span, Y0 = y * span; // z12 pixels
   await ensureDem(Math.floor(X0) - 1, Math.floor(Y0) - 1, Math.ceil(X0 + span) + 1, Math.ceil(Y0 + span) + 1);
-  const photoP = photo(z, x, y, true), vtP = near ? vtile(x >> 1, y >> 1) : null;
+  const photoP = photo(z, x, y, true, m), vtP = near ? vtile(x >> 1, y >> 1).then(V => { if (V && V.lost) { m.part = 1; return null; } return V; }) : null;
   if (near) { await stReady; await depReady; await grReady; } await Promise.all([photoP, vtP]); await turn(m); // six fetch at a time, but only two are worked out, the most wanted first and the place itself alone
   // terrain grid (+ skirt): 33x33 at DEM pixels, finer where the line runs and finest round a tunnel mouth, so the ground can be
   // cut away in front of every open stretch and laid over every tunnel instead of hanging over the track or through the tube
@@ -902,12 +907,12 @@ async function buildChunk(m) {
     for (let q = 0; q < old.length; q += 7) { if (grAt(o.lat - old[q + 2] / ky, o.lon + old[q] / KX)) { if (q / 7 < WDS.n0) n0--; if (q / 7 < WDS.ns) ns--; continue; } for (let c = 0; c < 7; c++) N.push(old[q + c]); } if (N.length || old.length) { WDS.bb = N.length ? new Float32Array(N) : null; WDS.n0 = n0 + ks.length; WDS.ns = ns + ks.length; } if (ks.length || n0 < WDS.n0) WDS.canopy = null; }
   Object.assign(res.inst, WDS); res.terrain.wv = res.inst.wv;
   if (SNG && SNG.i.length) res.layers.push({ kind: 'cap', ...SNG.out() });
-  if (ph) res.photo = ph.bitmap; if (wet && wet.tex) res.wet = { tex: wet.tex, S: wet.S }; res.low = hs.some(h => h < -.5);
+  if (ph) res.photo = ph.bitmap; if (wet && wet.tex) res.wet = { tex: wet.tex, S: wet.S }; res.low = hs.some(h => h < -.5); if (m.part) res.part = 1;
   return res;
 }
 const queue = []; let busy = 0, ORD = {}, work = 0, top = 0; const waitQ = [];
 const turn = m => new Promise(r => { waitQ.push([m, r]); next(); }), next = () => { while (work < (top ? 1 : 2) && waitQ.length) { let k = 0; for (let i = 1; i < waitQ.length; i++) if ((ORD[waitQ[i][0].key] ?? 1e9) < (ORD[waitQ[k][0].key] ?? 1e9)) k = i; const [[m, r]] = waitQ.splice(k, 1); m.on = (ORD[m.key] ?? 9) < 1.6 ? 2 : 1; if (m.on > 1) top++; work++; r(); } };
-self.onmessage = async e => { const m = e.data;
+self.onmessage = async e => { const m = e.data; if (m.type === 'ping') { self.postMessage({ pong: 1 }); return; }
   if (m.type === 'init') { initGround(m.ground); T3K = !!m.trk; KIT = m.kit || null; if (KIT) FLAT = m.flats; initRail(m); pump(); return; }
   if (m.type === 'chunk') { queue.push(m); pump(); }
   if (m.type === 'cancel') { const i = queue.findIndex(q => q.key === m.key); if (i >= 0) queue.splice(i, 1); }
