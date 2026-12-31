@@ -30,7 +30,7 @@ def alike(h, kind):
         if g.shape == h.shape:
             e = np.abs(g - h).sum() / (g + h).sum()
             best.append((e, k))
-            if e < {'deck': .03, 'mid': .03}.get(kind, .05): return k, e   # (at .05 the light of an end differs by 1 to 2 percent)
+            if e < {'deck': .036, 'mid': .03}.get(kind, .07): return k, e   # (at .05 the light of an end differs by 1 to 2 percent)
     if best: print('   nearest %s %.3f' % (kind, min(best)[0]))
     return None, 1
 KN = {}
@@ -65,12 +65,19 @@ def smooth(e, ok, per=False):
             w = np.exp(-((q - e) / (tau + .24 * np.maximum(q, e))) ** 2); num += w * q; den += w
         e[:] = num / den
 C8 = np.array([[np.sqrt((2 if k else 1) / 8) * np.cos((2 * i + 1) * k * np.pi / 16) for i in range(8)] for k in range(8)], 'f4'); FQ = np.add.outer(np.add.outer(np.arange(8), np.arange(8)), np.arange(8)); OD = np.argsort(FQ.ravel(), kind='stable')
+def glow(e, kind):   # lamps whose cover lies flush in the ceiling: the real covers bulge a little and light the ceiling beside them. Brings the ceiling to .4 of the light at the seats, most beside the lamps, and the whole saloon up by a fifth: with a dark ceiling the eye takes it as darker than the N700S
+    if kind not in ('mid', 'end0', 'end1'): return e
+    q = {'mid': e[:-1], 'end0': e[-20:], 'end1': e[:20]}[kind][..., 0].mean(0); head = q[20:29, 14:-14, 2].mean(); have = np.median(q[43:46, 14:-14, 3]); add = .40 * head - have
+    if have > .2 * head: return e
+    W = np.convolve(np.pad(q[42:45, :, 2].mean(0), 12, 'edge'), np.exp(-(np.arange(-12, 13) / 6.) ** 2), 'valid'); W = .5 + W / W[12:-12].max(); y = G['y0'] + np.arange(NY) * G['dy']; h = np.clip((y - F - 1.86) / .22, 0, 1); h = h * h * (3 - 2 * h); e = e.copy(); e[..., 0] *= 1.2
+    for d, k in ((3, 1), (4, .6), (5, .6), (0, .6), (1, .6)): e[..., d, 0] += (add * k * h[:, None] * W[None])[None]
+    return e
 def pack(E, f):   # E: x y z direction kind; blocks of 8 x 8 x 8 written as waves, rounded more coarsely the shorter the wave
     B = np.cbrt(np.clip(E / np.array(CAP, 'f4'), 0, 1)) * 255; o = []
     for c in range(4):
         for d in range(6): v = B[..., d, c].transpose(2, 1, 0); s = v.shape; w = np.einsum('ai,bj,ck,xiyjzk->xyzabc', C8, C8, C8, v.reshape(s[0] // 8, 8, s[1] // 8, 8, s[2] // 8, 8), optimize=True); o.append(np.round(w / (Q * (1 + QS * FQ))).reshape(-1, 512)[:, OD].T.ravel())
     z = np.concatenate(o).astype('i4'); z = np.where(z >= 0, 2 * z, -2 * z - 1); g = gzip.compress(np.concatenate([(z & 255).astype('u1'), (z >> 8).astype('u1')]).tobytes(), 9, mtime=0); open(f, 'wb').write(g); return len(g)
-if old or D == '-': [print(k, pack(np.load(f'{CA}/{k}.npy').astype('f4'), f'{OUT}/p/{k}.bin') // 1024, 'KB') for k in ix['parts']]; save()
+if old or D == '-': [print(k, pack(glow(np.load(f'{CA}/{k}.npy').astype('f4'), reg['p'][k]['kind']), f'{OUT}/p/{k}.bin') // 1024, 'KB') for k in ix['parts']]; save()
 if D == '-': sys.exit()
 def trace(t, lines, name, n, rays=RAYS):
     t.astype('f4').tofile('/tmp/bk/x.f32'); open('/tmp/bk/x.job', 'w').write('\n'.join(lines) + '\n'); t0 = time.time()
@@ -83,7 +90,7 @@ def level(kind, e):   # every train as bright at the height of a seated head as 
     m = float(e[:, eye, 14:-14, 2, 0].mean()); k = SET + kind; r = reg['ref']
     if k not in r: r[k] = r.setdefault(kind, m) / m; print('  level', k, '%.3f' % r[k], flush=True)
     return r[k]
-def store(kind, h, e, n, **x): k = SET + '-' + hashlib.md5(h.tobytes()).hexdigest()[:6]; np.save(f'{CA}/{k}.feat.npy', h); np.save(f'{CA}/{k}.npy', e.astype('f2')); b = pack(e, f'{OUT}/p/{k}.bin'); reg['p'][k] = dict(kind=kind, n=n, set=SET, **x); ix['parts'][k] = n; print('  ->', k, kind, n, b // 1024, 'KB', flush=True); return k
+def store(kind, h, e, n, **x): k = SET + '-' + hashlib.md5(h.tobytes()).hexdigest()[:6]; np.save(f'{CA}/{k}.feat.npy', h); np.save(f'{CA}/{k}.npy', e.astype('f2')); b = pack(glow(e, kind), f'{OUT}/p/{k}.bin'); reg['p'][k] = dict(kind=kind, n=n, set=SET, **x); ix['parts'][k] = n; print('  ->', k, kind, n, b // 1024, 'KB', flush=True); return k
 def envs(name, a, b): V = np.concatenate([a, b]); V = np.round(np.sqrt(np.clip(V / np.array(ECAP, 'f4'), 0, 1)) * 255).astype('u1'); open(f'{OUT}/p/{name}.env', 'wb').write(gzip.compress(V.tobytes(), 9, mtime=0))
 def deck(t, I):   # the end of the car at -x
     xa = I['xa']; L = XE + xa; n = 48 if L < 3.4 else 80; dx = L / (n - 1); h = feat(t, -12.45, xa + .12); KN['deck'] = n; k, e = alike(h, 'deck')
