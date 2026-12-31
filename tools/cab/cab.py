@@ -55,7 +55,7 @@ bpy.context.view_layer.update(); log(len(OBJ), 'pieces', sum(sum(len(p.vertices)
 def emit(name, P, f, st, col=(1, 1, 1)): m = bpy.data.materials.new(name); m.use_nodes = True; n = m.node_tree.nodes; n.clear(); e = n.new('ShaderNodeEmission'); e.inputs[0].default_value = (*col, 1); e.inputs[1].default_value = st; q = n.new('ShaderNodeOutputMaterial'); m.node_tree.links.new(e.outputs[0], q.inputs[0]); o = mesh(name, P, f, mat=m); return o
 def lights():
     L = {}
-    a = bpy.data.lights.new('Lamp', 'AREA'); a.shape = 'RECTANGLE'; a.size = .24; a.size_y = .036; a.spread = math.radians(125); a.energy = 5; a.color = (1, .97, .92); o = bpy.data.objects.new('Lamp', a); bpy.context.collection.objects.link(o); L['lamp'] = o # it shines down only: the ceiling round it gets no glow but what the cab throws back
+    a = bpy.data.lights.new('Lamp', 'AREA'); a.shape = 'RECTANGLE'; a.size = .24; a.size_y = .036; a.spread = math.radians(162); a.energy = 5; a.color = (1, .97, .92); o = bpy.data.objects.new('Lamp', a); bpy.context.collection.objects.link(o); L['lamp'] = o # it shines down only: the ceiling round it gets no glow but what the cab throws back
     q0, q1 = [Vector(B(np.asarray(shell(93, .1, h), float).reshape(-1, 3))[0]) for h in (.030, .2)]; o.location = q0; o.rotation_euler = (q1 - q0).to_track_quat('-Z', 'Y').to_euler()
     P, f = [], []
     for h in HOLES: n0 = len(P); q = F(np.array([h['s'] - h['w'] / 2, h['s'] + h['w'] / 2] * 2), np.array([h['y'] - h['h'] / 2] * 2 + [h['y'] + h['h'] / 2] * 2), -.030); P += list(q); f.append((n0, n0 + 1, n0 + 3, n0 + 2))
