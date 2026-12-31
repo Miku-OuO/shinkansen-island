@@ -7,7 +7,7 @@ g.fillStyle='#777';g.fillRect(0,0,1536,512);
  rr(0,0,1536,206,0,'#17191b'); for(const x of [440,760,1010]){g.fillStyle='#050606';g.fillRect(x,6,3,194);}
  const X=z=>1536*(1-(z+.62)/1.18); // breakers stand at z=-.56+i*.044, u .30 and .66 of the slope
  const N=['空調','前灯','尾灯','室内灯','ATC1','ATC2','無線','放送','制御','補助','戸閉','保護','窓','笛','表示','予備'];
- for(let i=0;i<16;i++){const x=X(-.56+(i%8)*.044),u=.30+Math.floor(i/8)*.36,y=206*(1-(u-.06)/.88);rr(x-21,y-26,42,52,4,'#26292c','#3d4145');T(N[i],x,y-36,15,'#dfe2df');T(i%3?'入':'切',x,y+34,10,'#8f9698');}
+ for(let i=0;i<16;i++){const x=X(-.56+(i%8)*.044),u=.30+Math.floor(i/8)*.36,y=206*(1-(u-.06)/.88);rr(x-21,y-26,42,52,4,'#26292c','#3d4145');T(N[i],x,y-36,15,'#dfe2df');T('入',x+13,y-18,10,'#a8afb0');T('切',x+13,y+18,10,'#a8afb0');}
  // round gauges
  const G=(x,y,r,lab,a,max)=>{g.fillStyle='#2c2f32';g.beginPath();g.arc(x,y,r+8,0,7);g.fill();g.fillStyle='#ecebe2';g.beginPath();g.arc(x,y,r,0,7);g.fill();g.strokeStyle='#1b1d1e';for(let i=0;i<=20;i++){const t=Math.PI*(.75+i*.075),k=i%5?.86:.78;g.lineWidth=i%5?1.5:3;g.beginPath();g.moveTo(x+Math.cos(t)*r*.94,y+Math.sin(t)*r*.94);g.lineTo(x+Math.cos(t)*r*k,y+Math.sin(t)*r*k);g.stroke();if(i%5==0)T(String(max*i/20),x+Math.cos(t)*r*.6,y+Math.sin(t)*r*.6,13,'#222');}T(lab,x,y+r*.78,11,'#333');g.strokeStyle='#c0281e';g.lineWidth=4;g.beginPath();g.moveTo(x-Math.cos(a)*r*.2,y-Math.sin(a)*r*.2);g.lineTo(x+Math.cos(a)*r*.75,y+Math.sin(a)*r*.75);g.stroke();g.fillStyle='#222';g.beginPath();g.arc(x,y,5,0,7);g.fill();};
  G(900,104,66,'元空気 kPa',Math.PI*1.75,1000);
@@ -18,6 +18,6 @@ g.fillStyle='#777';g.fillRect(0,0,1536,512);
  T('運転台左 配電盤',130,14,13,'#9aa09f');
 }
 {const [x,y,w,h]=R.unit;rr(x,y,w,h,0,'#c9cac6');rr(x+18,y+20,230,150,6,'#101416','#7c8080');T('列車無線',x+133,y+60,26,'#86e0b0');T('待受中',x+133,y+100,22,'#86e0b0');T('CH 3',x+133,y+138,20,'#86e0b0');for(let r=0;r<4;r++)for(let k=0;k<3;k++){rr(x+272+k*50,y+22+r*39,42,31,4,'#eeeee9','#8e9292');T('123456789＊0＃'[r*3+k],x+293+k*50,y+38+r*39,19,'#222');}rr(x+18,y+192,64,40,5,'#c23a2c','#6a1a12');T('非常',x+50,y+212,20,'#fff');for(let i=0;i<9;i++){g.fillStyle='#4d5150';g.fillRect(x+110+i*15,y+194,7,36);}T('RADIO UNIT',x+340,y+212,17,'#555');}
-{const [x,y,w,h]=R.box;rr(x,y,w,h,0,'#0b0f12');T('防護無線',x+w/2,y+34,28,'#e8e8e4');rr(x+22,y+62,100,64,8,'#b8392b','#4a0f08');T('発報',x+72,y+94,26,'#fff');g.fillStyle='#58d08a';g.beginPath();g.arc(x+170,y+94,13,0,7);g.fill();T('電源',x+215,y+94,20);}
+{const [x,y,w,h]=R.box;rr(x,y,w,h,0,'#0b0f12');T('防護無線',x+w/2,y+34,28,'#e8e8e4');rr(x+18,y+58,108,72,10,'#1c2125','#5a6064');T('発報',x+72,y+142,20,'#ffb4a8');g.fillStyle='#58d08a';g.beginPath();g.arc(x+170,y+94,13,0,7);g.fill();T('電源',x+215,y+94,20);}
 {const L=(k,t,b,f,s)=>{const [x,y,w,h]=R[k];rr(x,y,w,h,0,b);g.strokeStyle=f;g.lineWidth=3;g.strokeRect(x+5,y+5,w-10,h-10);T(t,x+w/2,y+h/2+2,s,f);};L('lab1','機器室 関係者以外開放禁止','#f0eee4','#20252a',32);L('lab2','工具・応急用品','#f0eee4','#20252a',30);L('lab3','消火器 予備灯','#f0eee4','#b0281c',30);}
 document.title=JSON.stringify(R);</script>

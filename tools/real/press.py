@@ -3,7 +3,9 @@ HD = os.environ.get('HD', '/home/claude/hd'); HC = {}
 def view(n, u, pitch, fov, w, h): # a plain picture out of a round one: u = where to look, 0..1 along the round picture
     if n not in HC: i = Image.open(os.path.join(HD, n + '.jpg')); i.draft('RGB', (4096, 2048)); HC[n] = np.asarray(i.convert('RGB').resize((4096, 2048), Image.LANCZOS), np.float32)
     a = HC[n]; f = .5 * w / math.tan(math.radians(fov) / 2); x, y = np.meshgrid(np.arange(w) - w / 2 + .5, np.arange(h) - h / 2 + .5); p = math.radians(pitch); Y, Z = -y * math.cos(p) + f * math.sin(p), y * math.sin(p) + f * math.cos(p); lo = np.arctan2(x, Z) / (2 * math.pi) + u; la = .5 - np.arctan2(Y, np.hypot(x, Z)) / math.pi; X_ = (lo % 1) * 4096 - .5; Y_ = np.clip(la * 2048 - .5, 0, 2046); x0 = np.floor(X_).astype(int); y0 = np.floor(Y_).astype(int); fx = (X_ - x0)[..., None]; fy = (Y_ - y0)[..., None]; g = lambda i, j: a[j, i % 4096]
-    return Image.fromarray(np.clip((g(x0, y0) * (1 - fx) + g(x0 + 1, y0) * fx) * (1 - fy) + (g(x0, y0 + 1) * (1 - fx) + g(x0 + 1, y0 + 1) * fx) * fy, 0, 255).astype('uint8'))
+    o = np.clip((g(x0, y0) * (1 - fx) + g(x0 + 1, y0) * fx) * (1 - fy) + (g(x0, y0 + 1) * (1 - fx) + g(x0 + 1, y0 + 1) * fx) * fy, 0, 255)
+    if n == 'small_harbour_sunset': o[..., 1] = np.minimum(o[..., 1], .86 * o[..., 0] + .14 * o[..., 2]) # where the photo's red is burnt out its sun turns green
+    return Image.fromarray(o.astype('uint8'))
 def vivid(im, k=1.25, b=1.06): from PIL import ImageEnhance as E; return E.Brightness(E.Color(im).enhance(k)).enhance(b)
 MAG = [('旅の窓', 'TABI NO MADO', 'bloem_train_track_cloudy', .10, -8, 62, (214, 40, 36), (255, 255, 255), ['鉄道でめぐる 冬の海辺', '始発で行く日帰り旅 24', '駅前の朝ごはん']), ('みちくさ散歩', '1月号', 'chinese_garden', .60, -10, 60, (250, 250, 240), (36, 80, 52), ['庭のある町へ', '池と石橋と お茶の時間', '地図つき 12コース']),
   ('週刊ひるね', '12.27', 'suburban_garden', .33, -4, 70, (255, 224, 60), (30, 30, 34), ['休みの日に 何もしない', '眠れる枕の選びかた', '猫に学ぶ 午後三時']), ('庭と猫', '冬号', 'ninomaru_teien', .60, -6, 66, (255, 255, 255), (120, 60, 30), ['冬の庭しごと', '日だまりの作りかた', '猫のいる縁側 十五軒']),
