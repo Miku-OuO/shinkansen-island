@@ -210,7 +210,7 @@ export function* cabSteps(key, H) { // H: rbox, seatBack, withUV, fabTex, screen
   if (st.seats < 2) { rb(.5, .72, .5, .03, mSide, 1.42 * k, FLOOR + .36, .2); } // cabinet on the right; the folding seat beside it is in cabgear.js
   for (const s of [-1, 1]) rb(.34, 1.5, .5, .02, mSide, XC + s * (1.4 * k - .12), LOW + .78, 1.44); // equipment lockers beside the door
   const back = new T.Group(); G.add(back); if (kit) for (const o of kit.mesh('back', () => G)) back.add(o); else { const m = new T.Mesh(new T.PlaneGeometry(3.4, 2.9), mWall); m.position.set(XC, -.5, ZB - .01); m.rotation.y = PI; back.add(m); const d = new T.Mesh(RB(.66, 1.95, .03, .01), mSide); d.position.set(XC + .2, LOW + .97, ZB - .03); back.add(d); }
-  const lamp = new T.PointLight(0xfff1dc, 0, 2.6, 1.3); lamp.position.set(.1, .5, -.3); G.add(lamp);
+  /* the lamp is the scene's, not the cab's (CABL in three3d.js): a lamp that goes with a hidden cab changes the number of lights, and every shader of the car is then made a second time */
   yield; // merge the static parts, one mesh per material
   for (const [m, list] of st1) { yield; const P = [], N = [], U = [], I = []; let uvs = !!m.map; for (const [g0, mx] of list) { const g = g0.clone().applyMatrix4(mx), o = P.length / 3, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv; for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i)); if (uvs) U.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0); } if (g.index) for (const q of g.index.array) I.push(q + o); else for (let i = 0; i < p.count; i++) I.push(i + o); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); if (uvs) g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); add(g, m); }
@@ -222,5 +222,5 @@ export function* cabSteps(key, H) { // H: rbox, seatBack, withUV, fabTex, screen
   pose(0, 7, 1); const marks = (p, b) => { if (pM.hl !== p) { pM.hl = p; pM.draw(p); } if (rt.hl !== b) { rt.hl = b; drum(b); } };
   const place = port => { for (const g of lev) { const a = g.userData.at[port ? 1 : 0]; g.position.set(...a); g.scale.setScalar(port ? .84 : 1); } };
   const dispose = () => { G.traverse(o => { if (o.geometry && !o.geometry.userData.sh) o.geometry.dispose(); if (o.material && !Array.isArray(o.material) && !(o.material.userData && o.material.userData.keep)) { const t = o.material.map; if (t && !(t.userData && t.userData.keep)) t.dispose(); o.material.dispose(); } }); };
-  return { kit, lk, k, pal, over: st.over, one: st.seats < 2, hold: { p: [0, .225, 0], b: [.118, (st.brake === 'dome' ? .054 : .07) + .0125, 0] }, G, mascon, brake, scr, lampsM, pose, marks, place, hitM, hitB, hitR, gM, gB, gR, lamp, back, np, brakeA: BA, seat1, dispose };
+  return { kit, lk, k, pal, over: st.over, one: st.seats < 2, hold: { p: [0, .225, 0], b: [.118, (st.brake === 'dome' ? .054 : .07) + .0125, 0] }, G, mascon, brake, scr, lampsM, pose, marks, place, hitM, hitB, hitR, gM, gB, gR, back, np, brakeA: BA, seat1, dispose };
 }
