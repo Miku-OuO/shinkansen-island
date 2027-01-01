@@ -77,8 +77,13 @@ def pack(E, f):   # E: x y z direction kind; blocks of 8 x 8 x 8 written as wave
     for c in range(4):
         for d in range(6): v = B[..., d, c].transpose(2, 1, 0); s = v.shape; w = np.einsum('ai,bj,ck,xiyjzk->xyzabc', C8, C8, C8, v.reshape(s[0] // 8, 8, s[1] // 8, 8, s[2] // 8, 8), optimize=True); o.append(np.round(w / (Q * (1 + QS * FQ))).reshape(-1, 512)[:, OD].T.ravel())
     z = np.concatenate(o).astype('i4'); z = np.where(z >= 0, 2 * z, -2 * z - 1); g = gzip.compress(np.concatenate([(z & 255).astype('u1'), (z >> 8).astype('u1')]).tobytes(), 9, mtime=0); open(f, 'wb').write(g); return len(g)
+def envs(name, a, b): V = np.concatenate([a, b]); V = np.round(np.sqrt(np.clip(V / np.array(ECAP, 'f4'), 0, 1)) * 255).astype('u1'); open(f'{OUT}/p/{name}.env', 'wb').write(gzip.compress(V.tobytes(), 9, mtime=0))
+deck48 = lambda s, d: d if d and ix['parts'].get(d) == 48 else next((k for k, v in reg['p'].items() if v['set'] == s and v['kind'] == 'deck' and v['n'] == 48), None)   # the short deck whose picture stands for the ends of the set
 if old or D == '-': [print(k, pack(glow(np.load(f'{CA}/{k}.npy').astype('f4'), reg['p'][k]['kind']), f'{OUT}/p/{k}.bin') // 1024, 'KB') for k in ix['parts']]; save()
-if D == '-': sys.exit()
+if D == '-':
+    for c in ix['cars'].values():
+        if not os.path.exists(f'{OUT}/p/{c["env"]}.env'): envs(c['env'], np.load(f'{CA}/{c["p"][2]}.env.npy'), np.load(f'{CA}/{deck48(c["set"], None)}.env.npy'))
+    sys.exit()
 def trace(t, lines, name, n, rays=RAYS):
     t.astype('f4').tofile('/tmp/bk/x.f32'); open('/tmp/bk/x.job', 'w').write('\n'.join(lines) + '\n'); t0 = time.time()
     with open('/tmp/bk/x.job', 'a') as j: k = spots(t, j)
@@ -88,10 +93,9 @@ wins = lambda I: ['win %f %f %f %f %f %d' % (w[0] - w[3] / 2, w[0] + w[3] / 2, w
 grid = 'grid %f %f %d %f %f %d' % (G['y0'], G['dy'], NY, G['z0'], G['dz'], NZ); hi = int(round((F + 1.75 - G['y0']) / G['dy'])); hj = int(round((F + 1.9 - G['y0']) / G['dy'])); eye = slice(int(1.0 / G['dy']), int(1.4 / G['dy']))
 def level(kind, e):   # every train as bright at the height of a seated head as the first one (N700S), whatever its lamps look like here
     m = float(e[:, eye, 14:-14, 2, 0].mean()); k = SET + kind; r = reg['ref']
-    if k not in r: r[k] = r.setdefault(kind, m) / m; print('  level', k, '%.3f' % r[k], flush=True)
+    if k not in r: r[k] = (r['midg'] * 1.1 if kind == 'midgran' else r.setdefault(kind, m)) / m; print('  level', k, '%.3f' % r[k], flush=True)
     return r[k]
 def store(kind, h, e, n, **x): k = SET + '-' + hashlib.md5(h.tobytes()).hexdigest()[:6]; np.save(f'{CA}/{k}.feat.npy', h); np.save(f'{CA}/{k}.npy', e.astype('f2')); b = pack(glow(e, kind), f'{OUT}/p/{k}.bin'); reg['p'][k] = dict(kind=kind, n=n, set=SET, **x); ix['parts'][k] = n; print('  ->', k, kind, n, b // 1024, 'KB', flush=True); return k
-def envs(name, a, b): V = np.concatenate([a, b]); V = np.round(np.sqrt(np.clip(V / np.array(ECAP, 'f4'), 0, 1)) * 255).astype('u1'); open(f'{OUT}/p/{name}.env', 'wb').write(gzip.compress(V.tobytes(), 9, mtime=0))
 def deck(t, I):   # the end of the car at -x
     xa = I['xa']; L = XE + xa; n = 48 if L < 3.4 else 80; dx = L / (n - 1); h = feat(t, -12.45, xa + .12); KN['deck'] = n; k, e = alike(h, 'deck')
     if k: return k, dx, n
@@ -115,8 +119,8 @@ def car(f):
             P[i + 1] = store(('end0', 'mid', 'end1')[i], H[i], e, A[i][2])
             if i == 1: V[..., 0] *= s; np.save(f'{CA}/{P[2]}.env.npy', V)
     for i in range(3): S[i + 1] = [A[i][0], A[i][2] - 1, 1 / A[i][1]]
-    en = SET + '-' + I['cls']; d = P[0] or P[4]
-    if d and not os.path.exists(f'{OUT}/p/{en}.env') and ix['parts'][d] == 48: envs(en, np.load(f'{CA}/{P[2]}.env.npy'), np.load(f'{CA}/{d}.env.npy'))
+    en = SET + '-' + I['cls']; d = deck48(SET, P[0] or P[4])
+    if d and not os.path.exists(f'{OUT}/p/{en}.env'): envs(en, np.load(f'{CA}/{P[2]}.env.npy'), np.load(f'{CA}/{d}.env.npy'))
     r = lambda v: round(float(v), 5); z = sorted({(m[3], m[3] + m[4] * m[5] + .05) for m in I['mats']}); W = [r(wx[0]), len(wx), r(w0[3] / 2), r(w0[1]), r(w0[4] / 2)]; sig = hashlib.md5(json.dumps([W, z, r(x0 - wx[0]), WI, pitch]).encode()).hexdigest()[:6]
     ix['cars'][I['ck']] = dict(set=SET, p=P, s=[s and [r(v) for v in s] for s in S], env=en, sig=sig, pitch=pitch, mid=r(mid), xa=r(xa), xb=r(xb), WI=r(WI), win=W, row=[r(x0)], z=[r(z[0][0]), r(z[0][1]), r(z[-1][0]), r(z[-1][1])]); save()
 L = sorted(glob.glob(D + '/*.json'), key=lambda f: (json.load(open(f))['nose'] != 0, json.load(open(f))['xb'] - json.load(open(f))['xa'] < 19, f))
