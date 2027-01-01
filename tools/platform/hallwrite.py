@@ -2,6 +2,22 @@
 import sys, os, json, numpy as np; from PIL import Image; from scipy.ndimage import gaussian_filter as G
 D, NAME = sys.argv[1:3]; Q = np.load(os.path.join(D, 'light.npz')); OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'platform'); CH = (0, 1, 2); cnt = json.loads(str(Q['cnt']))
 P = np.stack([Q['pts%d' % k] for k in CH], 1); IM = {}
+# the walls: each point's value is one guess among 320 rays, and two pieces that meet have a point each in the same place. Points on one plane are evened out with their neighbours,
+# those within .9 m the most, and only with values like their own, so the shade beside a poster or in a corner stays
+def even(k, o, n):
+    import base64; from scipy.spatial import cKDTree as KD; m = JM[k]; p = np.frombuffer(base64.b64decode(m['p']), '<f4').reshape(-1, 3).astype(float); i = np.frombuffer(base64.b64decode(m['i']), '<u4').reshape(-1, 3).astype(int); t = p[i]; f = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); N = np.zeros_like(p)
+    for j in range(3): np.add.at(N, i[:, j], f)
+    N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12; R = .9 if k in ('nw', 'fw') else .3; T = KD(np.c_[p, N * 3 * R]); V = P[o:o + n]; L = T.query_pairs(R * 1.0, output_type='ndarray'); a, b = L[:, 0], L[:, 1]; ok = (np.abs(((p[a] - p[b]) * N[a]).sum(1)) < .012) & ((N[a] * N[b]).sum(1) > .995); a, b = a[ok], b[ok]; d2 = ((p[a] - p[b]) ** 2).sum(1) / (.45 * R) ** 2
+    same = d2 < 1e-4; print(k, 'pairs', len(a), 'in one place', same.sum(), 'their difference', np.median(np.abs(V[a[same]] - V[b[same]]) / (V[a[same]] + V[b[same]] + .02) * 2, 0).round(3) if same.any() else '')
+    for it, sg in enumerate((.30, .22, .16)):
+        r = np.abs(np.log((V[a] + .03) / (V[b] + .03))); w = np.exp(-d2[:, None] - (r / sg) ** 2); w = np.where(same[:, None], 1., w); W = np.ones_like(V); S = V.copy()
+        for x, y in ((a, b), (b, a)):
+            for c in range(3): W[:, c] += np.bincount(x, w[:, c], n); S[:, c] += np.bincount(x, w[:, c] * V[y, c], n)
+        V = S / W
+    for _ in range(4): W = np.ones(n); S = V.copy(); x, y = a[same], b[same]; W += np.bincount(x, minlength=n) + np.bincount(y, minlength=n); [np.add.at(S[:, c], u, V[v, c]) for c in range(3) for u, v in ((x, y), (y, x))]; V = S / W[:, None]
+    P[o:o + n] = V
+JM = json.load(open(os.path.join(D, 'hall.json')))['meshes']; o = 0
+for k, n in cnt.items(): (k in ('nw', 'fw') or len(JM[k]['p']) and k in ('nk', 'fk')) and even(k, o, n); o += n
 for n, s in (('fl', .8), ('ce', 1.0)):
     a = Q[n + 'a'] > .5; I = []
     for k in CH: v = np.where(a, Q[n + str(k)], 0); w = G(a.astype(float), s) + 1e-9; v = G(v, s) / w; I.append(np.where(a, v, 0))
