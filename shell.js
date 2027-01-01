@@ -52,7 +52,7 @@ export function occWrite(r, L, bl) { const o = r * OW * 4; OD.fill(0, o, o + OW 
 
 // ---------- the material ----------
 // w, h: half the width and height of the glass; r: its corners; dw: the window in the door (half width, half height, middle over the floor, corners)
-const WE = { w: .21, h: .285, r: .11, dw: [.15, .30, 1.36, .13] }, WN = { w: .26, h: .25, r: .085, dw: [.15, .20, 1.42, .07] }; export const winOf = key => key[0] === 'E' || key[0] === 'W' || key[0] === 'H' ? WE : key === '800' ? { ...WN, w: .28, h: .26 } : WN;
+const WE = { w: .21, h: .285, r: .11, dw: [.15, .30, 1.36, .13] }, WE7 = { ...WE, dw: [.205, .31, 1.39, .09] }, WN = { w: .26, h: .25, r: .085, dw: [.15, .20, 1.42, .07] }; export const winOf = key => /^[EW]7/.test(key) ? WE7 : key[0] === 'E' || key[0] === 'W' || key[0] === 'H' ? WE : key === '800' ? { ...WN, w: .28, h: .26 } : WN;
 const CABU = { E5: [.36, .575], E6: [.36, .60], E7: [.445, .70], E8: [.365, .615], N700S: [.43, .612], 500: [.43, .637], 800: [.36, .572] };
 export const CU = { tOcc: { value: OCC }, uIn: { value: .4 }, uNt: { value: 0 }, uSkyC: { value: new THREE.Color(.5, .6, .7) }, uAx: { value: new THREE.Vector4(0, 0, 1, 0) }, uAl: { value: new THREE.Vector4(0, 0, 0, 0) }, uIs: { value: [0, 1, 2].map(() => new THREE.Vector4()) } };
 // The platforms beside the viewer, for what the trains mirror and how much sky they see: a line (uAx: a point and its direction), where it begins and ends (uAl.xy; z: how much of it counts, w: the lamps), and up to three platforms across it (uIs: middle, half width, height of the floor, height of the roof over it)

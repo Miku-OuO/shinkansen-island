@@ -66,6 +66,12 @@ def smooth(e, ok, per=False):
         e[:] = num / den
 C8 = np.array([[np.sqrt((2 if k else 1) / 8) * np.cos((2 * i + 1) * k * np.pi / 16) for i in range(8)] for k in range(8)], 'f4'); FQ = np.add.outer(np.add.outer(np.arange(8), np.arange(8)), np.arange(8)); OD = np.argsort(FQ.ravel(), kind='stable')
 def glow(e, kind):   # lamps whose cover lies flush in the ceiling: the real covers bulge a little and light the ceiling beside them. Brings the ceiling to .4 of the light at the seats, most beside the lamps, and the whole saloon up by a fifth: with a dark ceiling the eye takes it as darker than the N700S
+    if kind == 'deck' and len(e) == 48:   # points at the saloon's wall that got the saloon's light through the cove above it: dirty spots in the corner of the ceiling
+        e = e.copy(); R = m = e[-5].mean(2)
+        for a in (0, 1):
+            for s in (1, -1, 2, -2): R = np.maximum(R, np.roll(m, s, a))
+        for x in (-3, -2, -1): e[x] *= np.minimum(1, (1.5 * R + 2e-4) / np.maximum(e[x].mean(2), 1e-9))[:, :, None, :]
+        return e
     if kind not in ('mid', 'end0', 'end1'): return e
     q = {'mid': e[:-1], 'end0': e[-20:], 'end1': e[:20]}[kind][..., 0].mean(0); head = q[20:29, 14:-14, 2].mean(); have = np.median(q[43:46, 14:-14, 3]); add = .40 * head - have
     if have > .2 * head: return e

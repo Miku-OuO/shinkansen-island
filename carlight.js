@@ -18,19 +18,20 @@ export const CU = { cVol: tx(), cM: { value: [new T.Matrix4(), new T.Matrix4(), 
   // for each of the cars lit now: cSl its five pieces (where it begins, columns less one, columns a metre (below 0: mirrored), place in the picture), cPer (middle piece, seat pitch, where the end pieces stop), cBox (ends of the saloon, half width, ceiling), cWin and cWy the windows (first, pitch, half width, how many; middle, half height, sun picture fits)
   cSl: v4s(NC * 5, 0, 0, 1, 0), cPer: v4s(NC, 0, 1, 0, 0), cBox: v4s(NC, -9.6, 9.6, 1.54, 3.67), cWin: v4s(NC, 0, 1, .31, 18), cWy: v4s(NC, 2.62, .41, 0, 0),
   cLamp: { value: new T.Vector3(1, 1, 1) }, cSkyL: v3(), cSkyR: v3(), cRack: v3(), cSun: v3(), cSunD: { value: new T.Vector3(0, 1, 0) }, cECap: v4(0, 0, 0, 0),
-  cDoor: v4(-11.074, 11.0985, .32, 0), cVx: { value: new T.Vector3(10.925, 1.4, 2.65) }, cFk: { value: Array.from({ length: 12 }, () => new T.Vector4()) }, cFn: { value: 0 }, cK: { value: new T.Vector3(3.6, .05, .05) }, cTl: { value: 1 },
+  cDoor: v4(-11.074, 11.0985, .15, .2), cDy: { value: 2.77 }, cVx: { value: new T.Vector3(10.925, 1.4, 2.65) }, cFk: { value: Array.from({ length: 12 }, () => new T.Vector4()) }, cFn: { value: 0 }, cK: { value: new T.Vector3(3.6, .05, .05) }, cTl: { value: 1 },
   cSunT: tx(), cBlT: tx(), cEnv: tx(), cEnvV: tx(), dGr: tx(flat()), dCl: tx(flat()), dDk: tx(flat()), dBr: tx(flat()), dWl: tx(flat(0)), dFl: tx(flat(62, 40, 26)) };
 export const GAIN = [150, 6, 150]; // how strong lamps, sky and rack lamps are on the picture's scale
 export const LITE = { left: () => WANT.filter(k => { const q = PC.get(k); return !q || q.st < 2; }).length, on: false, ready: false, go: false, U: CU };
 
 const VP = '\nvarying vec4 vC; uniform mat4 cM[3]; uniform int cN;', VM = `
-{ vC = vec4(0.); for (int k = 0; k < cN; k++) { vec3 q = (cM[k] * mvPosition).xyz; if (abs(q.x) < 12.7 && abs(q.z) < 1.9 && q.y > .9 && q.y < 4.1) { vC = vec4(q, float(k + 1)); break; } } }`; // vC: the place in the car, and which car
+{ vC = vec4(0.); for (int k = 0; k < cN; k++) { vec3 o = (cM[k] * modelViewMatrix[3]).xyz; if (abs(o.x) < 12.4 && abs(o.y) < 4.1 && abs(o.z) < 1.9) { vec3 q = (cM[k] * mvPosition).xyz; if (abs(q.x) < 13. && abs(q.z) < 1.9 && q.y > .9 && q.y < 4.1) vC = vec4(q, float(k + 1)); break; } } /* the car it belongs to: by the place of a corner alone, a floor whose end lies in the joint had one corner in the next car, and its light came out in stripes */
+  if (vC.w < .5) for (int k = 0; k < cN; k++) { vec3 q = (cM[k] * mvPosition).xyz; if (abs(q.x) < 12.7 && abs(q.z) < 1.9 && q.y > .9 && q.y < 4.1) { vC = vec4(q, float(k + 1)); break; } } }`; // vC: the place in the car, and which car
 // the people near you darken what is close to them: two balls each (worked out per corner of the seats' shapes; on the floor it is a soft patch of its own, see shades())
 const PPL = `
 uniform vec4 cFk[12]; uniform int cFn;
 float cPpl(vec3 p, vec3 n) { float v = 1.; for (int i = 0; i < cFn; i++) { vec3 d = cFk[i].xyz - p; float l = dot(d, d), r = cFk[i].w; if (l > r * r * 26.) continue; v *= 1. - min(.88, r * r / max(l, r * r) * clamp(.25 + .95 * dot(n, d) * inversesqrt(l), 0., 1.)) * (1. - l / (r * r * 26.)); } return v; }`;
 const FP = `
-varying vec4 vC; uniform highp sampler3D cVol, cSunT; uniform sampler2D cBlT; uniform samplerCube cEnv, cEnvV; uniform mat3 cR; uniform vec4 cSl[15], cPer[3], cBox[3], cWin[3], cWy[3], cGr, cCap, cECap, cDoor; uniform vec3 cSz, cLamp, cSkyL, cSkyR, cRack, cSun, cSunD, cK, cVx;
+varying vec4 vC; uniform highp sampler3D cVol, cSunT; uniform sampler2D cBlT; uniform samplerCube cEnv, cEnvV; uniform mat3 cR; uniform vec4 cSl[15], cPer[3], cBox[3], cWin[3], cWy[3], cGr, cCap, cECap, cDoor; uniform float cDy; uniform vec3 cSz, cLamp, cSkyL, cSkyR, cRack, cSun, cSunD, cK, cVx;
 int cC() { return int(vC.w - .5); }
 float cX(float x, out float m) { int c = cC(), k; vec4 b = cBox[c], q = cPer[c]; if (x < b.x) k = 0; else if (x > b.y) k = 4; else if (x < q.z) k = 1; else if (x > q.w) k = 3; else { k = 2; x = q.x + mod(x - q.x, q.y); } vec4 s = cSl[c * 5 + k]; m = s.z < 0. ? -1. : 1.; return (s.w + clamp((x - s.x) * s.z, 0., s.y) + .5) * cSz.x; }
 vec4 cAt(vec3 u, float d) { vec4 t = textureLod(cVol, vec3(u.xy, (d + u.z) / 6.), 0.); return t * t * t; }
@@ -42,7 +43,7 @@ bool cDk(float x) { vec4 b = cBox[cC()]; return x < b.x || x > b.y; }
 vec2 cOp(float x) { if (cDk(x)) return vec2(1.); int c = cC(); vec4 w = cWin[c]; return textureLod(cBlT, vec2((x - w.x) / w.y / ${NB}. + ${.5 / NB}, (float(c) + .5) / 3.), 0.).rg; }
 vec3 cMix(vec4 e, vec2 o, float x) { float l = max(0., e.x - 1.1); /* the washbasin's corner is lit ten times as brightly as the passage: the eye takes that back, a white wall must not burn out */ return cLamp * (cDk(x) ? (min(e.x, 1.1) + l / (1. + l * 1.8)) * cK.x + cK.z : e.x + cK.y) + e.y * o.x * cSkyL + e.z * o.y * cSkyR + e.w * cRack; }
 // does the sun reach p: read from the picture the worker made; the blind of the window it came through; in the entrance the window of the door
-float cSunV(vec3 p) { int c = cC(); vec4 W = cWin[c], Y = cWy[c]; float sd = cSunD.z > 0. ? 1. : -1., a = (cBox[c].z - p.z * sd) / (abs(cSunD.z) + 1e-4); vec2 q = p.xy + cSunD.xy * a; if (cDk(p.x)) { vec2 d = abs(q - vec2(p.x < 0. ? cDoor.x : cDoor.y, 2.7)) - vec2(cDoor.z, .35), w = smoothstep(vec2(.035), vec2(-.035), d); return w.x * w.y; }
+float cSunV(vec3 p) { int c = cC(); vec4 W = cWin[c], Y = cWy[c]; float sd = cSunD.z > 0. ? 1. : -1., a = (cBox[c].z - p.z * sd) / (abs(cSunD.z) + 1e-4); vec2 q = p.xy + cSunD.xy * a; if (cDk(p.x)) { vec2 d = abs(q - vec2(p.x < 0. ? cDoor.x : cDoor.y, cDy)) - cDoor.zw + .08; return smoothstep(.025, -.025, length(max(d, 0.)) + min(max(d.x, d.y), 0.) - .08) * clamp(1. - .25 * abs(cSunD.x) / (abs(cSunD.z) + 1e-4), 0., 1.) /* the door is 10 cm thick: a sun that shines along the train does not get through, else it drew a white hair down the corner */; }
   float k = (q.x - W.x) / W.y, r = floor(k + .5), o = textureLod(cBlT, vec2((r + .5) / ${NB}., (float(c) + .5) / 3.), 0.)[sd > 0. ? 1 : 0]; if (k < -.5 || k > W.w - .5) return 0.; float v; if (Y.z > .5) v = textureLod(cSunT, vec3((p.x - W.x) / W.y, (p.y - 1.35) / 2.32, (p.z + 1.55) / 3.1), 0.).r; else { vec2 d = abs(vec2((k - r) * W.y, q.y - Y.x)) - vec2(W.z, Y.y), w = smoothstep(vec2(.035), vec2(-.035), d); v = w.x * w.y; }
   return v * smoothstep(.04, -.04, q.y - (Y.x - Y.y + 2. * Y.y * o)); }
 // what a mirror at p shows along r, the blurrier the rougher
@@ -135,6 +136,7 @@ function pieces(k, I) { const c = litOf(I.v.ck), u = CU, S = u.cSl.value; if (!c
 // L: the lit cars drawn now, nearest first ({ I, M: car -> near scene }); H: the car's place in the world; W: { sky, sunW, sunC, dim, roof, day, near, tube }
 export function liteFrame(L, H, W_, people, V, dt) { const u = CU, W0 = W_, n = Math.min(3, L.length); u.cN.value = n; if (!n) return; for (let k = 0; k < n; k++) { INV[k].copy(L[k].M).invert(); pieces(k, L[k].I); } u.cFw.value.copy(L[0].M);
   const k = W0.lf, o = 1 - W0.roof, sy = u.cSkyL.value.copy(W0.sky).multiplyScalar(k * (.28 + .72 * o)); sy.x += W0.tube[0]; sy.y += W0.tube[1]; sy.z += W0.tube[2]; u.cSkyR.value.copy(sy);
+  { const w = L[0].I.v.dw; if (w) { u.cDoor.value.z = w[0]; u.cDoor.value.w = w[1]; u.cDy.value = 1.35 + w[2]; } } // the window in the side doors
   const D = u.cSunD.value.copy(W0.sunW).applyMatrix3(_r.setFromMatrix4(_m.copy(H).invert())).normalize(); u.cSun.value.copy(W0.sunC).multiplyScalar(k * o * 1.25 * SUN.on); if (D.y < .015) u.cSun.value.set(0, 0, 0);
   if (LITE.ready && D.y >= .015 && W0.sunC.x > .001 && !SUN.busy) { const d = SUN.d; const J = litOf(L[0].I.v.ck); if (J && (!d || J.sig !== SUN.ask || d[0] * D.x + d[1] * D.y + d[2] * D.z < .99995)) { SUN.busy = true; SUN.d = [D.x, D.y, D.z]; SUN.ask = J.sig; W.postMessage({ d: SUN.d, sig: J.sig, J: { ...J, sn: SN, F: 1.35 } }); } } // half a degree further: the patches of sunshine are worked out again
   // the side the sun stands on gets more of the sky's light, the other a little less
