@@ -84,8 +84,9 @@ def image(k, mat, w, h): i = bpy.data.images.new(k, w, h, float_buffer=True); i.
 R = .2 if FAST else .1; FW, FH = round((U1 - U0) / R), round((W1 - W0) / R); CW, CH = round((U1 - U0) / .25), round((W1 - W0) / .25); FI, CI = image('fl', TILE, FW, FH), image('ce', CEIL, CW, CH); nd = LOUV.node_tree.nodes.new('ShaderNodeTexImage'); nd.image = CI; LOUV.node_tree.nodes.active = nd
 b = SC.render.bake; b.use_pass_direct = b.use_pass_indirect = True; b.use_pass_color = False; b.margin = 6
 def pick(o): bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
-OUT = {}
-for k in (1, 2, 0):
+OUT = {}; PREV = os.path.join(DIR, 'light.npz')
+if os.environ.get('ONLY') and os.path.exists(PREV): OUT = {k: v for k, v in np.load(PREV).items() if k not in ('cnt', 'box')} # ONLY=2,0: the other lights are kept as they are
+for k in map(int, os.environ.get('ONLY', '1,2,0').split(',')):
     only(k); t = time.time(); SC.cycles.samples = 48 if FAST else 320; pick(PT); bpy.ops.object.bake(type='DIFFUSE', target='VERTEX_COLORS'); a = np.zeros(len(T) * 4, np.float32); PT.data.color_attributes['light'].data.foreach_get('color', a); OUT['pts%d' % k] = a.reshape(-1, 3, 4)[..., :3].mean((1, 2)); print(k, 'points %.0f s' % (time.time() - t), 'mean', OUT['pts%d' % k].mean(), flush=True)
     for n, o, i, w, h, s in (('fl', OB['ft'], FI, FW, FH, 24 if FAST else 96), ('ce', OB['fc'], CI, CW, CH, 32 if FAST else 256)): t = time.time(); SC.cycles.samples = s; pick(o); bpy.ops.object.bake(type='DIFFUSE', target='IMAGE_TEXTURES'); a = np.zeros(w * h * 4, np.float32); i.pixels.foreach_get(a); a = a.reshape(h, w, 4); OUT[n + str(k)] = a[..., :3].mean(2); OUT[n + 'a'] = a[..., 3]; print(k, n, '%.0f s' % (time.time() - t), 'mean', OUT[n + str(k)][a[..., 3] > .5].mean(), flush=True)
     np.savez(os.path.join(DIR, 'light.npz'), cnt=json.dumps(CNT), box=np.array((U0, U1, W0, W1)), **OUT)
