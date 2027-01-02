@@ -1,4 +1,4 @@
-// The live part of the N700S cab's left console and its radio: 24 lamps, four edge meters, the pressure gauge, the radio's read-out, the emergency radio's lamp.
+// The live part of the left console of the cabs made in Blender and its radio: 24 lamps, four edge meters, the pressure gauge, the radio's read-out, the emergency radio's lamp.
 // They are drawn here into one picture (1024 x 384) that cabs/ shows with the cab's own light; what each breaker feeds is worked out in feed().
 const W = 1024, H = 384, F = '"Noto Sans CJK JP","Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif';
 // what has power. b: the 16 breakers (1 on), light: the cab lamp's switch
@@ -9,11 +9,11 @@ export class Panel {
   constructor(live) { this.t = live.t; this.g = live.c.getContext('2d'); this.k = {}; this.temp = 23; this.mr = 880; this.amp = 0; this.g.fillStyle = '#17191b'; this.g.fillRect(0, 0, W, H); }
   rr(x, y, w, h, r, f, st) { const g = this.g; g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = f; g.fill(); if (st) { g.strokeStyle = st; g.lineWidth = 2; g.stroke(); } }
   tx(t, x, y, s, c = '#e8e8e4', al = 'center') { const g = this.g; g.fillStyle = c; g.font = `600 ${s}px ${F}`; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(t, x, y); }
-  // dt: seconds since the last call; s: { E: feed(), b, doors (shut), run (km/h), pull (-1..1), set (degrees), out (degrees), sos, flash, R: the radio }
+  // dt: seconds since the last call; s: { E: feed(), test (all lamps on), b, doors (shut), run (km/h), pull (-1..1), set (degrees), out (degrees), sos, flash, R: the radio }
   step(dt, s) { const E = s.E; // things take a moment: the cab warms or cools, the air pressure sinks while the compressor has no power
     this.temp += ((E.ac ? s.set : Math.max(4, Math.min(38, s.out + 6))) - this.temp) * (1 - Math.exp(-dt / (E.ac ? 7 : 16))); this.mr += E.aux ? Math.min(18 * dt, Math.max(0, 882 - this.mr)) : this.mr > 690 ? -7 * dt : 0;
     const a = E.ctl ? .16 + .05 * E.light + .1 * E.ac + .06 * E.defog + .05 * E.radio + .03 * E.hl + .42 * Math.abs(s.pull) : 0; this.amp += (a - this.amp) * (1 - Math.exp(-dt / .5)); const on = E.ind, bl = s.flash, b = s.b, fault = !E.prot || !E.ctl || !b[4] && !b[5];
-    const L = [E.ctl && 'g', E.aux && 'g', 'g', E.door && s.doors && 'g', 0, 0, b[4] && E.ctl && 'g', E.radio && 'g', E.ctl && 'g', !E.aux && 'a', E.ac && 'g', E.ac && 'g', E.hl && 'g', E.tl && 'g', E.ctl && s.run > 0 && Math.abs(s.pull) > .03 && 'g', E.defog && 'g', b[5] && E.ctl && 'g', E.aux && 'g', E.ctl && 'g', 'g', 0, !E.prot && bl && 'r', s.sos && bl && 'r', fault && bl && 'a'].map(v => on && v || '');
+    const L = [E.ctl && 'g', E.aux && 'g', 'g', E.door && s.doors && 'g', 0, 0, b[4] && E.ctl && 'g', E.radio && 'g', E.ctl && 'g', !E.aux && 'a', E.ac && 'g', E.ac && 'g', E.hl && 'g', E.tl && 'g', E.ctl && s.run > 0 && Math.abs(s.pull) > .03 && 'g', E.defog && 'g', b[5] && E.ctl && 'g', E.aux && 'g', E.ctl && 'g', 'g', 0, !E.prot && bl && 'r', s.sos && bl && 'r', fault && bl && 'a'].map((v, i) => s.test ? 'ggggarggggggggggggggarra'[i] : on && v || ''); // test: every lamp lights for a moment
     let ch = false; const nw = (k, v) => { if (this.k[k] === v) return false; this.k[k] = v; return ch = true; };
     if (nw('L', L.join())) { this.rr(0, 0, 440, 206, 0, '#17191b'); this.tx('運転台左 配電盤', 130, 14, 13, '#9aa09f'); L.forEach((c, i) => { const x = 24 + i % 6 * 66, y = 30 + Math.floor(i / 6) * 41; this.rr(x, y, 60, 35, 3, c ? COL[c] : '#33383b', '#090a0b'); this.tx(LAMP[i], x + 30, y + 18, 14, c ? '#101412' : '#aeb4b3'); }); }
     const M = [E.ctl ? E.aux ? 104 : 96 : 0, this.amp * 100, E.aux ? 60 : 0, this.temp], f = [M[0] / 150, M[1] / 100, M[2] / 100, M[3] / 50].map((v, i) => { const q = this.f || (this.f = [0, 0, 0, .46]); return q[i] += (v - q[i]) * (1 - Math.exp(-dt / .35)); });

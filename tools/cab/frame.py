@@ -1,11 +1,22 @@
-# The cab's own frame, the same numbers as cab.js: the driver's eye at the origin, looking along -z, x to the right, y up, metres. Lines, surfaces and simple solids as (points, faces, uv in metres).
-import math, numpy as np
+# The cab's own frame (SER = which series), the same numbers as cab.js: the driver's eye at the origin, looking along -z, x to the right, y up, metres. Lines, surfaces and simple solids as (points, faces, uv in metres).
+import math, os, numpy as np
+SER = os.environ.get('SER', 'N700S'); JOG = SER in ('E5', 'E6', 'E7', 'E8'); PILL = SER == '500'; KW, KX = (.92, .95) if SER in ('E6', 'E8') else (1, 1) # JOG: the East Japan kind, its dash steps up after the first screen; PILL: the 500, a round band of instruments under one wide windscreen with a pillar; KW: the narrower bodies
 PI = math.pi; XC, EYE, FLOOR, ZB = .32, 3.1, -1.15, 1.72; LOW = 1.35 - EYE; SILL, ZF = -.3, -1.8
 TOP = [[-1.8, -.3], [-1.35, .07], [-.9, .4], [-.45, .63], [.05, .78], [.7, .86], [1.8, .88]]; WID = [[-1.8, .74], [-1.35, 1.0], [-.9, 1.16], [-.45, 1.28], [.05, 1.35], [.7, 1.4], [1.8, 1.42]]
 WN = [dict(p=[[52, -1.71], [128, -1.71], [125, -.8], [55, -.8]], r=.2), dict(p=[[12, -.62], [28, -.42], [44, -.52], [43, -1.1], [30, -1.45], [13, -1.6]], r=.5, m=1)]
 PA = [[-.62, -.8], [-.5, -.93], [-.28, -1.03], [0, -1.06], [.28, -1.04], [.55, -.95], [.78, -.78], [.94, -.55]]
 DA = [[-.62, .2], [-.62, -.02], [-.57, -.21], [-.44, -.35], [-.2, -.405], [.2, -.405], [.6, -.33], [1.0, -.2], [1.4, -.14]]
 SCR = [[-.17, .25, .175, .29, .205, -.392], [.24, .27, .2, .32, .24, -.392], [.7, .27, .2, .32, .24, -.392]]; LEAN, CR, YB, YT = .075, .16, -.55, -.236
+if JOG:
+    WN = [dict(p=[[57, -1.71], [123, -1.71], [121.5, -.84], [58.5, -.84]], r=.16), dict(p=[[9, -.42], [22, -.12], [47, -.2], [48.5, -.98], [40, -1.32], [13, -1.62]], r=.42, m=1)]
+    PA = [[XC + (x - XC) * KX, z] for x, z in [[-.6, -.84], [-.43, -.97], [-.22, -1.04], [-.02, -1.05], [.055, -1.03], [.1, -.985], [.17, -.97], [.4, -.945], [.64, -.84], [.85, -.65], [.98, -.42]]]
+    DA = [[-.56, .36], [-.55, .12], [-.52, -.14], [-.42, -.38], [-.22, -.535], [.02, -.55], [.2, -.46], [.31, -.3], [.43, -.15], [.62, -.06], [.95, -.03], [1.4, -.03]]
+    SCR = [[XC + (q[0] - XC) * KX, *q[1:]] for q in [[-.13, .2, .136, .245, .178, -.408], [.335, .29, .206, .37, .25, -.396], [.8, .29, .206, .37, .25, -.396]]]; LEAN, CR = .085, 0
+if PILL:
+    WN = [dict(p=[[12, -1.71], [168, -1.71], [164, -1.36], [130, -1.0], [90, -.92], [50, -1.0], [16, -1.36]], r=.36), dict(p=[[17, -1.02], [50, -.8], [81, -.74], [80, -.16], [46, .0], [16, -.32]], r=.42, m=1)]
+    PA = [[-.52, -.93], [-.3, -1.01], [0, -1.04], [.3, -1.01], [.54, -.92], [.7, -.8]]; DA = [[-.62, .2], [-.6, .02], [-.53, -.2], [-.36, -.42], [-.1, -.5], [.12, -.44], [.27, -.3], [.46, -.22], [.8, -.2], [1.4, -.2]]
+    SCR = [[-.1, .26, .15, .29, .18, -.375], [.3, .22, .165, .245, .19, -.385]]; LEAN, CR = .05, .14
+WID = [[z, w * KW] for z, w in WID]
 def tab(k, z):
     z = np.asarray(z, float); o = np.zeros_like(z); K = np.array(k, float); n = len(K); s = np.array([(K[min(n - 1, j + 1), 1] - K[max(0, j - 1), 1]) / (K[min(n - 1, j + 1), 0] - K[max(0, j - 1), 0]) for j in range(n)]); i = np.clip(np.searchsorted(K[:, 0], z, side='left') - 1, 0, n - 2); a, b = K[i], K[i + 1]; h = b[..., 0] - a[..., 0]; u = np.clip((z - a[..., 0]) / h, 0, 1); u2, u3 = u * u, u ** 3
     return (2 * u3 - 3 * u2 + 1) * a[..., 1] + (u3 - 2 * u2 + u) * h * s[i] + (-2 * u3 + 3 * u2) * b[..., 1] + (u3 - u2) * h * s[i + 1]
@@ -28,8 +39,11 @@ class Plan:
     def at(s, x): f = np.clip(np.asarray(x, float) / s.L * s.n, 0, s.n - 1e-6); i = np.floor(f).astype(int); u = (f - i)[..., None]; return s.q[i] * (1 - u) + s.q[i + 1] * u
     def of(s, x): return int(np.argmin(np.abs(s.q[:, 0] - x))) / s.n * s.L
 PL = Plan(PA)
-def cut(s): d = np.minimum(s, PL.L - s); return np.where(d < CR, CR - np.sqrt(np.maximum(0, CR * CR - (CR - np.minimum(d, CR)) ** 2)), 0)
-ytop = lambda s: YT - cut(np.asarray(s, float))
+def cut(s):
+    if not CR: return np.zeros_like(np.asarray(s, float))
+    d = np.minimum(s, PL.L - s); return np.where(d < CR, CR - np.sqrt(np.maximum(0, CR * CR - (CR - np.minimum(d, CR)) ** 2)), 0)
+ytop = (lambda s: -.3 + .064 * (1 - np.cos(np.clip((np.asarray(s, float) - .62) / .12, 0, 1) * PI)) / 2) if JOG else (lambda s: YT - cut(np.asarray(s, float)))
+ybot = (lambda s: YB + .025 + cut(np.asarray(s, float))) if PILL else (lambda s: np.full_like(np.asarray(s, float), YB))
 def F(s, y, d=0):  # a point on the face of the screens' housing: along it, up, out of it
     s, y, d = np.broadcast_arrays(np.asarray(s, float), np.asarray(y, float), np.asarray(d, float)); q = PL.at(s); l = LEAN * (y - YB) / .3; return np.stack([q[..., 0] + q[..., 2] * (d - l), y, q[..., 1] + q[..., 3] * (d - l)], -1)
 HOLES = [dict(s=PL.of(x), w=w, h=h, y=y, s0=PL.of(x) - W / 2, s1=PL.of(x) + W / 2, y0=y - H / 2, y1=y + H / 2) for x, w, h, W, H, y in SCR]

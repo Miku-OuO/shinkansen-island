@@ -1,11 +1,12 @@
 # The N700S driver's cab in Blender: shapes (parts.py, frame.py), light worked out with Cycles, one file for the page.
+#   SER=E5 (E6, E7, E8; left out: N700S) before each: which cab
 #   python cab.py OUT look [views]   quick pictures to hold beside the photos
 #   python cab.py OUT                bake and write OUT/n700s.bin, n700sL.webp (light: r = daylight through the windows, g = the ceiling lamp, b = the screens' glow)
 import sys, os, json, time, math, numpy as np; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.append(os.path.join(sys.path[0], '..', 'seat'))
 import bpy, bmesh; from mathutils import Vector, geometry; from PIL import Image
-from frame import *; import parts; from kit import mesh, clear, principled, outline, render_setup, camera, B, S, verts
+from frame import *; import parts as parts_n; parts = __import__('parts_e') if JOG or PILL else parts_n; NAME = SER.lower(); from kit import mesh, clear, principled, outline, render_setup, camera, B, S, verts
 OUT = sys.argv[1]; MODE = sys.argv[2] if len(sys.argv) > 2 else 'all'; T0 = time.time(); log = lambda *a: print('[%ds]' % (time.time() - T0), *a, flush=True); os.makedirs(OUT, exist_ok=True)
-LAY = ['grain', 'paint', 'cloth', 'floor', 'metal', 'rubber', 'glow']; NOW = ['']; IN = [0]; PARTS = {}; ROUGH = dict(glass=.12, grain=.62, paint=.42, cloth=.95, floor=.85, metal=.32, rubber=.8, glow=.5); MATS = {}; OBJ = []
+LAY = ['grain', 'paint', 'cloth', 'floor', 'metal', 'rubber', 'glow']; NOW = ['']; IN = [0]; PARTS = {}; DOOR = {}; OCC = {}; ROUGH = dict(glass=.12, grain=.62, paint=.42, cloth=.95, floor=.85, metal=.32, rubber=.8, glow=.5); MATS = {}; OBJ = []
 lin = lambda c: [((v / 255) / 12.92 if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4) for v in ((c >> 16) & 255, (c >> 8) & 255, c & 255)]
 def mat(col, lay):
     k = (col, lay)
@@ -24,9 +25,10 @@ def add(name, a, col, lay, g='static', look=None, solid=0, d=1., keep=0, at=None
         me.update(); c = S(np.array([p.center for p in me.polygons], float)); n = S(np.array([p.normal for p in me.polygons], float)); w = np.array([p.area for p in me.polygons]); bad = ((np.asarray(look) - c) * n).sum(1) < 0
         bad = bad if keep else np.full(len(bad), (w * np.where(bad, 1, -1)).sum() > 0); bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table(); [bm.faces[i].normal_flip() for i in np.where(bad)[0]]; bm.to_mesh(me); bm.free()
     o['mv'] = NOW[0]; o['in'] = 2 if NOW[0][:2] in ('cd', 'hd', 'rl') else IN[0]; o['g'] = g; o['col'] = col; o['lay'] = lay; o['d'] = d; o['uv'] = int(uv is not None); OBJ.append(o); return o
-def part(k='', p=None, r=0): # what follows belongs to the part k, which moves about p; r: how near a finger must come
+def part(k='', p=None, r=0, push=None, door=None): # what follows belongs to the part k, which moves about p; r: how near a finger must come
     NOW[0] = k
-    if k: PARTS[k] = ([float(v) for v in p], r)
+    if k: PARTS[k] = ([float(v) for v in p], r, push)
+    if door: DOOR[k] = door # [how wide, how high, which way the shut leaf runs from its hinge, how far it opens]
 add.part = part
 def inside(on): IN[0] = int(on) # what follows stands behind a cabinet door: its light is worked out with the doors off
 add.inside = inside
@@ -55,10 +57,12 @@ for o in OBJ: a = AT[o['g']]; o.location = (a[0], -a[2], a[1])
 bpy.context.view_layer.update(); log(len(OBJ), 'pieces', sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in OBJ), 'triangles')
 # ---------- light ----------
 def emit(name, P, f, st, col=(1, 1, 1)): m = bpy.data.materials.new(name); m.use_nodes = True; n = m.node_tree.nodes; n.clear(); e = n.new('ShaderNodeEmission'); e.inputs[0].default_value = (*col, 1); e.inputs[1].default_value = st; q = n.new('ShaderNodeOutputMaterial'); m.node_tree.links.new(e.outputs[0], q.inputs[0]); o = mesh(name, P, f, mat=m); return o
+LAMP = getattr(parts, 'LAMP', (93, .1))
 def lights():
     L = {}
     a = bpy.data.lights.new('Lamp', 'AREA'); a.shape = 'RECTANGLE'; a.size = .24; a.size_y = .036; a.spread = math.radians(162); a.energy = 5; a.color = (1, .97, .92); o = bpy.data.objects.new('Lamp', a); bpy.context.collection.objects.link(o); L['lamp'] = o # it shines down only: the ceiling round it gets no glow but what the cab throws back
-    q0, q1 = [Vector(B(np.asarray(shell(93, .1, h), float).reshape(-1, 3))[0]) for h in (.030, .2)]; o.location = q0; o.rotation_euler = (q1 - q0).to_track_quat('-Z', 'Y').to_euler()
+    q0, q1 = [Vector(B(np.asarray(shell(*LAMP, h), float).reshape(-1, 3))[0]) for h in (.030, .2)]; o.location = q0; o.rotation_euler = (q1 - q0).to_track_quat('-Z', 'Y').to_euler()
+    for i, p in enumerate(getattr(parts, 'LAMP2', [])): o2 = bpy.data.objects.new('Lamp2', a.copy()); o2.data.size = .14; o2.data.size_y = .08; o2.data.energy = 3; bpy.context.collection.objects.link(o2); L['lamp%d' % (i + 2)] = o2; o2.location = Vector(B(np.asarray(p, float).reshape(-1, 3))[0]); o2.rotation_euler = (-.42, 0, 0)
     P, f = [], []
     for h in HOLES: n0 = len(P); q = F(np.array([h['s'] - h['w'] / 2, h['s'] + h['w'] / 2] * 2), np.array([h['y'] - h['h'] / 2] * 2 + [h['y'] + h['h'] / 2] * 2), -.030); P += list(q); f.append((n0, n0 + 1, n0 + 3, n0 + 2))
     L['scr'] = emit('Scr', np.array(P), f, 3., (.55, .8, 1)); return L
@@ -74,7 +78,7 @@ if MODE == 'look':
     if 'o' in (sys.argv[4] if len(sys.argv) > 4 else ''): # the cabinet doors off
         for o in OBJ: o.hide_render = o['in'] == 2
     s = render_setup(720, 540, 40); s.cycles.max_bounces = 4; s.view_settings.view_transform = 'AgX'; s.view_settings.exposure = 1.6
-    V = dict(w=((.25, -.15, -.45), (.45, -.55, 1.7), 76), f=((.75, .15, 1.35), (1.10, -.65, .4), 58), g=((-.15, .05, .30), (-.78, -.45, -.25), 60), b=((-.62, .30, .92), (.42, -.48, -.75), 78), a=((.30, .28, 1.55), (.22, -.32, -1.0), 84), d=((0, 0, 0), (0.02, -.40, -1.0), 80), r=((-.10, .22, .55), (1.45, -.62, .15), 78), l=((.62, .25, .35), (-.75, -.55, -.15), 74), s=((.85, .2, -.35), (0, -.5, .35), 62), h=((.95, .15, 1.05), (1.15, -.6, .1), 66), c=((.15, -.05, .15), (1.5, -.78, .15), 62), t=((.55, -.1, .80), (1.6, -.55, .86), 78), q=((-.55, -.5, .2), (-.98, -1.0, 1.4), 70), u=((1.0, -.25, -.2), (1.5, -.37, -.2), 34), p=((-.30, -.05, .50), (-.97, -.85, 1.40), 62))
+    V = dict(e=((.62, .36, 1.02), (.0, -.42, -.62), 88), m=((.05, .1, .35), (-.80, -.60, .05), 70), i=((.45, .0, .25), (1.3, -.45, -.3), 70), j=((.1, -.35, .55), (.05, -.8, -.7), 80), o=((.25, -.25, -.15), (.33, .75, -.52), 74), w=((.25, -.15, -.45), (.45, -.55, 1.7), 76), f=((.75, .15, 1.35), (1.10, -.65, .4), 58), g=((-.15, .05, .30), (-.78, -.45, -.25), 60), b=((-.62, .30, .92), (.42, -.48, -.75), 78), a=((.30, .28, 1.55), (.22, -.32, -1.0), 84), d=((0, 0, 0), (0.02, -.40, -1.0), 80), r=((-.10, .22, .55), (1.45, -.62, .15), 78), l=((.62, .25, .35), (-.75, -.55, -.15), 74), s=((.85, .2, -.35), (0, -.5, .35), 62), h=((.95, .15, 1.05), (1.15, -.6, .1), 66), c=((.15, -.05, .15), (1.5, -.78, .15), 62), t=((.55, -.1, .80), (1.6, -.55, .86), 78), q=((-.55, -.5, .2), (-.98, -1.0, 1.4), 70), u=((1.0, -.25, -.2), (1.5, -.37, -.2), 34), p=((-.30, -.05, .50), (-.97, -.85, 1.40), 62))
     for k in (sys.argv[3] if len(sys.argv) > 3 else 'ba'):
         [bpy.data.objects.remove(o) for o in list(bpy.data.objects) if o.type == 'CAMERA']; camera(*V[k]); s.render.filepath = f'{OUT}/look_{k}.png'; bpy.ops.render.render(write_still=True); log('looked', k)
     sys.exit()
@@ -96,6 +100,13 @@ for o in OBJ:
     me.uv_layers.new(name='T'); me.uv_layers['T'].data.foreach_set('uv', T.astype('f4').ravel()); k = math.sqrt(A3 / max(A2, 1e-12)) * o['d']; me.uv_layers['L'].data.foreach_set('uv', (u * k).astype('f4').ravel()); area += A3 * o['d'] ** 2
     a = me.attributes.new('id', 'INT', 'FACE'); a.data.foreach_set('value', [OBJ.index(o)] * len(me.polygons))
 INFO = [(o['g'], o['col'], 'metal' if o['lay'] == 'glass' else o['lay'], o['mv'], o['lay'], o['in']) for o in OBJ]; log('light is needed for', round(area, 1), 'square metres,', round(SIZE * math.sqrt(.6 / area)), 'dots to a metre')
+if JOG or PILL:
+    bm = bmesh.new(); mm = []
+    for o in OBJ:
+        if o['g'] == 'seat':
+            n0 = len(bm.faces); bm.from_mesh(o.data); bm.faces.ensure_lookup_table(); mm.append(o.data.materials[0])
+            for f in bm.faces[n0:]: f.material_index = len(mm) - 1
+    SEAT2 = bpy.data.meshes.new('seat2'); bm.to_mesh(SEAT2); bm.free(); [SEAT2.materials.append(m) for m in mm]
 bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in OBJ]; bpy.context.view_layer.objects.active = OBJ[0]
 for o in OBJ: o.data.set_sharp_from_angle(angle=math.radians(38))
 bpy.ops.object.join(); J = bpy.context.view_layer.objects.active; me = J.data; bpy.ops.object.transform_apply(); me.uv_layers.active = me.uv_layers['L']; me.uv_layers['L'].active_render = True
@@ -103,11 +114,12 @@ bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); 
 md = J.modifiers.new('w', 'WEIGHTED_NORMAL'); md.keep_sharp = True; md.mode = 'FACE_AREA'; md.weight = 70; m2 = bpy.data.meshes.new_from_object(J.evaluated_get(bpy.context.evaluated_depsgraph_get())); J.modifiers.clear(); J.data = m2; me = m2; log('packed')
 if MODE != 'geo':
     # nothing comes in but through the windows: a black hull round the cab
-    hull = principled('hull', 0x050505, 1.); a = np.linspace(-14, 194, 60); zz = np.linspace(ZB + .1, ZF - .04, 60); U = .0225; polys = [rpoly(WN[0]['p'], .2)]; m_ = np.array(WN[1]['p'], float); polys += [rpoly(m_, .5), rpoly(m_ * [-1, 1] + [180, 0], .5)[::-1]]
+    hull = principled('hull', 0x050505, 1.); a = np.linspace(-14, 194, 60); zz = np.linspace(ZB + .1, ZF - .04, 60); U = .0225; polys = [rpoly(WN[0]['p'], WN[0]['r'])]; m_ = np.array(WN[1]['p'], float); polys += [rpoly(m_, WN[1]['r']), rpoly(m_ * [-1, 1] + [180, 0], WN[1]['r'])[::-1]]
     V, T = cdt(np.stack(np.meshgrid(np.linspace(0, 180, 70) * U, np.linspace(ZB, ZF, 70), indexing='ij'), -1).reshape(-1, 2), [np.c_[p[:, 0] * U, p[:, 1]] for p in polys], .012); mesh('hull', shell(V[:, 0] / U, V[:, 1], -.035), T, mat=hull)
     def wallbox(n, x0, x1, y0, y1, z0, z1): P = np.array([[x, y, z] for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]); mesh(n, P, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], smooth=False, mat=hull)
     wallbox('h', -2.2, 3., LOW - .1, LOW - .05, -2.2, 2.); wallbox('h', -2.2, -1.14, LOW - .1, SILL - .012, -2.2, 2.); wallbox('h', 1.78, 3., LOW - .1, SILL - .012, -2.2, 2.); wallbox('h', -2.2, 3., LOW - .1, SILL - .012, -2.2, -1.86); wallbox('h', -2.2, 3., LOW - .1, 1.4, ZB + .17, ZB + .24)
     s = render_setup(64, 64, SPP); s.cycles.use_denoising = False; s.cycles.max_bounces = 6; s.cycles.diffuse_bounces = 6; s.render.bake.use_pass_color = False; s.render.bake.margin = 4; s.cycles.use_adaptive_sampling = False; s.cycles.caustics_reflective = False
+    if JOG or PILL: o2 = bpy.data.objects.new('seat2', SEAT2); bpy.context.collection.objects.link(o2); o2.location = (1.2 * KX, -SEAT[2], SEAT[1])
     img = bpy.data.images.new('L', SIZE, SIZE, float_buffer=True, is_data=True)
     for m in me.materials: n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = img; m.node_tree.nodes.active = n
     L = lights(); CH = []; ENV = []; SP = []
@@ -118,15 +130,15 @@ if MODE != 'geo':
     cam = bpy.data.cameras.new('pano'); co = bpy.data.objects.new('pano', cam); bpy.context.collection.objects.link(co); cam.type = 'PANO'; cam.panorama_type = 'EQUIRECTANGULAR' if hasattr(cam, 'panorama_type') else None
     co.location = (.25, .25, .02); co.rotation_euler = (math.pi / 2, 0, 0)
     for k in ('sky', 'lamp', 'scr'):
-        sky(1.4 if k == 'sky' else 0); [setattr(o, 'hide_render', q != k) for q, o in L.items()]
-        s.render.resolution_x, s.render.resolution_y = 256, 128; s.cycles.samples = 200; s.camera = co; s.render.image_settings.file_format = 'OPEN_EXR'; s.render.filepath = f'/tmp/_env_{k}.exr'; bpy.ops.render.render(write_still=True); e = bpy.data.images.load(s.render.filepath, check_existing=False); px = np.empty(256 * 128 * 4, 'f4'); e.pixels.foreach_get(px); ENV.append(px.reshape(128, 256, 4)[::-1, :, :3].mean(-1))
+        sky(1.4 if k == 'sky' else 0); [setattr(o, 'hide_render', not q.startswith(k)) for q, o in L.items()]
+        s.render.resolution_x, s.render.resolution_y = 256, 128; s.cycles.samples = 200; s.camera = co; s.render.image_settings.file_format = 'OPEN_EXR'; s.render.filepath = f'/tmp/_env_{NAME}_{k}.exr'; bpy.ops.render.render(write_still=True); e = bpy.data.images.load(s.render.filepath, check_existing=False); px = np.empty(256 * 128 * 4, 'f4'); e.pixels.foreach_get(px); ENV.append(px.reshape(128, 256, 4)[::-1, :, :3].mean(-1))
         s.cycles.samples = SPP; SP[1].hide_render = False; img.pixels.foreach_set(np.zeros(SIZE * SIZE * 4, 'f4'))
         for q in (SP[0], SP[1], SP[2]): SP[1].hide_render = q is SP[2]; bpy.ops.object.select_all(action='DESELECT'); q.select_set(True); bpy.context.view_layer.objects.active = q; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, use_clear=False, margin=4, margin_type='EXTEND')
         SP[1].hide_render = False
         px = np.empty(SIZE * SIZE * 4, 'f4'); img.pixels.foreach_get(px); q = px.reshape(SIZE, SIZE, 4)[::-1, :, :3].mean(-1); CH.append(denoise(q)); log('light', k, 'mean', q[q > 0].mean(), 'high', np.percentile(q[q > 0], 99))
-    np.savez('/tmp/_cab_light.npz', L=np.array(CH, 'f4'), E=np.array(ENV, 'f4'))
-Q = np.load('/tmp/_cab_light.npz'); G = [float(np.percentile(c[c > 0], 99.3)) for c in Q['L']]
-Image.fromarray(np.stack([np.clip(np.sqrt(np.clip(c / g, 0, 1)) * 255 + .5, 0, 255) for c, g in zip(Q['L'], G)], -1).astype('uint8')).save(f'{OUT}/n700sL.webp', quality=90, method=6)
+    np.savez(f'/tmp/_cab_{NAME}.npz', L=np.array(CH, 'f4'), E=np.array(ENV, 'f4'))
+Q = np.load(f'/tmp/_cab_{NAME}.npz'); G = [float(np.percentile(c[c > 0], 99.3)) for c in Q['L']]
+Image.fromarray(np.stack([np.clip(np.sqrt(np.clip(c / g, 0, 1)) * 255 + .5, 0, 255) for c, g in zip(Q['L'], G)], -1).astype('uint8')).save(f'{OUT}/{NAME}L.webp', quality=90, method=6)
 # the surroundings as the six sides of a cube, for reflections
 N = 48; cube = []
 for f in (lambda a, b: (1 + 0 * a, b, -a), lambda a, b: (-1 + 0 * a, b, a), lambda a, b: (a, 1 + 0 * a, -b), lambda a, b: (a, -1 + 0 * a, b), lambda a, b: (a, b, 1 + 0 * a), lambda a, b: (-a, b, -1 + 0 * a)):
@@ -135,7 +147,7 @@ for f in (lambda a, b: (1 + 0 * a, b, -a), lambda a, b: (-1 + 0 * a, b, a), lamb
 cube = np.array(cube).astype('uint8')
 # ---------- the file ----------
 nl = len(me.loops); vi = loops(me, 'vertex_index', 1, me.loops, 'i4'); P = verts(J)[vi]; nn = S(loops(me, 'vector', 3, me.corner_normals).astype(float)); uL = loops(me, 'uv', 2, me.uv_layers['L'].data); uT = loops(me, 'uv', 2, me.uv_layers['T'].data); ids = np.empty(len(me.polygons), 'i4'); me.attributes['id'].data.foreach_get('value', ids)
-RECT = json.load(open(os.path.join(OUT, 'sheet.json'))) if os.path.exists(os.path.join(OUT, 'sheet.json')) else {}; sets = {}; blob = b''; head = dict(gain=[round(g, 4) for g in G], tile=[TR[k] for k in LAY], parts=[[k, *[round(v, 4) for v in p], r] for k, (p, r) in PARTS.items()], sets=[])
+RECT = json.load(open(os.path.join(OUT, 'sheet.json'))) if os.path.exists(os.path.join(OUT, 'sheet.json')) else {}; sets = {}; blob = b''; head = dict(gain=[round(g, 4) for g in G], tile=[TR[k] for k in LAY], parts=[[k, *[round(v, 4) for v in p], r, *[round(float(v), 4) for v in (d if d is not None else ())]] for k, (p, r, d) in PARTS.items()], doors=DOOR, occ=getattr(parts, 'OCC', {}), sets=[])
 for p, i in zip(me.polygons, ids):
     g, col, lay = INFO[i][:3]; sh = lay.startswith('sheet'); lv = lay.startswith('sheet:@'); g = 'rear' if g == 'static' and not sh and p.center[1] < -.12 else g; e = sets.setdefault(g + ('_live' if lv else '_sheet' if sh else ''), []); l = list(p.loop_indices); e += [(l[0], l[a], l[a + 1], i) for a in range(1, len(l) - 1)]
 for k, T in sets.items():
@@ -148,4 +160,4 @@ for k, T in sets.items():
     z4 = np.zeros((n, 1), 'i8'); parts_ = [np.c_[q[:, 0:3], q[:, 14:15]].astype('<i2'), np.c_[q[:, 3:6], z4].astype('i1'), np.c_[q[:, 6], 65535 - q[:, 7]].astype('<u2'), q[:, 8:10].astype('<u2'), q[:, 10:14].astype('u1'), inv.astype('<u4' if big else '<u2')]
     for a in parts_: d = a.tobytes(); blob += d + b'\0' * (-len(d) % 4)
     head['sets'].append([k, n, len(inv), o, int(big)]); log(k, n, 'points', len(inv) // 3, 'triangles')
-head['cube'] = [N, len(blob)]; blob += cube.tobytes(); j = json.dumps(head).encode(); j += b' ' * (-len(j) % 4); import gzip; open(f'{OUT}/n700s.bin', 'wb').write(gzip.compress(len(j).to_bytes(4, 'little') + j + blob, 9, mtime=0)); log('written', {f: os.path.getsize(f'{OUT}/{f}') for f in os.listdir(OUT)})
+head['cube'] = [N, len(blob)]; blob += cube.tobytes(); j = json.dumps(head).encode(); j += b' ' * (-len(j) % 4); import gzip; open(f'{OUT}/{NAME}.bin', 'wb').write(gzip.compress(len(j).to_bytes(4, 'little') + j + blob, 9, mtime=0)); log('written', {f: os.path.getsize(f'{OUT}/{f}') for f in os.listdir(OUT)})

@@ -2,7 +2,7 @@
 // Wipers as on the real trains: one in the middle whose blade stays upright as it goes across (N700 family; 500 and 800 estimated), two from the outer ends (E5, E6, E7, E8;
 // E2 estimated), two from the middle (E3). The blue shade of the N700 family follows a photo; the grey ones of the others, all speeds and where the single blade parks are estimates.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { shellPt, grid, FLOOR } from './cab.js?v=11';
+import { shellPt, grid, FLOOR } from './cab.js?v=12';
 const PI = Math.PI, sst = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, MX_ = 1 / .0165; // MX_: degrees round the shell for a metre across the windscreen
 // a thin bar along points, redrawn in place while it moves
 class Bar { constructor(n, r, mat, G) { this.n = n; this.r = r; const g = this.g = new T.BufferGeometry(), I = []; g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 12), 3)); for (let i = 0; i < n - 1; i++) for (let j = 0; j < 4; j++) { const a = i * 4 + j, b = i * 4 + (j + 1) % 4; I.push(a, b, b + 4, a, b + 4, a + 4); } I.push(0, 1, 2, 0, 2, 3); const e = (n - 1) * 4; I.push(e, e + 2, e + 1, e, e + 3, e + 2); g.setIndex(I); this.m = new T.Mesh(g, mat); this.m.frustumCulled = false; G.add(this.m); }

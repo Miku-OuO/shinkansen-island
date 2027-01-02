@@ -69,7 +69,7 @@ def build(add, rb, plate, cdt):
     add('apron', surf(np.stack(rows, 1)), 0x63666b, 'grain', look=EYE_ + [0, -.6, 0], d=.8)
     for x0, z0, x1, z1 in ((-.245, -.409, -.262, -.86), (.262, -.404, .29, -.93)): q = np.linspace(0, 1, 8)[:, None]; L = np.array([x0, z0]) * (1 - q) + np.array([x1, z1]) * q; add('seam', surf(np.stack([np.c_[L[:, 0] - .0011, np.full(8, YB + .0007), L[:, 1]], np.c_[L[:, 0] + .0011, np.full(8, YB + .0007), L[:, 1]]], 1)), 0x33363c, 'rubber', look=EYE_ + [0, 2, 0], d=.25)
     # the dark hollow under the desk: back plate, side plates, a sloping foot rest, orange rails that keep the feet off the pedals' casing
-    rb('void', 2.35, .62, .03, .004, .30, FLOOR + .30, -1.02, 0x232527, 'paint', d=.35); rb('kick', .03, .50, .62, .008, -.62, FLOOR + .245, -.62, 0x3a3d40, 'grain', d=.35); rb('kick', .03, .50, .56, .008, .74, FLOOR + .245, -.66, 0x3a3d40, 'grain', d=.35)
+    rb('void', 2.35, .54, .03, .004, .30, FLOOR + .27, -1.02, 0x232527, 'paint', d=.35); rb('kick', .03, .50, .62, .008, -.62, FLOOR + .245, -.62, 0x3a3d40, 'grain', d=.35); rb('kick', .03, .50, .56, .008, .74, FLOOR + .245, -.66, 0x3a3d40, 'grain', d=.35)
     rb('rest', .92, .022, .36, .006, .06, FLOOR + .10, -.74, 0x3c3f42, 'rubber', .42, d=.6); add.part('pedal', (.19, FLOOR + .19, -.68), .10); rb('pedal', .085, .016, .16, .006, .19, FLOOR + .185, -.70, 0x6c7074, 'metal', .55); add.part()
     for i in range(7): rb('rib', .88, .005, .009, .002, .06, FLOOR + .036 + i * .0195 + .012, -.60 - i * .0435, 0x25272a, 'rubber', .42, d=.35)
     for x in (-.34, .50): add('rail', tube(np.stack([np.full(18, x), np.interp(np.linspace(0, 1, 18), [0, .2, .45, 1], [FLOOR + .014, FLOOR + .03, FLOOR + .13, FLOOR + .43]), np.interp(np.linspace(0, 1, 18), [0, .2, .45, 1], [-.14, -.30, -.45, -.54])], -1), .0115, 12), 0xc9431f, 'paint', solid=1)
@@ -110,27 +110,37 @@ def build(add, rb, plate, cdt):
         for c in range(3): px, py = 272 + c * 50, 22 + r * 39; z, y = -.31 + (px + 21) / 2000, FLOOR + .85 - (py + 15.5) / 2000; add.part('key%d' % (r * 3 + c), (1.358, y, z), .012); rb('key', .006, .0165, .022, .0018, 1.3615, y, z, 0xd9d9d3, 'grain', d=1.); face('keyf', 1.35835, px + 2, py + 1.5, 38, 28, 'key%d' % (r * 3 + c)); add.part()
     y, z = FLOOR + .85 - 212 / 2000, -.31 + 50 / 2000; add.part('sos', (1.357, y, z), .018); rb('sos', .009, .021, .033, .0025, 1.3605, y, z, 0xb4281c, 'grain', d=1.); face('sosf', 1.35585, 20, 194, 60, 36, 'sos'); add.part()
     rb('unit', .26, .13, .24, .014, 1.505, FLOOR + .747, .105, 0x5d6165, 'grain', d=.7); [rb('fin', .006, .070, .010, .002, 1.3735, FLOOR + .747, .02 + i * .021, 0x35383b, 'grain', d=.3) for i in range(9)]
-    hx0, hz0, hz1 = 1.4675, .555, 1.155; add.inside(1); nook(rb, hx0, 1.7025, FLOOR, FLOOR + 1.42, hz0, hz1, PC, shelf=[FLOOR + .565]); add.inside(0)
-    for i, (y, h) in enumerate(((FLOOR + .30, .52), (FLOOR + .97, .80))): add.part('hd%d' % i, (1.463, y, 1.1375), .24); rb('door', .012, h, .565, .006, 1.463, y, .855, DC, 'paint', d=.7); latch(add, rb, 1.456, y + h * .30, .64); i and label(add, 1.4555, FLOOR + 1.29, .855, .16, .032, 'lab1'); add.part()
-    for y, h in ((FLOOR + .0185, .035), (FLOOR + 1.396, .046)): rb('post', .012, h, .596, .002, 1.463, y, .855, DC, 'paint', d=.6)
-    add.inside(1); zc_ = .855 # below: the battery box with its leads; above: racks of apparatus
-    rb('bat', .16, .24, .40, .008, 1.58, FLOOR + .135, zc_, 0x2c2f33, 'grain', d=.7); [rb('term', .03, .018, .03, .004, 1.53, FLOOR + .264, zc_ + q, 0xb9bdc0, 'metal', d=.6) for q in (-.13, .13)]
-    for q, c in ((-.13, 0xa8241c), (.13, 0x17191b)): add('lead', tube([(1.53, FLOOR + .270, zc_ + q), (1.535, FLOOR + .36, zc_ + q * .9), (1.60, FLOOR + .46, zc_ + q * .5), (1.66, FLOOR + .55, zc_ + q * .4)], .008, 10), c, 'rubber', solid=1, d=.6)
-    for k in range(4):
-        y = FLOOR + .665 + k * .185; rb('rack', .18, .160, .53, .004, 1.60, y, zc_, 0x3b3f44 if k != 2 else 0x8a8e90, 'paint', d=.8); [rb('rh', .018, .10, .010, .003, 1.502, y, zc_ + s * .245, 0xb9bdc0, 'metal', d=.6) for s in (-1, 1)]
-        if k == 2: [rb('mcb', .012, .060, .022, .002, 1.504, y, zc_ - .19 + i * .034, 0x1d2023, 'grain', d=.7) for i in range(12)]; [rb('mcbl', .012, .016, .010, .002, 1.494, y + .008 * (1 if i % 5 else -1), zc_ - .19 + i * .034, 0xe3e0d6, 'grain', d=.7) for i in range(12)]; continue
-        [rb('card', .004, .120, .058, .001, 1.508, y, zc_ - .195 + i * .065, 0x555b61 if (i + k) % 3 else 0x676d73, 'paint', d=.8) for i in range(7)]; [rb('led', .003, .006, .006, .001, 1.5045, y + .045 - j * .016, zc_ - .195 + i * .065, (0x37c86a, 0x37c86a, 0xd9a520)[(i * 2 + j + k) % 3], 'paint', d=.5) for i in range(7) for j in range(2 + (i + k) % 2)]
-    add.inside(0)
+    tall(add, rb)
     foldseat(add, rb)
     # ---------- floor, steps, rear wall ----------
-    X = np.linspace(XC - 1.46, XC + 1.46, 30); Z = np.linspace(-1.06, .84, 20); G = np.meshgrid(X, Z, indexing='ij'); add('floor', surf(np.stack([G[0], np.full_like(G[0], FLOOR), G[1]], -1)), 0x4a4e4d, 'floor', look=EYE_, d=.7)
+    floor(add, rb)
+    lockers(add, rb, plate)
+    rear(add, rb, plate)
+    # ---------- ceiling ----------
+    ceiling(add, rb)
+    driver(add, rb)
+def tall(add, rb, dx=0, PC=0x85898d, DC=0x8f9397): # right: a tall locker on the cab's floor, the battery box below, racks of apparatus above
+    hx0, hz0, hz1 = 1.4675 + dx, .555, 1.155; add.inside(1); nook(rb, hx0, 1.7025 + dx, FLOOR, FLOOR + 1.42, hz0, hz1, PC, shelf=[FLOOR + .565]); add.inside(0)
+    for i, (y, h) in enumerate(((FLOOR + .30, .52), (FLOOR + .97, .80))): add.part('hd%d' % i, (1.463 + dx, y, 1.1375), .24); rb('door', .012, h, .565, .006, 1.463 + dx, y, .855, DC, 'paint', d=.7); latch(add, rb, 1.456 + dx, y + h * .30, .64); i and label(add, 1.4555 + dx, FLOOR + 1.29, .855, .16, .032, 'lab1'); add.part()
+    for y, h in ((FLOOR + .0185, .035), (FLOOR + 1.396, .046)): rb('post', .012, h, .596, .002, 1.463 + dx, y, .855, DC, 'paint', d=.6)
+    add.inside(1); zc_ = .855 # below: the battery box with its leads; above: racks of apparatus
+    rb('bat', .16, .24, .40, .008, 1.58 + dx, FLOOR + .135, zc_, 0x2c2f33, 'grain', d=.7); [rb('term', .03, .018, .03, .004, 1.53 + dx, FLOOR + .264, zc_ + q, 0xb9bdc0, 'metal', d=.6) for q in (-.13, .13)]
+    for q, c in ((-.13, 0xa8241c), (.13, 0x17191b)): add('lead', tube([(1.53 + dx, FLOOR + .270, zc_ + q), (1.535 + dx, FLOOR + .36, zc_ + q * .9), (1.60 + dx, FLOOR + .46, zc_ + q * .5), (1.66 + dx, FLOOR + .55, zc_ + q * .4)], .008, 10), c, 'rubber', solid=1, d=.6)
+    for k in range(4):
+        y = FLOOR + .665 + k * .185; rb('rack', .18, .160, .53, .004, 1.60 + dx, y, zc_, 0x3b3f44 if k != 2 else 0x8a8e90, 'paint', d=.8); [rb('rh', .018, .10, .010, .003, 1.502 + dx, y, zc_ + s * .245, 0xb9bdc0, 'metal', d=.6) for s in (-1, 1)]
+        if k == 2: [rb('mcb', .012, .060, .022, .002, 1.504 + dx, y, zc_ - .19 + i * .034, 0x1d2023, 'grain', d=.7) for i in range(12)]; [rb('mcbl', .012, .016, .010, .002, 1.494 + dx, y + .008 * (1 if i % 5 else -1), zc_ - .19 + i * .034, 0xe3e0d6, 'grain', d=.7) for i in range(12)]; continue
+        [rb('card', .004, .120, .058, .001, 1.508 + dx, y, zc_ - .195 + i * .065, 0x555b61 if (i + k) % 3 else 0x676d73, 'paint', d=.8) for i in range(7)]; [rb('led', .003, .006, .006, .001, 1.5045 + dx, y + .045 - j * .016, zc_ - .195 + i * .065, (0x37c86a, 0x37c86a, 0xd9a520)[(i * 2 + j + k) % 3], 'paint', d=.5) for i in range(7) for j in range(2 + (i + k) % 2)]
+    add.inside(0)
+def floor(add, rb, FC=0x4a4e4d, RC=0x5b5e62):
+    X = np.linspace(XC - 1.46, XC + 1.46, 30); Z = np.linspace(-1.06, .84, 20); G = np.meshgrid(X, Z, indexing='ij'); add('floor', surf(np.stack([G[0], np.full_like(G[0], FLOOR), G[1]], -1)), FC, 'floor', look=EYE_, d=.7)
     rise = (FLOOR - LOW) / 3
     for i in range(3):
-        z = .84 + i * .22; y = FLOOR - i * rise; q = np.array([y, y - .02, y - .03, y - rise]); add('riser', surf(np.stack([np.c_[X, np.full(len(X), v), np.full(len(X), z)] for v in q], 1)), 0x5b5e62, 'grain', look=np.array([.3, -1., 5.]), d=.5)
-        zs = np.linspace(z, z + .22 if i < 2 else 1.75, 4); G = np.meshgrid(X, zs, indexing='ij'); add('floor', surf(np.stack([G[0], np.full_like(G[0], y - rise + (.002 if i == 2 else 0)), G[1]], -1)), 0x4a4e4d, 'floor', look=EYE_, d=.6); rb('nose', 2.7, .010, .034, .003, XC, y + .001, z - .014, 0xc79f2c, 'rubber', d=.5)
+        z = .84 + i * .22; y = FLOOR - i * rise; q = np.array([y, y - .02, y - .03, y - rise]); add('riser', surf(np.stack([np.c_[X, np.full(len(X), v), np.full(len(X), z)] for v in q], 1)), RC, 'grain', look=np.array([.3, -1., 5.]), d=.5)
+        zs = np.linspace(z, z + .22 if i < 2 else 1.75, 4); G = np.meshgrid(X, zs, indexing='ij'); add('floor', surf(np.stack([G[0], np.full_like(G[0], y - rise + (.002 if i == 2 else 0)), G[1]], -1)), FC, 'floor', look=EYE_, d=.6); rb('nose', 2.7, .010, .034, .003, XC, y + .001, z - .014, 0xc79f2c, 'rubber', d=.5)
     rb('plat', .62, .055, .86, .008, 0, FLOOR + .0275, .20, 0x54575a, 'metal', d=.6); [rb('nose', .60, .0025, .028, .001, 0, FLOOR + .0558, .20 + s * .405, 0x2a2c2e, 'rubber', d=.4) for s in (-1, 1)]
-    rb('lock', .30, 1.52, .46, .012, XC + 1.295, LOW + .76, 1.46, PC, 'paint', d=.45); rb('door', .26, 1.38, .012, .006, XC + 1.285, LOW + .76, 1.226, DC, 'paint', d=.6); latch(add, rb, XC + 1.20, LOW + .95, 1.219, 1) # this one stands behind the tall locker and stays shut
-    add.inside(1); lx = -.860; nook(rb, lx - .25, lx + .16, LOW, LOW + 1.52, 1.23, 1.69, PC, shelf=[LOW + 1.20], front='z'); hk = LOW + 1.13
+def lockers(add, rb, plate, lx=-.860, rx=0, w=.32, PC=0x85898d, DC=0x8f9397): # beside the steps
+    rb('lock', .30, 1.52, .46, .012, XC + 1.295 + rx, LOW + .76, 1.46, PC, 'paint', d=.45); rb('door', .26, 1.38, .012, .006, XC + 1.285 + rx, LOW + .76, 1.226, DC, 'paint', d=.6); latch(add, rb, XC + 1.20 + rx, LOW + .95, 1.219, 1) # this one stands behind the tall locker and stays shut
+    add.inside(1); nook(rb, lx - .25, lx + .16, LOW, LOW + 1.52, 1.23, 1.69, PC, shelf=[LOW + 1.20], front='z'); hk = LOW + 1.13
     add('bar', tube([(lx - .24, hk, 1.42), (lx + .138, hk, 1.42)], .008, 10), 0xc4c7ca, 'metal', solid=1, d=.5); V = [(-.035, 0), (.035, 0), (.105, -.035), (.115, -.10), (.100, -.55), (-.100, -.55), (-.115, -.10), (-.105, -.035)] # a safety vest on the rail, a helmet above, boots below
     for k, c in enumerate((0xe06a1c, 0x2e3a55)): add('vest', (lambda m: (m[0] + [lx, hk - .03, 1.42 + k * .075], m[1], None))(slab(plate, V, .050)), c, 'cloth', solid=1, d=.9)
     for y in (-.17, -.36): rb('refl', .212, .034, .054, .002, lx, hk - .03 + y, 1.42, 0xd6d9cf, 'metal', d=.8)
@@ -138,17 +148,15 @@ def build(add, rb, plate, cdt):
     add('helm', lathe([(.112, 0), (.114, .004), (.098, .010), (.096, .045), (.080, .090), (.045, .115), (.001, .122)], 30), 0xe9e9e4, 'paint', solid=1, at=[lx, LOW + 1.207, 1.40], d=.9); rb('helb', .150, .012, .012, .002, lx, LOW + 1.235, 1.302, 0x2e6fb0, 'paint', d=.6)
     for q in (-.055, .055): add('boot', lathe([(.001, 0), (.045, 0), (.047, .02), (.042, .07), (.044, .25), (.040, .25), (.036, .08), (.001, .06)], 20), 0x17191b, 'rubber', solid=1, at=[lx + q, LOW + .012, 1.40], d=.7); rb('toe', .084, .055, .12, .020, lx + q, LOW + .040, 1.33, 0x17191b, 'rubber', d=.7)
     add.inside(0); add.part('rl0', (lx - .165, LOW + .76, 1.226), .26); rb('door', .32, 1.50, .012, .006, lx - .005, LOW + .76, 1.226, DC, 'paint', d=.6); latch(add, rb, lx + .122, LOW + .95, 1.219, 1); add.part()
-    rear(add, rb, plate)
-    # ---------- ceiling ----------
-    n_ = shell(93, .1, .1) - shell(93, .1, 0); n_ /= np.linalg.norm(n_); rz = math.atan2(n_[0], -n_[1]); rx_ = -math.atan2(float(tab(TOP, .16) - tab(TOP, .04)), .12)
-    o = shell(93, .1, .008); rb('lampf', .30, .016, .060, .007, *o, 0xb9bcbe, 'paint', rx_, 0, rz); o = shell(93, .1, .0165); rb('lamp', .272, .005, .030, .002, *o, 0xf6f4ee, 'glow', rx_, 0, rz, d=.3)
+def ceiling(add, rb, a0=93, z0=.1):
+    n_ = shell(a0, z0, .1) - shell(a0, z0, 0); n_ /= np.linalg.norm(n_); rz = math.atan2(n_[0], -n_[1]); rx_ = -math.atan2(float(tab(TOP, z0 + .06) - tab(TOP, z0 - .06)), .12)
+    o = shell(a0, z0, .008); rb('lampf', .30, .016, .060, .007, *o, 0xb9bcbe, 'paint', rx_, 0, rz); o = shell(a0, z0, .0165); rb('lamp', .272, .005, .030, .002, *o, 0xf6f4ee, 'glow', rx_, 0, rz, d=.3)
     o = shell(76, .62, .004); add('spk', rot2(lathe([(.070, 0), (.070, .003), (.066, .006), (.058, .006), (.056, .003), (.002, .003)], 40), o, 0, PI + .0, .20), 0x55585c, 'grain', solid=1)
     for i in range(7):
         for j in range(7):
             u, v = (i - 3) * .014, (j - 3) * .014
             if u * u + v * v < .0021: add('hole', rot2(lathe([(.0036, .0045), (.0030, .0048)], 8), shell(76, .62, .004) + rot([[u, 0, v]], PI, 0, .20)[0], 0, PI, .20), 0x0a0b0c, 'rubber', solid=1, d=.12)
     for s in (-1, 1): b = shell(90 + s * 46, .52, .0); t = np.linspace(0, 1, 16); q = np.stack([shell(90 + s * 46, .42 + .24 * t[k], .012 + .042 * min(1, math.sin(t[k] * PI) * 2.2)) for k in range(16)]); add('grab', tube(q, .0085, 12), 0xc4c7ca, 'metal', solid=1)
-    driver(add, rb)
 def slab(plate, pts, t): m = plate(pts, -t / 2, t / 2, .012, 3); V = np.asarray(m[0]); return np.stack([V[:, 0], V[:, 2], -V[:, 1]], -1), m[1], None # an outline that hangs upright
 def nook(rb, x0, x1, y0, y1, z0, z1, col, mid=(), shelf=(), front='x', t=.012): # a cabinet open at the front (toward -x or -z), so that there is something to see behind its door
     b = lambda a0, a1, b0, b1, c0, c1: rb('cab', a1 - a0, b1 - b0, c1 - c0, .002, (a0 + a1) / 2, (b0 + b1) / 2, (c0 + c1) / 2, col, 'paint', d=.5); b(x0, x1, y0, y0 + t, z0, z1); b(x0, x1, y1 - t, y1, z0, z1)
@@ -182,8 +190,8 @@ def latch(add, rb, x, y, z, front=0):
     if front: rb('lat', .046, .072, .006, .006, x, y, z, 0x2e3134, 'paint'); rb('lat', .018, .052, .010, .004, x, y, z - .005, 0xb9bdc0, 'metal'); return
     rb('lat', .006, .072, .046, .006, x, y, z, 0x2e3134, 'paint'); rb('lat', .010, .052, .018, .004, x - .005, y, z, 0xb9bdc0, 'metal')
 def label(add, x, y, z, w, h, k): add('label', (np.array([[x, y - h / 2, z - w / 2], [x, y - h / 2, z + w / 2], [x, y + h / 2, z + w / 2], [x, y + h / 2, z - w / 2]]), [(0, 1, 2, 3)], np.array([[0, 0], [1, 0], [1, 1.], [0, 1.]])), 0xffffff, 'sheet:' + k, look=np.array([-2., y, z]), d=.5)
-def phone(add, rb):
-    c, ry = np.array([-.585, YB, -.17]), .30; put = lambda P: rot(P, 0, ry) + c; W = 0xd6d3c8
+def phone(add, rb, c=(-.585, YB, -.17), ry=.30):
+    c = np.array(c); put = lambda P: rot(P, 0, ry) + c; W = 0xd6d3c8
     q = lambda n, w, h, d, r, x, y, z, col, rx=0: rb(n, w, h, d, r, *put(np.array([[x, y, z]]))[0], col, 'grain', rx, ry, 0, d=1.2)
     q('ph', .078, .030, .205, .010, 0, .015, 0, W); q('ph', .050, .020, .110, .008, 0, .034, 0, W)
     add.part('phone', put(np.array([[0, .045, 0]]))[0], .085); q('hs', .048, .024, .070, .011, 0, .056, -.078, W, -.12); q('hs', .048, .024, .070, .011, 0, .056, .078, W, .12); add('hs', surf_(put, [(-.018, .064), (.018, .064), (.018, .082), (-.018, .082)]), W, 'grain', solid=1, d=1.2); add.part()
@@ -202,8 +210,8 @@ def foldseat(add, rb):
     P, f, u = puff(.335, .275, .075, 5, 12); add('fcush', (P + [x, FLOOR + .83, z + .050], f, None), CLOTH, 'cloth', solid=1)
     # the pan, upright when it is away (it turns about its lower edge): shell outside, cushion inside
     P, f, u = puff(.385, .37, .052, 6, 14); add('pan', (P + [0, .185, -.020], f, None), SH, 'grain', 'fold', solid=1); P, f, u = puff(.335, .325, .072, 5, 12); add('pcush', (P + [0, .185, .016], f, None), CLOTH, 'cloth', 'fold', solid=1); rb('ppull', .10, .018, .006, .003, 0, .335, -.040, 0x2e3134, 'rubber', g='fold')
-def driver(add, rb):
-    S = 'seat'; SH = 0x6d7175; w = lambda n, a, m, c, l, **k: add(n, a, c, l, S, **k)
+def driver(add, rb, CLOTH=CLOTH, SH=0x6d7175, hips=0x4b4540, hwp=(.215, .232, .248, .238, .206, .176, .160, .128), strap=0):
+    S = 'seat'; w = lambda n, a, m, c, l, **k: add(n, a, c, l, S, **k)
     rb('col', .14, .22, .14, .02, 0, .165, .04, 0x2b2d30, 'metal', g=S, d=.5); rb('swv', .34, .035, .34, .012, 0, .070, .04, 0x3b3e42, 'metal', g=S, d=.5); rb('pan1', .45, .070, .45, .022, 0, .290, .0, 0x7a7e82, 'grain', g=S, d=.8)
     add('lev', tube([(.235, .30, -.02), (.255, .30, -.08), (.258, .305, -.15)], .006, 10), 0x1c1e20, 'metal', S, solid=1); add('levk', puffat(.022, .020, .050, (.258, .305, -.165)), 0x111213, 'rubber', S, solid=1)
     # cushion in two parts, higher at the sides
@@ -211,7 +219,7 @@ def driver(add, rb):
         P, f, _ = puff(wd, h, d, 5, n); u = P[:, 0] / (wd / 2); top = sst(P[:, 1] / h + .5); P[:, 1] += top * (lift * np.abs(u) ** 3 - .006 * (1 - u * u)); return P + [0, y, z], f, None
     add('cush', cush(.50, .125, .33, .385, .03, 18, .026), CLOTH, 'cloth', S, solid=1, d=1.3); add('cush', cush(.485, .115, .150, .378, -.212, 14, .018), CLOTH, 'cloth', S, solid=1, d=1.3)
     # the back: one tall piece, waisted, narrower at the head, its sides drawn forward; a hard shell behind it
-    n, m = 46, 40; Y = .5 - .5 * np.cos(np.linspace(0, PI, n)); Y = .5 * Y + .5 * np.linspace(0, 1, n); H = .86; hw = np.interp(Y, [0, .12, .35, .58, .70, .80, .92, 1], [.215, .232, .248, .238, .206, .176, .160, .128]); th = np.interp(Y, [0, .2, .5, .72, .85, 1], [.062, .072, .060, .050, .062, .050]); rows = []
+    n, m = 46, 40; Y = .5 - .5 * np.cos(np.linspace(0, PI, n)); Y = .5 * Y + .5 * np.linspace(0, 1, n); H = .86; hw = np.interp(Y, [0, .12, .35, .58, .70, .80, .92, 1], hwp); th = np.interp(Y, [0, .2, .5, .72, .85, 1], [.062, .072, .060, .050, .062, .050]); rows = []
     k = np.minimum(1, np.minimum(Y / .05, (1 - Y) / .10)); rnd = np.sqrt(np.maximum(.015, 1 - (1 - k) ** 2)); a = (np.arange(m) + .5) / m * 2 * PI
     for i in range(n):
         c, s = np.cos(a), np.sin(a); x = np.sign(c) * np.abs(c) ** .62 * hw[i] * (.60 + .40 * rnd[i]); zz = np.sign(s) * np.abs(s) ** .62 * th[i] * rnd[i]; bol = .040 * np.abs(x / hw[i]) ** 3 * np.interp(Y[i], [0, .3, .6, .78, 1], [.8, 1, .8, .45, .3]); lum = .016 * math.exp(-((Y[i] - .24) / .14) ** 2) * (1 - (x / hw[i]) ** 2); rows.append(np.c_[x, np.full(m, Y[i] * H), zz - bol - lum * (s < 0)])
@@ -219,6 +227,8 @@ def driver(add, rb):
     add('back', (tilt(P), f, None), CLOTH, 'cloth', S, solid=1, d=1.3)
     B = A[2:-2].copy(); ctr = B[..., 2].copy(); B[..., 0] *= .965; q = B[:, np.sin(a) > -.05]; o = np.argsort(-q[0, :, 0]); q = q[:, o]; q[..., 2] += .012; inner = q.copy(); inner[..., 2] -= .02; q2 = np.concatenate([inner[:, :1], q, inner[:, -1:]], 1); add('bshell', surf(tilt(q2.reshape(-1, 3)).reshape(q2.shape)), SH, 'grain', S, look=np.array([0, .8, 4.]), d=1.)
     for s in (-1, 1): add('arm', puffat(.070, .066, .330, (s * .300, .615, -.005), 4, 10), CLOTH, 'cloth', S, solid=1); rb('armp', .028, .20, .055, .010, s * .287, .515, .145, 0x3a3d40, 'metal', g=S, d=.6); rb('armu', .050, .014, .29, .005, s * .300, .580, -.002, SH, 'grain', g=S, d=.6)
-    for s in (-1, 1): w_ = puff(.055, .40, .215, 4, 12); V = rot(w_[0], .16) + [s * .236, .625, .205]; add('wing', (V, w_[1], None), 0x4b4540, 'cloth', S, solid=1, d=1.) # darker cloth round the hips, as in the photo
+    for s in (-1, 1) if hips else (): w_ = puff(.055, .40, .215, 4, 12); V = rot(w_[0], .16) + [s * .236, .625, .205]; add('wing', (V, w_[1], None), hips, 'cloth', S, solid=1, d=1.) # darker cloth round the hips, as in the photo
+    if strap: # a black belt holds the head rest to the back
+        Q = np.array([np.interp(strap + dy, Y, np.arange(n)) for dy in (-.030, -.026, .026, .030)]); i_ = Q.astype(int); u_ = (Q - i_)[:, None, None]; R_ = A[i_] * (1 - u_) + A[i_ + 1] * u_; c_ = R_.mean(1, keepdims=True); R_ = c_ + (R_ - c_) * np.array([1.0, 1.035, 1.035, 1.0])[:, None, None]; R_ = np.concatenate([R_, R_[:, :1]], 1); add('strap', surf(tilt(R_.reshape(-1, 3)).reshape(R_.shape)), 0x121315, 'rubber', S, look=None, solid=1, d=.8)
     rb('hookb', .11, .018, .010, .004, 0, 1.18, .405, 0x2b2d30, 'rubber', g=S, d=.4)
 def puffat(w, h, d, at, p=4, n=8): P, f, _ = puff(w, h, d, p, n); return P + np.array(at), f, None # no map of its own: upper and lower side would share one patch of light
