@@ -3,7 +3,7 @@
 //
 // A plan is made once per train and car: who sits in which seat between which two stops. Where somebody is at any moment is worked out from the
 // clock alone (nothing is remembered from one frame to the next except the small easing of the arms and head).
-import { unlike } from './folk.js?v=10';
+import { unlike } from './folk.js?v=11';
 import { rng, makePerson, guest, originOf, POSE, PHONE, JN, NP, walkPose, pack, sitY, seatHip } from './people.js?v=39';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sm = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, mix = (a, b, u) => a + (b - a) * u, hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
