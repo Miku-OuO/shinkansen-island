@@ -36,8 +36,8 @@ def clean(p):
         if ((c[:,0]>.060)&(c[:,1]<1.487)&(abs(c[:,2])<.083)&(abs(c[:,2])>.045)).any(): q=clip(q,lambda c:c[:,1]-(1.493+.10*(.10-c[:,0])))[0]; print('  cut',i)
         if q is not None: out.append(q)
     return join(out)
-def temple(p,head,XH,off=.0045): # the hairline at the temples: a close layer on the skin with one clean curved edge and a short sideburn, under locks that leave there
-    h,(r,K)=whole(head); h=h.keep(np.isin(r,[K.index(k) for k in('faceF','faceM') if k in K])); c=h.co[h.tri].mean(1); h=h.keep((c[:,1]>1.47)&(abs(c[:,2])>.035)&(c[:,0]<.09)); h=weld(h)
+def temple(p,head,XH,off=.0045,z0=.035): # the hairline at the temples: a close layer on the skin with one clean curved edge and a short sideburn, under locks that leave there
+    h,(r,K)=whole(head); h=h.keep(np.isin(r,[K.index(k) for k in('faceF','faceM') if k in K])); c=h.co[h.tri].mean(1); h=h.keep((c[:,1]>1.47)&(abs(c[:,2])>z0)&(c[:,0]<.13)); h=weld(h)
     for _ in range(2): # finer, for a smooth edge
         T=h.tri; E={}; ex=[]; n0=len(h.co)
         def mid(a,b):
@@ -104,7 +104,14 @@ def smoothn(p,k=.7): p.no=nrm(p.no*(1-k)+nrm(p.co-np.array([-.018,1.53,0]))*k); 
 x,y,w,h=LAY['swt']; rb=lambda u,v:((x+.1+u*7.68)/U,(y+6.9-v*.8)/U)
 if __name__=='__main__':
     p,(r,K)=whole('h_beanie'); f_=p.co[p.tri].mean(1); p=clean(p.keep((r!=K.index('pal'))&~((f_[:,0]>.062)&(abs(f_[:,2])<.062)))); yb=lambda c:1.522+.027*c
-    dome=[(np.cos(t)**.72,.20+.80*np.sin(t)**1.0) for t in np.linspace(0.12,np.pi/2,11)]; pr=[(.985,0.),(1.03,.01),(1.055,.06),(1.06,.16),(1.05,.25),(1.01,.285),(.985,.27)]+[(a*1.0,max(b,.29)) for a,b in dome]; fin('h_beanie',[nofront(p),hatfringe('h_long',1.502,1.566),lathe(pr,yb,1.664,rb,back=.012)],[.5,.12])
+    dome=[(np.cos(t)**.72,.20+.80*np.sin(t)**1.0) for t in np.linspace(0.12,np.pi/2,11)]; pr=[(.985,0.),(1.03,.01),(1.055,.06),(1.06,.16),(1.05,.25),(1.01,.285),(.985,.27)]+[(a*1.0,max(b,.29)) for a,b in dome]; 
+    def under(u,top=1.566): # hair that goes up under a hat keeps inside it
+        u=clip(u,lambda c:top-c[:,1])[0]; kk=ss(1.515,1.540,u.co[:,1]); rr=np.hypot((u.co[:,0]+.018)/.131,u.co[:,2]/.110); f=np.where(rr>1,1/np.maximum(rr,1e-6),1)*kk+1-kk; u.co[:,0]=-.018+(u.co[:,0]+.018)*f; u.co[:,2]*=f; return u
+    b_,_=whole('h_bob'); I_=isl(b_); k_=np.ones(len(b_.tri),bool)
+    for i in np.unique(I_):
+        m=I_==i; c_=b_.co[b_.tri[m]].reshape(-1,3)
+        if c_[:,1].min()>1.47 and c_[:,0].max()>.07 and c_[:,0].mean()>.03: k_[m]=0
+    fin('h_beanie',[under(b_.keep(k_)),hatfringe('h_long',1.502,1.566),lathe(pr,yb,1.664,rb,back=.012)],[.5,.12])
     p,(r,K)=whole('h_cap'); p=clean(p.keep(r!=K.index('pal'))); yb=lambda c:1.518+.030*c; cst=lambda i:(lambda u,v:tuple(pc(i,1)[0])); dome=[(np.cos(t)**.62,np.sin(t)) for t in np.linspace(0,np.pi/2,12)]; A_=lathe([(.97,-.01)]+[(a*1.0,b) for a,b in dome],yb,1.648,cst(13),back=.0); band=lathe([(1.004,.0),(1.010,.03),(1.010,.13),(1.0,.16)],yb,1.648,cst(12))
     R=[]
     for th in np.linspace(-1.15,1.15,23):
@@ -125,6 +132,16 @@ if __name__=='__main__':
     for n,kw in(('h_pony',dict(lim=1.505,side_=1.514)),('h_low',dict(lim=1.502,open_=.022)),('h_bun',dict(lim=1.506,side_=1.512)),('h_twin',dict(lim=1.503,open_=.010)),('h_short',dict(lim=1.502)),('h_m1',dict(lim=1.501)),('h_m2',dict(lim=1.502)),('h_m3',dict(lim=1.502)),('h_thin',dict(lim=1.503)),('h_crop',dict(lim=1.503)),('h_side',dict(lim=1.502)),('h_wavy',dict(lim=1.502)),('h_long',dict(lim=1.502))):
         p,_=whole(n); q=fringe(clean(p) if n in('h_crop','h_m2') else p,**kw)
         if n in('h_pony','h_bun'): q=temple(edge(q,FEM),'hf1',FEM)
+        if n=='h_short': # an even fringe, no skin between parted locks
+            q,_=whole(n); I_=isl(q); k_=np.ones(len(q.tri),bool)
+            for i in np.unique(I_):
+                m=I_==i; c_=q.co[q.tri[m]].reshape(-1,3); lo,hi=c_.min(0),c_.max(0)
+                if lo[1]>1.455 and hi[0]>.07 and c_[:,0].mean()>.03: k_[m]=0
+            u_,_=whole('h_long'); u_=fringe(u_,lim=1.503); I_=isl(u_); g_=np.zeros(len(u_.tri),bool)
+            for i in np.unique(I_):
+                m=I_==i; c_=u_.co[u_.tri[m]].reshape(-1,3)
+                if c_[:,1].min()>1.455 and c_[:,0].max()>.07 and abs(c_[:,2]).max()<.100: g_[m]=1
+            print('short',(~k_).sum(),g_.sum()); q=q.keep(k_); q=clip(q,lambda c:np.maximum(np.maximum(.052-c[:,0],c[:,1]-1.592),abs(c[:,2])-.074))[0]; q=join([q,u_.keep(g_)])
         if n=='h_thin': TH=[.008,.013,.015,.015,.013,.011,.008]; q=temple(edge(q,TH,1.462,True),'hm1',TH)
         fin(n,[q],[])
     fu=lambda p:regions(p.uv[p.tri].mean(1))
