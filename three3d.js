@@ -23,9 +23,9 @@ import { CarSigns } from './carsign.js?v=2';
 import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=29'; import { RU } from './real.js?v=11';
 import { noseParts, NOSES } from './nose.js?v=4';
 import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=5';
-import { AH, aheadSky, aheadGrade, aheadTrack, aheadGround, aheadFar, aheadLight, aheadFrame, aheadBusy, aheadOn } from './ahead.js?v=1';
+import { AH, aheadSky, aheadGrade, aheadTrack, aheadGround, aheadFar, aheadLight, aheadFrame, aheadBusy, aheadOn } from './ahead.js?v=2';
 import { groundInit, groundCan, groundHas, groundKeys, groundFrame, groundBusy } from './ground.js?v=5';
-import { U as TKU, ready as trackReady, material as trackMat, Near as TrackNear } from './track.js?v=3';
+import { U as TKU, DAMP as TKD, ready as trackReady, material as trackMat, Near as TrackNear } from './track.js?v=4';
 import { setBed, bedAt } from './bed.js?v=1';
 const SK = window.SK;
 const GLOK = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
@@ -692,7 +692,7 @@ const dressRoom = (x, z) => { for (const f of DRESSES) { const r = f.room(x, z);
 let HOUSE = null, HNI = 0; const HLS = [];
 let HSOFF = false; function houseFrame() { arriving(); if (!HOUSE) return; const off = !!HDN; if (off !== HSOFF) { HSOFF = off; for (const P of [...HOUSE.P, HOUSE.S]) P.m.visible = !off && P.n > 0; } if (off) return; /* below ground no house is seen */ HLS.length = 0; for (const c of CH.values()) if (c.grp && c.grp.userData.hsm) HLS.push(c.grp); const k = .52 / Math.tan(camera.fov * R2 / 2) * Math.min(1.1, QL().lod); HOUSE.frame(HLS, origin, camera, sun.target.position, Math.max(.6, Math.min(2.6, k)) * (FT.on ? .6 : 1), HNI, FT.on ? 120 : 290, FT.on ? 1200 : 1e9); }
 const FSH = { t: -1e9, k: [], on: false }; // on a platform the sun stands still: the shadows are drawn anew 30 times a second, not in every frame
-let TKN = null; const TKL = []; function trackFrame(dt) { if (!M.trk) return; const run = MB.cs ? MB.d.length() : 0; TKU.uRun.value = run; TKU.uPx.value = 2 * Math.tan(camera.fov * R2 / 2) / renderer.getDrawingBufferSize(_mv).y; TKU.uSky.value.copy(scene.fog.color); TKL.length = 0; let n = 0; for (const c of CH.values()) if (c.grp && c.grp.userData.seg) { TKL.push(c.grp); n += c.id || 1; }
+let TKN = null; const TKL = []; function trackFrame(dt) { if (!M.trk) return; const run = MB.cs ? MB.d.length() : 0; TKU.uRun.value = run; TKU.uPx.value = 2 * Math.tan(camera.fov * R2 / 2) / renderer.getDrawingBufferSize(_mv).y; TKU.uSky.value.copy(scene.fog.color); TKD.dep = WXU.uDep.value; TKD.wet = WXU.uWet.value; TKL.length = 0; let n = 0; for (const c of CH.values()) if (c.grp && c.grp.userData.seg) { TKL.push(c.grp); n += c.id || 1; }
   if (!TKN) TKN = new TrackNear(root, gateAdd); TKN.frame(TKL, camera.position, run, dt, n + '|' + TKL.length + '|'); }
 function* mountParts(r) {
   const c = CH.get(r.key); if (!c) return null; shared(); kitMats(); const g = new THREE.Group(), near = r.z === 15;
