@@ -8,7 +8,7 @@
 //   cSunT where the sunshine that comes through the windows falls: worked out anew in a worker whenever the sun has moved a little against the car
 // Close-up surfaces come from photo materials of Poly Haven (CC0): moulded plastic, wool cloth, terrazzo, rubber granules; brushed steel and the wall's lines are drawn.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-const V = 6, url = f => new URL('./carlight/' + f + '?v=' + V, import.meta.url).href, NB = 32, SN = [26, 44, 56], AW = 448, NC = 3; // AW: how long the picture is, in columns; NC: cars lit at once
+const V = 7, url = f => new URL('./carlight/' + f + '?v=' + V, import.meta.url).href, NB = 32, SN = [26, 44, 56], AW = 448, NC = 3; // AW: how long the picture is, in columns; NC: cars lit at once
 const vol = (d, x, y, z, f) => { const t = new T.Data3DTexture(d, x, y, z); if (f) { t.format = f; } t.minFilter = t.magFilter = T.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
 const flat = (r = 128, g = 128, b = 128) => { const t = new T.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.needsUpdate = true; return t; };
 const cube = (a, o, n) => { const F = [0, 1, 2, 3, 4, 5].map(i => { const t = new T.DataTexture(a.subarray(o + i * n * n * 4, o + (i + 1) * n * n * 4), n, n); return t; }), t = new T.CubeTexture(F); t.format = T.RGBAFormat; t.type = T.UnsignedByteType; t.colorSpace = T.NoColorSpace; t.flipY = false; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; };
