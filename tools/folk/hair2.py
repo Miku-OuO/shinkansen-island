@@ -84,7 +84,7 @@ def fringe(p,lim=1.494,open_=0.,y0=1.585,side_=0.): # locks before the face are 
     I=isl(p); out=[]; nn=0
     for i in np.unique(I):
         q=p.keep(I==i); c=q.co; f=(c[:,0]>.045)&(abs(c[:,2])<.060)&(c[:,1]<y0)
-        if side_ and c[:,0].mean()>.02 and abs(c[:,2]).mean()>.045 and c[:,1].max()>1.50 and c[:,1].min()<side_: y=c[:,1]; c[:,1]=np.where(y<y0,y0-(y0-y)*(y0-side_)/(y0-y.min()),y); nn+=100
+        if side_ and c[:,0].mean()>.02 and abs(c[:,2][c[:,1]<1.55]).mean()>.045 and c[:,1].max()>1.50 and c[:,1].min()<side_: y=c[:,1]; c[:,1]=np.where(y<y0,y0-(y0-y)*(y0-side_)/(y0-y.min()),y); nn+=100
         if f.any() and c[:,1].max()>1.50 and c[:,1].min()>1.435:
             z_=abs(c[:,2]); tip=c[f][:,1].min()
             if tip<lim+.016: # each point by its own share of the way down, less towards the temples
@@ -122,7 +122,7 @@ if __name__=='__main__':
         m=I==i; c=p.co[p.tri[m]].reshape(-1,3); lo,hi=c.min(0),c.max(0); print('  bob',m.sum(),lo.round(3),hi.round(3))
         if lo[1]>1.47 and hi[0]>.07 and c[:,0].mean()>.03: d[m]=1
     f=q.keep(k); f.co=f.co+nrm(f.co-np.array([-.01,1.53,0]))*(.004*ss(1.66,1.60,f.co[:,1:2])-.012*ss(1.635,1.66,f.co[:,1:2])); fin('h_bob',[p.keep(~d),f],[.5,.10])
-    for n,kw in(('h_pony',dict(lim=1.503,side_=1.497)),('h_low',dict(lim=1.502,open_=.022)),('h_bun',dict(lim=1.505,side_=1.485)),('h_twin',dict(lim=1.503,open_=.010)),('h_short',dict(lim=1.502)),('h_m1',dict(lim=1.501)),('h_m2',dict(lim=1.502)),('h_m3',dict(lim=1.502)),('h_thin',dict(lim=1.503)),('h_crop',dict(lim=1.503)),('h_side',dict(lim=1.502)),('h_wavy',dict(lim=1.502)),('h_long',dict(lim=1.502))):
+    for n,kw in(('h_pony',dict(lim=1.505,side_=1.514)),('h_low',dict(lim=1.502,open_=.022)),('h_bun',dict(lim=1.506,side_=1.512)),('h_twin',dict(lim=1.503,open_=.010)),('h_short',dict(lim=1.502)),('h_m1',dict(lim=1.501)),('h_m2',dict(lim=1.502)),('h_m3',dict(lim=1.502)),('h_thin',dict(lim=1.503)),('h_crop',dict(lim=1.503)),('h_side',dict(lim=1.502)),('h_wavy',dict(lim=1.502)),('h_long',dict(lim=1.502))):
         p,_=whole(n); q=fringe(clean(p) if n in('h_crop','h_m2') else p,**kw)
         if n in('h_pony','h_bun'): q=temple(edge(q,FEM),'hf1',FEM)
         if n=='h_thin': TH=[.008,.013,.015,.015,.013,.011,.008]; q=temple(edge(q,TH,1.462,True),'hm1',TH)

@@ -58,7 +58,7 @@ def lapskirt(t,hem,y0): # the same coat on somebody who sits: bound to the thigh
     for a in np.linspace(-np.pi,np.pi,N+1):
         b=(a+np.pi)%(2*np.pi)-np.pi; d=abs((an-b+np.pi)%(2*np.pi)-np.pi); k=np.argsort(d)[:5]; r0=np.hypot(q[k,0],q[k,2]).max()*1.006; c0=np.array([np.cos(b)*r0,np.sin(b)*r0]); ca,sa=np.cos(b),np.sin(b); S=lambda v,e:np.sign(v)*abs(v)**e
         x=.004+(.090 if ca>0 else .082)*S(ca,.55); z=.168*S(sa,.60); top=ss(.0,.6,ca); x+=top*(.006*np.exp(-((abs(z)-.085)/.05)**2)-.014*np.exp(-(z/.034)**2)); dn=ss(.03,-.085,x)*ss(.10,.16,abs(z)) # how far down the side
-        hm=hem+.040*np.exp(-(z/.022)**2)*top+.10*ss(-.005,-.088,x)**1.5+.006*np.cos(z*55)*top; row=[]
+        hm=hem+.040*np.exp(-(z/.022)**2)*top+.20*(1-np.sqrt(max(0.,1-min(1.,max(0.,(.085-x)/.170))**2)))+.006*np.cos(z*55)*top; row=[]
         for f in np.linspace(0,1,n):
             g=ss(0,.45,f); y=y0+.022+(hm-y0-.022)*f; zz=z*(1+.020*dn*f+.022*f*top*(abs(z)>.1))+np.sign(z)*dn*.0055*np.cos(2*np.pi*y/.085+1.)*ss(.15,.5,f); xx=x+top*.0035*np.cos(z*75+y*18)*f
             row.append([c0[0]*(1-g)+xx*g,y,c0[1]*(1-g)+zz*g])
