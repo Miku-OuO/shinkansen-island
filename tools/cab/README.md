@@ -1,4 +1,4 @@
-# The driver's cab in Blender (so far the N700S)
+# The driver's cabs in Blender
 - frame.py: the page's own numbers for the cab (cab.js); parts.py: every piece; cab.py: light and the file.
 - `python cab.py OUT look b` quick pictures; `python cab.py ../../cabs` bake (SIZE=2048 SPP=80, about 11 min); `... geo` writes the shapes again with the light of the last bake (only if no shape changed).
 - surf.py PHOTODIR OUT/surf.webp: surfaces from Poly Haven photos (GET=1 fetches them); sheet.html + sheet.mjs: the drawn boards and labels.
@@ -8,3 +8,8 @@
 - Surfaces named `sheet:@...` show the live picture that cabpanel.js draws (lamps, meters, gauge, the radio's read-out). What each breaker feeds: feed() there; what a press does: cabPress in three3d.js.
 - Never give a closed solid a flat map of its own (uv): its two sides would share one patch of light. Leave it None.
 - Groups: static, seat (turns), fold (the folding seat's pan), back (rear wall, turned left for right at the train's other end, so nothing written on it), door (its leaf).
+- `SER=E5` (E6, E7, E8, 500, 800; nothing = N700S) before a command picks the cab. N700S and 800: parts.py (the 800 = the same shapes in its own colours, `warm()` in cab.py, no photo). E5, E6, E7, E8 and 500: parts_e.py, colours in PAL there; frame.py holds their windows, desk and screens. OUT needs cabs/sheet.json copied in first. Files: e5.bin, e5L.webp and so on.
+- surf2.py PHOTODIR E5 OUT.webp: the three rows of surfaces that differ by series (paint, seat cloth, floor), written to cabs/e5s.webp, e7s.webp, e8s.webp.
+- In cabreal.js: KITS says which series uses which kit, CLOTH which surfaces. The page keeps two kits at most (CKIT in three3d.js).
+- `add.part(k, p, r, push, door)`: push = how far a button goes in, as a vector; door = [wide, high, way of the shut leaf, how far it opens]. OCC in parts_e.py = boxes a finger can't reach through (desk, seats).
+- Each of the three lights is kept in /tmp/_cab_*_HASH.npz: a stopped bake goes on where it was. One bake at a time (they share /tmp/_dn.exr).

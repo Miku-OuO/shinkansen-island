@@ -15,7 +15,13 @@ def mat(col, lay):
     if lay == 'metal': p.inputs['Metallic'].default_value = .85 if MODE == 'look' else 0
     if lay == 'glow': m['glow'] = 1
     MATS[k] = m; return m
+def warm(col, name, lay): # the 800: the N700's shapes in the 800's own colours (no photo, estimated after its saloon)
+    R = [(col >> q) & 255 for q in (16, 8, 0)]; v = max(R); s = (v - min(R)) / max(1, v)
+    if lay == 'cloth': return 0x8a332c if v > 70 else 0x5e231f
+    if s > .16 or v < 34 or v > 205 or lay in ('metal', 'glow', 'rubber') or lay.startswith('sheet'): return col
+    k = (1.20, 1.11, .99) if v > 105 else (1.06, .97, .88); g = sum(R) / 3; return sum(int(min(255, g * q)) << b for q, b in zip(k, (16, 8, 0)))
 def add(name, a, col, lay, g='static', look=None, solid=0, d=1., keep=0, at=None, r=None):
+    if SER == '800': col = warm(col, name, lay)
     P, f, uv = a; P = np.asarray(P, float)
     if r is not None: P = rot(P, *r)
     if at is not None: P = P + np.asarray(at)
@@ -78,7 +84,7 @@ if MODE == 'look':
     if 'o' in (sys.argv[4] if len(sys.argv) > 4 else ''): # the cabinet doors off
         for o in OBJ: o.hide_render = o['in'] == 2
     s = render_setup(720, 540, 40); s.cycles.max_bounces = 4; s.view_settings.view_transform = 'AgX'; s.view_settings.exposure = 1.6
-    V = dict(e=((.62, .36, 1.02), (.0, -.42, -.62), 88), m=((.05, .1, .35), (-.80, -.60, .05), 70), i=((.45, .0, .25), (1.3, -.45, -.3), 70), j=((.1, -.35, .55), (.05, -.8, -.7), 80), o=((.25, -.25, -.15), (.33, .75, -.52), 74), w=((.25, -.15, -.45), (.45, -.55, 1.7), 76), f=((.75, .15, 1.35), (1.10, -.65, .4), 58), g=((-.15, .05, .30), (-.78, -.45, -.25), 60), b=((-.62, .30, .92), (.42, -.48, -.75), 78), a=((.30, .28, 1.55), (.22, -.32, -1.0), 84), d=((0, 0, 0), (0.02, -.40, -1.0), 80), r=((-.10, .22, .55), (1.45, -.62, .15), 78), l=((.62, .25, .35), (-.75, -.55, -.15), 74), s=((.85, .2, -.35), (0, -.5, .35), 62), h=((.95, .15, 1.05), (1.15, -.6, .1), 66), c=((.15, -.05, .15), (1.5, -.78, .15), 62), t=((.55, -.1, .80), (1.6, -.55, .86), 78), q=((-.55, -.5, .2), (-.98, -1.0, 1.4), 70), u=((1.0, -.25, -.2), (1.5, -.37, -.2), 34), p=((-.30, -.05, .50), (-.97, -.85, 1.40), 62))
+    V = dict(n=((0, 0, 0), (.45, .28, -1.0), 74), x=((.55, .55, .35), (1.0, -.52, -.70), 50), y=((1.0, .50, .30), (-1.2, -.75, -.35), 70), z=((.35, .5, .75), (-.9, -.55, .55), 80), k=((.15, .45, .10), (-.72, -.62, -.62), 50), v=((-.3, .5, .55), (1.1, -.45, .75), 80), e=((.62, .36, 1.02), (.0, -.42, -.62), 88), m=((.05, .1, .35), (-.80, -.60, .05), 70), i=((.45, .0, .25), (1.3, -.45, -.3), 70), j=((.1, -.35, .55), (.05, -.8, -.7), 80), o=((.25, -.25, -.15), (.33, .75, -.52), 74), w=((.25, -.15, -.45), (.45, -.55, 1.7), 76), f=((.75, .15, 1.35), (1.10, -.65, .4), 58), g=((-.15, .05, .30), (-.78, -.45, -.25), 60), b=((-.62, .30, .92), (.42, -.48, -.75), 78), a=((.30, .28, 1.55), (.22, -.32, -1.0), 84), d=((0, 0, 0), (0.02, -.40, -1.0), 80), r=((-.10, .22, .55), (1.45, -.62, .15), 78), l=((.62, .25, .35), (-.75, -.55, -.15), 74), s=((.85, .2, -.35), (0, -.5, .35), 62), h=((.95, .15, 1.05), (1.15, -.6, .1), 66), c=((.15, -.05, .15), (1.5, -.78, .15), 62), t=((.55, -.1, .80), (1.6, -.55, .86), 78), q=((-.55, -.5, .2), (-.98, -1.0, 1.4), 70), u=((1.0, -.25, -.2), (1.5, -.37, -.2), 34), p=((-.30, -.05, .50), (-.97, -.85, 1.40), 62))
     for k in (sys.argv[3] if len(sys.argv) > 3 else 'ba'):
         [bpy.data.objects.remove(o) for o in list(bpy.data.objects) if o.type == 'CAMERA']; camera(*V[k]); s.render.filepath = f'{OUT}/look_{k}.png'; bpy.ops.render.render(write_still=True); log('looked', k)
     sys.exit()
@@ -129,13 +135,16 @@ if MODE != 'geo':
     from kit import denoise
     cam = bpy.data.cameras.new('pano'); co = bpy.data.objects.new('pano', cam); bpy.context.collection.objects.link(co); cam.type = 'PANO'; cam.panorama_type = 'EQUIRECTANGULAR' if hasattr(cam, 'panorama_type') else None
     co.location = (.25, .25, .02); co.rotation_euler = (math.pi / 2, 0, 0)
+    import hashlib; HH = hashlib.md5(np.round(loops(me, 'uv', 2, me.uv_layers['L'].data), 4).tobytes() + np.round(verts(J), 4).tobytes() + repr([(i[1], i[2], i[5]) for i in INFO]).encode() + f'{SIZE} {SPP}'.encode()).hexdigest()[:12]
     for k in ('sky', 'lamp', 'scr'):
+        CK = f'/tmp/_cab_{NAME}_{k}_{HH}.npz' # a light that is done is kept: a stopped run goes on where it was
+        if os.path.exists(CK): z_ = np.load(CK); CH.append(z_['c']); ENV.append(z_['e']); log('light', k, 'kept'); continue
         sky(1.4 if k == 'sky' else 0); [setattr(o, 'hide_render', not q.startswith(k)) for q, o in L.items()]
         s.render.resolution_x, s.render.resolution_y = 256, 128; s.cycles.samples = 200; s.camera = co; s.render.image_settings.file_format = 'OPEN_EXR'; s.render.filepath = f'/tmp/_env_{NAME}_{k}.exr'; bpy.ops.render.render(write_still=True); e = bpy.data.images.load(s.render.filepath, check_existing=False); px = np.empty(256 * 128 * 4, 'f4'); e.pixels.foreach_get(px); ENV.append(px.reshape(128, 256, 4)[::-1, :, :3].mean(-1))
         s.cycles.samples = SPP; SP[1].hide_render = False; img.pixels.foreach_set(np.zeros(SIZE * SIZE * 4, 'f4'))
         for q in (SP[0], SP[1], SP[2]): SP[1].hide_render = q is SP[2]; bpy.ops.object.select_all(action='DESELECT'); q.select_set(True); bpy.context.view_layer.objects.active = q; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, use_clear=False, margin=4, margin_type='EXTEND')
         SP[1].hide_render = False
-        px = np.empty(SIZE * SIZE * 4, 'f4'); img.pixels.foreach_get(px); q = px.reshape(SIZE, SIZE, 4)[::-1, :, :3].mean(-1); CH.append(denoise(q)); log('light', k, 'mean', q[q > 0].mean(), 'high', np.percentile(q[q > 0], 99))
+        px = np.empty(SIZE * SIZE * 4, 'f4'); img.pixels.foreach_get(px); q = px.reshape(SIZE, SIZE, 4)[::-1, :, :3].mean(-1); CH.append(denoise(q)); np.savez(CK + '.tmp.npz', c=CH[-1].astype('f4'), e=ENV[-1].astype('f4')); os.replace(CK + '.tmp.npz', CK); log('light', k, 'mean', q[q > 0].mean(), 'high', np.percentile(q[q > 0], 99))
     np.savez(f'/tmp/_cab_{NAME}.npz', L=np.array(CH, 'f4'), E=np.array(ENV, 'f4'))
 Q = np.load(f'/tmp/_cab_{NAME}.npz'); G = [float(np.percentile(c[c > 0], 99.3)) for c in Q['L']]
 Image.fromarray(np.stack([np.clip(np.sqrt(np.clip(c / g, 0, 1)) * 255 + .5, 0, 255) for c, g in zip(Q['L'], G)], -1).astype('uint8')).save(f'{OUT}/{NAME}L.webp', quality=90, method=6)
