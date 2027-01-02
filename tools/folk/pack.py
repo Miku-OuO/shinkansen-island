@@ -1,4 +1,5 @@
 from wd import *
+LAY.update(suit=(6,23,9,9),coat=(15,25,9,7),front=(29.2,19.3,2.7,5.0),swt=(24,25,8,7),rib=(10.1,17.1,5.7,1.8)); CH['swt']=3; CH['suit']=3; CH['coat']=3
 import gzip,glob
 ORD=['irisF','irisM','lineF','lineM','lashF','lashM','browF','browM']
 H={'joints':[[round(float(q),4) for q in JF[b]] for b in BN],'par':[BN.index(PAR[b]) if PAR[b] else -1 for b in BN],'names':BN,'parts':{}}; B=bytearray()
