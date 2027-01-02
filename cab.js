@@ -6,7 +6,7 @@ export const XC = .32, EYE = 3.1, FLOOR = -1.15, LOW = 1.35 - EYE, ZB = 1.72; //
 const SILL = -.3, ZF = -1.8, PI = Math.PI, R = d => d * PI / 180;
 export const floorY = z => { const u = Math.max(0, Math.min(1, (z - .84) / .66)); return FLOOR + (LOW - FLOOR) * u; }; // walking height over the steps
 // where you can't walk (x0, x1, z0, z1): the two seats, the desk and housing, the side consoles, the narrowing walls
-export const SOLIDS = [[-.33, .33, -.4, .52], [.92, 1.5, -.4, .52], [-9, 9, -9, -.02], [-9, -.33, -9, .66], [1.42, 9, -9, 9], [-9, -.86, -9, 9]];
+export const SOLIDS = [[-.33, .33, -.4, .52], [.92, 1.5, -.4, .52], [-9, 9, -9, -.02], [-9, -.33, -9, .66], [1.42, 9, -9, 9], [-9, -.86, -9, 9], [-9, -.70, 1.2, 9]];
 export const SEAT = [0, .12];
 const tab = (k, z) => { let i = 0; while (i < k.length - 2 && z > k[i + 1][0]) i++; const a = k[i], b = k[i + 1], u = Math.max(0, Math.min(1, (z - a[0]) / (b[0] - a[0]))), s = j => { const p = k[Math.max(0, j - 1)], q = k[Math.min(k.length - 1, j + 1)]; return (q[1] - p[1]) / (q[0] - p[0]); }, h = b[0] - a[0], u2 = u * u, u3 = u2 * u;
   return (2 * u3 - 3 * u2 + 1) * a[1] + (u3 - 2 * u2 + u) * h * s(i) + (-2 * u3 + 3 * u2) * b[1] + (u3 - u2) * h * s(i + 1); };

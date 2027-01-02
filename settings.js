@@ -38,7 +38,7 @@
   const sl = (k, t, min, max, step, sub) => `<label class="r"><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}"><output data-o="${k}"></output></label>`;
   el.innerHTML = `<div class="bx"><h2>設定<button class="x" aria-label="關閉">×</button></h2>
 <h3>操作方向</h3>${sw('invY', '上下反轉', '看上看下的方向相反，手指和滑鼠都適用')}${sw('invX', '左右反轉', '轉左轉右的方向相反，手指和滑鼠都適用')}
-<h3>視角與走路</h3>${sl('sens', '視角靈敏度', 30, 250, 5, '手指拖動或滑鼠移動時畫面轉多快')}${sl('walk', '走路速度', 50, 200, 5, '在車廂內走動的速度')}${sl('cabZ', '駕駛室視野', 0, 100, 5, '數字越大越靠近車窗；在駕駛室也能用雙指或滑鼠滾輪縮放')}
+<h3>視角與走路</h3>${sl('sens', '視角靈敏度', 30, 250, 5, '手指拖動或滑鼠移動時畫面轉多快')}${sl('walk', '走路速度', 50, 200, 5, '車廂、月台和車站裡走動的速度')}${sl('cabZ', '駕駛室視野', 0, 100, 5, '數字越大越靠近車窗；在駕駛室也能用雙指或滑鼠滾輪縮放')}
 <h3>自己的樣子</h3><label class="r"><span>在車裡看得到自己<small>低頭和照鏡子時看得到，坐下、走路、駕駛都會跟著動</small></span><select data-k="me"><option value="m">男生</option><option value="f">女生</option><option value="off">不顯示</option></select></label>
 <h3>畫面</h3><label class="r"><span>3D 畫質<small>自動：畫面變慢時先降低遠景的清晰度，順了再調回來</small></span><select data-k="qual"><option value="auto">自動</option><option value="high">高</option><option value="mid">中</option><option value="low">低</option></select></label>${sw('fps', '顯示 fps', '在上方用一小行顯示每秒畫了幾格')}
 <div class="r" id="rec" hidden><span>掉格紀錄<small>開著 fps 顯示時，變慢的時刻會記在這支手機裡，不會傳出去</small></span><button class="cp">複製</button></div>

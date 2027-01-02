@@ -61,6 +61,7 @@
     const gear = osc(mesh), rip = osc('sine'), pwm = [0, 1, 2, 3, 4].map(() => osc('sine'));
     const pbeat = G(1, bus), pass = layer(w2, [F('highpass', 350, .7), F('bandpass', 1300, .45)], pbeat), pcar = lfo(4, 0, pbeat.gain);
     const rub = layer(w1, [F('bandpass', 3300, 1.4)]), air = layer(w2, [F('highpass', 2300, .7)]), ac = layer(pk, [F('bandpass', 620, .45)]), hump = layer(pk, [F('bandpass', 420, .7)]);
+    const fan = layer(src(P, 1.7), [F('bandpass', 760, .55), F('lowpass', 2600, .5)]); // the cab's air conditioning, close to your ears
     const rain = layer(w1, [F('highpass', 4000, .7)]), crowd = layer(pk, [F('bandpass', 700, 1)]);
 
     const last = new Map(), set = (p, v, k = .2) => { const o = last.get(p); if (o !== undefined && Math.abs(o - v) < 1e-5 + Math.abs(v) * 1e-3) return; last.set(p, v); p.setTargetAtTime(v, C.currentTime, k); };
@@ -101,7 +102,7 @@
       if (V > 8) M.moved = true; else if (M.moved && V === 0) { M.moved = false; puff(air, (inn ? .035 : .09) * near, .04, .3, .22); }
       if (M.tun !== null && !!s.tun !== M.tun && V > 60) { const h = cl(v) * (inn ? .75 : .9); puff(hump, s.tun ? h : h * .4, .05, .16, .22); } // pressure push going into a tunnel, a lighter one coming out
       M.tun = !!s.tun;
-      set(ac.g, (inn ? .024 * S.ac : .012 * near) * (1 - .7 * cl(v)), .5);
+      set(ac.g, s.fan === 0 ? 0 : (inn ? .024 * S.ac : .012 * near) * (1 - .7 * cl(v)), .5); set(fan.g, s.fan ? .085 : 0, .45);
 
       // a train going by: the cars beat past and the pitch falls as it leaves
       set(pass.g, (inn ? .55 : 1.1) * (s.pass || 0), .05); set(pass.f[1], 1300 * cl(s.passDop || 1, .6, 1.6), .06); set(pcar.f, cl((s.passRel || 0) / 3.6 / 25, .5, 12)); set(pcar.g, .3);
