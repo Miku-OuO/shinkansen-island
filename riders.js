@@ -3,6 +3,7 @@
 //
 // A plan is made once per train and car: who sits in which seat between which two stops. Where somebody is at any moment is worked out from the
 // clock alone (nothing is remembered from one frame to the next except the small easing of the arms and head).
+import { unlike } from './folk.js?v=9';
 import { rng, makePerson, guest, originOf, POSE, PHONE, JN, NP, walkPose, pack, sitY, seatHip } from './people.js?v=38';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sm = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, mix = (a, b, u) => a + (b - a) * u, hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
@@ -51,7 +52,7 @@ export function makePlan(id, v, ev, names, { cls = 'o', cap = 1e3, pax, cold, ho
       for (const b of Y.blocks) { if (keep.has(b)) continue; const fr = b.S.filter(s => !at[s.k]); if (!fr.length) continue; let i0 = -1; for (let i = b.S.length - 1; i >= 0 && !at[b.S[i].k]; i--) i0 = i; if (i0 < 0) continue; const m = b.S.length - i0; if (m < Math.min(g.n, b.S.length)) continue; const lim = Math.min(E - 1, ...b.S.map(s => at[s.k] ? at[s.k].a : 99)); if (lim <= e) continue; // whoever sits by the aisle leaves no later than the ones further in
           const own = i0 === 0; let sc = R() * 2.2 + (g.n === 1 ? (own ? 1.5 : -.9 * i0) : own ? 2 : 0) - (lim < a ? .5 : 0) - Math.max(0, m - g.n) * (g.n > 1 ? .35 : 0); if (sc > bs) { bs = sc; best = { b, i0, lim }; } }
       if (!best) { if (g.n > 1) continue; break; } a = Math.min(a, best.lim); const L = g.L.slice(); let b = best.b, i = best.i0, grp = []; if (g.n === 1 && i === 0 && b.S.length > 1 && R() < .22) i = b.S.length - 1; // some prefer the aisle
-      while (L.length && b) { for (; i < b.S.length && L.length; i++) { const s = b.S[i], p = L.shift(), r = { p, s, b: e, a, g: grp, id: recs.length, cur: null }; at[s.k] = r; recs.push(r); grp.push(r); more--; left++; } if (L.length) { const nx = Y.blocks.filter(q => !keep.has(q) && q.S.every(s => !at[s.k]) && Math.abs(q.x - b.x) < 1.5).sort((x, y) => Math.abs(x.side - b.side) - Math.abs(y.side - b.side))[0]; b = nx; i = 0; } } } }
+      while (L.length && b) { for (; i < b.S.length && L.length; i++) { const s = b.S[i], p = L.shift(), _ = unlike(p, Y.S.filter(q => q && at[q.k] && Math.abs(q.x - s.x) < 1.35).map(q => at[q.k].p)), r = { p, s, b: e, a, g: grp, id: recs.length, cur: null }; at[s.k] = r; recs.push(r); grp.push(r); more--; left++; } if (L.length) { const nx = Y.blocks.filter(q => !keep.has(q) && q.S.every(s => !at[s.k]) && Math.abs(q.x - b.x) < 1.5).sort((x, y) => Math.abs(x.side - b.side) - Math.abs(y.side - b.side))[0]; b = nx; i = 0; } } } }
   if (guests) seatGuests(recs, guests);
   return P; }
 

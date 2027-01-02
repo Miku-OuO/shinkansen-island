@@ -5,7 +5,7 @@ def sheet(cell,rows_top,kind):
     F=lambda z,y_,b=0: (((z+.17)/.12+(2.9 if b else 0))*k,((rows_top-y_)/.12)*k); SL=lambda a,z: ((5.85+(a/np.pi*.5+.5)*2.3)*k,((z-.10)/.12)*k)
     ln=lambda pts,c=.36,wd=.0030: d.line(pts,fill=c,width=max(1,int(wd/.12*k)),joint='curve'); soft=lambda pts,a=.12,wd=.012: e.line(pts,fill=a,width=int(wd/.12*k),joint='curve')
     cur=lambda f,n=24: [f(t) for t in np.linspace(0,1,n)]
-    hem=.795 if kind=='suit' else .59; bt=1.083 if kind=='suit' else 1.07
+    hem=.795 if kind=='suit' else .555; bt=1.083 if kind=='suit' else 1.07
     # front edge: left over right, rounded at the hem
     ln([F(.006,bt+.01),F(.006,hem-.01)])
     B=[1.060,.965] if kind=='suit' else [1.05,.93,.81,.70]
@@ -14,8 +14,6 @@ def sheet(cell,rows_top,kind):
         py=.905 if kind=='suit' else .83; q=[F(s*.052,py),F(s*.118,py+.008),F(s*.119,py-.028),F(s*.053,py-.036),F(s*.052,py)]; d.polygon(q[:-1],fill=.78); ln(q,.42,.0022); soft([F(s*.052,py-.04),F(s*.118,py-.032)],.10,.008)
         ln(cur(lambda t:F(s*(.074+.006*np.sin(t*3)),1.16-.24*t)),.60,.0016)
         soft(cur(lambda t:F(s*(.105-.05*t),1.20-.13*t)),.09,.012); soft(cur(lambda t:F(s*(.02+.075*t),1.055+.05*t)),.10,.009); soft(cur(lambda t:F(s*(.018+.06*t),1.045-.035*t)),.08,.010)
-    P_=[(.004,1.083),(.066,1.205),(.083,1.300),(.058,1.312),(.060,1.345),(.040,1.375)] if kind=='suit' else [(.004,1.07),(.075,1.200),(.095,1.305),(.066,1.318),(.068,1.350),(.045,1.378)]
-    for s in(-1,1): d.polygon([F(s*z,y_) for z,y_ in P_]+[F(s*.02,1.38),F(0,1.08)],fill=.855); ln([F(s*z,y_) for z,y_ in P_],.33,.0034); ln([F(s*P_[2][0],P_[2][1]),F(s*.052,P_[3][1]-.004)],.33,.0030)
     ln([F(0,1.38,1),F(0,hem-.01,1)],.50,.0020); soft([F(0,.99,1),F(0,hem,1)],.10,.010)
     for s in(-1,1): ln(cur(lambda t:F(s*(.10-.035*np.sin(t*2)),1.27-.5*t,1)),.60,.0016); soft(cur(lambda t:F(s*(.03+.08*t),1.05+.07*t*t,1)),.10,.012); soft(cur(lambda t:F(s*(.13-.07*t),1.24-.10*t,1)),.09,.012)
     if kind=='coat':
@@ -53,14 +51,26 @@ def knit_(): # a sweater: ribbed hem, cuffs and collar, three cables down the fr
     co=(v>6.0); a=np.where(co,.70+.17*(.5+.5*np.sin(u*2*np.pi*8.33)),a)
     X0,Y0,_,_=cell_('swt'); A[Y0:Y0+H,X0:X0+W,:3]=np.clip(a,0,1)[...,None]; A[Y0:Y0+H,X0:X0+W,3]=1
 knit_()
+def strips(): # the edges of lapels and collars: a line along the outside, a soft shade along the fold, a line at each end
+    for cell,u0,wd,ht,base,dark in(('knit',0,1.,4.,np.array([.845]*3),np.array([.33]*3)),('shirt',2.,1.,3.,np.array([.955,.965,.99]),np.array([.60,.64,.76]))):
+        X0,Y0,_,_=cell_(cell); W,H=int(wd*Q),int(ht*Q); v,u=np.mgrid[0:H,0:W]; u=(u/Q-.05)/.90; v=v/Q; a=np.ones((H,W,1))*base; k=(1-ss(0,.30,u))[...,None]; a=a*(1-.10*k); e=np.exp(-((u-.955)/.035)**2); e=np.maximum(e,ss(.96,.99,u)*.55)
+        ends=[1.90] if cell=='knit' else [.055,2.945]; ends=ends+[2.10,3.86] if cell=='knit' else ends
+        for q in ends: e=np.maximum(e,.75*np.exp(-((v-q)/.022)**2))
+        e=e[...,None]; a=a*(1-e)+dark*e; A[Y0:Y0+H,X0+int(u0*Q):X0+int(u0*Q)+W,:3]=a; A[Y0:Y0+H,X0+int(u0*Q):X0+int(u0*Q)+W,3]=1
+    X0,Y0,_,_=cell_('shirt'); W,H=int(2*Q),int(3*Q); im=Image.new('RGB',(W*2,H*2),(247,249,254)); d=ImageDraw.Draw(im); F=lambda z,y:((z+.09)/.18*W*2,(1.40-y)/.36*H*2) # a white blouse: placket, buttons, soft folds
+    for s in(-1,1): d.polygon([F(s*.09,1.40),F(s*.040,1.40),F(s*.046,1.04),F(s*.09,1.04)],fill=(222,228,243)); d.line([F(s*.010,1.40),F(s*.010,1.04)],fill=(196,204,226),width=5)
+    for i,(z0,y0,z1,y1) in enumerate([(.014,1.30,.036,1.24),(-.016,1.27,-.040,1.20),(.014,1.19,.034,1.15),(-.014,1.16,-.032,1.11)]): d.line([F(z0,y0),F((z0+z1)/2,(y0+y1)/2-.006),F(z1,y1)],fill=(214,221,239),width=12,joint='curve')
+    for y in(1.315,1.262,1.209,1.156,1.103): cx,cy=F(0,y); d.ellipse([cx-9,cy-9,cx+9,cy+9],fill=(206,213,232),outline=(168,178,206),width=3)
+    A[Y0:Y0+H,X0:X0+W,:3]=np.asarray(im.filter(ImageFilter.GaussianBlur(1.2)).resize((W,H),Image.LANCZOS)).astype(float)/255; A[Y0:Y0+H,X0:X0+W,3]=1
 # nothing but plain skin where clothes hide the body
 for k in('skinF','skinM'):
     X0,Y0,w,h=cell_(k); c=A[Y0:Y0+h,X0:X0+w,:3]; med=np.median(c.reshape(-1,3),0); bad=(c[...,0]-c[...,2]<.06)|(c.max(-1)<.45); bad=np.asarray(Image.fromarray((bad*255).astype('u1')).filter(ImageFilter.MaxFilter(31)))>0; c[bad]=med; A[Y0:Y0+h,X0:X0+w,:3]=c
-sheet('suit',1.385,'suit'); sheet('coat',1.385,'coat'); front()
+sheet('suit',1.385,'suit'); sheet('coat',1.385,'coat'); front(); strips()
 
-for k in('vest','shirt'): # the blue shade in the white shirt is too strong
-    X0,Y0,w,h=cell_(k); c=A[Y0:Y0+h,X0:X0+w,:3]; m=(ss(.10,.30,c[...,2]-c[...,0])*ss(.38,.55,c[...,2]))[...,None]; A[Y0:Y0+h,X0:X0+w,:3]=c*(1-m)+(np.array([.80,.83,.93])+.06*c)*m
+for k in('vest',): # the blue shade in the white shirt is too strong
+    X0,Y0,w,h=cell_(k); c=A[Y0:Y0+h,X0:X0+w,:3]; l=c.max(-1,keepdims=True); m=(ss(.02,.10,c[...,2]-c[...,0])*ss(.38,.55,c[...,2]))[...,None]; A[Y0:Y0+h,X0:X0+w,:3]=c*(1-m)+(np.array([.955,.965,.99])*(.55+.45*np.clip(l,0,1))*(.80+.20*np.clip(c[...,:1]/np.maximum(l,.01),0,1)))*m
 
+X0,Y0,w,h=cell_('vest'); c=A[Y0:Y0+h,X0:X0+w,:3]; m=ss(.62,.45,c.max(-1))[...,None]; A[Y0:Y0+h,X0:X0+w,:3]=c*(1-m)+np.array([.80,.82,.88])*m # the dark inside of the collar
 X0,Y0,w,h=cell_('rib'); v,u=np.mgrid[0:h,0:w]/Q; r=(.5+.5*np.sin(u*2*np.pi*7.69))[...,None] # ribs in white
 A[Y0:Y0+h,X0:X0+w,:3]=np.array([.885,.88,.90])*(1-r)+np.array([.985,.98,.975])*r; A[Y0:Y0+h,X0:X0+w,3]=1
 X0,Y0,w,h=cell_('neck'); c=A[Y0:Y0+h,X0:X0+w,:3]; l=c.max(-1,keepdims=True); A[Y0:Y0+h,X0:X0+w,:3]=np.clip(np.array([.80,.16,.24])*np.clip(l,.15,1)*1.02+np.maximum(0,l-.9)*.3,0,1) # the ribbon at the collar: red, like the band of the cap
