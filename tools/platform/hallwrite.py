@@ -4,10 +4,21 @@ D, NAME = sys.argv[1:3]; Q = np.load(os.path.join(D, 'light.npz')); OUT = os.pat
 P = np.stack([Q['pts%d' % k] for k in CH], 1); IM = {}
 # the walls: each point's value is one guess among 320 rays, and two pieces that meet have a point each in the same place. Points on one plane are evened out with their neighbours,
 # those within .9 m the most, and only with values like their own, so the shade beside a poster or in a corner stays
+def lone(p, N, V):
+    # a wall's points stand almost a metre apart: one that lies behind a poster's frame or a lamp is dark and smears that dark over all the triangles round it. A point may be darker than the others
+    # only if its whole row is (along the floor, under the ceiling) or its whole column (in a corner)
+    from scipy.spatial import cKDTree as KD; T = KD(np.c_[p, N * 9]); out = V.copy(); ax = np.stack([N[:, 2], 0 * N[:, 0], -N[:, 0]], 1); up = np.abs(N[:, 1]) < .3
+    for i, L in enumerate(T.query_ball_point(np.c_[p, N * 9], 4.6)):
+        if not up[i] or len(L) < 6: continue
+        L = np.array(L); d = p[L] - p[i]; h = d @ ax[i]; y = d[:, 1]; L_ = np.abs(d @ N[i]) < .012; row = L_ & (np.abs(y) < .16); col = L_ & (np.abs(h) < .16)
+        if row.sum() < 3: continue
+        r = np.percentile(V[L[row]], 78, 0); c = np.percentile(V[L[col]], 92, 0) if col.sum() > 2 else r; out[i] = np.maximum(V[i], np.minimum(r, c) * .95)
+    print('lone points lifted', (out > V * 1.05 + 1e-4).any(1).sum(), 'of', len(V)); return out
 def even(k, o, n):
     import base64; from scipy.spatial import cKDTree as KD; m = JM[k]; p = np.frombuffer(base64.b64decode(m['p']), '<f4').reshape(-1, 3).astype(float); i = np.frombuffer(base64.b64decode(m['i']), '<u4').reshape(-1, 3).astype(int); t = p[i]; f = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); N = np.zeros_like(p)
     for j in range(3): np.add.at(N, i[:, j], f)
     N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12; R = .9 if k in ('nw', 'fw') else .3; T = KD(np.c_[p, N * 3 * R]); V = P[o:o + n]; L = T.query_pairs(R * 1.0, output_type='ndarray'); a, b = L[:, 0], L[:, 1]; ok = (np.abs(((p[a] - p[b]) * N[a]).sum(1)) < .012) & ((N[a] * N[b]).sum(1) > .995); a, b = a[ok], b[ok]; d2 = ((p[a] - p[b]) ** 2).sum(1) / (.45 * R) ** 2
+    if k in ('nw', 'fw'): V = lone(p, N, V)
     same = d2 < 1e-4; print(k, 'pairs', len(a), 'in one place', same.sum(), 'their difference', np.median(np.abs(V[a[same]] - V[b[same]]) / (V[a[same]] + V[b[same]] + .02) * 2, 0).round(3) if same.any() else '')
     for it, sg in enumerate((.30, .22, .16)):
         r = np.abs(np.log((V[a] + .03) / (V[b] + .03))); w = np.exp(-d2[:, None] - (r / sg) ** 2); w = np.where(same[:, None], 1., w); W = np.ones_like(V); S = V.copy()
