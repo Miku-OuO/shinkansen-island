@@ -30,13 +30,13 @@ export function put(b, K, near, set, z, mir, pt, cellUV) { const s = K.S[(near ?
   for (let t = 0; t < s.nt * 3; t += 3) mir ? b.I.push(o + s.i[t], o + s.i[t + 2], o + s.i[t + 1]) : b.I.push(o + s.i[t], o + s.i[t + 1], o + s.i[t + 2]); }
 // the light that was worked out in Blender takes the place of most of the page's own: the shape of the shadows comes from the map, how
 // bright and what colour it is (day, night, tunnel) still from the lamps of the car
-export function kitMat(K, sheet) { if (mats[K.k]) return mats[K.k]; const m = new T.MeshLambertMaterial({ vertexColors: true, map: K.map }), B = K.mapB ? 1 : 0, M = K.mask ? 1 : 0, u = { tPrint: { value: sheet }, tLit: { value: K.light }, tB: { value: K.mapB || null }, tMask: { value: K.mask }, rB: { value: K.mt[0] / K.mt[1] }, wB: { value: new T.Vector3(...(K.w || [1, 1, 1])) }, c1: { value: hexL(K.c1 || 0) }, c2: { value: hexL(K.c2 || 0) } };
+export function kitMat(K, sheet) { if (mats[K.k]) return mats[K.k]; const m = new T.MeshLambertMaterial({ vertexColors: true, map: K.map }), B = K.mapB ? 1 : 0, M = K.mask ? 1 : 0, u = { tPrint: { value: sheet }, tLit: { value: K.light }, tB: { value: K.mapB || null }, tMask: { value: K.mask }, rB: { value: K.mt[0] / K.mt[1] }, wB: { value: new T.Vector3(...(K.w || [1, 1, 1])) }, c1: { value: hexL(K.c1 || 0) }, c2: { value: hexL(K.c2 || 0) }, kGn: { value: +K.gain.toFixed(2) } /* a number of the kit's, not text in the shader: all kits share theirs */ };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fb; attribute vec2 lu; varying float vFb; varying vec2 vLu;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvFb = fb; vLu = lu;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFb; varying vec2 vLu; uniform sampler2D tPrint, tLit, tB, tMask; uniform float rB; uniform vec3 wB, c1, c2;').replace('#include <map_fragment>', `vec4 tx2 = vec4( 0.0 ); if ( vFb > 1.5 ) tx2 = texture2D( tPrint, vMapUv ); else if ( vFb > 0.5 ) { vec3 cA; vec2 uB = vMapUv * rB;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFb; varying vec2 vLu; uniform sampler2D tPrint, tLit, tB, tMask; uniform float rB, kGn; uniform vec3 wB, c1, c2;').replace('#include <map_fragment>', `vec4 tx2 = vec4( 0.0 ); if ( vFb > 1.5 ) tx2 = texture2D( tPrint, vMapUv ); else if ( vFb > 0.5 ) { vec3 cA; vec2 uB = vMapUv * rB;
 ${M ? 'vec3 mk = texture2D( tMask, vLu ).rgb * step( 0.0, vLu.x );' : ''}${B ? ` if ( vLu.x < -1.5${M ? ' || mk.r > 0.5' : ''} ) cA = texture2D( tB, uB ).rgb * wB; else` : ''} cA = texture2D( map, vMapUv ).rgb; // one of the two cloths, never both
 ${M ? 'cA = mix( mix( cA, c1, mk.g ), c2, mk.b );' : ''} diffuseColor.rgb *= cA; }`)
       .replace('#include <color_fragment>', '#include <color_fragment>\nif ( vFb > 1.5 ) { if ( tx2.a < 0.35 ) discard; diffuseColor.rgb = tx2.rgb * vColor; }')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float sl = 1.0; if ( vLu.x > -0.5 ) { sl = texture2D( tLit, vLu ).r; sl *= sl * ${K.gain.toFixed(2)}; } vec3 up = ambientLightColor;
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float sl = 1.0; if ( vLu.x > -0.5 ) { sl = texture2D( tLit, vLu ).r; sl *= sl * kGn; } vec3 up = ambientLightColor;
 #if NUM_HEMI_LIGHTS > 0
 up += mix( hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor, 0.9 );
 #endif
@@ -44,4 +44,4 @@ up += mix( hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor, 0.
 up += directionalLights[ 0 ].color * 0.8;
 #endif
 reflectedLight.indirectDiffuse = up * BRDF_Lambert( diffuseColor.rgb ) * sl; reflectedLight.directDiffuse *= 0.22; }`); };
-  m.userData.tl = K.mt[0]; m.customProgramCacheKey = () => 'seatkit' + K.gain + B + M; return (mats[K.k] = m); }
+  m.userData.tl = K.mt[0]; m.customProgramCacheKey = () => 'seatkit' + B + M; return (mats[K.k] = m); }

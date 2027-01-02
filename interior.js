@@ -4,7 +4,7 @@
 // Everything of one car is a handful of draws: a "Bag" collects parts with a colour per vertex and one number that says how a face is
 // coloured: 0 plain, 1 with the bag's fabric or floor pattern, 2 with a cell of the printed sheet (posters, signs, table labels).
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { kitOf, loadKit, put, kitMat } from './seats.js?v=5';
+import { kitOf, loadKit, put, kitMat } from './seats.js?v=6';
 const PI = Math.PI, rnd = s => () => { s = Math.imul(s ^ s >>> 15, 1 | s); s = s + Math.imul(s ^ s >>> 7, 61 | s) ^ s; return ((s ^ s >>> 14) >>> 0) / 4294967296; };
 const E_ = new T.Euler(), Q_ = new T.Quaternion(), V1 = new T.Vector3(), V2 = new T.Vector3(1, 1, 1);
 export const mx = (x, y, z, rx = 0, ry = 0, rz = 0) => new T.Matrix4().compose(V1.set(x, y, z), Q_.setFromEuler(E_.set(rx, ry, rz)), V2);
@@ -132,7 +132,8 @@ function cell(k, w, h, f) { CELLS[k] = { k, w, h, f, s: CK(k), x: 0, y: 0 }; }
 function layCells() { let x = 0, y = 0, r = 0; for (const c of Object.values(CELLS).sort((a, b) => b.h * b.s - a.h * a.s)) { const w = c.w * c.s, h = c.h * c.s; if (x + w > AS) { x = 0; y += r + 4; r = 0; } c.x = x; c.y = y; x += w + 4; r = Math.max(r, h); } AH = Math.ceil((y + r) / 4) * 4; }
 const cellUV = k => { if (!AH) layCells(); const c = CELLS[k], e = .5 * c.s; return [(c.x + e) / AS, 1 - (c.y + c.h * c.s - e) / AH, (c.x + c.w * c.s - e) / AS, 1 - (c.y + e) / AH]; };
 export const hasCell = k => !!CELLS[k];
-const fit = (g, s, x, y, max, px, w = 'bold') => { for (; px > 5; px--) { g.font = `${w} ${px}px "Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif`; if (g.measureText(s).width <= max) break; } g.fillText(s, x, y); };
+// the largest size that fits: measured once, then tried from just above what that says (every size tried is work for the browser)
+const fit = (g, s, x, y, max, px, w = 'bold') => { const at = p => { g.font = `${w} ${p}px "Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif`; return g.measureText(s).width; }; if (px > 5) { const l = at(px); if (l > max) { px = Math.max(Math.min(6, px - 1), Math.min(px - 1, Math.ceil(px * max / l) + 1)); for (; px > 5; px--) if (at(px) <= max) break; } } g.fillText(s, x, y); };
 const round = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
 const man = (g, x, y, s, skirt) => { g.beginPath(); g.arc(x, y - s * .38, s * .1, 0, 7); g.fill(); g.beginPath(); if (skirt) { g.moveTo(x - s * .08, y - s * .25); g.lineTo(x + s * .08, y - s * .25); g.lineTo(x + s * .2, y + s * .12); g.lineTo(x - s * .2, y + s * .12); } else { g.rect(x - s * .12, y - s * .25, s * .24, s * .4); } g.fill(); g.fillRect(x - s * .09, y + s * .1, s * .07, s * .32); g.fillRect(x + s * .02, y + s * .1, s * .07, s * .32); };
 const arrow = (g, x, y, s, a) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -s / 2); g.lineTo(s * .42, 0); g.lineTo(s * .14, 0); g.lineTo(s * .14, s / 2); g.lineTo(-s * .14, s / 2); g.lineTo(-s * .14, 0); g.lineTo(-s * .42, 0); g.fill(); g.restore(); };
@@ -170,7 +171,10 @@ poster('p1', 190, 134, ['#2b3e73', '#c2688a', '#f6c178'], ['#6b4a78', '#3c3058',
 poster('p2', 190, 134, ['#3f8fcf', '#a9dcec', '#e6f4ef'], ['#2f8aa0', '#1f6c88', '#e9d9ae'], '海が見える席。', '窓側をえらぶ、それだけの旅。', (g, w, h) => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(130, h * .55); g.lineTo(140, h * .36); g.lineTo(146, h * .55); g.fill(); });
 poster('p3', 134, 180, ['#8fa9c8', '#d9e4ee', '#f7f9fb'], ['#c6d5e4', '#e4ecf3', '#ffffff'], '雪、見にいこう', '冬の東北・北陸', (g, w, h, R) => { g.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 70; i++) { g.beginPath(); g.arc(R() * w, R() * h, .8 + R() * 1.6, 0, 7); g.fill(); } g.fillStyle = '#4a3b34'; g.fillRect(40, 128, 46, 24); g.fillStyle = '#fbfcfd'; g.beginPath(); g.moveTo(32, 130); g.lineTo(63, 106); g.lineTo(94, 130); g.fill(); g.fillStyle = '#ffd070'; g.fillRect(50, 136, 8, 8); g.fillRect(68, 136, 8, 8); });
 poster('p4', 134, 180, ['#10183a', '#3a3a70', '#d98a6a'], ['#1d2246', '#12162f', '#0a0d1e'], '街の灯り', 'きょうの終点、あしたの始まり', (g, w, h, R) => { for (let i = 0; i < 9; i++) { const x = i * 15, H = 26 + R() * 44; g.fillStyle = '#0c1026'; g.fillRect(x, h - H, 13, H); g.fillStyle = '#ffd98a'; for (let y = h - H + 4; y < h - 4; y += 6) for (let q = 0; q < 3; q++) if (R() < .5) g.fillRect(x + 2 + q * 4, y, 2, 3); } });
-let ATX = null; function sheetTex() { if (ATX) return ATX; if (!AH) layCells(); const c = document.createElement('canvas'); c.width = AS; c.height = AH; const g = c.getContext('2d'); for (const q of Object.values(CELLS)) { g.save(); g.translate(q.x, q.y); g.scale(q.s, q.s); g.beginPath(); g.rect(0, 0, q.w, q.h); g.clip(); q.f(g, q.w, q.h); g.restore(); } ATX = new T.CanvasTexture(c); ATX.colorSpace = T.SRGBColorSpace; ATX.anisotropy = 8; return ATX; }
+let ATX = null, ATG = null; function* sheetG() { if (!AH) layCells(); const c = document.createElement('canvas'); c.width = AS; c.height = AH; const g = c.getContext('2d', { willReadFrequently: true } /* kept in ordinary memory: quicker to send as a picture */); for (const q of Object.values(CELLS)) { g.save(); g.translate(q.x, q.y); g.scale(q.s, q.s); g.beginPath(); g.rect(0, 0, q.w, q.h); g.clip(); q.f(g, q.w, q.h); g.restore(); yield; } ATX = new T.CanvasTexture(c); ATX.colorSpace = T.SRGBColorSpace; ATX.anisotropy = 8; }
+const sheetTex = () => { if (!ATX) { ATG = ATG || sheetG(); while (!ATG.next().done); } return ATX; };
+// the same a picture at a time: written all at once the whole sheet held up the view for nearly half a second on the phone
+export function* sheetSteps(up) { while (!ATX) { ATG = ATG || sheetG(); ATG.next(); yield; } if (up && !ATX.__up) { ATX.__up = 1; up(ATX); yield; } }
 export const sheetUse = () => { if (!AH) layCells(); return [AH, AS]; };
 
 // ---------- one material per pattern; they all share one small program ----------
