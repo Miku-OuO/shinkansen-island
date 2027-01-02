@@ -22,7 +22,7 @@ import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo,
 import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=26'; import { RU } from './real.js?v=10';
 import { noseParts, NOSES } from './nose.js?v=4';
 import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=4';
-import { AH, aheadSky, aheadGrade, aheadTrack, aheadGround, aheadLight, aheadFrame, aheadBusy, aheadOn } from './ahead.js?v=1';
+import { AH, aheadSky, aheadGrade, aheadTrack, aheadGround, aheadFar, aheadLight, aheadFrame, aheadBusy, aheadOn } from './ahead.js?v=1';
 import { groundInit, groundCan, groundHas, groundKeys, groundFrame, groundBusy } from './ground.js?v=5';
 import { U as TKU, ready as trackReady, material as trackMat, Near as TrackNear } from './track.js?v=3';
 import { setBed, bedAt } from './bed.js?v=1';
@@ -696,7 +696,7 @@ function* mountParts(r) {
   const tg = geom(r.terrain); let tx = null;
   if (r.photo) { tx = new THREE.Texture(r.photo); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.generateMipmaps = true; tx.needsUpdate = true; r.tx = tx; renderer.initTexture(tx); yield; }
   const tm = groundPatch(new THREE.MeshLambertMaterial({ map: tx, color: tx ? 0xdcdcdc : tg.attributes.position.getY(tg.attributes.position.count >> 1) < -.8 ? 0x1f4358 : 0x6b8a5c }));
-  if (near && renderer.capabilities.isWebGL2) aheadGround(tm); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
+  if (renderer.capabilities.isWebGL2) near ? aheadGround(tm) : aheadFar(tm); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   if (r.cut) cutPatch(tm, r.cut);
   if (!near) farPatch(tm); else if (tx) finePatch(tm, c.x, c.y);
   if (tx && (r.wet || r.low)) { const wt = wetTex(r.wet, renderer.capabilities.isWebGL2); if (r.wet) { tm.userData.wet = wt; renderer.initTexture(wt); yield; } rivPatch(tm, wt, WXU); }
@@ -1000,7 +1000,7 @@ let SKYD = null; function makeSky() { const m = new THREE.ShaderMaterial({ depth
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
-  aheadSky(m); SKYD = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), m); SKYD.frustumCulled = false; SKYD.renderOrder = -100; farScene.add(SKYD); }
+  aheadSky(m, renderer.capabilities.isWebGL2); SKYD = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), m); SKYD.frustumCulled = false; SKYD.renderOrder = -100; farScene.add(SKYD); }
 const _ci = new THREE.Matrix4(), _sd = new THREE.Vector3(), _rc = new THREE.Color(), _rp = new THREE.Vector3();
 // the sun in the sky: a bright disc with a wide glow, where the sunlight really comes from
 let SUNSP = null;

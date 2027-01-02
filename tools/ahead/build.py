@@ -70,7 +70,7 @@ for j in range(len(cuts) - 1):
         out = np.array([nx(m_) * sd, 0, nz(m_) * sd]); hw = wallh(m_, sd); q = lambda w0, y0, w1, y1, mt, ao=(1, 1, 1, 1), n=up: side.quad([at(a, sd * w0, y0), at(b, sd * w0, y0), at(b, sd * w1, y1), at(a, sd * w1, y1)], [(u_(a), w0), (u_(b), w0), (u_(b), w1), (u_(a), w1)], mt, ao, n)
         v_ = lambda w, y0, y1, mt, n, ao: side.quad([at(a, sd * w, y0), at(b, sd * w, y0), at(b, sd * w, y1), at(a, sd * w, y1)], [(u_(a), y0), (u_(b), y0), (u_(b), y1), (u_(a), y1)], mt, ao, n)
         if not br: q(4.36, .03, 5.62, .05, SHO, (.75, .75, .95, .95) if not hw else (.8, .8, .6, .6)); v_(5.62, .05, .16, COP, -out, (.7, .7, 1, 1)); q(5.62, .16, 6.05, .16, COP, (1, 1, 1, 1) if not hw else (.7,) * 4)
-        else: q(4.36, .03, 6.05, .03, COP, (.8, .8, .9, .9))
+        else: q(4.36, .03, 5.3, .05, SHO, (.75, .75, .95, .95)); q(5.3, .07, 6.05, .07, COP, (.7, .7, .8, .8))
         if hw: # the wall: planks between posts (the posts come on their own); its foot is dirty and dark
             v_(5.94, .1, hw, WAL, -out, (.45, .45, 1, 1)); v_(6.09, -.3, hw, WAL, out, (.6, .6, 1, 1)); q(5.92, hw, 6.11, hw + .0, COP)
         if br: continue
@@ -103,7 +103,7 @@ for sd in (1, -1):
     for a, b, h in WALL[sd]:
         for s in np.arange(max(a, KA), min(b, KB), .002): p = at(s, sd * 5.93); POST.append([*p, math.atan2(nz(s) * sd, nx(s) * sd), h])
 # ---------- one portal with everything that hangs on it. x across (0 = middle of the line), y up from the formation, z along ----------
-P0 = Mesh(); CRE, INS, ZIN, CON, GLA = range(5); CW, TOP, BB, BD, CX = .46, 10.9, 8.15, .62, 6.12
+LITE = False; P0 = Mesh(); CRE, INS, ZIN, CON, GLA = range(5); CW, TOP, BB, BD, CX = .46, 10.9, 8.15, .62, 6.12
 def beam(p, q, w, h, mt, ao=(1, 1), u=(0, 0, 1)): # a bar with four sides
     p, q = np.array(p, float), np.array(q, float); d = q - p; L = np.linalg.norm(d); d /= L; u = np.array(u, float); a = np.cross(d, u); a /= max(1e-6, np.linalg.norm(a)); b = np.cross(a, d); C = [(a * i * w + b * j * h) / 2 for i, j in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
     for k in range(4): c, e = C[k], C[(k + 1) % 4]; P0.quad([p + c, p + e, q + e, q + c], [(0, 0), (w, 0), (w, L), (0, L)], mt, (ao[0], ao[0], ao[1], ao[1]), c + e)
@@ -112,28 +112,30 @@ def turn(p, q, prof, mt, N=8): # a turned body (insulator sheds) from p to q; pr
     p, q = np.array(p, float), np.array(q, float); d = q - p; d0 = d / np.linalg.norm(d); a = np.cross(d0, [0, 0, 1] if abs(d0[2]) < .9 else [1, 0, 0]); a /= np.linalg.norm(a); b = np.cross(d0, a)
     for (t0, r0), (t1, r1) in zip(prof, prof[1:]):
         for k in range(N): e = [a * math.cos(v) + b * math.sin(v) for v in (2 * math.pi * k / N, 2 * math.pi * (k + 1) / N)]; P0.quad([p + d * t0 + e[0] * r0, p + d * t0 + e[1] * r0, p + d * t1 + e[1] * r1, p + d * t1 + e[0] * r1], [(0, 0)] * 4, mt, (.8,) * 4, e[0] + e[1] + d0 * (r0 - r1) * 8)
-def sheds(p, q, n, r=.125, mt=INS): turn(p, q, [e for k in range(n) for e in ((k / n, .035), ((k + .35) / n, r), ((k + .6) / n, r * .92), ((k + .75) / n, .035))], mt)
-for sd in (1, -1):
-    c = sd * CX; h = CW / 2; beam((c, -.5, 0), (c, .3, 0), .95, .95, CON, (.5, .9)); P0.quad([(c - .47, .3, -.47), (c + .47, .3, -.47), (c + .47, .3, .47), (c - .47, .3, .47)], [(0, 0)] * 4, CON, n=up)
-    for i in (1, -1):
-        for j in (1, -1): beam((c + i * h, .3, j * h), (c + i * h, TOP, j * h), .075, .075, CRE, (.75, 1))
-    n = 20; yy = np.linspace(.42, TOP - .05, n + 1)
+def sheds(p, q, n, r=.125, mt=INS): flat(p, q, r * 1.3, (0, 0, 1) if abs(q[2] - p[2]) < .01 else (1, 0, 0), mt) if LITE else turn(p, q, [e for k in range(n) for e in ((k / n, .035), ((k + .35) / n, r), ((k + .6) / n, r * .92), ((k + .75) / n, .035))], mt)
+def portal():
+    for sd in (1, -1):
+        c = sd * CX; h = CW / 2; beam((c, -.5, 0), (c, .3, 0), .95, .95, CON, (.5, .9)); P0.quad([(c - .47, .3, -.47), (c + .47, .3, -.47), (c + .47, .3, .47), (c - .47, .3, .47)], [(0, 0)] * 4, CON, n=up)
+        for i in (1, -1):
+            for j in (1, -1): beam((c + i * h, .3, j * h), (c + i * h, TOP, j * h), .075, .075, CRE, (.75, 1))
+        n = 8 if LITE else 20; yy = np.linspace(.42, TOP - .05, n + 1)
+        for k in range(n):
+            for i in (1, -1): e = 1 if (k + (i > 0)) % 2 else -1; flat((c + i * h, yy[k], -e * h), (c + i * h, yy[k + 1], e * h), .055, (i, 0, 0), CRE, .92); flat((c - e * h, yy[k], i * h), (c + e * h, yy[k + 1], i * h), .055, (0, 0, i), CRE, .92)
+        for y in (.45, 4.1, BB - .05, BB + BD + .05, TOP):
+            for i in (1, -1): flat((c - h, y, i * h), (c + h, y, i * h), .09, (0, 0, i), CRE); flat((c + i * h, y, -h), (c + i * h, y, h), .09, (i, 0, 0), CRE)
+        # knee braces, feeder brackets with their insulators, the wire that protects
+        beam((c - sd * h, BB - 1.25, 0), (c - sd * 1.5, BB, 0), .07, .07, CRE); beam((c, 10.55, 0), (c + sd * 1.15, 10.55, 0), .08, .08, CRE); beam((c + sd * h, 9.7, 0), (c + sd * 1.05, 10.5, 0), .05, .05, CRE); sheds((c + sd * 1.1, 10.5, 0), (c + sd * 1.1, 9.72, 0), 6, .12); beam((c - sd * h, 9.55, 0), (c - sd * .75, 9.55, 0), .06, .06, CRE); sheds((c - sd * .72, 9.52, 0), (c - sd * .72, 9.2, 0), 2, .09); sheds((c, TOP, 0), (c, TOP + .32, 0), 2, .08)
+    L = CX - CW / 2
+    for y in (BB, BB + BD):
+        for j in (1, -1): beam((-L, y, j * .24), (L, y, j * .24), .075, .075, CRE)
+    n = 8 if LITE else 20; xx = np.linspace(-L, L, n + 1)
     for k in range(n):
-        for i in (1, -1): e = 1 if (k + (i > 0)) % 2 else -1; flat((c + i * h, yy[k], -e * h), (c + i * h, yy[k + 1], e * h), .055, (i, 0, 0), CRE, .92); flat((c - e * h, yy[k], i * h), (c + e * h, yy[k + 1], i * h), .055, (0, 0, i), CRE, .92)
-    for y in (.45, 4.1, BB - .05, BB + BD + .05, TOP):
-        for i in (1, -1): flat((c - h, y, i * h), (c + h, y, i * h), .09, (0, 0, i), CRE); flat((c + i * h, y, -h), (c + i * h, y, h), .09, (i, 0, 0), CRE)
-    # knee braces, feeder brackets with their insulators, the wire that protects
-    beam((c - sd * h, BB - 1.25, 0), (c - sd * 1.5, BB, 0), .07, .07, CRE); beam((c, 10.55, 0), (c + sd * 1.15, 10.55, 0), .08, .08, CRE); beam((c + sd * h, 9.7, 0), (c + sd * 1.05, 10.5, 0), .05, .05, CRE); sheds((c + sd * 1.1, 10.5, 0), (c + sd * 1.1, 9.72, 0), 6, .12); beam((c - sd * h, 9.55, 0), (c - sd * .75, 9.55, 0), .06, .06, CRE); sheds((c - sd * .72, 9.52, 0), (c - sd * .72, 9.2, 0), 2, .09); sheds((c, TOP, 0), (c, TOP + .32, 0), 2, .08)
-L = CX - CW / 2
-for y in (BB, BB + BD):
-    for j in (1, -1): beam((-L, y, j * .24), (L, y, j * .24), .075, .075, CRE)
-n = 20; xx = np.linspace(-L, L, n + 1)
-for k in range(n):
-    for j in (1, -1): e = 1 if (k + (j > 0)) % 2 else 0; flat((xx[k], BB + BD * e, j * .24), (xx[k + 1], BB + BD * (1 - e), j * .24), .055, (0, 0, j), CRE, .92)
-    for y, e_ in ((BB, 0), (BB + BD, 1)): e = 1 if (k + e_) % 2 else -1; flat((xx[k], y, -.24 * e), (xx[k + 1], y, .24 * e), .05, (0, 1 if e_ else -1, 0), CRE, .8)
-for sd in (1, -1):
-    w = sd * 2.3; beam((w, BB, -.24), (w, BB, .24), .09, .09, ZIN); sheds((w, BB - .05, 0), (w, 7.56, 0), 4, .13); beam((w - .1, 7.53, 0), (w + .1, 7.53, 0), .06, .09, ZIN)
-    o = w + sd * 1.75; beam((o, BB + BD, 0), (o, 6.15, 0), .075, .075, ZIN); beam((o, 7.2, 0), (o - sd * .9, 6.98, 0), .045, .045, ZIN); sheds((o - sd * .1, 6.62, 0), (o - sd * .75, 6.66, 0), 6, .075); beam((o - sd * .75, 6.66, 0), (w - sd * .05, 6.68, 0), .04, .04, ZIN); beam((o - sd * .7, 6.64, 0), (o - sd * .72, 6.45, 0), .03, .03, ZIN); beam((o - sd * .72, 6.47, 0), (w + sd * .02, 6.34, 0), .034, .034, ZIN); beam((o, 7.9, 0), (w + sd * .2, BB, 0), .05, .05, ZIN)
+        for j in (1, -1): e = 1 if (k + (j > 0)) % 2 else 0; flat((xx[k], BB + BD * e, j * .24), (xx[k + 1], BB + BD * (1 - e), j * .24), .055, (0, 0, j), CRE, .92)
+        for y, e_ in ((BB, 0), (BB + BD, 1)): e = 1 if (k + e_) % 2 else -1; flat((xx[k], y, -.24 * e), (xx[k + 1], y, .24 * e), .05, (0, 1 if e_ else -1, 0), CRE, .8)
+    for sd in (1, -1):
+        w = sd * 2.3; beam((w, BB, -.24), (w, BB, .24), .09, .09, ZIN); sheds((w, BB - .05, 0), (w, 7.56, 0), 4, .13); beam((w - .1, 7.53, 0), (w + .1, 7.53, 0), .06, .09, ZIN)
+        o = w + sd * 1.75; beam((o, BB + BD, 0), (o, 6.15, 0), .075, .075, ZIN); beam((o, 7.2, 0), (o - sd * .9, 6.98, 0), .045, .045, ZIN); sheds((o - sd * .1, 6.62, 0), (o - sd * .75, 6.66, 0), 6, .075); beam((o - sd * .75, 6.66, 0), (w - sd * .05, 6.68, 0), .04, .04, ZIN); beam((o - sd * .7, 6.64, 0), (o - sd * .72, 6.45, 0), .03, .03, ZIN); beam((o - sd * .72, 6.47, 0), (w + sd * .02, 6.34, 0), .034, .034, ZIN); beam((o, 7.9, 0), (w + sd * .2, BB, 0), .05, .05, ZIN)
+portal(); P1 = P0; P0 = Mesh(); LITE = True; portal(); P2 = P0; P0 = P1
 PORTS = [[*at(s, 0), math.atan2(nz(s), nx(s)), (j % 2) * 2 - 1] for j, s in enumerate(PT)]
 # ---------- wires: every piece a straight line with its thickness ----------
 WI = []; wire = lambda p, q, r, c=0: WI.append([*p, *q, r, c]); stg = lambda j: .2 if j % 2 else -.2
@@ -185,10 +187,10 @@ for s in np.arange(KA, KB, .00052):
     for sd in (1, -1):
         if inb(s, .0008): continue
         hw = wallh(s, sd); lump = .5 + .5 * math.sin(s * 1000 / 7.3 + sd) * math.sin(s * 1000 / 19.1 + 2 * sd)
-        if rnd.random() < (.50 if not hw else .22) * (.35 + lump): w = rnd.uniform(5.2, 5.9) if hw else rnd.choice([rnd.uniform(5.0, 5.6), rnd.uniform(6.05, 6.9), rnd.uniform(6.05, 6.9)]); p = at(s, sd * w); y = ph(s) + .03 if w < 6.05 else prof(s, sd, w)[0]; PL.append([p[0], y - .02, p[2], 8 + rnd.integers(4), rnd.uniform(.35, .7) if w < 6.05 else rnd.uniform(.55, 1.25), s])
+        if rnd.random() < (.95 if not hw else .34) * (.35 + lump): w = rnd.uniform(5.2, 5.9) if hw else rnd.choice([rnd.uniform(5.0, 5.6), rnd.uniform(6.05, 6.9), rnd.uniform(6.05, 6.9)]); p = at(s, sd * w); y = ph(s) + .03 if w < 6.05 else prof(s, sd, w)[0]; PL.append([p[0], y - .02, p[2], 8 + rnd.integers(4), rnd.uniform(.4, .8) if w < 6.05 else rnd.uniform(.7, 1.5), s])
         if not hw or hw < 1.5:
-            for _ in range(2):
-                if rnd.random() < .42: 
+            for _ in range(3):
+                if rnd.random() < .5: 
                     w = 6.4 + 7.5 * rnd.random() ** 1.3; y, ft = prof(s, sd, w)
                     if w < ft: p = at(s, sd * w); g, l = green(p[0], p[2]); big = rnd.random() < (.10 if g > .12 and l < 95 else .025); PL.append([p[0], y - .03, p[2], 4 + rnd.integers(4) if big else 8 + rnd.integers(4), rnd.uniform(.5, .95) if big else rnd.uniform(.7, 1.6), s])
 nl = len(PL); G = 1.5; x0, z0, x1, z1 = near.bounds; xs, zs = np.arange(x0, x1, G), np.arange(z0, z1, G); gg = np.zeros((len(zs), len(xs)))
@@ -211,9 +213,11 @@ for g in sorted(BL, key=lambda g: -g.area):
     if mid.distance(g) > 150 or g.area < 7 or any(g.centroid.distance(e.centroid) < 2 for e in done): continue
     done.append(g); c = g.exterior.simplify(.3).coords[:-1]; k = ty.get((round(g.centroid.x, 1), round(g.centroid.y, 1)), 3101); H_.append([{3102: 11.5, 3103: 30, 3111: 3.4, 3112: 8}.get(k, 3.2 if g.area < 24 else 6.3 + 1.3 * ((len(done) * 7919) % 97) / 97), *[round(v, 1) for q in c for v in q]])
 # ---------- write ----------
+# everything in the order of the line, so that the page draws only the part near the eye
+sk = lambda L, f: (lambda q: ([L[i] for i in np.argsort(q, kind='stable')], np.sort(q)))(np.array([f(v) for v in L]) - KA); WI, WS = sk(WI, lambda v: km_((v[0] + v[3]) / 2, (v[2] + v[5]) / 2)); PO, PS = sk(PO, lambda v: km_(v[0], v[2])); POST, QS = sk(POST, lambda v: km_(v[0], v[2]))
 B = []; tab = {}
 def put(n, a, t): a = np.asarray(a).astype(t).ravel(); o = sum(len(b) for b in B); pad = -o % 4; B.append(b'\0' * pad + a.tobytes()); tab[n] = [t, o + pad, len(a)]
 def mesh(n, m, cut=None): P = np.array(m.p); put(n + 'P', P, 'f4'); put(n + 'N', np.concatenate([np.round(np.array(m.n) * 127), np.array(m.mt)[:, None]], 1), 'i1'); put(n + 'U', np.array(m.uv), 'f4'); put(n + 'A', np.array(m.ao) * 255, 'u1'); put(n + 'I', m.i, 'u4'); print(n, len(P), 'corners', len(m.i) // 3, 'triangles')
-mesh('side', side); mesh('fence', fence); mesh('port', P0); put('ports', PORTS, 'f4'); put('post', POST, 'f4'); put('wire', WI, 'f4'); put('pole', PO, 'f4'); put('plant', PL[:, :3], 'f4'); put('plantK', np.stack([PL[:, 3], np.clip(PL[:, 4] * (20), 0, 255)], 1), 'u1'); put('plantS', PL[:, 5] - KA, 'f4')
+mesh('side', side); mesh('fence', fence); mesh('port', P0); mesh('porf', P2); put('ports', PORTS, 'f4'); put('post', POST, 'f4'); put('wire', WI, 'f4'); put('pole', PO, 'f4'); put('wireS', WS, 'f4'); put('poleS', PS, 'f4'); put('postS', QS, 'f4'); put('portsS', np.array(PT) - KA, 'f4'); put('midX', [px(s) for s in np.arange(KA, KB + .001, .02)], 'f4'); put('midZ', [pz(s) for s in np.arange(KA, KB + .001, .02)], 'f4'); put('plant', PL[:, :3], 'f4'); put('plantK', np.stack([PL[:, 3], np.clip(PL[:, 4] * (20), 0, 255)], 1), 'u1'); put('plantS', PL[:, 5] - KA, 'f4')
 h = json.dumps(dict(lat=Ln.LAT, lon=Ln.LON, a=KA, b=KB, tab=tab), separators=(',', ':')).encode(); h += b' ' * (-(len(h) + 4) % 4); raw = np.uint32(len(h)).tobytes() + h + b''.join(B); z = gzip.compress(raw, 9, mtime=0); open(OUT + '/line.bin', 'wb').write(z); print('line.bin', len(raw) >> 10, 'KB,', len(z) >> 10, 'KB packed')
 j = [k for k, s in enumerate(cuts) if k % 2 == 0 or k == len(cuts) - 1]; json.dump(dict(lat=Ln.LAT, lon=Ln.LON, km=[KA, KB], mid=[[round(float(px(c)), 1), round(float(pz(c)), 1), round(float(nx(c)), 3), round(float(nz(c)), 3), *[round(float(street(c) if inb(c, .012) else LIM[k][e]), 1) for e in (0, 1)], float(LIM[k][2]), float(LIM[k][3])] for k in j for c in [cuts[k]]], h=H_), open(OUT + '/ground.json', 'w'), separators=(',', ':')); print('ground.json', os.path.getsize(OUT + '/ground.json') >> 10, 'KB', len(H_), 'houses')
