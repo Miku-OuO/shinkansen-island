@@ -1,0 +1,35 @@
+# The surfaces of the stairwell's railing and the lift's tower on a platform: one sheet, deck.ktx2, and deck_at.json.   python deckart.py DIR   (as vendart.py, whose rule for the alpha holds here too)
+import os, sys
+src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pack.py'), encoding='utf8').read(); exec(src[:src.index('# --- lunch boxes')]); ITEMS.clear(); rs = np.random.RandomState(8)
+P_ = lambda r: .5 + r * .5; M_ = lambda r: r * .5; WH = (246, 247, 246); DK = (30, 32, 36); CL = lambda a: Image.fromarray(np.clip(a, 0, 255).astype('uint8'))
+def blur(a, r): from PIL import ImageFilter; return np.asarray(CL(a).filter(ImageFilter.GaussianBlur(r)), float)
+def cloud(W, H, n, k): a = rs.rand(n, int(n * W / H) + 1) * 255; return np.asarray(CL(a).resize((W, H), Image.BICUBIC), float)[..., None] / 255 * k - k / 2
+# brushed steel, .4 x .4 m, lines along
+im, d, W, H = canvas(150, 150, (158, 161, 164)); g_ = np.cumsum(rs.randn(H, W // 32 + 2, 1), 1).repeat(32, 1)[:, :W]; a = np.asarray(im, float) + g_ * .7 + rs.randn(H, 1, 1) * 4; im = CL(a); d = ImageDraw.Draw(im)
+for _ in range(14): x, y, l = rs.rand() * W, rs.rand() * H, (.03 + .10 * rs.rand()) * W; t = rs.randn() * .25; d.line([(x, y), (x + l, y + l * t)], fill=(186, 188, 191) if rs.rand() < .5 else (134, 137, 140), width=2)
+item('brs', 150, 150, im, M_(.55))
+# enamelled panels, 1.2 x .6 m: a fine grain, faint stains, scuffs from suitcases along the lower part, runs of water under the upper edge
+for q in range(3):
+    im, d, W, H = canvas(240, 116, (206, 208, 205)); a = np.asarray(im, float) + cloud(W, H, 5, 7) + cloud(W, H, 16, 4) + rs.randn(H, W, 1) * 1.3; yy = np.linspace(0, 1, H)[:, None, None]; a -= 9 * np.exp(-(1 - yy) * 9) + 4 * np.exp(-yy * 22); im = CL(a); d = ImageDraw.Draw(im, 'RGBA')
+    for _ in range(26): x, y, l = rs.rand() * W, H * (1 - .55 * rs.rand() ** 1.6), W * (.01 + .07 * rs.rand() ** 2); c = (96, 96, 94, int(30 + 70 * rs.rand())); d.line([(x, y), (x + l, y + rs.randn() * 6)], fill=c, width=int(1 + 3 * rs.rand()))
+    for _ in range(7): x, l = rs.rand() * W, H * (.06 + .22 * rs.rand()); d.line([(x, 0), (x + rs.randn() * 2, l)], fill=(150, 146, 136, 42), width=int(2 + 4 * rs.rand()))
+    item('pn%d' % q, 240, 116, im, P_(.30))
+# the lift's glass from outside: dark, the guide rails and a landing's light behind it
+im, d, W, H = canvas(110, 145, (34, 42, 46)); a = np.asarray(im, float); xx = np.linspace(0, 1, W)[None, :, None]; yy = np.linspace(0, 1, H)[:, None, None]; a = a + np.array((26, 34, 36)) * np.exp(-((yy - .10) / .25) ** 2) + np.array((10, 14, 15)) * xx; im = CL(a); d = ImageDraw.Draw(im)
+d.rectangle([W * .30, 0, W * .345, H], fill=(58, 64, 66)); d.rectangle([W * .345, 0, W * .36, H], fill=(22, 26, 28)); d.rectangle([W * .74, 0, W * .765, H], fill=(48, 54, 56)); [d.rectangle([W * .24, H * y, W * .80, H * (y + .025)], fill=(46, 52, 54)) for y in (.22, .78)]
+for x in (.50, .515, .53, .545): d.line([(W * x, 0), (W * x, H)], fill=(20, 22, 23), width=3)
+item('gls', 110, 145, CL(blur(np.asarray(im, float), 3)), P_(.05))
+# a window in the door: the cabin's light behind it
+im, d, W, H = canvas(28, 130, (120, 130, 130)); yy = np.linspace(0, 1, H)[:, None, None]; a = np.asarray(im, float) * 0 + np.array((188, 196, 190)) * (1 - .55 * yy) ; im = CL(a); d = ImageDraw.Draw(im); d.rectangle([0, H * .60, W, H * .625], fill=(150, 156, 154)); item('win', 28, 130, CL(blur(np.asarray(im, float), 5)), P_(.06))
+# the plate with the buttons, 130 x 300 mm
+im, d, W, H = canvas(130, 300, (150, 153, 156)); a = np.asarray(im, float) + rs.randn(H, 1, 1) * 3.5; im = CL(a); d = ImageDraw.Draw(im); d.rounded_rectangle([W * .05, H * .02, W * .95, H * .98], W * .06, outline=(112, 116, 120), width=5)
+T(d, W * .5, H * .09, 'エレベーター', H * .052, DK, bold=.05); q = W * .25; d.ellipse([W * .5 - q, H * .36 - q, W * .5 + q, H * .36 + q], fill=(60, 63, 68)); q = W * .215; d.ellipse([W * .5 - q, H * .36 - q, W * .5 + q, H * .36 + q], fill=(250, 226, 150)); q = W * .165; d.ellipse([W * .5 - q, H * .36 - q, W * .5 + q, H * .36 + q], fill=(236, 238, 238)); d.polygon([(W * .41, H * .335), (W * .59, H * .335), (W * .5, H * .395)], fill=(40, 42, 46)); T(d, W * .5, H * .53, '下 り', H * .05, DK, bold=.05); [d.ellipse([W * (.40 + .05 * i), H * (.575 + .016 * j), W * (.425 + .05 * i), H * (.586 + .016 * j)], fill=(196, 198, 200)) for i in range(5) for j in range(3) if (i * 2 + j) % 3]
+d.rectangle([W * .12, H * .68, W * .88, H * .92], fill=(28, 74, 138)); T(d, W * .5, H * .74, 'お先に どうぞ', H * .040, WH, bold=.05); T(d, W * .5, H * .80, '車いす・ベビーカーの方', H * .030, WH, bold=.03, maxw=W * .7); T(d, W * .5, H * .87, 'Priority', H * .034, (200, 218, 240), bold=.03); item('btn', 130, 300, im, M_(.62))
+im, d, W, H = canvas(300, 90, (14, 16, 18)); T(d, W * .28, H * .52, '▼', H * .56, (255, 170, 60)); T(d, W * .60, H * .52, 'ホーム', H * .46, (255, 170, 60), bold=.04); item('ind', 300, 90, im, P_(.15))
+# what is written on the railing: 600 x 400 mm
+im, d, W, H = canvas(300, 200, (250, 250, 246)); d.rectangle([0, 0, W, H * .24], fill=(214, 160, 20)); T(d, W * .5, H * .125, 'おねがい', H * .15, DK, bold=.06); T(d, W * .5, H * .42, '階段・エスカレーターでは', H * .11, DK, bold=.05); T(d, W * .5, H * .58, '走らないでください', H * .13, (178, 30, 30), bold=.06); T(d, W * .5, H * .78, 'Please do not run on the stairs.', H * .072, (70, 74, 80), bold=.02); d.rectangle([0, 0, W - 1, H - 1], outline=(120, 124, 128), width=5); item('nt0', 300, 200, im, P_(.3))
+im, d, W, H = canvas(300, 200, (250, 250, 246)); d.rectangle([0, 0, W * .30, H], fill=(28, 74, 138)); t = W * .15; d.ellipse([t - H * .07, H * .20, t + H * .07, H * .34], fill=WH); d.rounded_rectangle([t - H * .10, H * .37, t + H * .10, H * .64], H * .04, fill=WH); d.rectangle([t - H * .075, H * .62, t - H * .012, H * .86], fill=WH); d.rectangle([t + H * .012, H * .62, t + H * .075, H * .86], fill=WH); T(d, W * .65, H * .30, '手すりに', H * .15, DK, bold=.05); T(d, W * .65, H * .49, 'おつかまりください', H * .105, DK, bold=.05, maxw=W * .62); T(d, W * .65, H * .74, 'Hold the handrail', H * .075, (70, 74, 80), bold=.02); d.rectangle([0, 0, W - 1, H - 1], outline=(120, 124, 128), width=5); item('nt1', 300, 200, im, P_(.3))
+for n, c, r in (('blk', (26, 27, 29), P_(.45)), ('gry', (120, 123, 126), P_(.5)), ('dgr', (70, 72, 75), P_(.55)), ('wht', (236, 238, 238), P_(.4)), ('stl', (166, 169, 172), M_(.5)), ('chr', (192, 195, 198), M_(.28)), ('hol', (7, 7, 8), P_(.9)), ('gls0', (36, 44, 48), P_(.05)), ('lit', (255, 250, 236), P_(.4))): item(n, 8, 8, Image.new('RGB', (24, 24), c), r)
+SPEC = dict(brs=(300, 300), gls=(220, 290), win=(56, 260), btn=(234, 540), ind=(300, 90), nt0=(420, 280), nt1=(420, 280)); SPEC.update({'pn%d' % q: (480, 232) for q in range(3)}); SPEC.update({n: (8, 8) for n in ('blk', 'gry', 'dgr', 'wht', 'stl', 'chr', 'hol', 'gls0', 'lit')})
+s_ = src[src.index('import subprocess; ENC'):src.index("isP = lambda")].replace("SIZE = lambda", "SIZE_ = lambda"); SIZE = lambda n, w, h: SPEC.get(n) or (w, h)
+exec(s_); sheet('deck', 1280, 1152, ITEMS); json.dump(POS, open(os.path.join(DIR, 'deck_at.json'), 'w'))
