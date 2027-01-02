@@ -6,7 +6,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { sole } from './detail.js?v=3';
 
-const V = 5, NEW = { 'press.ktx2': 6 }, url = f => new URL('./real/' + f + '?v=' + (NEW[f] || V), import.meta.url).href; // a file changed under its old name gets a number of its own
+const V = 5, NEW = { 'press.ktx2': 6, 'trim.webp': 6 }, url = f => new URL('./real/' + f + '?v=' + (NEW[f] || V), import.meta.url).href; // a file changed under its old name gets a number of its own
 export const RU = { uSky: { value: new THREE.Vector3(1, 1, 1) }, uLamp: { value: new THREE.Vector3(.5, .5, .46) }, uShop: { value: new THREE.Vector3(1, .9, .74) }, uSunC: { value: new THREE.Vector3() }, uSunW: { value: new THREE.Vector3(0, 1, 0) } }; RU.look = new THREE.Vector3(0, 0, -1); RU.cone = 1; RU.zoom = 1; // which way the eye looks, how wide (half, to the corner of the picture)
 Object.defineProperty(RU, 'feet', { value: [] }); Object.defineProperty(RU, 'on', { value: 0, writable: true }); Object.defineProperty(RU, 'zoom', { value: 1, writable: true }); for (const k of ['ok', 'gate']) Object.defineProperty(RU, k, { value: null, writable: true }); // where people stand near the eye, for the shade at their feet; on: such a place is in sight
 
@@ -67,7 +67,7 @@ void main() {
   vec2 uv = vP.xz / uTs.x; vec4 t = vec4(texture2D(map, uv).rgb, 1.); vec3 nt = texture2D(nmap, uv).rgb, l = texture2D(lmap, vP.xz / uRB.xz * .5 + .5).rgb; base = t.rgb; rough = clamp(nt.b * uTs.z, .10, 1.); if (uTs.y > 0.) { base = mix(textureLod(map, uv, 9.).rgb, base, .62); vec2 c = vP.xz / uTs.y, q = abs(fract(c) - .5), w = fwidth(c); vec2 g = smoothstep(.5 - .003 / uTs.y - w, vec2(.5 - .001 / uTs.y), q) * min(vec2(1.), .004 / uTs.y / w); base *= (1. - .45 * max(g.x, g.y)) * (.95 + .09 * fract(sin(dot(floor(c), vec2(12.99, 78.23))) * 43758.5)); } base *= uTc; vec2 g = (nt.rg * 2. - 1.) * .35; vec3 n = normalize(vec3(g.x, 1., -g.y)); lt = mixL(l * l * uCap); vec3 sp = vec3(.045);
 #elif defined(FLOOR)
   vec2 fp = vP.xz + vec2(FU, 0.), uv = fp / 1.2; /* counted from the station's middle, so the bricks run on from piece to piece */ vec4 t = vec4(texture2D(map, uv).rgb, 0.), l = texture2D(lmap, vec2(vP.x / uZone.x * .5 + .5, vP.z / uZone.y * .5 + .5)); vec3 nt = texture2D(nmap, uv).rgb; t.a = nt.b; float row = floor(vP.z / .1), id = floor((fp.x + mod(row, 2.) * .1) / .2); float h = fract(sin(dot(vec2(id, row), vec2(12.9898, 78.233))) * 43758.5453);
-  base = t.rgb * (.90 + .15 * h) * mix(vec3(.84, .82, .79), vec3(1.03), l.a); base = mix(base, base * vec3(1.06, 1.05, 1.02), step(.965, h)); rough = clamp(t.a + .10 * (.5 - l.a) + .08 * (h - .5), .2, 1.); vec2 g = (nt.rg * 2. - 1.) * 1.05; vec3 n = normalize(vec3(g.x + (h - .5) * .010, 1., -g.y + (fract(h * 7.3) - .5) * .010)); lt = mixL(l.rgb * l.rgb * uCap); float f0 = .045; vec3 sp = vec3(f0);
+  vec3 av = textureLod(map, uv, 9.).rgb; float wd = dot(textureLod(map, fp / 27. + .37, 3.).rgb, vec3(.34)) / max(dot(av, vec3(.34)), .01); base = mix(av, t.rgb, .66) * (.93 + .10 * h) * mix(.90, 1.04, clamp(wd * 2.2 - 1.55, 0., 1.)) * mix(vec3(.84, .82, .79), vec3(1.03), l.a); base = mix(base, base * vec3(1.06, 1.05, 1.02), step(.965, h)); rough = clamp(t.a + .10 * (.5 - l.a) + .08 * (h - .5), .2, 1.); vec2 g = (nt.rg * 2. - 1.) * 1.05; vec3 n = normalize(vec3(g.x + (h - .5) * .010, 1., -g.y + (fract(h * 7.3) - .5) * .010)); lt = mixL(l.rgb * l.rgb * uCap); float f0 = .045; vec3 sp = vec3(f0);
 #else
   vec4 t = texture2D(map, vU); base = t.rgb; rough = t.a; em = vL.a;
 #ifdef PHOTO
