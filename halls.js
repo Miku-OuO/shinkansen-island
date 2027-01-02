@@ -7,7 +7,7 @@
 // An opening in the platform is a picture frame: what is seen through it is wiped away (PORTAL) and the stairwell is drawn there. Once your
 // eyes are below the platform's floor the world outside is not drawn at all, only the hall and what belongs to the platforms.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { plan as wcPlan, Wc } from './stwc.js?v=2';
+import { plan as wcPlan, Wc } from './stwc.js?v=3';
 import { Life } from './stfolk.js?v=4';
 import { RU, Room, loadRooms, roomLight } from './real.js?v=11';
 import { HU, litMats, loadLight, wear, Mirror } from './hallight.js?v=1';
