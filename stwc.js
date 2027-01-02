@@ -4,7 +4,7 @@
 // table's room into areas, walls to stand against and fittings; Wc makes them move: doors, locks, the water in bowls and basins.
 // The bowls, urinals and their water are the ones of the trains (toilet.js, washroom.js).
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { fixtures, water, waterStep } from './toilet.js?v=21';
+import { fixtures, water, waterStep } from './toilet.js?v=22';
 import { tapWater, tapStep, mirror } from './washroom.js?v=24';
 const N = [[0, 1], [1, 0], [0, -1], [-1, 0]], X = [[1, 0], [0, -1], [-1, 0], [0, 1]], Q = Math.PI / 2, ez = (dt, k) => 1 - Math.pow(1 - Math.min(.95, k / 60), dt * 60);
 const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
