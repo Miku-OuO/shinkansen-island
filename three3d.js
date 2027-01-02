@@ -10,7 +10,7 @@ import { Me, prep, prepped, loadHands, SITH, RESTY, RESTZ, holdLever, holdTable,
 import { CrewCall } from './crewcall.js?v=23';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=24';
 import { PS, seatLook, seatRow, seatKit, carLook, trimG, gangway, bagMat, plate, mx, surfOf } from './interior.js?v=14';
-import { LITE, initLite, loadLite, litTree, folkLit, liteFrame, liteOff, liteWant, liteHas, litGlass, liteCam, carMat, shades } from './carlight.js?v=9';
+import { LITE, initLite, loadLite, litTree, folkLit, liteFrame, liteOff, liteWant, liteHas, litGlass, liteCam, carMat, shades } from './carlight.js?v=10';
 import { partMat, Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=12';
 import { cabSteps, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=10'; import { loadCab, kitMesh, cabShine } from './cabreal.js?v=2';
 import { Gear } from './cabgear.js?v=7';
