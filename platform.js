@@ -14,11 +14,13 @@ const ez = (dt, k) => 1 - Math.pow(1 - Math.min(.95, k / 60), dt * 60), wrap = a
 const segD = (x, z, s) => { const dx = s[2] - s[0], dz = s[3] - s[1], u = clamp(((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - s[0] - dx * u, z - s[1] - dz * u); };
 export const yawOf = H => Math.atan2(-H.elements[2], H.elements[0]); // which way a car's own +x points, as a view angle
 const TURN2 = new THREE.Matrix4().makeRotationY(Math.PI);
+// walking and hurrying, m/s (times the walk setting). Hurrying you take longer steps, not only quicker ones: bob() says how far the step goes on for each metre
+export const WALK = 1.4, FAST = 5, FASTC = 4, bob = v => v <= 1.8 ? 1 : (1.8 + (v - 1.8) * .34) / v;
 export const DOPEN = .55; // a side door this far open lets you through
 
 export class Foot {
   constructor(D) { this.D = D; this.down = 0; /* m the eyes are lower, crouching */ this.clear(); this.T = new THREE.Vector3(); this.inv = new THREE.Matrix4(); this.tm = new THREE.Matrix4(); this.t2 = new THREE.Matrix4(); this.wins = null; this.tail = false; this.v = new THREE.Vector3(); }
-  clear() { Object.assign(this, { on: false, here: false, name: '', x: 0, y: 0, z: 0, la: 0, lo: 0, org: null, yaw: 0, pitch: 0, ph: 0, eyeY: 0, auto: null, people: [], side: 1, push: 0, vx: 0, vz: 0, car: null, S: null, from: null, go: null, want: null, obs: null, pose: null, nx: null, nxT: -1e9, doors: [], left: null, roof: false, rp: null, polyT: 0 }); }
+  clear() { Object.assign(this, { on: false, here: false, name: '', x: 0, y: 0, z: 0, la: 0, lo: 0, org: null, yaw: 0, pitch: 0, ph: 0, eyeY: 0, auto: null, people: [], side: 1, push: 0, rn: 0, vx: 0, vz: 0, car: null, S: null, from: null, go: null, want: null, obs: null, pose: null, nx: null, nxT: -1e9, doors: [], left: null, roof: false, rp: null, polyT: 0 }); }
 
   // ---------- what there is to stand on and to walk into ----------
   // the platform meshes, pillars and walls of the pieces of the world round you: listed again only when a piece has come or gone, or you have walked on
@@ -56,6 +58,7 @@ export class Foot {
     return true; }
   height(x, z) { const g = this.gateAt(x, z), f = this.floor(x, z); if (!g) return f == null ? this.y : f; const { q, e } = g, E = q.H.elements, yl = u => E[13] + E[1] * q.x + E[5] * u + E[9] * q.s * e, edge = Math.max(q.a + .1, q.near - .35), u = clamp((e - q.a) / (edge - q.a), 0, 1); return u >= 1 && f != null ? f : yl(1.35 + (q.y - 1.35) * u); }
   // the free spot nearest to (x, z), looked for in rings
+  get v_() { return Math.hypot(this.vx, this.vz); } // how fast you go, m/s: doors that open by themselves see you coming from further off
   spot(x, z, y, far = 14) { const y0 = this.y, x0 = this.x, z0 = this.z; this.y = y; this.x = x; this.z = z; let r = null; for (let d = 0; d <= far && !r; d += .4) for (let i = 0, n = d ? Math.ceil(d * 6) : 1; i < n && !r; i++) { const a = i / n * Math.PI * 2, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (this.free(X, Z, true)) r = [X, Z]; } this.x = x0; this.z = z0; this.y = y0; return r; }
 
   // ---------- moving ----------
@@ -67,10 +70,11 @@ export class Foot {
     if (this.org !== D.origin()) { [this.x, this.z] = D.toW(this.la, this.lo); this.org = D.origin(); this.T.set(this.x, this.y, this.z).round(); this.obs = null; }
     this.gates(); const x0 = this.x, z0 = this.z; let mv = Math.hypot(f, st); if (mv > .08) this.auto = null;
     if (this.auto) { const A = this.auto, q = this.doors.find(d => d.cs === A.cs && d.ci === A.ci && d.di === A.di); if (!q || q.o < DOPEN || (A.t += dt) > 9) this.auto = null; else if (A.out && (A.t > (A.cs.gd ? 5 : 2.5) || this.at(q, this.x, this.z).z * q.s > q.near + (A.cs.gd ? 2.3 : .7))) this.auto = null; /* past the platform doors, where there are any */ else { const l = this.at(q, this.x, this.z), e = l.z * q.s, line = Math.abs(l.x - q.x) < .12, g = A.out ? [q.x, q.near + (A.cs.gd ? 2.6 : 1)] : line || e < q.near - .1 ? [q.x, 0] : [q.x, Math.max(q.near + .3, Math.min(e, q.near + 1))], w = this.v.set(g[0], 1.35, g[1] * q.s).applyMatrix4(q.H), dx = w.x - this.x, dz = w.z - this.z, a = Math.atan2(-dz, dx); this.yaw += wrap(a - this.yaw) * ez(dt, 6); if (Math.abs(wrap(a - this.yaw)) < 1.2) { f = Math.cos(a - this.yaw); st = -Math.sin(a - this.yaw); mv = 1; } } }
-    if (mv > .08) { const all = (fast ? 2.6 : 1.4) * D.walkK() * (1 - .75 * this.down) * Math.min(1, mv) * Math.min(dt, .1), N = Math.ceil(all / .07), a = Math.atan2(f * -Math.sin(this.yaw) + st * Math.cos(this.yaw), f * Math.cos(this.yaw) + st * Math.sin(this.yaw)); let got = 0;
-      for (let i = 0; i < N; i++) { const s = all / N; let ok = false; for (const t of TURN) { const b = a + t * this.side, k = s * Math.cos(t), X = this.x + Math.cos(b) * k, Z = this.z + Math.sin(b) * k; if (!this.free(X, Z)) continue; this.x = X; this.z = Z; got += k; if (t) this.side = t * this.side > 0 ? 1 : -1; ok = true; break; } if (!ok) break; } // along whatever is in the way, the smallest turn that gets past it
+    this.rn += ((mv > .08 && fast && !this.auto ? 1 : 0) - this.rn) * ez(dt, 10); if (this.rn < .002) this.rn = 0;
+    if (mv > .08) { const sp = (WALK + (FAST - WALK) * this.rn) * D.walkK() * (1 - .75 * this.down) * Math.min(1, mv), all = sp * Math.min(dt, .1), N = Math.ceil(all / .07), a = Math.atan2(f * -Math.sin(this.yaw) + st * Math.cos(this.yaw), f * Math.cos(this.yaw) + st * Math.sin(this.yaw)); let got = 0;
+      for (let i = 0; i < N; i++) { const s = all / N; let ok = false; for (const t of TURN) { const b = a + t * this.side, k = s * Math.cos(t), X = this.x + Math.cos(b) * k, Z = this.z + Math.sin(b) * k; if (!this.free(X, Z)) continue; this.x = X; this.z = Z; got += k; if (t) this.side = t * this.side > 0 ? 1 : -1; ok = true; break; } if (!ok) break; if (i % 3 === 2) this.y = this.height(this.x, this.z); } /* on stairs the next step starts from the height you have reached */ // along whatever is in the way, the smallest turn that gets past it
       if (got < all * .5) for (const h of this.around().fit) { const g = h.inn && h.inn.ready && h.inn.guide(this.x, this.z, this.y); if (g) { const k = Math.min(.9 * Math.min(dt, .1), all), X = this.x + g[0] * k, Z = this.z + g[1] * k; if (this.free(X, Z)) { this.x = X; this.z = Z; } } }
-      this.push = got < all * .6 && this.people.some(p => Math.hypot(p[0] - this.x, p[1] - this.z) < .7) ? Math.min(1.2, this.push + dt) : Math.max(0, this.push - dt * .5); this.ph += got * 5.5; }
+      this.push = got < all * .6 && this.people.some(p => Math.hypot(p[0] - this.x, p[1] - this.z) < .7) ? Math.min(1.2, this.push + dt) : Math.max(0, this.push - dt * .5); this.ph += got * 5.5 * bob(sp); }
     for (const f of this.around().fit) { const c = f.inn && f.inn.ready && f.inn.carry(this.x, this.z, this.y); if (c) { const X = this.x + c[0] * Math.min(dt, .1), Z = this.z + c[1] * Math.min(dt, .1); if (this.free(X, Z)) { this.x = X; this.z = Z; } } } // an escalator takes you along
     // somebody walks into you: you give way a little. A door that closes with you in it moves you out onto the platform
     for (const p of this.people) { const dx = this.x - p[0], dz = this.z - p[1], d = Math.hypot(dx, dz); if (d > .005 && d < .36) { const k = Math.min(.9 * dt, .36 - d) / d; const g = this.gateAt(this.x + dx * k, this.z + dz * k); if ((!g || g.e > g.q.a + .15) && this.free(this.x + dx * k, this.z + dz * k, true)) { this.x += dx * k; this.z += dz * k; } } }

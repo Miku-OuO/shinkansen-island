@@ -5,7 +5,7 @@ import sys, os, json, time, math, numpy as np; sys.path.insert(0, os.path.dirnam
 import bpy, bmesh; from mathutils import Vector, geometry; from PIL import Image
 from frame import *; import parts; from kit import mesh, clear, principled, outline, render_setup, camera, B, S, verts
 OUT = sys.argv[1]; MODE = sys.argv[2] if len(sys.argv) > 2 else 'all'; T0 = time.time(); log = lambda *a: print('[%ds]' % (time.time() - T0), *a, flush=True); os.makedirs(OUT, exist_ok=True)
-LAY = ['grain', 'paint', 'cloth', 'floor', 'metal', 'rubber', 'glow']; NOW = ['']; PARTS = {}; ROUGH = dict(glass=.12, grain=.62, paint=.42, cloth=.95, floor=.85, metal=.32, rubber=.8, glow=.5); MATS = {}; OBJ = []
+LAY = ['grain', 'paint', 'cloth', 'floor', 'metal', 'rubber', 'glow']; NOW = ['']; IN = [0]; PARTS = {}; ROUGH = dict(glass=.12, grain=.62, paint=.42, cloth=.95, floor=.85, metal=.32, rubber=.8, glow=.5); MATS = {}; OBJ = []
 lin = lambda c: [((v / 255) / 12.92 if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4) for v in ((c >> 16) & 255, (c >> 8) & 255, c & 255)]
 def mat(col, lay):
     k = (col, lay)
@@ -23,11 +23,13 @@ def add(name, a, col, lay, g='static', look=None, solid=0, d=1., keep=0, at=None
     elif look is not None:
         me.update(); c = S(np.array([p.center for p in me.polygons], float)); n = S(np.array([p.normal for p in me.polygons], float)); w = np.array([p.area for p in me.polygons]); bad = ((np.asarray(look) - c) * n).sum(1) < 0
         bad = bad if keep else np.full(len(bad), (w * np.where(bad, 1, -1)).sum() > 0); bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table(); [bm.faces[i].normal_flip() for i in np.where(bad)[0]]; bm.to_mesh(me); bm.free()
-    o['mv'] = NOW[0]; o['g'] = g; o['col'] = col; o['lay'] = lay; o['d'] = d; o['uv'] = int(uv is not None); OBJ.append(o); return o
+    o['mv'] = NOW[0]; o['in'] = 2 if NOW[0][:2] in ('cd', 'hd', 'rl') else IN[0]; o['g'] = g; o['col'] = col; o['lay'] = lay; o['d'] = d; o['uv'] = int(uv is not None); OBJ.append(o); return o
 def part(k='', p=None, r=0): # what follows belongs to the part k, which moves about p; r: how near a finger must come
     NOW[0] = k
     if k: PARTS[k] = ([float(v) for v in p], r)
 add.part = part
+def inside(on): IN[0] = int(on) # what follows stands behind a cabinet door: its light is worked out with the doors off
+add.inside = inside
 def rb(name, w, h, d, r, x, y, z, col, lay, rx=0, ry=0, rz=0, g='static', d_=None, **k):  # a block with rounded edges
     dn = k.get('d', 1.); r = min(r, w * .49, h * .49, d * .49) if False else r; return _rb(name, w, h, d, r, x, y, z, col, lay, rx, ry, rz, g, dn)
 def _rb(name, w, h, dz, r, x, y, z, col, lay, rx, ry, rz, g, dn):
@@ -69,8 +71,10 @@ if MODE == 'look':
     L = lights(); night = 'n' in (sys.argv[4] if len(sys.argv) > 4 else ''); sky(.02 if night else 1.4); L['scr'].hide_render = False; L['lamp'].hide_render = not night and False
     for o in OBJ:
         if o['g'] == 'back' : pass
+    if 'o' in (sys.argv[4] if len(sys.argv) > 4 else ''): # the cabinet doors off
+        for o in OBJ: o.hide_render = o['in'] == 2
     s = render_setup(720, 540, 40); s.cycles.max_bounces = 4; s.view_settings.view_transform = 'AgX'; s.view_settings.exposure = 1.6
-    V = dict(w=((.25, -.15, -.45), (.45, -.55, 1.7), 76), f=((.75, .15, 1.35), (1.10, -.65, .4), 58), g=((-.15, .05, .30), (-.78, -.45, -.25), 60), b=((-.62, .30, .92), (.42, -.48, -.75), 78), a=((.30, .28, 1.55), (.22, -.32, -1.0), 84), d=((0, 0, 0), (0.02, -.40, -1.0), 80), r=((-.10, .22, .55), (1.45, -.62, .15), 78), l=((.62, .25, .35), (-.75, -.55, -.15), 74), s=((.85, .2, -.35), (0, -.5, .35), 62), h=((.95, .15, 1.05), (1.15, -.6, .1), 66))
+    V = dict(w=((.25, -.15, -.45), (.45, -.55, 1.7), 76), f=((.75, .15, 1.35), (1.10, -.65, .4), 58), g=((-.15, .05, .30), (-.78, -.45, -.25), 60), b=((-.62, .30, .92), (.42, -.48, -.75), 78), a=((.30, .28, 1.55), (.22, -.32, -1.0), 84), d=((0, 0, 0), (0.02, -.40, -1.0), 80), r=((-.10, .22, .55), (1.45, -.62, .15), 78), l=((.62, .25, .35), (-.75, -.55, -.15), 74), s=((.85, .2, -.35), (0, -.5, .35), 62), h=((.95, .15, 1.05), (1.15, -.6, .1), 66), c=((.15, -.05, .15), (1.5, -.78, .15), 62), t=((.55, -.1, .80), (1.6, -.55, .86), 78), q=((-.55, -.5, .2), (-.98, -1.0, 1.4), 70), u=((1.0, -.25, -.2), (1.5, -.37, -.2), 34), p=((-.30, -.05, .50), (-.97, -.85, 1.40), 62))
     for k in (sys.argv[3] if len(sys.argv) > 3 else 'ba'):
         [bpy.data.objects.remove(o) for o in list(bpy.data.objects) if o.type == 'CAMERA']; camera(*V[k]); s.render.filepath = f'{OUT}/look_{k}.png'; bpy.ops.render.render(write_still=True); log('looked', k)
     sys.exit()
@@ -91,7 +95,7 @@ for o in OBJ:
         for p in me.polygons: n = S(np.array([p.normal[:]]))[0]; a = int(np.argmax(np.abs(n))); i = list(p.loop_indices); T[i] = P[vi[i]][:, [(2, 1), (0, 2), (0, 1)][a]]
     me.uv_layers.new(name='T'); me.uv_layers['T'].data.foreach_set('uv', T.astype('f4').ravel()); k = math.sqrt(A3 / max(A2, 1e-12)) * o['d']; me.uv_layers['L'].data.foreach_set('uv', (u * k).astype('f4').ravel()); area += A3 * o['d'] ** 2
     a = me.attributes.new('id', 'INT', 'FACE'); a.data.foreach_set('value', [OBJ.index(o)] * len(me.polygons))
-INFO = [(o['g'], o['col'], 'metal' if o['lay'] == 'glass' else o['lay'], o['mv'], o['lay']) for o in OBJ]; log('light is needed for', round(area, 1), 'square metres,', round(SIZE * math.sqrt(.6 / area)), 'dots to a metre')
+INFO = [(o['g'], o['col'], 'metal' if o['lay'] == 'glass' else o['lay'], o['mv'], o['lay'], o['in']) for o in OBJ]; log('light is needed for', round(area, 1), 'square metres,', round(SIZE * math.sqrt(.6 / area)), 'dots to a metre')
 bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in OBJ]; bpy.context.view_layer.objects.active = OBJ[0]
 for o in OBJ: o.data.set_sharp_from_angle(angle=math.radians(38))
 bpy.ops.object.join(); J = bpy.context.view_layer.objects.active; me = J.data; bpy.ops.object.transform_apply(); me.uv_layers.active = me.uv_layers['L']; me.uv_layers['L'].active_render = True
@@ -106,14 +110,19 @@ if MODE != 'geo':
     s = render_setup(64, 64, SPP); s.cycles.use_denoising = False; s.cycles.max_bounces = 6; s.cycles.diffuse_bounces = 6; s.render.bake.use_pass_color = False; s.render.bake.margin = 4; s.cycles.use_adaptive_sampling = False; s.cycles.caustics_reflective = False
     img = bpy.data.images.new('L', SIZE, SIZE, float_buffer=True, is_data=True)
     for m in me.materials: n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = img; m.node_tree.nodes.active = n
-    L = lights(); CH = []; ENV = []
+    L = lights(); CH = []; ENV = []; SP = []
+    for w in (0, 2, 1): # three copies share the one light picture: everything, the cabinet doors, what stands behind them
+        m3 = me.copy(); ix = np.empty(len(m3.polygons), 'i4'); m3.attributes['id'].data.foreach_get('value', ix); kd = np.array([i[5] for i in INFO])[ix]; bm = bmesh.new(); bm.from_mesh(m3); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.where(kd != w)[0]], context='FACES'); bm.to_mesh(m3); bm.free(); o3 = bpy.data.objects.new('bake%d' % w, m3); bpy.context.collection.objects.link(o3); m3.uv_layers.active = m3.uv_layers['L']; m3.uv_layers['L'].active_render = True; SP.append(o3)
+    J.hide_render = True
     from kit import denoise
     cam = bpy.data.cameras.new('pano'); co = bpy.data.objects.new('pano', cam); bpy.context.collection.objects.link(co); cam.type = 'PANO'; cam.panorama_type = 'EQUIRECTANGULAR' if hasattr(cam, 'panorama_type') else None
     co.location = (.25, .25, .02); co.rotation_euler = (math.pi / 2, 0, 0)
     for k in ('sky', 'lamp', 'scr'):
         sky(1.4 if k == 'sky' else 0); [setattr(o, 'hide_render', q != k) for q, o in L.items()]
         s.render.resolution_x, s.render.resolution_y = 256, 128; s.cycles.samples = 200; s.camera = co; s.render.image_settings.file_format = 'OPEN_EXR'; s.render.filepath = f'/tmp/_env_{k}.exr'; bpy.ops.render.render(write_still=True); e = bpy.data.images.load(s.render.filepath, check_existing=False); px = np.empty(256 * 128 * 4, 'f4'); e.pixels.foreach_get(px); ENV.append(px.reshape(128, 256, 4)[::-1, :, :3].mean(-1))
-        s.cycles.samples = SPP; bpy.ops.object.select_all(action='DESELECT'); J.select_set(True); bpy.context.view_layer.objects.active = J; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, use_clear=True, margin=4, margin_type='EXTEND')
+        s.cycles.samples = SPP; SP[1].hide_render = False; img.pixels.foreach_set(np.zeros(SIZE * SIZE * 4, 'f4'))
+        for q in (SP[0], SP[1], SP[2]): SP[1].hide_render = q is SP[2]; bpy.ops.object.select_all(action='DESELECT'); q.select_set(True); bpy.context.view_layer.objects.active = q; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, use_clear=False, margin=4, margin_type='EXTEND')
+        SP[1].hide_render = False
         px = np.empty(SIZE * SIZE * 4, 'f4'); img.pixels.foreach_get(px); q = px.reshape(SIZE, SIZE, 4)[::-1, :, :3].mean(-1); CH.append(denoise(q)); log('light', k, 'mean', q[q > 0].mean(), 'high', np.percentile(q[q > 0], 99))
     np.savez('/tmp/_cab_light.npz', L=np.array(CH, 'f4'), E=np.array(ENV, 'f4'))
 Q = np.load('/tmp/_cab_light.npz'); G = [float(np.percentile(c[c > 0], 99.3)) for c in Q['L']]
@@ -128,15 +137,15 @@ cube = np.array(cube).astype('uint8')
 nl = len(me.loops); vi = loops(me, 'vertex_index', 1, me.loops, 'i4'); P = verts(J)[vi]; nn = S(loops(me, 'vector', 3, me.corner_normals).astype(float)); uL = loops(me, 'uv', 2, me.uv_layers['L'].data); uT = loops(me, 'uv', 2, me.uv_layers['T'].data); ids = np.empty(len(me.polygons), 'i4'); me.attributes['id'].data.foreach_get('value', ids)
 RECT = json.load(open(os.path.join(OUT, 'sheet.json'))) if os.path.exists(os.path.join(OUT, 'sheet.json')) else {}; sets = {}; blob = b''; head = dict(gain=[round(g, 4) for g in G], tile=[TR[k] for k in LAY], parts=[[k, *[round(v, 4) for v in p], r] for k, (p, r) in PARTS.items()], sets=[])
 for p, i in zip(me.polygons, ids):
-    g, col, lay = INFO[i][:3]; sh = lay.startswith('sheet'); g = 'rear' if g == 'static' and not sh and p.center[1] < -.12 else g; e = sets.setdefault(g + ('_sheet' if sh else ''), []); l = list(p.loop_indices); e += [(l[0], l[a], l[a + 1], i) for a in range(1, len(l) - 1)]
+    g, col, lay = INFO[i][:3]; sh = lay.startswith('sheet'); lv = lay.startswith('sheet:@'); g = 'rear' if g == 'static' and not sh and p.center[1] < -.12 else g; e = sets.setdefault(g + ('_live' if lv else '_sheet' if sh else ''), []); l = list(p.loop_indices); e += [(l[0], l[a], l[a + 1], i) for a in range(1, len(l) - 1)]
 for k, T in sets.items():
     T = np.array(T); T = T[np.argsort(np.linalg.norm(P[T[:, :3]].mean(1) - [0, 0, .1], axis=1), kind='stable')] # nearest the driver's eye first: what stands behind is then never worked out
-    g = k.split('_')[0]; at = np.array(AT['static' if g == 'rear' else g]); c = T[:, :3].ravel(); inf = np.repeat(T[:, 3], 3); pos = P[c] - at; uv = uT[c].copy(); col = np.array([[(INFO[i][1] >> 16) & 255, (INFO[i][1] >> 8) & 255, INFO[i][1] & 255, (0 if INFO[i][2].startswith('sheet') else LAY.index(INFO[i][2])) + 7 * (list(PARTS).index(INFO[i][3]) + 1 if INFO[i][3] else 0)] for i in range(len(INFO))])[inf]
-    if 'sheet' in k: r = np.array([RECT.get(INFO[i][2][6:], [0, 0, 1, 1]) if INFO[i][2].startswith('sheet') else [0, 0, 1, 1] for i in range(len(INFO))], float)[inf]; uv = np.stack([r[:, 0] + uv[:, 0] * r[:, 2], r[:, 1] + (1 - uv[:, 1]) * r[:, 3]], -1)
+    g = k.split('_')[0]; at = np.array(AT['static' if g == 'rear' else g]); c = T[:, :3].ravel(); inf = np.repeat(T[:, 3], 3); pos = P[c] - at; uv = uT[c].copy(); col = np.array([[(INFO[i][1] >> 16) & 255, (INFO[i][1] >> 8) & 255, INFO[i][1] & 255, (0 if INFO[i][2].startswith('sheet') else LAY.index(INFO[i][2])), list(PARTS).index(INFO[i][3]) + 1 if INFO[i][3] else 0] for i in range(len(INFO))])[inf]
+    if '_' in k: r = np.array([RECT.get(INFO[i][2][6:], [0, 0, 1, 1]) if INFO[i][2].startswith('sheet') else [0, 0, 1, 1] for i in range(len(INFO))], float)[inf]; uv = np.stack([r[:, 0] + uv[:, 0] * r[:, 2], r[:, 1] + (1 - uv[:, 1]) * r[:, 3]], -1)
     else: # keep the numbers small: whole tiles taken off, piece by piece
         t = np.array([TR[LAY[j % 7]] for j in col[:, 3]]); lo = np.full((len(INFO), 2), 1e9); np.minimum.at(lo, inf, uv); uv = uv / t[:, None] - np.floor(lo[inf] / t[:, None])
-    row = np.concatenate([np.round(pos / 4 * 32767), np.round(nn[c] * 127), np.round(uL[c] * 65535), np.round(np.clip(uv, 0, 63.9) * (1024 if 'sheet' not in k else 65535 / 1)) if 0 else np.round(uv * (512 if 'sheet' not in k else 32767)), col], 1).astype('i8'); q, inv = np.unique(row, axis=0, return_inverse=True); inv = inv.ravel(); n = len(q); o = len(blob); big = n > 65535
-    z4 = np.zeros((n, 1), 'i8'); parts_ = [np.c_[q[:, 0:3], z4].astype('<i2'), np.c_[q[:, 3:6], z4].astype('i1'), np.c_[q[:, 6], 65535 - q[:, 7]].astype('<u2'), q[:, 8:10].astype('<u2'), q[:, 10:14].astype('u1'), inv.astype('<u4' if big else '<u2')]
+    row = np.concatenate([np.round(pos / 4 * 32767), np.round(nn[c] * 127), np.round(uL[c] * 65535), np.round(np.clip(uv, 0, 63.9) * (1024 if 'sheet' not in k else 65535 / 1)) if 0 else np.round(uv * (512 if '_' not in k else 32767)), col], 1).astype('i8'); q, inv = np.unique(row, axis=0, return_inverse=True); inv = inv.ravel(); n = len(q); o = len(blob); big = n > 65535
+    z4 = np.zeros((n, 1), 'i8'); parts_ = [np.c_[q[:, 0:3], q[:, 14:15]].astype('<i2'), np.c_[q[:, 3:6], z4].astype('i1'), np.c_[q[:, 6], 65535 - q[:, 7]].astype('<u2'), q[:, 8:10].astype('<u2'), q[:, 10:14].astype('u1'), inv.astype('<u4' if big else '<u2')]
     for a in parts_: d = a.tobytes(); blob += d + b'\0' * (-len(d) % 4)
     head['sets'].append([k, n, len(inv), o, int(big)]); log(k, n, 'points', len(inv) // 3, 'triangles')
 head['cube'] = [N, len(blob)]; blob += cube.tobytes(); j = json.dumps(head).encode(); j += b' ' * (-len(j) % 4); import gzip; open(f'{OUT}/n700s.bin', 'wb').write(gzip.compress(len(j).to_bytes(4, 'little') + j + blob, 9, mtime=0)); log('written', {f: os.path.getsize(f'{OUT}/{f}') for f in os.listdir(OUT)})
