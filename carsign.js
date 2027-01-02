@@ -1,7 +1,7 @@
 // What stands on the outside of a car beside its doors: the board with the train's name and where it goes (it shines), the car's number, the clover of a green car.
 // One drawing for all boards of a kind of train. All words come from one picture: a field for every train near you, and the numbers 1 to 17 as stickers.
 import * as T from 'three';
-import { zAt, WY } from './shell.js?v=3';
+import { zAt, WY } from './shell.js?v=4';
 const W = 1024, H = 1024, CW = 512, CH = 140, SLOTS = 12, NY = CH * SLOTS / 2, NW = 60, NH = 84; // the picture: two columns of six fields, under them the stickers
 const COL = { のぞみ: '#ffd54a', ひかり: '#ff6b62', こだま: '#62b4ff', みずほ: '#ff9b3d', さくら: '#ffa8d0', つばめ: '#c79bff', かもめ: '#f2f2f2', はやぶさ: '#4be69a', かがやき: '#ffd76a', はくたか: '#7fd0ff', とき: '#8fb8ff', たにがわ: '#a7e07c', あさま: '#8fe0c0', つるぎ: '#9fb6ff', つばさ: '#ff9d5a', こまち: '#ff6f7c', なすの: '#ffb0d8', やまびこ: '#7fe08a' };
 const fit = (g, s, x, y, max, px) => { for (; px > 8; px -= 2) { g.font = `bold ${px}px sans-serif`; if (g.measureText(s).width <= max) break; } g.fillText(s, x, y); };
