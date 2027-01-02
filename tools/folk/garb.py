@@ -55,12 +55,12 @@ def flatshoes(p): # thinner sole, lower toe
     y=p.co[:,1]; p.co[:,1]=np.interp(y,[0,.032,.091,.2],[0,.013,.082,.2]) if y.max()<.13 else np.interp(y,[0,.032,.070,.2],[0,.013,.070,.2]); p.co[:,2]=np.sign(p.co[:,2])*(.047+(abs(p.co[:,2])-.047)*.90); p.no=vnorm(p.co,p.tri); return p
 def skirt_(t,hem,y0,flare): # carry the coat on below: rows of points down from its lower rim, falling in soft folds, the hem turned in
     q=t.co[(t.co[:,1]<y0+.025)&(abs(t.co[:,2])<.25)]; an=np.arctan2(q[:,2],q[:,0]); L=[]; N=72
-    for a in np.linspace(-np.pi,np.pi,N+1)[:-1]: d=abs((an-a+np.pi)%(2*np.pi)-np.pi); k=np.argsort(d)[:5]; rr_=np.hypot(q[k,0],q[k,2]).max(); L.append([np.cos(a)*rr_*1.002,y0+.006,np.sin(a)*rr_*1.002])
+    for a in np.linspace(-np.pi,np.pi,N+1)[:-1]: d=abs((an-a+np.pi)%(2*np.pi)-np.pi); k=np.argsort(d)[:5]; rr_=np.hypot(q[k,0],q[k,2]).max(); L.append([np.cos(a)*rr_*1.006,y0+.022,np.sin(a)*rr_*1.006])
     L=np.array(L); n=12; R=[]
     for i,c in enumerate(np.concatenate([L,L[:1]])):
         a=np.arctan2(c[2],c[0]); w=.030*np.cos(6*a+.5)+.016*np.cos(11*a+1.); row=[]
-        for f in np.linspace(0,1,n): k=1+flare*f+w*f**1.3; row.append([c[0]*k,c[1]+(hem-c[1])*f+.006*f*np.cos(6*a+.5),c[2]*(1+flare*.8*f+w*f**1.3)])
-        row=[[x_ if x_>0 else x_*(1-f_)+max(x_,-.100*abs(np.cos(a))**.5)*f_,y_,z_] for (x_,y_,z_),f_ in zip(row,np.linspace(0,1,n)**.8)]; e=row[-1]; row+=[[e[0]*.985,e[1]-.0015,e[2]*.985],[e[0]*.965,e[1]+.014,e[2]*.965]]; R.append(row)
+        for f in np.linspace(0,1,n): k=1+flare*f+w*f**1.3; hm=hem+.050*ss(.12,.62,(1-np.cos(a))/2); row.append([c[0]*k,c[1]+(hm-c[1])*f+.006*f*np.cos(6*a+.5),c[2]*(1+flare*.30*f+.7*w*f**1.3)])
+        row=[[x_ if x_>0 else x_*(1-f_)+max(x_,-.120*abs(np.cos(a))**.5)*f_,y_,z_] for (x_,y_,z_),f_ in zip(row,np.linspace(0,1,n)**.8)]; e=row[-1]; row+=[[e[0]*.985,e[1]-.0015,e[2]*.985],[e[0]*.965,e[1]+.014,e[2]*.965]]; R.append(row)
     g=grid(np.array(R),np.zeros((N+1,n+2,2)),'Hips',''); q=g.co[g.tri]; f=np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0])
     if (f*q.mean(1))[:,[0,2]].sum()<0: g.tri=g.tri[:,::-1]
     g.no=vnorm(g.co,g.tri); return g
@@ -138,12 +138,19 @@ def jacket(sex,hem,vb,half,peak,cell='suit',long=None,sl=1.,under=None):
     if long: g=skirt_(t,long,hem,.16)
     fr=lambda c:(c[:,0]>.0)&(abs(c[:,2])<.135); V=lambda c: half*np.clip((c[:,1]-vb)/(1.33-vb),0,2) # the opening
     a=clip(t,lambda c: np.where(fr(c)&(c[:,1]>vb),abs(c[:,2])-V(c),1))[0]; ins=clip(t,lambda c: np.where(fr(c)&(c[:,1]>vb-.05),V(c)+.030-abs(c[:,2]),-1))[0] # what is worn under it reaches well under the edges
-    body_=join([a]+([g] if g else [])); body_.no=vnorm(body_.co,body_.tri); body_=lowW(body_) if long else body_; L=[flatuv(body_,cell,(0,1.385))]+[nearW(q,t) for q in lapels(join([t,under]) if under is not None else t,vb,half,peak,wide=.0065*(under is not None))]
+    body_=join([a]+([g] if g else [])); body_.no=vnorm(body_.co,body_.tri)
+    if g: # one cloth: the light runs on over the seam
+        from mathutils.kdtree import KDTree
+        m=(abs(body_.co[:,1]-hem)<.045)&(abs(body_.co[:,2])<.25); I=np.nonzero(m)[0]; kd=KDTree(len(I)); [kd.insert(Vector(body_.co[i]),j) for j,i in enumerate(I)]; kd.balance(); N0=body_.no.copy()
+        for i in I: q=[I[j] for _,j,_ in kd.find_n(Vector(body_.co[i]),14)]; body_.no[i]=nrm(N0[q].mean(0)[None])[0]
+    body_=lowW(body_) if long else body_; L=[flatuv(body_,cell,(0,1.385))]+[nearW(q,t) for q in lapels(join([t,under]) if under is not None else t,vb,half,peak,wide=.0065*(under is not None))]
     ins.co=ins.co-ins.no*.0065; c=ins.co; x,y,w,h=LAY['front']; ins.uv=np.stack([(x+np.clip((c[:,2]+.09)/.18,.01,.99)*w)/U,(y+np.clip((1.40-c[:,1])/.34,.01,.99)*h)/U],1); return L,ins
 def lowW(p,y0=1.0,y1=.76,mx=.96): # from the waist down the cloth of a long coat rides on the thighs
     y,z=p.co[:,1],p.co[:,2]; arm=sum(v for k,v in p.W.items() if k[1:] in('UpperArm','LowerArm','Hand')); f=ss(y0,y1,y)*mx*(1-ss(.2,.6,arm)); r=ss(-.10,.10,z); L={k:p.W.get(k,np.zeros(len(y))) for k in('LUpperLeg','RUpperLeg','LLowerLeg','RLowerLeg')}; rest=1-sum(L.values()); m=(y<1.0)&(arm<.5); tot=np.maximum(sum(v for k,v in p.W.items() if k not in L),1e-6)
     for k in list(p.W): p.W[k]=np.where(m,0 if k in L else p.W[k]/tot*(1-f),p.W[k])
-    hip=np.where(m&(tot<1e-3),1-f,0); p.W['Hips']=p.W.get('Hips',0)+hip
+    hip=np.where(m&(tot<1e-3),1-f,0); p.W['Hips']=p.W.get('Hips',np.zeros(len(y)))+hip; e=np.where(m,ss(.99,.90,y),0)
+    for k in list(p.W):
+        if k not in L and k!='Hips': p.W['Hips']=p.W['Hips']+p.W[k]*e; p.W[k]=p.W[k]*(1-e)
     for k,w in(('LUpperLeg',f*(1-r)),('RUpperLeg',f*r)): p.W[k]=np.where(m,w,p.W.get(k,0))
     return p
 LAYV=(29.2,18.3+1.0,2.7,5.0) # the shirt in the opening: white shirt with a tie (29.2..31.9, 19.3..24.3)
@@ -218,6 +225,8 @@ if __name__=='__main__':
             ks=['dress','sailor','vest','skirt','neck','bot','tie']+SK; ps=[getp(n,ks),flatshoes(getp(n,['shoeF','shoeS','shoeM'],lambda c:c[:,1]<.2)),]; 
             try: ps.append(getp(n,['pal']))
             except ValueError: pass
+            if n=='o_dress': # shorter, narrower frills at the wrists, so that the hands show
+                c=ps[0].co; z=abs(c[:,2]); f=(z>.50)&(c[:,1]>1.1); D_=regions(ps[0].uv); d_=D_[0]==D_[1].index('dress'); f&=d_; k=ss(.50,.56,z)*f; c[:,2]=np.where(f,np.sign(c[:,2])*(.50+(z-.50)*.50),c[:,2]); c[:,0]+=(.008-c[:,0])*.34*k; c[:,1]+=(1.297-c[:,1])*.34*k; ps[0].no=np.where(d_[:,None],vnorm(c,ps[0].tri),ps[0].no)
             if n in('o_blouse','o_vestm'): tuck(ps)
         if n in('o_suitm','o_suitf','o_staff','o_coat','o_cable'): [settleW(p,WR) for p in ps if p is not HA and p.co[:,1].max()>1.0 and abs(p.co[:,2]).min()<.5]
         if n in('o_knit','o_kskirt'): settleW(ps[0])

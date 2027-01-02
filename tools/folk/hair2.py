@@ -21,7 +21,7 @@ def lathe(prof,yb,top,uvf,n=40,c=-.018,a=(.139,.117),back=0.):
 def tame(p): # single locks that stick out at the crown lie down
     C=np.array([-.018,1.545,0]); d=p.co-C; r=np.linalg.norm(d,axis=1); D=d/r[:,None]; m=np.nonzero(p.co[:,1]>1.605)[0]; lim=[]
     for i in m: q=D[m]@D[i]>.955; lim.append(np.percentile(r[m][q],65)+.0015)
-    r2=r.copy(); r2[m]=np.minimum(r[m],lim); p.co=C+D*r2[:,None]; return p
+    r2=r.copy(); e_=r[m]-np.array(lim)+.006; r2[m]=np.where(e_>0,np.array(lim)-.006+.006*(1-np.exp(-np.maximum(e_,0)/.006)),r[m]); p.co=C+D*r2[:,None]; k=(ss(1.585,1.625,p.co[:,1])*.85)[:,None]; p.no=nrm(p.no*(1-k)+D*k); return p
 def fin(n,ps,r,t1=1100):
     if n not in('h_cap','h_beanie','h_perm','h_staff'): ps=[tame(join(ps))]
     b=join(ps); b.W={'Head':np.ones(len(b.co))}; L=[b]+[decimate(b,k/len(b.tri)) for k in(t1,200)]; pickle.dump(dict(name=n,meta={},lods=[dict(co=q.co,no=q.no,uv=q.uv,tri=q.tri,W=q.W,bl=None,mo=None) for q in L]),open(f'out/p/{n}.pkl','wb')); print(n,[len(q.tri) for q in L])
@@ -36,10 +36,11 @@ def clean(p):
         if ((c[:,0]>.060)&(c[:,1]<1.487)&(abs(c[:,2])<.083)&(abs(c[:,2])>.045)).any(): q=clip(q,lambda c:c[:,1]-(1.493+.10*(.10-c[:,0])))[0]; print('  cut',i)
         if q is not None: out.append(q)
     return join(out)
-def fringe(p,lim=1.494,open_=0.,y0=1.585,lift=.0): # locks before the face are drawn up until their points end above the eyes; open_: parted in the middle by this much
+def fringe(p,lim=1.494,open_=0.,y0=1.585,side_=0.): # locks before the face are drawn up until their points end above the eyes; open_: parted in the middle by this much
     I=isl(p); out=[]; nn=0
     for i in np.unique(I):
         q=p.keep(I==i); c=q.co; f=(c[:,0]>.045)&(abs(c[:,2])<.060)&(c[:,1]<y0)
+        if side_ and c[:,0].mean()>.02 and abs(c[:,2]).mean()>.045 and c[:,1].max()>1.50 and c[:,1].min()<side_: y=c[:,1]; c[:,1]=np.where(y<y0,y0-(y0-y)*(y0-side_)/(y0-y.min()),y); nn+=100
         if f.any() and c[:,1].max()>1.50 and c[:,1].min()>1.435:
             z_=abs(c[:,2]); tip=c[f][:,1].min()
             if tip<lim: # each point by its own share of the way down, less towards the temples
@@ -77,7 +78,7 @@ if __name__=='__main__':
         m=I==i; c=p.co[p.tri[m]].reshape(-1,3); lo,hi=c.min(0),c.max(0); print('  bob',m.sum(),lo.round(3),hi.round(3))
         if lo[1]>1.47 and hi[0]>.07 and c[:,0].mean()>.03: d[m]=1
     f=q.keep(k); f.co=f.co+nrm(f.co-np.array([-.01,1.53,0]))*(.004*ss(1.66,1.60,f.co[:,1:2])-.012*ss(1.635,1.66,f.co[:,1:2])); fin('h_bob',[p.keep(~d),f],[.5,.10])
-    for n,kw in(('h_pony',dict(lim=1.497)),('h_low',dict(lim=1.494,open_=.022)),('h_bun',dict(lim=1.505)),('h_twin',dict(lim=1.499,open_=.010)),('h_short',dict(lim=1.497)),('h_m1',dict(lim=1.495)),('h_m2',dict(lim=1.497)),('h_m3',dict(lim=1.497)),('h_thin',dict(lim=1.500)),('h_crop',dict(lim=1.499)),('h_side',dict(lim=1.496)),('h_wavy',dict(lim=1.494)),('h_long',dict(lim=1.494))):
+    for n,kw in(('h_pony',dict(lim=1.497,side_=1.462)),('h_low',dict(lim=1.494,open_=.022)),('h_bun',dict(lim=1.505,side_=1.475)),('h_twin',dict(lim=1.499,open_=.010)),('h_short',dict(lim=1.497)),('h_m1',dict(lim=1.495)),('h_m2',dict(lim=1.497)),('h_m3',dict(lim=1.497)),('h_thin',dict(lim=1.500)),('h_crop',dict(lim=1.499)),('h_side',dict(lim=1.496)),('h_wavy',dict(lim=1.494)),('h_long',dict(lim=1.494))):
         p,_=whole(n); fin(n,[fringe(clean(p) if n in('h_crop','h_m2') else p,**kw)],[])
     fu=lambda p:regions(p.uv[p.tri].mean(1))
     p,(r,K)=whole('h_perm'); f=p.keep(r==K.index('fur')); g=puffs(f,.0275,84); fx,fy,fw,fh=LAY['fur']; g.uv=np.zeros((len(g.co),2))+[(fx+.5*fw)/U,(fy+.5*fh)/U]; p.co=np.array([-.018,1.545,0])+(p.co-np.array([-.018,1.545,0]))*.955; smoothn(p,.85); fin('h_perm',[p,g],[],2400)
