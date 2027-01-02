@@ -8,7 +8,7 @@
 import { vendFeet, standFeet, doorMarks } from './platfit.js?v=1';
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { sole } from './detail.js?v=3';
-import { Hall, hallOf, loadHall } from './halls.js?v=25'; import { Real, Wide, Room, Fit, loadReal, loadRooms, RU } from './real.js?v=12';
+import { Hall, hallOf, loadHall } from './halls.js?v=26'; import { Real, Wide, Room, Fit, loadReal, loadRooms, RU } from './real.js?v=12';
 export { hallOf, loadHall };
 
 const V = 1, CARL = 25, LEAF = 2.3, BAY = 12.5, OV = 1.8, HW0 = 5.45, COLW = 2.45, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), url = f => new URL('./platform/' + f + '?v=' + V, import.meta.url).href;

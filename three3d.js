@@ -6,8 +6,8 @@ import { rivPatch, seaPatch, wetTex } from './water3d.js?v=5';
 import { fineInit, finePatch, fineStep, fineBusy } from './fine.js?v=2';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR, sheetSteps as panelSteps } from './toilet.js?v=21';
 import { deckBin } from './bin.js?v=22';
-import { Me, prep, prepped, loadHands, SITH, RESTY, RESTZ, holdLever, holdTable, mixHold, FLATH, pose as bodyPose } from './body.js?v=25';
-import { CrewCall } from './crewcall.js?v=25';
+import { Me, prep, prepped, loadHands, SITH, RESTY, RESTZ, holdLever, holdTable, mixHold, FLATH, pose as bodyPose } from './body.js?v=26';
+import { CrewCall } from './crewcall.js?v=26';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=24';
 import { PS, seatLook, seatRow, seatKit, carLook, trimG, gangway, bagMat, plate, mx, surfOf, sheetSteps } from './interior.js?v=15';
 import { LITE, initLite, loadLite, litTree, folkLit, liteFrame, liteOff, liteWant, liteHas, litGlass, liteCam, carMat, shades } from './carlight.js?v=10';
@@ -15,12 +15,12 @@ import { partMat, Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit,
 import { cabSteps, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=11'; import { loadCab, kitMesh, cabShine } from './cabreal.js?v=3'; import { Panel, Radio, feed } from './cabpanel.js?v=1';
 import { Gear } from './cabgear.js?v=8';
 import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick, reach as pReach, makePerson, sitY, seatHip, KINDS as PKINDS } from './people.js?v=39';
-import * as RID from './riders.js?v=44';
-import { FolkCrowd, Folk, FOLK, startFolk, unlike, PX as FPX } from './folk.js?v=10';
+import * as RID from './riders.js?v=45';
+import { FolkCrowd, Folk, FOLK, startFolk, unlike, PX as FPX } from './folk.js?v=11';
 import { Foot, yawOf, DOPEN, WALK, FASTC, bob } from './platform.js?v=10';
 import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo, patchCar, CARM, CU, carInfo, stripesTo, besideFrame, winOf, occRow, occFree, occWrite, occCars } from './shell.js?v=4';
 import { CarSigns } from './carsign.js?v=2';
-import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=29'; import { RU } from './real.js?v=12';
+import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=31'; import { RU } from './real.js?v=12';
 import { noseParts, NOSES } from './nose.js?v=4';
 import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=5';
 import { AH, aheadSky, aheadGrade, aheadTrack, aheadGround, aheadFar, aheadLight, aheadFrame, aheadBusy, aheadOn } from './ahead.js?v=1';
@@ -2176,7 +2176,7 @@ function addDoors(car, key) { car.doors = doorDefs(key, car.lead).map(d => ({ d,
 let WCR = null, ICR = null, pn = 0, pNear = 99; const PSPOT = new Map(); /* which train's people stand at a car's place: at a terminus the timetable can hold two trains at one platform */ const PMAX = 1600, WPP = new Map(), P36 = new Float32Array(40), WPO = [];
 const pTime = p => p.now ?? SK.simSec(); // the train's own clock: the timetable's, less the delay it runs with
 // the people made in Blender (folk.js) come in quietly; until they are here, and without WebGL 2, the ones of people.js are drawn
-function folkStart() { if (FOLK.on || !renderer.capabilities.isWebGL2) return; FOLK.on = true; Folk.renderer = renderer; startFolk(4); }
+function folkStart() { if (FOLK.on || !renderer.capabilities.isWebGL2) return; FOLK.on = true; Folk.renderer = renderer; startFolk(5); }
 const PGL = { value: .4 }; // people of the platforms stand under a roof: its lamps light their faces
 function peopleMeshes() { folkStart(); if (!WCR) { WCR = new FolkCrowd(new Crowd(scene, { shadow: true, order: 2.2, glow: PGL }), { shadow: true, order: 2.2, glow: PGL, rows: 256, far: 3, warm: g => inTurn(g, camera, scene, () => renderer.capabilities.isWebGL2 && mbInit() ? MB.rt : null) /* the picture they are drawn into decides which shader it is */ }); WCR.warm(['fara']); } }
 // who waits or gets off at one door of a train whose cars have no seating plan (made up from its number, always the same people)
@@ -2640,7 +2640,7 @@ function dryTrain(t) { const more = DRYMORE, ll = DRY.at(); DRYMORE = false; if 
   if (DRY.idle) return q.every(v => v === 1) && !MJ && (!fineBusy() || t > 20000); return q.every(v => v === 1) && !MJ && DRY.n > 6 && (t < 1600 || !fineBusy() || t > 3600) || t > OPEN && ready(...ll); }
 const lim = () => DRY.on ? Math.max(OPEN, (DRY.onT = DRY.onT || performance.now() - DRY.t0) + 1300) : OPEN + 1500; // on foot: from the moment there is a place to stand, what is round it still gets its time
 window.load3D_ = () => DRY ? DRY.ok ? 1 : DRY.pr : 0; // how far it has come, 0 to 1
-const realWait = () => [...DRESSES].some(f => f.real && f.real.some(r => r && !r.g) || f.wide && !f.wide.g); // the shops and roofs with their own light are still on their way
+const realWait = () => [...DRESSES].some(f => f.real && f.real.some(r => r && !r.g) || f.wide && !f.wide.g || f === HDN && f.inn.T.light && f.inn.lt !== 3); // the shops, roofs and halls with their own light are still on their way
 // a walk into a station that was not gone through on the map: what is left of the five seconds goes to the first train's inside
 function carsToo(t) { if (CARDED || t > OPEN - 300 || !cabCam || !cabScene || (navigator.deviceMemory || 4) < 6) return true; CARD = CARD || { t0: performance.now() }; const t0 = performance.now(); do if (carDry()) { CARD = null; return true; } while (performance.now() - t0 < 8); return false; }
 function dryDone() { if (DRY.ok) return false; if (DRY.tr) return dryTrain(performance.now() - DRY.t0); const t = performance.now() - DRY.t0, more = DRYMORE && t < (DRY.idle ? REH.max : DRY.walk ? lim() : 3000); DRYMORE = false; if (DRY.walk) DRY.q = [!!DRY.on, !more, GQ.length, GW.length, upQ.length, !!MJ, meThere(), !!CAB]; if (DRY.walk) DRY.pr = Math.max(DRY.pr, (around(DRY.at()) + (DRY.on ? 1 : 0) + (!more ? 1 : 0) + (DRY.on ? 1 - Math.min(1, (GQ.length + GW.length * 20 + upQ.length * 6) / 120) : 0) + (meThere() ? 1 : 0)) / 5); if (more) return false; if (DRY.walk) return !!DRY.on && ++DRY.on.n > 2 && !GQ.length && !GW.length && (t > (DRY.idle ? 15000 : lim() + 1500) || !realWait()) && (t > (DRY.idle ? 15000 : lim()) || !upQ.length && !MJ && meThere()) && (DRY.idle || carsToo(t)); const ll = DRY.at(); return !ll || ready(...ll) && [15, 13].every(z => { const [x, y] = tileF(...ll, z), c = CH.get(keyOf(z, Math.floor(x), Math.floor(y))); return !c || !c.grp || !c.grp.children.some(o => o.userData.gq); }); }
