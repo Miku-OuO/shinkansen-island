@@ -2,7 +2,7 @@
 // the light was worked out beforehand in three parts (daylight through the windows, the ceiling lamp, the screens' glow) and is only mixed here; the surfaces lie in one stack of pictures.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const V = 4, url = f => new URL('./cabs/' + f + '?v=' + V, import.meta.url).href, wait = t => new Promise(r => setTimeout(r, t));
-const NMV = 56; export const CR = { uSky: { value: new T.Vector3(1, 1, 1) }, uLamp: { value: new T.Vector3(.3, .29, .27) }, uScr: { value: new T.Vector3(.03, .045, .06) }, uM: { value: new T.Matrix4() }, uEye: { value: new T.Vector3() },
+const NMV = 60; export const CR = { uSky: { value: new T.Vector3(1, 1, 1) }, uLamp: { value: new T.Vector3(.3, .29, .27) }, uScr: { value: new T.Vector3(.03, .045, .06) }, uM: { value: new T.Matrix4() }, uEye: { value: new T.Vector3() },
   uMvP: { value: Array.from({ length: NMV }, () => new T.Vector4(0, 0, 0, 0)) }, uMvA: { value: Array.from({ length: NMV }, () => new T.Vector4(0, 0, 0, 0)) } }; // small parts that move: what they turn about (w: 0 the car's length, 1 upright) and how far they are moved (w: turned)
 const VS = `
 uniform mat4 uM; uniform vec4 uMvP[${NMV}], uMvA[${NMV}]; attribute vec2 uvL; attribute vec4 col; attribute float pn; varying vec3 vP, vN, vC; varying vec2 vL; varying vec2 vT; flat varying int vK; flat varying float vO;
@@ -39,7 +39,7 @@ void main() { vec3 l = texture2D(light, vL).rgb; l *= l * uG; l.rg = pow(l.rg, v
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`;
-const KITS = { N700S: 'n700s', N700K: 'n700s', N700A: 'n700s', N700KM: 'n700s', E5: 'e5', H5: 'e5' }, CLOTH = { e5: 'e5', e6: 'e5', e7: 'e7', e8: 'e8' }; // the N700 of Kyushu and Sanyo and the kamome have the N700S's cab. CLOTH: seats and floors of their own (tools/cab/surf2.py)
+const KITS = { N700S: 'n700s', N700K: 'n700s', N700A: 'n700s', N700KM: 'n700s', E5: 'e5', H5: 'e5', E8: 'e8', E6: 'e6', E7: 'e7', W7: 'e7', '500': '500', '800': '800' }, CLOTH = { e5: 'e5', e6: 'e5', e7: 'e7', e8: 'e8', '500': 'e8', '800': 'e8' }; // the N700 of Kyushu and Sanyo and the kamome have the N700S's cab. CLOTH: seats and floors of their own (tools/cab/surf2.py)
 export const kitName = ser => KITS[ser] || ''; let SHT = null; // the drawn labels are the same picture for all
 export function loadCab(renderer, name) { if (!renderer.capabilities.isWebGL2) return null; const pic = f => fetch(url(f)).then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
   return Promise.all([fetch(url(name + '.bin')).then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), pic(name + 'L.webp'), pic('surf.webp'), SHT ? null : pic('sheet.webp'), CLOTH[name] ? pic(CLOTH[name] + 's.webp') : null]).then(async ([B, li, su, sh, s2]) => {

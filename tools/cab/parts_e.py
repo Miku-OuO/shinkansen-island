@@ -4,9 +4,9 @@ from frame import *
 import parts as N; from parts import BLACK, EYE_, card, rot2, latch, label, disc, puffat
 PAL = {
     'E5': dict(dash=0xb0b4b8, wall=0xa3a6ae, low=0x94989d, trim=0x59605f, face=0x75817f, hood=0x98a2a3, pit=0x3c4443, desk=0xcacfd3, mat=0x3d4347, con=0x8e9698, board=0xc9ccc4, pad=0xb9bcc6, void=0x2a2d33, cab=0xa4a8ab, door=0xb0b4b7, seat=0x8d8281, sh=0x6f6a6b, floor=0x585a5e, blind=0xd5d9da, rise=0x6b6f72),
-    'E8': dict(wall=0x5e6667, low=0x4b5253, trim=0x23282a, face=0x414c4c, hood=0x343e3e, pit=0x181d1d, desk=0x92a2a1, mat=0x252b2d, con=0x4c5758, board=0x6a7372, pad=0x667070, void=0x17191b, cab=0x4d5556, door=0x566061, seat=0x8e1a22, sh=0x3a3d40, floor=0x45484a, blind=0x9aa3a2, rise=0x474d4e),
+    'E8': dict(wall=0x5e6667, low=0x4b5253, trim=0x23282a, face=0x414c4c, hood=0x343e3e, pit=0x181d1d, desk=0x92a2a1, mat=0x252b2d, con=0x4c5758, board=0x6a7372, pad=0x667070, void=0x17191b, cab=0x4d5556, door=0x566061, seat=0x741820, sh=0x3a3d40, floor=0x45484a, blind=0x9aa3a2, rise=0x474d4e),
     'E7': dict(wall=0x72747f, low=0x5d5f69, trim=0x35373f, face=0x595b65, hood=0x4b4d57, pit=0x24262d, desk=0xc0c0c8, mat=0x3d3f47, con=0x64666f, board=0x8c8d92, pad=0x7e808b, void=0x1c1d22, cab=0x62646c, door=0x6d6f78, seat=0x6b5c58, sh=0x4a4b52, floor=0x4c4d54, blind=0xa9abb2, rise=0x55575f)}
-PAL['500'] = dict(wall=0x565c6d, low=0x474d5d, trim=0x6b8099, face=0x2c407e, hood=0x62779a, pit=0x12151c, desk=0x48536f, mat=0x4b5784, con=0x4d576b, board=0x8f9297, pad=0x565c6d, void=0x14161b, cab=0x4b5263, door=0x586074, seat=0x5f4a69, sh=0x1c1d21, floor=0x4a4c54, blind=0x474d62, rise=0x4a5060) # after three photos of the 500
+PAL['500'] = dict(wall=0x565c6d, low=0x474d5d, trim=0x6b8099, face=0x2c407e, hood=0x62779a, pit=0x12151c, desk=0x48536f, mat=0x4b5784, con=0x4d576b, board=0x8f9297, pad=0x565c6d, void=0x14161b, cab=0x4b5263, door=0x586074, seat=0x584a5e, sh=0x1c1d21, floor=0x4a4c54, blind=0x474d62, rise=0x4a5060) # after three photos of the 500
 PAL['E6'] = {**PAL['E5'], 'seat': 0x86807f}; P = PAL[SER]; S2 = 1.2 * KX # where the second seat stands
 OCC = {}; LAMP = (90, .34); LAMP2 = [shell(104, -.70, .085) + [0, .030, .150]] if PILL else []
 def unit(v): v = np.asarray(v, float); return v / np.linalg.norm(v)
@@ -45,7 +45,7 @@ def build(add, rb, plate, cdt):
         if PILL: # pleated curtains, pushed down
             z = np.linspace(-.02, -1.02, 24); B_ = np.stack([np.array([[float(shell(4 if s > 0 else 176, k, .030 + (.038 if j % 2 else 0))[0]), -.190 - j * .0125 + (k + .5) * .05, k] for k in z]) for j in range(13)], 1); add('pleat', surf(B_), P['blind'], 'cloth', look=EYE_, d=.9); add('plrail', tube([[float(shell(4 if s > 0 else 176, k, .048)[0]), -.182 + (k + .5) * .05, k] for k in z], .007, 10), 0x8f989f, 'metal', solid=1, d=.5); continue
         pt = lambda z, e=.060: np.array([float(shell(4 if s > 0 else 176, z, e)[0]), -.215 + (z + .5) * .06, z]); t = np.linspace(-.10, -.80, 14)
-        add('roll', tube([pt(z) for z in t], .0205, 16), P['blind'], 'cloth', solid=1, d=.8); add('rollb', tube([pt(z, .083) - [0, .012, 0] for z in t], .0045, 8), 0xbfc3c6, 'metal', solid=1, d=.5)
+        add('roll', tube([pt(z) for z in t], .0205, 16), P['blind'], 'grain', solid=1, d=.8); add('rollb', tube([pt(z, .083) - [0, .012, 0] for z in t], .0045, 8), 0xbfc3c6, 'metal', solid=1, d=.5)
         for z in (-.085, -.815): b = pt(z, .040); rb('rollh', .085, .052, .018, .006, b[0], b[1], z, 0x17191b, 'grain', d=.6)
         b = pt(-.44, .050); rb('rollp', .026, .012, .030, .003, b[0], b[1] + .030, -.44, 0x23262a, 'grain', d=.5)
     # ---------- the dash between the housing and the windscreen ----------
@@ -140,8 +140,8 @@ def build(add, rb, plate, cdt):
     for v, d in ((0, 0), (.02, .003), (.5, .003), (.97, .003), (1., 0)): rows.append([con(s).at(0, v * SL, d) for s in s_])
     T_ = np.array([con(s).at(0, SL, 0) for s in s_]); W_ = np.c_[[float(wall(z, -1)) for z in T_[:, 2]], np.full(len(s_), T_[0, 1] + .006), T_[:, 2]]; rows += [T_ * (1 - k) + W_ * k + [0, .006 * math.sin(k * PI / 2) * (k < 1), 0] for k in (.04, .5, 1.)]
     add('con', surf(np.stack(rows, 1)), P['con'], 'grain', look=EYE_, d=.9); yt = float(T_[0, 1]) + .006
-    e_ = con(p2.L); lp = np.linspace; a0, a1, b0, b1 = e_.at(-.012, 0, .0005), np.array([*e_.at(-.012, SL, .0005)]), F(0, YB, -.012), F(0, yt - .002, -.012); a1[1] = b1[1] # closes the gap between this console and the housing of the screens
-    if not PILL:
+    e_ = con(p2.L); lp = np.linspace; a0, a1, b0, b1 = e_.at(-.012, 0, .0005), np.array([*e_.at(-.012, SL, .0005)]), F(0, YB, -.07 if PILL else -.012), F(0, yt - .002, -.07 if PILL else -.012); a1[1] = b1[1] # closes the gap between this console and the housing of the screens
+    if 1:
         k = lp(0, 1, 6)[:, None]; add('cfil', surf(np.stack([a0 * (1 - k) + b0 * k, (a0 + a1) / 2 * (1 - k) + (b0 + b1) / 2 * k, a1 * (1 - k) + b1 * k], 1)), P['con'], 'grain', look=EYE_, d=.7)
         wa, wb = W_[-1] * 1., D[0][-1] * [1, 0, 1] + [0, b1[1], 0]; wa[1] = b1[1]; add('cfil', surf(np.stack([(a1 * (1 - k) + b1 * k) * (1 - v) + (wa * (1 - k) + wb * k) * v for v in (0, .5, 1)], 1)), P['con'], 'grain', look=EYE_ + [0, 2, 0], d=.7)
     for s in (.155, .300, .545): L = con(s); add('seam', surf(np.stack([L.at([-.001, .001], v, .0036) for v in np.linspace(.004, SL - .004, 4)], 1)), 0x2a2d2f, 'rubber', look=EYE_, d=.3)
@@ -171,6 +171,10 @@ def build(add, rb, plate, cdt):
     q = PL.at(PL.L); e0 = F(PL.L, YB) - np.array([q[2], 0, q[3]]) * .29; e0 = np.array([1.02, 0, -.62]) if PILL else e0; zb_ = -.64 if PILL else -.95; back = np.array([[np.interp(k, [0, 1], [e0[0], float(wall(zb_, 1))]), T_[0, 1] + .006, np.interp(k, [0, 1], [e0[2], zb_])] for k in np.linspace(0, 1, 12)]); rows += [T_ * (1 - k) + back * k + [0, .006 * (k < .1), 0] for k in (.04, .5, 1.)]; add('rcon', surf(np.stack(rows, 1)), P['con'], 'grain', look=EYE_, d=.9); e_ = Q.at(0, np.array([0, SR]), 0)
     add('rend', (np.array([e_[0], e_[1], back[0], [back[0][0], YB, back[0][2]]]), [(0, 1, 2, 3)], None), P['con'], 'grain', look=np.array([-3., -.3, 0]), d=.6)
     for l_, y, lk in ((D[-1], YB if PILL else T_[0, 1] - .03, P['con']), (D[0], YB if PILL else yt - .03, P['con'])): add('fill', surf(np.stack([l_ - [0, .0005, 0], l_ * [1, 0, 1] + [0, y, 0]], 1)), lk, 'grain', look=EYE_, d=.5) # under the dash's edge, beside the housing
+    if PILL: # a small box of its own, right of the band, with the third screen (the page draws the picture)
+        c_, s_n = math.cos(-.62), math.sin(-.62); at_ = lambda u, v, w: (.86 + u * c_ + w * s_n, -.4675 + v, -.60 - u * s_n + w * c_)
+        rb('mbox', .26, .165, .13, .022, *at_(0, 0, 0), P['hood'], 'paint', 0, -.62, 0, d=1.); rb('mbez', .172, .112, .006, .010, *at_(-.035, .008, .0655), 0x12151b, 'grain', 0, -.62, 0, d=.8)
+        for i in range(4): rb('mbtn', .015, .034, .010, .003, *at_(.066 + i * .0185, .012, .068), 0xe4e4dd, 'grain', 0, -.62, 0, d=.8)
     if PILL: zz = np.linspace(-.44, -1.02, 14); xx = np.array([float(wall(z, 1)) + .01 for z in zz]); add('desk2', surf(np.stack([np.c_[np.full(14, .62), np.full(14, YB - .003), zz], np.c_[xx, np.full(14, YB - .003), zz]], 1)), P['desk'], 'grain', look=EYE_ + [0, 2, 0], d=.7) # the desk runs on behind the console
     h_ = np.array([.085, .100]); add('wat', turned(Q, *h_, [(.030, 0), (.030, .004), (.027, .0045), (.026, .001), (.001, .001)], 30, d=.003), 0x121416, 'rubber', solid=1, d=.7); add('wat', tile(Q, h_[0], h_[1] + .036, .016, .030, .0042, .003, d=.003), 0x121416, 'rubber', solid=1, d=.6); add('spkf', tile(Q, .175, .096, .085, .085, .004, .008, .0015, d=.003), 0x2a2e31, 'grain', solid=1, d=.7)
     for i in range(6):
