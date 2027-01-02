@@ -174,7 +174,7 @@ poster('p4', 134, 180, ['#10183a', '#3a3a70', '#d98a6a'], ['#1d2246', '#12162f',
 let ATX = null, ATG = null; function* sheetG() { if (!AH) layCells(); const c = document.createElement('canvas'); c.width = AS; c.height = AH; const g = c.getContext('2d', { willReadFrequently: true } /* kept in ordinary memory: quicker to send as a picture */); for (const q of Object.values(CELLS)) { g.save(); g.translate(q.x, q.y); g.scale(q.s, q.s); g.beginPath(); g.rect(0, 0, q.w, q.h); g.clip(); q.f(g, q.w, q.h); g.restore(); yield; } ATX = new T.CanvasTexture(c); ATX.colorSpace = T.SRGBColorSpace; ATX.anisotropy = 8; }
 const sheetTex = () => { if (!ATX) { ATG = ATG || sheetG(); while (!ATG.next().done); } return ATX; };
 // the same a picture at a time: written all at once the whole sheet held up the view for nearly half a second on the phone
-export function* sheetSteps(up) { while (!ATX) { ATG = ATG || sheetG(); ATG.next(); yield; } if (up && !ATX.__up) { ATX.__up = 1; up(ATX); yield; } }
+export function* sheetSteps(up) { while (!ATX) { ATG = ATG || sheetG(); ATG.next(); yield; } if (up && !ATX.__up) { const q = ATX.__ug = ATX.__ug || up(ATX); /* whoever comes next goes on where the last one stopped */ while (q && q.next && !q.next().done) yield; ATX.__up = 1; yield; } }
 export const sheetUse = () => { if (!AH) layCells(); return [AH, AS]; };
 
 // ---------- one material per pattern; they all share one small program ----------
