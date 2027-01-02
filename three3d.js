@@ -10,7 +10,7 @@ import { Me, prep, prepped, loadHands, SITH, RESTY, RESTZ, holdLever, holdTable,
 import { CrewCall } from './crewcall.js?v=23';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=24';
 import { PS, seatLook, seatRow, seatKit, carLook, trimG, gangway, bagMat, plate, mx, surfOf } from './interior.js?v=14';
-import { LITE, initLite, loadLite, litTree, folkLit, liteFrame, liteOff, liteWant, liteHas, litGlass, liteCam, carMat, shades } from './carlight.js?v=8';
+import { LITE, initLite, loadLite, litTree, folkLit, liteFrame, liteOff, liteWant, liteHas, litGlass, liteCam, carMat, shades } from './carlight.js?v=9';
 import { partMat, Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=12';
 import { cabSteps, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=10'; import { loadCab, kitMesh, cabShine } from './cabreal.js?v=2';
 import { Gear } from './cabgear.js?v=7';
@@ -19,6 +19,7 @@ import * as RID from './riders.js?v=43';
 import { FolkCrowd, Folk, FOLK, startFolk, PX as FPX } from './folk.js?v=8';
 import { Foot, yawOf, DOPEN } from './platform.js?v=9';
 import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo, patchCar, CARM, CU, carInfo, stripesTo, besideFrame, winOf, occRow, occFree, occWrite, occCars } from './shell.js?v=3';
+import { CarSigns } from './carsign.js?v=1';
 import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=26'; import { RU } from './real.js?v=10';
 import { noseParts, NOSES } from './nose.js?v=4';
 import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=4';
@@ -264,10 +265,11 @@ function tpool(id, geo, mat, own, cast, recv, kind) { let P = TPOOL.get(id); if 
   const Q = { im, kind, n: 0, cap, last: P ? P.last : 0 }; if (P) { im.instanceMatrix.array.set(P.im.instanceMatrix.array); Q.n = P.n; root.remove(P.im); P.im.dispose(); } TPOOL.set(id, Q); if (DRYON || anim) gateAdd(im); root.add(im); return Q; }
 const tput = (id, geo, mat, own, cast, recv, mx, kind, A) => { if (GL1()) kind = undefined; const P = tpool(id, geo, mat, own, cast, recv, kind); if (kind) for (let i = 0; i < 3; i++) P.im.geometry.attributes[CAT[i]].array.set(A[i], P.n * 4); mx.toArray(P.im.instanceMatrix.array, P.n++ * 16); };
 const inHere = (cs, i) => { const S = !FT.on && camState.mode === 5 && IN_.st; return !!S && S.cs === cs && Math.abs(i - S.ci) < 3; }; // the car you are in and its neighbours have their real inside: the plain deck that stands for it from outside would show through their door windows
+let SIGNS = null; const signDoors = (key, lead) => doorDefs(key, lead).filter(d => d.side > 0); // boards and numbers beside the doors (carsign.js)
 const SEE = 260, SEEN = [], LEAFA = [[0, 1, 0, 1], [-1, 22440, 0, 0], [0, 0, 0, 0]]; // SEEN: the cars whose seats and people are looked up (occStep)
 function trainInst(own) { // after the camera is placed: own = the consists that ride along with it (left out of the speed blur)
   noseStep();
-  for (const P of TPOOL.values()) P.n = 0; SEEN.length = 0;
+  for (const P of TPOOL.values()) P.n = 0; SEEN.length = 0; const SG = GL1() ? null : SIGNS || (SIGNS = new CarSigns(root, im => { if (DRYON || anim) gateAdd(im); })), now = performance.now(); if (SG) SG.begin(CU.uNt.value);
   _fr.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); FPX.value = renderer.domElement.height * QL().s / 2; const pxm = FPX.value / Math.tan(camera.fov * R2 / 2), cp = camera.position, st = sun.target.position, shR = FT.on ? 190 : 385, shL = 14 + Math.min(60, 4 * Math.hypot(sun.position.x - st.x, sun.position.z - st.z) / Math.max(1, sun.position.y - st.y)); // shL: how far round a car its shadow can fall
   for (const cs of consists.values()) { if (!cs.grp.visible) continue; const key = cs.key, g = GEO[key], ow = own.includes(cs), t = key + (ow ? '*' : ''), M_ = MAT[key];
     for (let i = 0; i < cs.n; i++) { const c = cs.list[i], h = c.holder, solo = !!(cs.crId || c.xr); if (solo !== c.solo) { c.solo = solo; if (solo) cs.grp.add(h); else cs.grp.remove(h); }
@@ -279,9 +281,11 @@ function trainInst(own) { // after the camera is placed: own = the consists that
       tput((od ? 'O' : fr ? 'F' : 'B') + (c.lead ? '1' : '0') + t, fr ? g.leadF : c.lead ? g.lead : g.mid, bm, ow, true, true, mx, od ? 'o' : 'b', A);
       if (od) c.doors.forEach((dd, k) => { if (!(dd.o > 0)) return; const D = dd.d, id = (c.lead ? '1' : '0') + k + t; LEAFA[0][0] = D.xc; tput('Q' + id, D.pg, bm, ow, false, false, _t2.multiplyMatrices(mx, _t3.makeTranslation(dd.px, 0, dd.pz)), 'q', LEAFA); if (!inHere(cs, i)) tput('W' + id, D.vg, WAYM, ow, false, false, mx); });
       if (c.fine = dv < (FT.on ? 45 : 140) * QL().lod * (c.fine ? 1.1 : 1)) tput((c.lead ? 'D1' : 'D0') + t, c.lead ? g.dl : g.dm, DETM, ow, true, false, mx); else if (.5 * pxm > .7 * d) tput((c.lead ? 'E1' : 'E0') + t, c.lead ? g.dlL : g.dmL, DETM, ow, false, false, mx); // bogies and wheels: left out once half a metre is under a pixel
+      if (SG && dv < 90 * QL().lod && !cs.crId) { const no = carNoOf(cs.tr, cs.n, i); SG.put(key + (c.lead ? 1 : 0), ow, () => signDoors(key, c.lead), ...(DIM[key] || DIM.N700S).slice(0, 2), mx, cs.tr, no, carClass(key, cs.n, no) !== 'o', now); }
       if (c.panto && 2 * pxm > .7 * d) tput('P' + t, g.panto, DETM, ow, false, false, h.matrixWorld); } }
   if ((DRYON || anim) && !GL1()) for (const cs of consists.values()) { const key = cs.key, g = GEO[key], M_ = MAT[key], t = key + (own.includes(cs) ? '*' : ''); if (TPOOL.has('Q10' + t)) continue; for (const [l, b, G, D] of [['1', M_.lead, g.lead, doorDefs(key, true)], ['0', M_.mid, g.mid, doorDefs(key, false)]]) { tpool('O' + l + t, G, b, own.includes(cs), true, true, 'o'); tpool('Q' + l + '0' + t, D[0].pg, b, own.includes(cs), false, false, 'q'); } tpool('W10' + t, doorDefs(key, true)[0].vg, WAYM, own.includes(cs), false, false); } // an open door is drawn by programs of its own: made ready while the view opens
   for (const [id, P] of TPOOL) if (id[0] === 'D') P.im.castShadow = !FT.on; // from a platform the shade of the wheels is hidden under the car's own
+  if (SG) SG.end();
   for (const P of TPOOL.values()) { P.im.count = P.n; P.im.visible = P.n > 0; if (P.n) { sendNew(P.im.instanceMatrix, P.n * 16); if (P.kind) for (const k of CAT) sendNew(P.im.geometry.attributes[k], P.n * 4); } } }
 // only the numbers that changed go to the graphics chip: at Tokyo nearly all of the 300 cars in reach stand still, and all of them were sent again in every picture
 const SENT = new WeakMap(); function sendNew(a, n) { let p = SENT.get(a); const q = a.array; if (!p) SENT.set(a, p = new Float32Array(q.length).fill(NaN)); let i = 0, j = n - 1; while (i < n && p[i] === q[i]) i++; if (i === n) return; while (p[j] === q[j]) j--; for (let k = i; k <= j; k++) p[k] = q[k];
@@ -1597,7 +1601,7 @@ function litFrame(L, H, V, dt, lf, nt, stop) { if (!LITE.on) return; if (!L.leng
   if (now - W.t > 300) { W.t = now; W.r1 = [...DRESSES].some(f => f.g.parent && f.under(camera.position.x, camera.position.z)) || FT.on && FT.roof ? 1 : 0; for (const q of L) litCar(q.I); if (IN_.st || FT.S) { const S = FT.on ? FT.S : IN_.st; if (S && S.cs) liteWant([0, 1, -1, 2, -2].filter(k => S.cs.list[S.ci + k]).map(k => carKey(S.cs, S.ci + k, S.tr))); } }
   W.roof += (W.r1 - W.roof) * ez(dt, 3); W.near += ((stop ? 1 : 0) - W.near) * ez(dt, 1.2); W.lf = lf; W.dim = CRX.dim ? Math.max(.12, INL.color.r / Math.max(.01, CRX.inl.r)) : 1; const t = W.roof * (.10 + .12 * nt); W.tube[0] = t; W.tube[1] = t * .99; W.tube[2] = t * .95; const S = FT.on ? null : IN_.st; liteFrame(L, H, W, S && L[0].I !== S.I ? [] : S ? [...RID.PLACES, [V.x, IFY, V.z, S.seat != null, S.yaw]] : RID.PLACES, V, dt); }
 // the trains whose cars have light worked out beforehand (carlight.js, tools/carlight): series and how many cars
-const LITSETS = { N700S: [16], N700K: [8], N700KM: [6], E7: [12], 800: [6], E5: [10], all: false }, litSet = (key, n) => LITE.on && (LITSETS.all || (LITSETS[key] || []).includes(n)), carKey = (cs, i, tr) => { const c = carOpts(cs, i, tr); return salKey(cs.key, c.nose, c.cls, c.o); };
+const LITSETS = { N700S: [16], N700K: [8], N700KM: [6], E7: [12], 800: [6], E5: [10], E8: [7], E6: [7], 500: [8], all: false }, litSet = (key, n) => LITE.on && (LITSETS.all || (LITSETS[key] || []).includes(n)), carKey = (cs, i, tr) => { const c = carOpts(cs, i, tr); return salKey(cs.key, c.nose, c.cls, c.o); };
 // what one car of a train is like inside: which end it is, its number, class and fittings
 function carOpts(cs, i, tr) { const n = cs.list.length, nose = i === 0 ? 1 : i === n - 1 ? -1 : 0, no = carNoOf(tr, n, i), f = carFac(cs.key, n, no), hiS = carNoOf(tr, n, 0) === 1 ? -1 : 1;
   let pE = hiS > 0 ? f.hi : f.lo, nE = hiS > 0 ? f.lo : f.hi; if (nose === 1 && pE) { nE = nE || pE; pE = null; } if (nose === -1 && nE) { pE = pE || nE; nE = null; }
