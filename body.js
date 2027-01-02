@@ -3,15 +3,15 @@
 // The uniform follows the written description JR East published in 2019: dark navy jacket with grey lines on the collar, one line round the sleeve for ordinary staff,
 // the same shirt and necktie for women and men, a peaked cap, trousers and no skirt. It carries no logo. Faces, builds and everyday clothes are invented.
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { headLists, FS_FACE, FS_CEL } from './people.js?v=37';
-import { FOLK, Solo, dressG, dressMat } from './folk.js?v=7';
+import { headLists, FS_FACE, FS_CEL } from './people.js?v=38';
+import { FOLK, Solo, dressG, dressMat } from './folk.js?v=8';
 import { handSteps, skel, HP, mixPose, turns, grip, gripG, FN } from './hand.js?v=2';
 const PI = Math.PI, lerp = (a, b, k) => a + (b - a) * k, cl = v => Math.max(0, Math.min(1, v)), sm = (a, b, v) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v); }, ga = (v, s) => Math.exp(-v * v / s / s), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 export const EYEP = [0, 1.6, -.088], HEADL = 5; // the point between the eyes in the rest pose (feet on 0, facing -z); your own head lives on this layer, which only mirrors look at
 
 // ---------- looks ----------
 const LOOKS = {
-  m: { sh: .166, wide: 1.0, waist: .96, skin: '#f0c8a2', type: 'm', hair: '#33304a', cut: 'side', age: 27, smile: .55, make: 0, seed: .613, top: '#46586b', trou: 0x4b5466, shoe: 0xe9e8e4, sole: 0xffffff, kind: 'knit', folk: { head: 'hm1', hair: 'h_m2', out: 'o_knit', sh: .142 } },
+  m: { sh: .166, wide: 1.0, waist: .96, skin: '#f0c8a2', type: 'm', hair: '#2c2a33', cut: 'side', age: 27, smile: .55, make: 0, seed: .613, top: '#46586b', trou: 0x4b5466, shoe: 0xe9e8e4, sole: 0xffffff, kind: 'knit', folk: { head: 'hm1', hair: 'h_m2', out: 'o_knit', sh: .142 } },
   f: { sh: .143, wide: .88, waist: .80, skin: '#f8d2b2', type: 'f', hair: '#7a4a34', cut: 'bob', age: 25, smile: .5, make: .45, seed: .241, top: '#8ba3b4', trou: 0x46506a, shoe: 0x6b4a36, sole: 0x2a211b, kind: 'cardigan', folk: { head: 'hf1', hair: 'h_bob', out: 'o_knit', sh: .112 } },
   s: { sh: .143, wide: .88, waist: .79, skin: '#ffdcc6', type: 'f', hair: '#5a3730', cut: 'staff', eye: 4, age: 25, smile: .9, make: 1, seed: .377, top: '#27334f', trou: 0x222d47, shoe: 0x15161a, sole: 0x0d0e10, kind: 'uniform', cap: 1 } };
 

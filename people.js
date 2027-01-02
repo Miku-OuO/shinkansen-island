@@ -317,12 +317,13 @@ export class Crowd {
 
 // ---------- who they are ----------
 // shares asked for by the owner of the site: 3 % white, 3 % Black, 14 % Southeast Asian, everyone else Taiwanese / Chinese
-export const ORIGINS = [['w', .03], ['b', .03], ['s', .14], ['t', .80]];
-export function originOf(u) { for (const [k, w] of ORIGINS) { if (u < w) return k; u -= w; } return 't'; }
+export const ORIGINS = [['w', .03], ['b', .03], ['s', .14], ['t', .10], ['j', .70]];
+export function originOf(u) { for (const [k, w] of ORIGINS) { if (u < w) return k; u -= w; } return 'j'; }
 const SKIN = { t: [0xf4d6ba, 0xf0cba9, 0xe9c09b, 0xe0b189, 0xd3a076, 0xf4d3b4], s: [0xe0b088, 0xd29c70, 0xc28a5e, 0xb17a50, 0xe7bd98, 0x9e6a44], w: [0xf6d6c0, 0xf2cbb1, 0xeec4a8, 0xf5d8c4, 0xe3b291], b: [0x93603f, 0x774a2f, 0x6a4230, 0xa8724c, 0x5e3b28, 0x835236] };
 const HAIRC = { t: [0x2b2a38, 0x33292c, 0x3d2c27, 0x4a352b, 0x2a3040], s: [0x292632, 0x33272a, 0x3f2e27], w: [0xe0bd7c, 0xb98d58, 0x7a5434, 0x54392a, 0xa85f38, 0x96704a], b: [0x2a2226, 0x33282a, 0x3d2f2c] };
 const TOPS = [0x1f2a44, 0x26282c, 0x3c3f45, 0x6a7078, 0xb9ab8e, 0xe6e2d8, 0x2f4a3a, 0x7a2f33, 0x5a4636, 0x8a9ab0, 0xc9b7a0, 0x3f5f86, 0x9c5b3c, 0x6d7f5c, 0xd3c4c9, 0x54476a], BRIGHT = [0xd9534a, 0x3a7fc4, 0xf0b63c, 0x55a868, 0xe88aa6, 0x7d6bc0, 0xf2efe8, 0x35a3a0, 0xe8793a], SOFT = [0xb79fc4, 0xc48b8b, 0x9fb0a0, 0xc9b38a, 0x8fa3b8, 0xa77f63, 0x7f6f8f, 0xd8cbb8], SUITS = [0x1e2430, 0x25272b, 0x343841, 0x2a3350, 0x4a4742], BOT = [0x23262d, 0x2f3a52, 0x3f4e6b, 0x4b4a48, 0x6b5d4a, 0x1c1d21, 0x8a7f6c, 0x5a6578], SHOES = [0x1b1b1d, 0x3a2a20, 0xe9e7e2, 0x55585e, 0x2c3a55, 0x7a5a3c], ACC = [0x26282d, 0x2f4058, 0x6e3b2c, 0x59604a, 0x8a6a48, 0x9a2f36, 0xb9b2a4, 0x3f6f8f, 0x54575e, 0xc98a3c], TIES = [0x7a1f2b, 0x24406e, 0x3d5a45, 0x5c5f66, 0x8a6b2e];
 const hOf = n => { n = Math.imul(n ^ n >>> 15, 0x2c1b3c6d); n = Math.imul(n ^ n >>> 12, 0x297a2d39); return ((n ^ n >>> 15) >>> 0) / 4294967296; };
+SKIN.j = SKIN.t; HAIRC.j = HAIRC.t; // most travellers are Japanese
 const TALL = [.62, .76, .87, .95, 1.02, 1.09, 1.15, 1.21, 1.27, 1.32, 1.38, 1.45, 1.51, 1.57];
 export function makePerson(seed, o = {}) { const R = rng(seed), age = o.age ?? Math.floor(R() * 91), f = (o.sex || (R() < .5 ? 'f' : 'm')) === 'f', org = o.org || originOf(R()), cold = o.cold ?? .8, u = (R() + R() + R()) / 1.5 - 1; // u: -1..1, mostly near 0
   let h = age < 14 ? TALL[age] : f ? mix(1.55, 1.59, clamp((age - 14) / 3, 0, 1)) : mix(1.62, 1.715, clamp((age - 14) / 4, 0, 1)); h *= 1 + u * (age < 14 ? .04 : .075); if (age > 60) h -= (age - 60) * .0024;
@@ -331,7 +332,7 @@ export function makePerson(seed, o = {}) { const R = rng(seed), age = o.age ?? M
   let girth = 1 + (R() + R() - 1) * .16 + (age > 38 ? .05 : 0) + (age < 4 ? .12 : 0); if (R() < .10 && age > 12) girth += .12 + R() * .10; if (age > 9 && age < 24) girth -= .05;
   const p = { seed, age, sex: f ? 'f' : 'm', org, h, S, ls, hs, girth: girth * (age < 12 ? .93 : .90), sho: age < 12 ? .92 : f ? .88 : .98, ph: R(), wear: [], cold }; p.mood = age < 12 ? .3 + .6 * hOf(seed) : .10 + .75 * hOf(seed); // the resting face: from neutral to a small smile
   // hair colour: greys with age, some dye it
-  let hc = pick(R, HAIRC[org]); if (org === 't' || org === 's') { if (age > 15 && age < 55 && R() < (f ? .34 : .13)) hc = pick(R, [0x6b4531, 0x80543a, 0x966a48, 0x5a3d3a, 0x62434b, 0xa67c58]); } const gr = clamp((age - 47 + R() * 14) / 30, 0, 1) * (R() < .22 ? .15 : 1); if (gr > 0) hc = mixHex(hc, pick(R, [0xd6d4d0, 0xc4c2bf, 0xe4e2de]), gr); 
+  let hc = pick(R, HAIRC[org]); if (org === 't' || org === 'j' || org === 's') { if (age > 15 && age < 55 && R() < (f ? .34 : .13)) hc = pick(R, [0x6b4531, 0x80543a, 0x966a48, 0x5a3d3a, 0x62434b, 0xa67c58]); } const gr = clamp((age - 47 + R() * 14) / 30, 0, 1) * (R() < .22 ? .15 : 1); if (gr > 0) hc = mixHex(hc, pick(R, [0xd6d4d0, 0xc4c2bf, 0xe4e2de]), gr); 
   const young = age < 10; let hair;
   if (org === 'b') hair = f ? pick(R, young ? ['twin', 'round', 'braids'] : ['braids', 'round', 'coil', 'bun', 'wave', 'braids']) : pick(R, ['coil', 'coil', 'crop', 'round']); else if (f) hair = pick(R, young ? ['twin', 'bob', 'pony', 'fringe', 'long'] : age < 32 ? ['long', 'long', 'bob', 'pony', 'wave', 'low', 'bun', 'fringe'] : age < 58 ? ['bob', 'low', 'long', 'wave', 'pony', 'lowbun', 'side'] : ['perm', 'perm', 'bob', 'side', 'lowbun', 'perm']); else hair = pick(R, young ? ['fringe', 'crop', 'fringe', 'side'] : age < 32 ? ['fringe', 'side', 'crop', 'fringe', 'side'] : age < 56 ? ['side', 'crop', 'side', 'crop', 'fringe'] : ['side', 'thin', 'crop', 'thin', 'side']);
   if (age < 2) hair = 'baby'; const sunny = R(); if (age >= 2 && sunny < (age > 60 ? .16 : .07)) hair = cold > .5 && R() < .6 ? 'beanie' : 'cap'; p.hair = hair;

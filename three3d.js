@@ -6,17 +6,17 @@ import { rivPatch, seaPatch, wetTex } from './water3d.js?v=5';
 import { fineInit, finePatch, fineStep, fineBusy } from './fine.js?v=2';
 import { fixtures, panel, quads, setCell, panelMats, water, waterStep, UDR } from './toilet.js?v=20';
 import { deckBin } from './bin.js?v=22';
-import { Me, prep, prepped, loadHands, SITH, RESTY, RESTZ, holdLever, holdTable, mixHold, FLATH, pose as bodyPose } from './body.js?v=22';
-import { CrewCall } from './crewcall.js?v=22';
+import { Me, prep, prepped, loadHands, SITH, RESTY, RESTZ, holdLever, holdTable, mixHold, FLATH, pose as bodyPose } from './body.js?v=23';
+import { CrewCall } from './crewcall.js?v=23';
 import { alcove, basin, floorAt, washLook, bake, washMats, washLit, curtain, noren, norenStep, tapWater, tapStep, mirror, mirrorPass } from './washroom.js?v=24';
 import { PS, seatLook, seatRow, seatKit, carLook, trimG, gangway, bagMat, plate, mx, surfOf } from './interior.js?v=14';
 import { LITE, initLite, loadLite, litTree, folkLit, liteFrame, liteOff, liteWant, liteHas, litGlass, liteCam, carMat, shades } from './carlight.js?v=8';
 import { partMat, Row, WallTabs, Blinds, Bins, Folds, hat, junk, newRow, rowHit, placeOf, specOf } from './moves.js?v=12';
 import { cabSteps, cabWall, floorY as cabFloorY, SOLIDS as CABSOL, XC as CABX, EYE as CABY, ZB as CABZ } from './cab.js?v=10'; import { loadCab, kitMesh, cabShine } from './cabreal.js?v=2';
 import { Gear } from './cabgear.js?v=7';
-import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick, reach as pReach, makePerson, sitY, seatHip } from './people.js?v=37';
-import * as RID from './riders.js?v=42';
-import { FolkCrowd, Folk, FOLK, startFolk } from './folk.js?v=7';
+import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tick as pTick, reach as pReach, makePerson, sitY, seatHip } from './people.js?v=38';
+import * as RID from './riders.js?v=43';
+import { FolkCrowd, Folk, FOLK, startFolk, PX as FPX } from './folk.js?v=8';
 import { Foot, yawOf, DOPEN } from './platform.js?v=9';
 import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo, patchCar, CARM, CU, carInfo, stripesTo, besideFrame, winOf, occRow, occFree, occWrite, occCars } from './shell.js?v=3';
 import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=26'; import { RU } from './real.js?v=10';
@@ -268,7 +268,7 @@ const SEE = 260, SEEN = [], LEAFA = [[0, 1, 0, 1], [-1, 22440, 0, 0], [0, 0, 0, 
 function trainInst(own) { // after the camera is placed: own = the consists that ride along with it (left out of the speed blur)
   noseStep();
   for (const P of TPOOL.values()) P.n = 0; SEEN.length = 0;
-  _fr.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const pxm = renderer.domElement.height * QL().s / 2 / Math.tan(camera.fov * R2 / 2), cp = camera.position, st = sun.target.position, shR = FT.on ? 190 : 385, shL = 14 + Math.min(60, 4 * Math.hypot(sun.position.x - st.x, sun.position.z - st.z) / Math.max(1, sun.position.y - st.y)); // shL: how far round a car its shadow can fall
+  _fr.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); FPX.value = renderer.domElement.height * QL().s / 2; const pxm = FPX.value / Math.tan(camera.fov * R2 / 2), cp = camera.position, st = sun.target.position, shR = FT.on ? 190 : 385, shL = 14 + Math.min(60, 4 * Math.hypot(sun.position.x - st.x, sun.position.z - st.z) / Math.max(1, sun.position.y - st.y)); // shL: how far round a car its shadow can fall
   for (const cs of consists.values()) { if (!cs.grp.visible) continue; const key = cs.key, g = GEO[key], ow = own.includes(cs), t = key + (ow ? '*' : ''), M_ = MAT[key];
     for (let i = 0; i < cs.n; i++) { const c = cs.list[i], h = c.holder, solo = !!(cs.crId || c.xr); if (solo !== c.solo) { c.solo = solo; if (solo) cs.grp.add(h); else cs.grp.remove(h); }
       const l = cs.links && cs.links[i], ls = !!(cs.crId || (l && l.material !== LINKM)); if (l && ls !== !!l.parent) { if (ls) cs.grp.add(l); else cs.grp.remove(l); }
@@ -2125,7 +2125,7 @@ function addDoors(car, key) { car.doors = doorDefs(key, car.lead).map(d => ({ d,
 let WCR = null, ICR = null, pn = 0, pNear = 99; const PSPOT = new Map(); /* which train's people stand at a car's place: at a terminus the timetable can hold two trains at one platform */ const PMAX = 1600, WPP = new Map(), P36 = new Float32Array(40), WPO = [];
 const pTime = p => p.now ?? SK.simSec(); // the train's own clock: the timetable's, less the delay it runs with
 // the people made in Blender (folk.js) come in quietly; until they are here, and without WebGL 2, the ones of people.js are drawn
-function folkStart() { if (FOLK.on || !renderer.capabilities.isWebGL2) return; FOLK.on = true; Folk.renderer = renderer; startFolk(2); }
+function folkStart() { if (FOLK.on || !renderer.capabilities.isWebGL2) return; FOLK.on = true; Folk.renderer = renderer; startFolk(3); }
 const PGL = { value: .4 }; // people of the platforms stand under a roof: its lamps light their faces
 function peopleMeshes() { folkStart(); if (!WCR) { WCR = new FolkCrowd(new Crowd(scene, { shadow: true, order: 2.2, glow: PGL }), { shadow: true, order: 2.2, glow: PGL, rows: 256, far: 3, warm: g => inTurn(g, camera, scene, () => renderer.capabilities.isWebGL2 && mbInit() ? MB.rt : null) /* the picture they are drawn into decides which shader it is */ }); WCR.warm(['fara']); } }
 // who waits or gets off at one door of a train whose cars have no seating plan (made up from its number, always the same people)
