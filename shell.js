@@ -71,7 +71,7 @@ const VM = `
 const FP = `
 varying vec3 vGP; varying vec3 vGC; flat varying vec4 vW; flat varying vec4 vS; flat varying vec4 vD; flat varying vec3 vSc; flat varying vec3 vHc;
 uniform sampler2D tOcc; uniform float uIn; uniform float uNt; uniform vec3 uSkyC; uniform vec4 uB; uniform vec3 uWin; uniform vec4 uDw; uniform vec3 uDx; uniform vec3 uWall; uniform vec3 uFlo; uniform vec4 uCab; uniform vec2 uCabU; uniform float uLit; uniform vec4 uAx; uniform vec4 uAl; uniform vec4 uIs[3]; uniform vec4 uSt[4]; uniform vec4 uStv;
-float gG = 0.; vec3 gI = vec3(0.);
+float gG = 0., gL = 0., gLc = 0.; vec3 gI = vec3(0.);
 float rbx(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 vec3 unp(float v) { return vec3(floor(v / 65536.), mod(floor(v / 256.), 256.), mod(v, 256.)) / 128.; } // a stripe's colour as a share of the body's
 vec3 lin(vec3 c) { return c * c * (c * .305 + .682) + c * .0125; }
@@ -82,7 +82,7 @@ vec3 outSide(vec3 d) { return uSkyC * (d.y > 0. ? 1. : mix(.42, 1., exp(d.y * 9.
 // where a dot of the car is in the world, and what is mirrored there in direction R: the platforms' floors and roofs with their lamps, else the sky and the ground; b: how blurred
 vec3 wAt() { return cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz; } vec3 wDir(vec3 v) { return (vec4(v, 0.) * viewMatrix).xyz; }
 float bar(float x, float w, float b) { return clamp((w + b - abs(x)) / (2. * b), 0., 1.) * min(1., (w + .5 * b) / (b + .5 * w)); }
-vec3 surr(vec3 W, vec3 R, float b) { vec3 c = uSkyC * (R.y > 0. ? 1.05 : mix(.45, 1.05, exp(R.y * 5.))); if (uAl.z <= 0.) return c; vec2 q = W.xz - uAx.xy, a = vec2(uAx.w, -uAx.z) * -1.; float s = dot(q, uAx.zw), w = dot(q, a), ds = dot(R.xz, uAx.zw), dw = dot(R.xz, a), day = 1. - uNt, T = 90.; vec3 o = c;
+vec3 surr(vec3 W, vec3 R, float b) { vec3 c = uSkyC * (R.y > 0. ? vec3(mix(1.28, .80, sqrt(R.y))) : mix(vec3(.44, .44, .40), vec3(1.28), exp(R.y * mix(22., 7., min(1., b * 28.))))); if (uAl.z <= 0.) return c; vec2 q = W.xz - uAx.xy, a = vec2(uAx.w, -uAx.z) * -1.; float s = dot(q, uAx.zw), w = dot(q, a), ds = dot(R.xz, uAx.zw), dw = dot(R.xz, a), day = 1. - uNt, T = 90.; vec3 o = c;
   for (int i = 0; i < 3; i++) { vec4 I = uIs[i]; if (I.w <= 0.) continue; float up = step(0., R.y), t = ((up > .5 ? I.z + I.w : I.z) - W.y) / R.y; if (t <= 0. || t > T) continue; float x = abs(w + dw * t - I.x), z = s + ds * t, e = .05 + b * t, k = smoothstep(I.y + .3 * up + e, I.y + .3 * up - e, x) * step(uAl.x, z) * step(z, uAl.y); if (k <= 0.) continue;
     vec3 f = up > .5 ? vec3(.055, .058, .056) * (.35 + day) : mix(vec3(.40, .385, .36), vec3(.62, .46, .07), bar(x - I.y + 1.05, .2, e)) * mix(.32, .62, day); // sheet roof; paving with its yellow line
     if (up > .5) { float l = I.y / 5.45, g = mix(.52, bar(fract(z / 2.5) - .5, .26, .04 + e / 2.5), smoothstep(1.4, .3, e)); f += vec3(5.2, 5.0, 4.6) * (bar(x - 1.15 * l, .06, e) + bar(x - 3.95 * l, .06, e)) * g * mix(1.2, .8, day); f = mix(f, vec3(.62, .63, .62) * mix(.35, 1., day), bar(x - I.y - .2, .1, e)); }
@@ -94,6 +94,8 @@ vec2 seen(vec3 W, vec3 N) { if (uAl.z <= 0.) return vec2(1., 0.); vec2 q = W.xz 
   return mix(vec2(1., 0.), r, in_); }
 // the pane itself: green-grey tint, and what stands outside mirrored in it, stronger at a flat angle
 vec3 glaze(vec3 c, vec3 D, vec3 n) { float f = pow(1. - clamp(abs(dot(D, n)), 0., 1.), 4.), r = .06 + .64 * f; vec3 W = wAt(), N = normalize(wDir(normalize(vNormal))), V = normalize(W - cameraPosition); return c * vec3(.70, .82, .78) * (1. - r) * uLit + surr(W, reflect(V, N), .004) * r * (uAl.z > 0. ? 1. : 1. - uNt * .5); }
+// the windscreen: curved glass, so the body's own smooth normals
+vec3 glazeW(vec3 c) { vec3 W = wAt(), N = normalize(wDir(normalize(vNormal))), V = normalize(W - cameraPosition); float r = .09 + .66 * pow(1. - clamp(abs(dot(V, N)), 0., 1.), 4.); return c * vec3(.70, .82, .78) * (1. - r) * uLit + surr(W, reflect(V, N), .004) * r * (uAl.z > 0. ? 1. : 1. - uNt * .5); }
 // what the ray sees from the pane at P (car's inside frame) in direction D; far: how much of this is finer than a pixel
 vec3 saloonIn(vec3 P, vec3 D, float px) {
   float WI = uB.x - .15, FL = 1.35, CE = FL + 2.3, xr0 = vW.x - .08, N = vW.z, pit = vW.y;
@@ -154,7 +156,12 @@ const F2 = `
 #include <roughnessmap_fragment>
 #ifdef CARLEAD
 #ifdef USE_ROUGHNESSMAP
-{ vec2 nu = vec2(vRoughnessMapUv.x, (1. - vRoughnessMapUv.y) / .75); if (uCabU.y > 0. && nu.y < 1. && texelRoughness.g < .11 && (nu.x > uCabU.x && nu.x < uCabU.y && nu.y < .235 || nu.x > .1 && nu.x < .23 && nu.y > .3 && nu.y < .55) && gl_FrontFacing) { gG = 1.; vec3 D = normalize(vGP - vGC); gI = glaze(cabIn(vGP, D) * mix(uIn, .16, uNt), D, normalize(cross(dFdx(vGP), dFdy(vGP)))); diffuseColor.rgb = vec3(.012, .016, .017); } }
+{ vec2 nu = vec2(vRoughnessMapUv.x, (1. - vRoughnessMapUv.y) / .75); if (uCabU.y > 0. && nu.y < 1. && texelRoughness.g < .11 && (nu.x > uCabU.x && nu.x < uCabU.y && nu.y < .235 || nu.x > .1 && nu.x < .23 && nu.y > .3 && nu.y < .55) && gl_FrontFacing) { gG = 1.; vec3 D = normalize(vGP - vGC); gI = glazeW(cabIn(vGP, D) * mix(uIn, .16, uNt)); diffuseColor.rgb = vec3(.012, .016, .017); } }
+#endif
+#endif
+#ifdef CARLEAD
+#ifdef USE_EMISSIVEMAP
+if (vMapUv.y / uStv.x > 1.) { float m = texture2D(emissiveMap, vEmissiveMapUv).r, c = 0.; if (m > .01) { for (int k = 0; k < 8; k++) { float q = float(k) * .785398; c += textureLod(emissiveMap, vEmissiveMapUv + vec2(cos(q) * 5.2 / 1024., sin(q) * 4. / 512.), 1.).r; } c = smoothstep(.42, .97, c / 8.); gL = m; gLc = c; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.07, .075, .08), vec3(.80, .80, .76), c * c), m); roughnessFactor = mix(roughnessFactor, .08, m); } } // a headlamp: a dark bowl, bright in the middle, behind clear glass
 #endif
 #endif
 roughnessFactor = mix(roughnessFactor, .045, gG);`;
@@ -169,7 +176,7 @@ export const CARM = new WeakMap();
 export function patchCar(m, C, kind = 'b', own = false) { CARM.set(m, C); const U = { ...CU, ...C.U }; if (C.burnt) U.uLit = { value: 0 };
   m.defaultAttributeValues = { aW: [-8, 1.04, 0, 1], aS: [-1, 22440, 0x4e6a8a, 0xf1efe9], aD: [0, 0, 0, 0] }; m.defines = { ...(m.defines || {}), ...(C.lead ? { CARLEAD: 1 } : {}), ...(kind === 'o' ? { CAROPEN: 1 } : kind === 'q' ? { CARLEAF: 1 } : {}) };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VP).replace('#include <project_vertex>', '#include <project_vertex>' + VM);
-    s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>' + FP).replace('#include <map_fragment>', F1).replace('#include <roughnessmap_fragment>', F2).replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - gG;').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>' + F3).replace('#include <opaque_fragment>', F4 + '#include <opaque_fragment>').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(totalEmissiveRadiance, gI, gG);');
+    s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>' + FP).replace('#include <map_fragment>', F1).replace('#include <roughnessmap_fragment>', F2).replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - gG;').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>' + F3).replace('#include <opaque_fragment>', F4 + '#include <opaque_fragment>').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(totalEmissiveRadiance, gI, gG); totalEmissiveRadiance = mix(totalEmissiveRadiance, totalEmissiveRadiance * mix(.3, 1.5, gLc) + vec3(.95, .93, .84) * gLc * gLc * .7, gL);');
     if (own) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.0;'); }; m.customProgramCacheKey = () => 'car' + (C.lead ? 1 : 0) + kind + (own ? 'own' : ''); return m; }
 // the numbers of one series. dx: middles of its doors (one or two), dw2: half their width, cab: [x and height of the driver's eyes, how far left]
 export function carInfo(key, lead, { Wd, Hb, dx, dw2, wall, floor, cab }) { const W = winOf(key), V = (...a) => ({ value: a.length === 2 ? new THREE.Vector2(...a) : a.length === 3 ? new THREE.Vector3(...a) : new THREE.Vector4(...a) }), c = CABU[{ N700A: 'N700S', N700K: 'N700S', N700KM: 'N700S', H5: 'E5' }[key] || key];
