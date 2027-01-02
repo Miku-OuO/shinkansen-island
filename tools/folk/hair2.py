@@ -78,7 +78,7 @@ if __name__=='__main__':
         m=I==i; c=p.co[p.tri[m]].reshape(-1,3); lo,hi=c.min(0),c.max(0); print('  bob',m.sum(),lo.round(3),hi.round(3))
         if lo[1]>1.47 and hi[0]>.07 and c[:,0].mean()>.03: d[m]=1
     f=q.keep(k); f.co=f.co+nrm(f.co-np.array([-.01,1.53,0]))*(.004*ss(1.66,1.60,f.co[:,1:2])-.012*ss(1.635,1.66,f.co[:,1:2])); fin('h_bob',[p.keep(~d),f],[.5,.10])
-    for n,kw in(('h_pony',dict(lim=1.497,side_=1.462)),('h_low',dict(lim=1.494,open_=.022)),('h_bun',dict(lim=1.505,side_=1.475)),('h_twin',dict(lim=1.499,open_=.010)),('h_short',dict(lim=1.497)),('h_m1',dict(lim=1.495)),('h_m2',dict(lim=1.497)),('h_m3',dict(lim=1.497)),('h_thin',dict(lim=1.500)),('h_crop',dict(lim=1.499)),('h_side',dict(lim=1.496)),('h_wavy',dict(lim=1.494)),('h_long',dict(lim=1.494))):
+    for n,kw in(('h_pony',dict(lim=1.503,side_=1.497)),('h_low',dict(lim=1.494,open_=.022)),('h_bun',dict(lim=1.505,side_=1.485)),('h_twin',dict(lim=1.499,open_=.010)),('h_short',dict(lim=1.497)),('h_m1',dict(lim=1.495)),('h_m2',dict(lim=1.497)),('h_m3',dict(lim=1.497)),('h_thin',dict(lim=1.500)),('h_crop',dict(lim=1.499)),('h_side',dict(lim=1.496)),('h_wavy',dict(lim=1.494)),('h_long',dict(lim=1.494))):
         p,_=whole(n); fin(n,[fringe(clean(p) if n in('h_crop','h_m2') else p,**kw)],[])
     fu=lambda p:regions(p.uv[p.tri].mean(1))
     p,(r,K)=whole('h_perm'); f=p.keep(r==K.index('fur')); g=puffs(f,.0275,84); fx,fy,fw,fh=LAY['fur']; g.uv=np.zeros((len(g.co),2))+[(fx+.5*fw)/U,(fy+.5*fh)/U]; p.co=np.array([-.018,1.545,0])+(p.co-np.array([-.018,1.545,0]))*.955; smoothn(p,.85); fin('h_perm',[p,g],[],2400)

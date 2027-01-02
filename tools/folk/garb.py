@@ -59,7 +59,7 @@ def skirt_(t,hem,y0,flare): # carry the coat on below: rows of points down from 
     L=np.array(L); n=12; R=[]
     for i,c in enumerate(np.concatenate([L,L[:1]])):
         a=np.arctan2(c[2],c[0]); w=.030*np.cos(6*a+.5)+.016*np.cos(11*a+1.); row=[]
-        for f in np.linspace(0,1,n): k=1+flare*f+w*f**1.3; hm=hem+.050*ss(.12,.62,(1-np.cos(a))/2); row.append([c[0]*k,c[1]+(hm-c[1])*f+.006*f*np.cos(6*a+.5),c[2]*(1+flare*.30*f+.7*w*f**1.3)])
+        for f in np.linspace(0,1,n): k=1+flare*f+w*f**1.3; hm=hem+.085*ss(.06,.50,(1-np.cos(a))/2); row.append([c[0]*k,c[1]+(hm-c[1])*f+.006*f*np.cos(6*a+.5),c[2]*(1+flare*.30*f+.7*w*f**1.3)])
         row=[[x_ if x_>0 else x_*(1-f_)+max(x_,-.120*abs(np.cos(a))**.5)*f_,y_,z_] for (x_,y_,z_),f_ in zip(row,np.linspace(0,1,n)**.8)]; e=row[-1]; row+=[[e[0]*.985,e[1]-.0015,e[2]*.985],[e[0]*.965,e[1]+.014,e[2]*.965]]; R.append(row)
     g=grid(np.array(R),np.zeros((N+1,n+2,2)),'Hips',''); q=g.co[g.tri]; f=np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0])
     if (f*q.mean(1))[:,[0,2]].sum()<0: g.tri=g.tri[:,::-1]
