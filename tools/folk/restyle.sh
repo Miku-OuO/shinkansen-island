@@ -1,0 +1,3 @@
+# The anime look: first all.sh steps of atlas/heads/hair/suit make out/p; keep a copy of it as out/p0 (these scripts read from there), then: bash restyle.sh, python3 hair2.py, pack.py.
+# garb.py clothes, garbart.py + art.py the picture (4096, saved at 2048 as folk/folk.webp), hair2.py hats and hair.
+cd /home/claude/bl; for n in ${1:-o_coat o_suitm o_suitf o_staff o_cable o_knit o_kskirt o_hoodie o_school o_dress o_blouse o_vestm}; do while [ $(jobs -r | wc -l) -ge 4 ]; do sleep .2; done; (python3 garb.py $n 2>&1 | grep -E "Error|line" | tail -5)& done; [ -z "$2" ] && (python3 art.py 2>&1 | grep -E "Error|line")& wait; python3 pack.py 2>&1 | tail -1 

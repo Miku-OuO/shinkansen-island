@@ -1,8 +1,8 @@
-import sys; sys.path.insert(0,'.'); from glb import *
+import sys; sys.path.insert(0,'/home/claude/bl'); from glb import *
 import bpy, bmesh
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
-V='./vroid/'; TX='./tex/'
+V='/home/claude/madjin/vrm-samples/vroid/beta/'; TX='/home/claude/bl/tex/'
 FN=[f+n for f in('Thumb','Index','Middle','Ring','Little') for n in '123']
 BN=['Hips','Spine','Chest','UpperChest','Neck','Head']+[s+b for s in 'LR' for b in ['Shoulder','UpperArm','LowerArm','Hand','UpperLeg','LowerLeg','Foot']+FN]
 PAR={'Hips':None,'Spine':'Hips','Chest':'Spine','UpperChest':'Chest','Neck':'UpperChest','Head':'Neck'}
