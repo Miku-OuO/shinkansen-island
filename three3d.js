@@ -18,11 +18,12 @@ import { Crowd, pack, walkPose, POSE as PPOSE, PHONE as PPHONE, rng as pRng, tic
 import * as RID from './riders.js?v=43';
 import { FolkCrowd, Folk, FOLK, startFolk, PX as FPX } from './folk.js?v=9';
 import { Foot, yawOf, DOPEN, WALK, FASTC, bob } from './platform.js?v=10';
-import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo, patchCar, CARM, CU, carInfo, stripesTo, besideFrame, winOf, occRow, occFree, occWrite, occCars } from './shell.js?v=3';
-import { CarSigns } from './carsign.js?v=1';
-import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=27'; import { RU } from './real.js?v=10';
+import { TOP, DY0, squash, zAt, unY, leafGeo, maskGeo, wayGeo, paneGeo, hoodGeo, patchCar, CARM, CU, carInfo, stripesTo, besideFrame, winOf, occRow, occFree, occWrite, occCars } from './shell.js?v=4';
+import { CarSigns } from './carsign.js?v=2';
+import { Dress, bent, loadKit, floorMat, uPL, uTop, cutting, hallOf, loadHall } from './station.js?v=28'; import { RU } from './real.js?v=11';
 import { noseParts, NOSES } from './nose.js?v=4';
 import { Houses, load as loadHouses, plan as housePlan, flats, flatShadow, wallMat, arrive, arriving, veils, settled } from './houses.js?v=4';
+import { AH, aheadSky, aheadGrade, aheadTrack, aheadGround, aheadFar, aheadLight, aheadFrame, aheadBusy, aheadOn } from './ahead.js?v=1';
 import { groundInit, groundCan, groundHas, groundKeys, groundFrame, groundBusy } from './ground.js?v=5';
 import { U as TKU, ready as trackReady, material as trackMat, Near as TrackNear } from './track.js?v=3';
 import { setBed, bedAt } from './bed.js?v=1';
@@ -375,7 +376,7 @@ function* shared0() {
   yield; if (!housePlan() && renderer.capabilities.isWebGL2) { const a = arrayTex(M.fac.map(m => m.map)); yield; M.facA = facPatch(arrayMat(a, arrayTex(M.fac.map(m => m.emissiveMap))), 'array'); yield; M.rfA = wxPatch(arrayMat(arrayTex(M.rf.map(m => m.map)), null, { side: THREE.DoubleSide })); M.fac.push(M.facA); }
   M.road = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   M.bed = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  if (trackReady(renderer)) { M.trk = trackMat(); TUNMAT.defines = { TK: 1 }; TUNMAT.needsUpdate = true; }
+  if (trackReady(renderer)) { M.trk = aheadTrack(trackMat()); TUNMAT.defines = { TK: 1 }; TUNMAT.needsUpdate = true; }
   M.deck = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   yield; { // viaduct deck (u across, v = 5 m along): concrete cable-trough lids on both edges, one lid every 1 m, and a joint line per metre
     const c = document.createElement('canvas'); c.width = 128; c.height = 320; const g = c.getContext('2d'); g.fillStyle = '#c2c3c4'; g.fillRect(0, 0, 128, 320);
@@ -513,11 +514,11 @@ function facPatch(m, kind = 0) { m.extensions = { derivatives: true }; /* fwidth
       float far = smoothstep( .3, .9, max( fwidth( vEmissiveMapUv.x ), fwidth( vEmissiveMapUv.y ) ) ); totalEmissiveRadiance *= mix( e * step( home ? .66 : .68, h1 ) * ( .5 + .4 * h3 ), lum * vec3( 1., .82, .6 ) * .2, uFacK > 1.5 ? 0. : far );
       #endif`); };
   m.customProgramCacheKey = () => 'fac' + arr; m.needsUpdate = true; return m; }
-function wworker() { if (WK) return WK; const W = WK = new Worker(new URL('./worldworker.js?v=39', import.meta.url), { type: 'module' }); WD.n = 0; WD.w = 0; W.onerror = e => { if (W === WK) { console.warn('worker', e.message || ''); WD.n = Math.max(WD.n, 27); } }; const soon = (p, ms, v) => Promise.race([p, new Promise(r => setTimeout(r, ms, v))]);
+function wworker() { if (WK) return WK; const W = WK = new Worker(new URL('./worldworker.js?v=40', import.meta.url), { type: 'module' }); WD.n = 0; WD.w = 0; W.onerror = e => { if (W === WK) { console.warn('worker', e.message || ''); WD.n = Math.max(WD.n, 27); } }; const soon = (p, ms, v) => Promise.race([p, new Promise(r => setTimeout(r, ms, v))]);
   const rail = {}, track = {}; for (const k in SK.RAIL) { const r = SK.RAIL[k]; rail[k] = { xy: r.xy, km: r.km, mini: r.mini, sw: r.sw ? r.km[r.sw[0]] : null, st: Object.fromEntries(r.st.map(s => [s[0], r.km[s[2]]])) }; }
   for (const k in TRACK) { const T = TRACK[k]; track[k] = { n: T.n, step: T.step, z: T.z.slice().buffer, t: T.t.slice().buffer }; }
   for (const k in TRACK) setBed(k, TRACK[k].t, nm => { const s = TJ.stations.find(s => s[0] === k && s[1] === nm); return s && s[2]; }, SK.RAIL[k].mini);
-  Promise.all([soon(smReady, 15000), soon(fetch('plateau/index.json').then(r => r.json()).catch(() => ({})), 10000, {}), soon(loadHouses(renderer), 25000)]).then(([, px]) => W.postMessage({ type: 'init', trk: trackReady(renderer), kit: housePlan(), flats: flats(), ground: groundKeys(renderer), rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
+  Promise.all([soon(smReady, 15000), soon(fetch('plateau/index.json').then(r => r.json()).catch(() => ({})), 10000, {}), soon(loadHouses(renderer), 25000)]).then(([, px]) => W.postMessage({ type: 'init', trk: trackReady(renderer), kit: housePlan(), flats: flats(), ground: groundKeys(renderer), ahead: aheadOn(renderer), rail, track, stations: TJ.stations, meta: SMETA_RAW, plateau: Object.values(px).map(s => [s.lat, s.lon, 420]) }));
   W.onmessage = e => { const r = e.data; if (W !== WK) return; WD.n = 0; WD.w = 0; if (r.pong) return; const c = CH.get(r.key); if (!c || c.id !== r.id) { r.photo && r.photo.close && r.photo.close(); return; } if (r.err) { console.warn('chunk', r.err); c.state = 'err'; c.t = performance.now(); return; } c.state = 'built'; c.part = r.part ? 1 : 0; if (r.part) { c.np = (c.np || 0) + 1; c.t = performance.now(); } upQ.push(r); kick(); }; return WK; }
 // The worker that makes the ground is asked now and then whether it still answers. One that never came up (its files did not arrive) or was stopped by the phone is
 // started anew: before, the view then stayed without any ground, a train over open sea. WD.n: seconds without an answer while the view was running
@@ -699,7 +700,7 @@ function* mountParts(r) {
   const tg = geom(r.terrain); let tx = null;
   if (r.photo) { tx = new THREE.Texture(r.photo); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.generateMipmaps = true; tx.needsUpdate = true; r.tx = tx; renderer.initTexture(tx); yield; }
   const tm = groundPatch(new THREE.MeshLambertMaterial({ map: tx, color: tx ? 0xdcdcdc : tg.attributes.position.getY(tg.attributes.position.count >> 1) < -.8 ? 0x1f4358 : 0x6b8a5c }));
-  const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
+  if (renderer.capabilities.isWebGL2) near ? aheadGround(tm) : aheadFar(tm); const tmesh = new THREE.Mesh(tg, tm); tmesh.userData.own = 1; tmesh.receiveShadow = near; g.add(tmesh);
   if (r.cut) cutPatch(tm, r.cut);
   if (!near) farPatch(tm); else if (tx) finePatch(tm, c.x, c.y);
   if (tx && (r.wet || r.low)) { const wt = wetTex(r.wet, renderer.capabilities.isWebGL2); if (r.wet) { tm.userData.wet = wt; renderer.initTexture(wt); yield; } rivPatch(tm, wt, WXU); }
@@ -1005,7 +1006,7 @@ let SKYD = null; function makeSky() { const m = new THREE.ShaderMaterial({ depth
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
-  SKYD = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), m); SKYD.frustumCulled = false; SKYD.renderOrder = -100; farScene.add(SKYD); }
+  aheadSky(m, renderer.capabilities.isWebGL2); SKYD = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), m); SKYD.frustumCulled = false; SKYD.renderOrder = -100; farScene.add(SKYD); }
 const _ci = new THREE.Matrix4(), _sd = new THREE.Vector3(), _rc = new THREE.Color(), _rp = new THREE.Vector3();
 // the sun in the sky: a bright disc with a wide glow, where the sunlight really comes from
 let SUNSP = null;
@@ -2674,11 +2675,12 @@ function frame(t) {
   const dl1 = Math.pow(day, 1.35); hor.multiplyScalar(dl1).add(_c2.setRGB(.014, .02, .042).multiplyScalar(night * (1 + cl * .8))); top.multiplyScalar(dl1 * dl1).add(_c2.setRGB(.006, .01, .026).multiplyScalar(night * (1 + cl)));
   if (dusk > 0) { hor.lerp(_c2.setRGB(.34, .2, .15), .5 * dusk * (1 - ovc) * Math.min(1, (sa + 9) / 6)); hor.lerp(_c2.setRGB(.075, .115, .22), .45 * dusk * ovc); top.lerp(_c2.setRGB(.05, .095, .24), .4 * dusk); }
   scene.background = _sky1.copy(hor); scene.fog.color.copy(hor); CU.uSkyC.value.copy(hor);
-  let fogD = .00013 + .00005 * night + .00004 * cl + .0001 * cov * ovc; if (raining) fogD *= 1.7; if (sfk) fogD = Math.max(fogD, .00026 + .0021 * Math.pow(sfk, 1.2)); if (WS.fog) fogD = Math.max(fogD, .0011); scene.fog.density += (fogD - scene.fog.density) * (snapS ? 1 : ez(dt, .6));
+  let fogD = .00013 + .00005 * night + .00004 * cl + .0001 * cov * ovc; if (raining) fogD *= 1.7; if (sfk) fogD = Math.max(fogD, .00026 + .0021 * Math.pow(sfk, 1.2)); if (WS.fog) fogD = Math.max(fogD, .0011); fogD *= AH.fog; scene.fog.density += (fogD - scene.fog.density) * (snapS ? 1 : ez(dt, .6));
   if (WS.fog) { hor.lerp(_c2.setRGB(.5, .52, .55).multiplyScalar(dl1), .6); scene.fog.color.copy(hor); scene.background.copy(hor); }
   const sd = sunDir(p.ll[0], p.ll[1]), sh = Math.hypot(sd.x, sd.z) || 1; sun.position.set(cs.head[0] + sd.x / sh * 400, cs.head[1] + Math.max(60, Math.sin(Math.max(sa, 5) * R2) * 600), cs.head[2] + sd.z / sh * 400); sun.target.position.set(...cs.head); WXU.uSunD.value.subVectors(sun.position, sun.target.position).normalize(); sun.intensity = (.8 + 1.25 * day) * (1 - .35 * cl - .55 * ovc) * (sfk ? .6 : 1); sun.color.set(sa < -4 ? 0x9fb4e0 : sa < 8 ? 0xffc890 : 0xffffff); renderer.toneMappingExposure = 1.05 + .45 * night;
   hemi.intensity = .95 + (.55 * ovc + .3 * cl + .35 * cov) * day; hemi.color.set(0x9db2d8).lerp(_c2.set(0xdfefff), Math.min(1, day * 2.4)).lerp(_c2.set(0xf4f6fa), ovc * day); if (dusk > 0) hemi.color.lerp(_c2.set(0x7d9ae0), .55 * dusk);
   hemi.groundColor.set(0x2a3448).lerp(_c2.set(0x3a4a30), Math.min(1, day * 2.4)).lerp(_c2.set(0xa9b6c8), cov * .85 * (.25 + .75 * day)); // light thrown back up by the snow
+  aheadLight({ renderer, det: DET_T, lat: p.ll[0], lon: p.ll[1], dt, snap: snapS || DRYON, sun, hemi, hor, top, fog: scene.fog, cl, ovc, day, sa, sd, raining, snowing: snowing || sfk > 0 }); if (AH.k > .002) { scene.background.copy(scene.fog.color); CU.uSkyC.value.copy(hor); }
   WXU.uLift.value = .45 * day; WXU.uGain.value = 1.12 + .5 * ovc * day + .1 * day; if (night > .4) hemi.intensity *= 1 - .45 * cov * (night - .4); // the eye takes the snow as white: under cloud it is lifted so it stays as bright as the sky
   if (SKYD) { const u = SKYD.material.uniforms; u.uHor.value.copy(hor); u.uTop.value.copy(top).lerp(hor, Math.min(1, scene.fog.density / .0016)); u.uSun.value.copy(sd); u.uCl.value = Math.max(cl, .15) * (1 - sfk) * day; u.uT.value = (performance.now() / 1e6) % 1; u.uGlow.value.setRGB(1, .62, .32).multiplyScalar((1 - ovc) * (1 - sfk) * Math.max(0, Math.min(1, (sa + 7) / 8)) * (sa > 14 ? .12 : .12 + .5 * (1 - Math.max(0, sa) / 14))); }
   { const nk = Math.round(night * 1e3) + '|' + Object.keys(MAT).length + '|' + !!M.fac + '|' + [...PLL.values()].filter(e => e.grp).length; if (nk !== NEAR.nk) { NEAR.nk = nk; // only when the light has changed, or something new has loaded
@@ -2689,7 +2691,7 @@ function frame(t) {
     const nt = Math.max(0, Math.min(1, (2 - sa) / 8)), hc = !followSt && cs.list ? cs.list[cs.rv ? cs.n - 1 : 0].holder : null, hx = cs.rv ? -1 : 1;
     const hb = tr && tr.__mv && tr.__mv.cab && tr.__mv.cab.br, back = camState.mode === 4 && !followSt && cs.list; // from the rear cab: the red glow of the tail lights on the track
     if (HL) { HL.color.setHex(back ? 0xff2410 : 0xfff4e0); if (back && (nt > 0 || cs.tun)) { const t = cs.list[cs.rv ? 0 : cs.n - 1].holder, k = -hx; t.updateMatrixWorld(true); HL.position.set(k * (CL - .5) / 2, 1.2, 0).applyMatrix4(t.matrixWorld); HL.target.position.set(k * ((CL - .5) / 2 + 60), -2, 0).applyMatrix4(t.matrixWorld); HL.intensity = 30 * Math.max(nt, cs.tun ? 1 : 0) * (hb && !hb[2] ? 0 : 1); } else if (hc && (nt > 0 || cs.tun)) { hc.updateMatrixWorld(true); HL.position.set(hx * (CL - .5) / 2, 1.2, 0).applyMatrix4(hc.matrixWorld); HL.target.position.set(hx * ((CL - .5) / 2 + 120), -2, 0).applyMatrix4(hc.matrixWorld); HL.intensity = (camState.mode === 3 ? 60 : 4) * Math.max(nt, cs.tun ? 1 : 0) * (hb && !hb[1] ? .01 : 1); } else HL.intensity = 0; }
-    if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt); uPL.value = .3 + .22 * nt; PGL.value = .5 + .1 * nt; uTop.value = nt; uNit.value = nt; realLight(day, nt, ovc, hor, sa); groundInit(renderer, WXU, DET_T); groundFrame({ root, gate: gateAdd, toW, kx: KXF, lat: origin.lat - camera.position.z / ky, lon: origin.lon + camera.position.x / KXF, cam: camera, px: TKU.uPx.value, nt, hr: SK.simSec() / 3600 % 24, hor, top, sun, hide: !!HDN }); if (groundBusy()) DRYMORE = true; if (HDN) { const k = cl01((HDN.g.position.y + HDN.inn.top - camera.position.y) / 3); sun.intensity *= 1 - .85 * k; hemi.intensity = lerp(hemi.intensity, 2.1, k); PGL.value *= 1 - .8 * k; hemi.color.lerp(_c2.setRGB(1, .98, .94), k); hemi.groundColor.lerp(_c2.setRGB(.55, .52, .48), k); } // lit by the lamps down there
+    if (M.vc) M.vc.emissive.setRGB(.2 * nt, .18 * nt, .13 * nt); uPL.value = .3 + .22 * nt; PGL.value = .5 + .1 * nt; uTop.value = nt; uNit.value = nt; realLight(day, nt, ovc, hor, sa); groundInit(renderer, WXU, DET_T); groundFrame({ root, gate: gateAdd, toW, kx: KXF, lat: origin.lat - camera.position.z / ky, lon: origin.lon + camera.position.x / KXF, cam: camera, px: TKU.uPx.value, nt, hr: SK.simSec() / 3600 % 24, hor, top, sun, hide: !!HDN }); if (groundBusy()) DRYMORE = true; aheadFrame({ root, gate: gateAdd, toW, kx: KXF, cam: camera, px: TKU.uPx.value, nt, sun, hemi, det: DET_T, WXU, hide: !!HDN }); if (aheadBusy()) DRYMORE = true; if (HDN) { const k = cl01((HDN.g.position.y + HDN.inn.top - camera.position.y) / 3); sun.intensity *= 1 - .85 * k; hemi.intensity = lerp(hemi.intensity, 2.1, k); PGL.value *= 1 - .8 * k; hemi.color.lerp(_c2.setRGB(1, .98, .94), k); hemi.groundColor.lerp(_c2.setRGB(.55, .52, .48), k); } // lit by the lamps down there
     const st = p.stop ? p.stop : null; if (STL.length) { const ps = st && !followSt ? cs.head : followSt ? cs.head : null;
       for (let i = 0; i < STL.length; i++) { const l = STL[i]; if (ps && nt > 0) { l.position.set(ps[0] + Math.cos(cs.heading) * (i ? 90 : -90), ps[1] + 7, ps[2] + Math.sin(cs.heading) * (i ? 90 : -90)); l.intensity = 30 * nt; } else l.intensity = 0; } } }
   REC.at('鏡頭車內'); // camera
@@ -3063,7 +3065,7 @@ function mbInit() { if (MB.ok) return mbSize(), true;
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }` });
-    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), MB.mat); q.frustumCulled = false; MB.scene = new THREE.Scene(); MB.scene.add(q); MB.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    aheadGrade(MB.mat); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), MB.mat); q.frustumCulled = false; MB.scene = new THREE.Scene(); MB.scene.add(q); MB.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     MB.ok = true; mbSize(); { const r = renderer.getRenderTarget(); renderer.setRenderTarget(null); renderer.compile(MB.scene, MB.cam); { const K = FT.masks(), g = new THREE.Scene(), b = new THREE.BufferGeometry(); g.add(K.cp.clone(), new THREE.Mesh(b, K.A), new THREE.Mesh(b, K.B)); renderer.compile(g, MB.cam); } renderer.setRenderTarget(r); } /* asked for early, there when the first picture is */ return true; } catch (e) { MB.ok = false; return false; } }
 function mbSize() { const v = renderer.getDrawingBufferSize(_mv), q = QL(), w = Math.max(4, Math.round(v.x * q.s)), h = Math.max(4, Math.round(v.y * q.s)), n = MB.flat ? 0 : Math.min(q.smp, renderer.capabilities.maxSamples || 0); if (MB.rt.samples !== n) { MB.rt.dispose(); MB.rt.samples = n; } if (MB.rt.width !== w || MB.rt.height !== h) MB.rt.setSize(w, h); MB.mat.uniforms.res.value.copy(v); }
 // the followed train (both halves of a coupled set) is left out of the blur, since it moves with the camera: its materials write alpha 0, see instMat
